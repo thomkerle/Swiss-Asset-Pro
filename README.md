@@ -149,26 +149,19 @@ Die von FinBundle Pro erstellten AI-Abfragen können nahtlos in die Umgebung int
 
 ### Planung nächster Releases (Windows)
 
-Der nächste Release Kandidat auf RC_3 ist auf den 26.Oktober 2026 geplant.
+Der nächste Release Kandidat auf RC_6 ist auf den 20.12.206 geplant.
 
 Neue Features:
-- Live Plugins Integration von via KI erzeugten Abfragen auf den Datenbestand
-- neue PDF Engine zur Verbesserung der Anzeige von PDF-Exporten
-- verbesserte KI Integration
-- Rechtseitiges Fly-Out zur Schnellnavigation
+- verbesserte Navigation im Strukturbaum
+- Strukturierung im Suchbaum
+- Berücksichtigung von Aktiensplits
+- Erfassen von Dividenden in beliebiger Währung mit automatischer Umrechnung
 
 Korrekturen:
-- Oktober Problem: Der Oktober wird in manchen Reports nicht angezeigt
-- Sprachfixes
-- Berechnungsfixes
-- überarbeites Benutzermanual
-- verbesserte CSV Import Funktion
 - allgemeine Korrekturen
+- angepasste Sprachdateien
+- Update auf neue KI Cloud Modelle
+- Fix beim Excel Import mit gleichem Betrag an gleichem Datum
+- Spikes zeigen nun auch nur reine Börsenperformance an
+- Mikrofon Integration verbessert
 
-Der RC_5 ist auf den 23. November geplant
-
-New Features:
-- Wirklich cool: Buchungen sind nun über die AI Integration möglich
-Bspw. Anweisung an KI: "Ich war schnell in der Migros und habe einen Einkauf für Lebensmittel über 56.70 getätigt. Kannst Du das auf meinem Privatkonto buchen?"
-- Löst automatische Buchung aus, ohne dass gross der normale Bearbeitungsweg gegangen werden muss.
-- always on Top Dialog (wird vielleicht auch nächster Release): KI schaltet sich nach wenigen Minuten Inaktivität mit einem Dialog ein und lässt direkt Fragen zu. 
