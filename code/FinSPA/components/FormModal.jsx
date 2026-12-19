@@ -52,59 +52,105 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
 
     const isForeignCurrency = targetAssetNode?.currency && targetAssetNode.currency !== baseCurrency;
 
+    const currentYear = new Date().getFullYear();
+
     const getActualShares = (node) => {
         if (!node) return 0;
         let sh = 0;
-        if (node.bookings) {
-            node.bookings.forEach(b => {
+        if (node.bookings && node.bookings.length > 0) {
+            const sorted = [...node.bookings]
+                .filter(b => !b._isAutoValuation)
+                .sort((a, b) => {
+                    const dDiff = new Date(a.date) - new Date(b.date);
+                    return dDiff === 0 ? ((a.customOrder || 0) - (b.customOrder || 0)) : dDiff;
+                });
+            sorted.forEach(b => {
+                if (b.type === 'Split') {
+                    const ratio = Number(b.splitRatio) || ((Number(b.splitTo) || 1) / (Number(b.splitFrom) || 1)) || 1;
+                    if (ratio > 0) sh = sh * ratio;
+                    return;
+                }
                 if (['Kauf', 'Einzahlung'].includes(b.type) && b.shares) sh += Number(b.shares);
                 if (['Verkauf', 'Auszahlung'].includes(b.type) && b.shares) sh -= Number(b.shares);
             });
         }
-        return sh > 0 ? sh : (node.shares || 0);
+        return sh > 0 ? Number(sh.toFixed(6)) : (node.shares || 0);
     };
 
     const getActualPrice = (node) => {
         if (!node) return 0;
         let p = 0;
-        if (node.bookings) {
-            const sorted = [...node.bookings].sort((a,b) => new Date(b.date) - new Date(a.date));
-            const lastWithPrice = sorted.find(b => ['Kauf', 'Verkauf', 'Wertanpassung'].includes(b.type) && Number(b.price) > 0);
-            if (lastWithPrice) p = Number(lastWithPrice.price);
+        if (node.bookings && node.bookings.length > 0) {
+            const sorted = [...node.bookings]
+                .filter(b => !b._isAutoValuation)
+                .sort((a, b) => {
+                    const dDiff = new Date(a.date) - new Date(b.date);
+                    return dDiff === 0 ? ((a.customOrder || 0) - (b.customOrder || 0)) : dDiff;
+                });
+            sorted.forEach(b => {
+                if (b.type === 'Split') {
+                    const ratio = Number(b.splitRatio) || ((Number(b.splitTo) || 1) / (Number(b.splitFrom) || 1)) || 1;
+                    if (ratio > 0 && p > 0) p = p / ratio;
+                    return;
+                }
+                if (['Kauf', 'Verkauf', 'Wertanpassung'].includes(b.type) && Number(b.price) > 0) {
+                    p = Number(b.price);
+                }
+            });
         }
-        return p > 0 ? p : (node.price || 0);
+        return p > 0 ? Number(p.toFixed(4)) : (node.price || 0);
     };
 
     const initialAssetClass = modalObj?.item?.assetClass || modalObj?.defaultAssetClass || 'cash';
     const initialDefaultType = modalObj?.defaultType || (targetAssetNode?.assetClass === 'credit_card' ? 'Auszahlung' : 'Einzahlung');
 
+    const parseNum = (v) => {
+        if (v === '' || v === null || v === undefined) return NaN;
+        return parseFloat(String(v).replace(',', '.'));
+    };
+
     const [form, setForm] = useState(() => {
+        const initRate = modalObj.item?.bookingExchangeRate || (isForeignCurrency ? (targetAssetNode?.exchangeRate || 1) : 1);
+        const rNum = parseFloat(String(initRate || 1).replace(',', '.')) || 1;
         if (modalObj.item) {
+            const it = modalObj.item;
             return {
-                ...modalObj.item,
-                bookingExchangeRate: modalObj.item.bookingExchangeRate || (isForeignCurrency ? (targetAssetNode?.exchangeRate || 1) : 1),
-                targetAssetId: modalObj.item.targetAssetId || ''
+                ...it,
+                splitFrom: it.splitFrom ?? 1,
+                splitTo: it.splitTo ?? 2,
+                bookingExchangeRate: initRate,
+                amountBase: it.amount !== undefined && it.amount !== '' ? (Number(it.amount) * rNum).toFixed(2) : '',
+                priceBase: it.price !== undefined && it.price !== '' ? (Number(it.price) * rNum).toFixed(4) : '',
+                feesBase: it.fees !== undefined && it.fees !== '' ? (Number(it.fees) * rNum).toFixed(2) : '',
+                taxesBase: it.taxes !== undefined && it.taxes !== '' ? (Number(it.taxes) * rNum).toFixed(2) : '',
+                targetAssetId: it.targetAssetId || ''
             };
         }
         return { 
             date: new Date().toISOString().split('T')[0], 
-            fromDate: `${new Date().getFullYear()}-01-01`, 
+            fromDate: `${currentYear}-01-01`, 
             toDate: new Date().toISOString().split('T')[0],
             filterType: 'all', 
             type: initialDefaultType, 
-            name: modalObj.type === 'editGoal' ? '' : '',
+            name: '',
             target: data?.goals?.fire?.target || 1000000,
-            year: data?.goals?.fire?.year || 2040,
+            year: data?.goals?.fire?.year || (currentYear + 15),
             assetClass: initialAssetClass,
             currency: baseCurrency,
             cardLimit: 5000,
             amount: '', 
+            amountBase: '',
             subCategory: '', 
             comment: '', 
             shares: '', 
             price: '', 
+            priceBase: '',
             fees: '', 
+            feesBase: '',
             taxes: '', 
+            taxesBase: '',
+            splitFrom: 1,
+            splitTo: 2,
             bookingExchangeRate: isForeignCurrency ? (targetAssetNode?.exchangeRate || 1) : 1,
             targetAssetId: '',
             bulkOperation: 'delete',
@@ -115,8 +161,46 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         };
     });
 
+    // Bidirektionale Eingabewährung ('asset' = Fremdwährung, 'base' = App-Basiswährung)
+    const [inputCurrencyMode, setInputCurrencyMode] = useState(modalObj?.item?.enteredCurrency || 'asset');
     const [suggestedFxRate, setSuggestedFxRate] = useState(null);
     const [isFetchingFx, setIsFetchingFx] = useState(false);
+
+    const activeFxRate = (() => {
+        const r = parseNum(form.bookingExchangeRate);
+        return (!isNaN(r) && r > 0) ? r : 1;
+    })();
+
+    // Aktualisiert den Wechselkurs und rechnet je nach aktiver Eingabeseite automatisch um
+    const applyFxRateChange = (rawRateVal) => {
+        const newRate = parseNum(rawRateVal);
+        setForm(prev => {
+            const next = { ...prev, bookingExchangeRate: rawRateVal };
+            if (isNaN(newRate) || newRate <= 0) return next;
+            if (inputCurrencyMode === 'base') {
+                // App-Währung fix halten -> Fremdwährung neu berechnen
+                const aB = parseNum(prev.amountBase);
+                const pB = parseNum(prev.priceBase);
+                const fB = parseNum(prev.feesBase);
+                const tB = parseNum(prev.taxesBase);
+                if (!isNaN(aB)) next.amount = (aB / newRate).toFixed(2);
+                if (!isNaN(pB)) next.price = (pB / newRate).toFixed(4);
+                if (!isNaN(fB)) next.fees = (fB / newRate).toFixed(2);
+                if (!isNaN(tB)) next.taxes = (tB / newRate).toFixed(2);
+            } else {
+                // Fremdwährung fix halten -> App-Währung neu berechnen
+                const aA = parseNum(prev.amount);
+                const pA = parseNum(prev.price);
+                const fA = parseNum(prev.fees);
+                const tA = parseNum(prev.taxes);
+                if (!isNaN(aA)) next.amountBase = (aA * newRate).toFixed(2);
+                if (!isNaN(pA)) next.priceBase = (pA * newRate).toFixed(4);
+                if (!isNaN(fA)) next.feesBase = (fA * newRate).toFixed(2);
+                if (!isNaN(tA)) next.taxesBase = (tA * newRate).toFixed(2);
+            }
+            return next;
+        });
+    };
 
     const fetchHistoricalRate = async (manualTrigger = false, customFromCur = null) => {
         const dateToFetch = form.date || new Date().toISOString().split('T')[0];
@@ -166,7 +250,8 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             if (!rate) {
                 const mockMap = {
                     'USD_CHF': 0.89, 'EUR_CHF': 0.95, 'GBP_CHF': 1.13, 'JPY_CHF': 0.0056,
-                    'CHF_USD': 1.12, 'CHF_EUR': 1.05, 'CHF_GBP': 0.88, 'BTC_CHF': 58000, 'ETH_CHF': 3200
+                    'CAD_CHF': 0.64, 'AUD_CHF': 0.58, 'SEK_CHF': 0.083, 'NOK_CHF': 0.081, 'DKK_CHF': 0.127,
+                    'CHF_USD': 1.12, 'CHF_EUR': 1.05, 'CHF_GBP': 0.88, 'BTC_CHF': 85000, 'ETH_CHF': 3200
                 };
                 rate = mockMap[`${fromCur}_${toCur}`];
                 
@@ -178,7 +263,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             if (rate) {
                 setSuggestedFxRate(rate);
                 if (manualTrigger) {
-                    setForm(prev => ({...prev, bookingExchangeRate: rate}));
+                    applyFxRateChange(rate);
                     if (typeof window !== 'undefined' && window.showToast) {
                         window.showToast(`${safeT(t, 'msgRateUpdated', "Kurs aktualisiert")}: 1 ${fromCur} = ${rate} ${toCur}`, "success");
                     }
@@ -249,11 +334,17 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             let typeLabel = item.type;
             if (item._isBal) typeLabel = safeT(t, 'balanceLabel', 'SALDO');
             else {
-                const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
+                const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Split': 'typeSplit', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
                 if (typeMap[item.type] && t) typeLabel = safeT(t, typeMap[item.type], item.type);
             }
 
             let details = item._isBal ? safeT(t, 'systemManual', 'System/Manuell') : (item.subCategory || '');
+            if (item.type === 'Split') {
+                const sFrom = Number(item.splitFrom) || 1;
+                const sTo = Number(item.splitTo) || 1;
+                const sRatio = Number(item.splitRatio) || (sTo / sFrom);
+                details = `${details ? details + ' | ' : ''}${safeT(t, 'typeSplit', 'Aktiensplit')} ${sFrom}:${sTo} (×${sRatio.toFixed(4)})`;
+            }
             if (item.comment) details += ` | ${item.comment}`; 
             if (!item._isBal && ['Kauf', 'Verkauf'].includes(item.type) && item.shares) details += ` (${item.shares} ${safeT(t, 'pcsAt', 'Stk. à')} ${item.price})`;
 
@@ -263,7 +354,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
 
             const prefix = !item._isBal ? (isPositiveType ? '+' : '-') : '';
             const currency = targetAssetNode?.currency || baseCurrency;
-            const formattedAmount = `${prefix}${displayAmount.toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${currency}`;
+            const formattedAmount = item.type === 'Split' ? '—' : `${prefix}${displayAmount.toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${currency}`;
 
             return [item.date, typeLabel, details, formattedAmount];
         });
@@ -274,7 +365,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             let totalIn = 0; let totalOut = 0; const currency = targetAssetNode?.currency || baseCurrency;
             filtered.forEach(item => {
                 // Salden und reine Wertanpassungen nicht in den Cashflow-Summen mitzählen
-                if (item._isBal || item.type === 'Wertanpassung') return;
+                if (item._isBal || item.type === 'Wertanpassung' || item.type === 'Split') return;
                 let amt = Number(item.amount || 0);
                 let isPositiveType = ['Einzahlung', 'Kauf', 'Dividende', 'Abzahlung'].includes(item.type);
                 if (isPositiveType) totalIn += amt; else totalOut += amt;
@@ -336,15 +427,13 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         }
 
         if (modalObj.type === 'editGoal') { 
-            if (!newData.goals) newData.goals = {};
-            newData.goals.fire = { target: Number(form.target||0), year: Number(form.year||2040) }; 
+            newData.goals = { ...(data.goals || {}), fire: { target: Number(form.target||0), year: Number(form.year||(currentYear + 15)) } }; 
         } 
         else if (modalObj.type === 'addScenario') { 
-            if (!newData.scenarios) newData.scenarios = [];
-            newData.scenarios.push({ id: generateId(), name: form.name||safeT(t, 'newTargetName', 'Neu'), date: form.date, impact: Number(form.impact||0) }); 
+            newData.scenarios = [...(data.scenarios || []), { id: generateId(), name: form.name||safeT(t, 'newTargetName', 'Neu'), date: form.date, impact: Number(form.impact||0) }]; 
         } 
         else if (modalObj.type === 'addBank') { 
-            newData.banks.push({ id: generateId(), name: form.name || safeT(t, 'newBankName', 'Neue Bank'), type: 'bank', isArchived: false, children: [] }); 
+            newData.banks = [...(data.banks || []), { id: generateId(), name: form.name || safeT(t, 'newBankName', 'Neue Bank'), type: 'bank', isArchived: false, children: [] }]; 
         } 
         else if (modalObj.type === 'addBudget' || modalObj.type === 'editBudget') {
             const group = modalObj.budgetGroup;
@@ -423,20 +512,40 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                             copy.price = Number(form.price);
                         }
 
-                        copy.bookings.push({ 
-                            id: modalObj.item?.id || generateId(), 
-                            date: form.date, 
-                            type: saveType, 
-                            subCategory: saveCat, 
-                            comment: form.comment, 
-                            amount: Number(form.amount || 0), 
-                            shares: saveType === 'Wertanpassung' ? undefined : (form.shares ? Number(form.shares) : undefined), 
-                            price: form.price ? Number(form.price) : undefined, 
-                            fees: form.fees ? Number(form.fees) : undefined, 
-                            taxes: form.taxes ? Number(form.taxes) : undefined, 
-                            bookingExchangeRate: form.bookingExchangeRate ? Number(form.bookingExchangeRate) : 1,
-                            _timestamp: modalObj.item?._timestamp || Date.now()
-                        });
+                        if (saveType === 'Split') {
+                            const sFrom = Math.max(0.0001, parseNum(form.splitFrom) || 1);
+                            const sTo = Math.max(0.0001, parseNum(form.splitTo) || 1);
+                            const sRatio = Number((sTo / sFrom).toFixed(6));
+                            copy.bookings.push({
+                                id: modalObj.item?.id || generateId(),
+                                date: form.date,
+                                type: 'Split',
+                                subCategory: saveCat || (sRatio >= 1 ? safeT(t, 'catStockSplit', 'Aktiensplit') : safeT(t, 'catReverseSplit', 'Reverse-Split')),
+                                comment: form.comment,
+                                amount: 0,
+                                splitFrom: sFrom,
+                                splitTo: sTo,
+                                splitRatio: sRatio,
+                                bookingExchangeRate: 1,
+                                _timestamp: modalObj.item?._timestamp || Date.now()
+                            });
+                        } else {
+                            copy.bookings.push({ 
+                                id: modalObj.item?.id || generateId(), 
+                                date: form.date, 
+                                type: saveType, 
+                                subCategory: saveCat, 
+                                comment: form.comment, 
+                                amount: Number(form.amount || 0), 
+                                shares: saveType === 'Wertanpassung' ? undefined : (form.shares ? Number(form.shares) : undefined), 
+                                price: form.price ? Number(form.price) : undefined, 
+                                fees: form.fees ? Number(form.fees) : undefined, 
+                                taxes: form.taxes ? Number(form.taxes) : undefined, 
+                                bookingExchangeRate: form.bookingExchangeRate ? Number(form.bookingExchangeRate) : 1,
+                                enteredCurrency: isForeignCurrency ? inputCurrencyMode : 'asset',
+                                _timestamp: modalObj.item?._timestamp || Date.now()
+                            });
+                        }
                     } else {
                         if (!copy.balances) copy.balances = [];
                         if (modalObj.item) copy.balances = copy.balances.filter(b=>b.id !== modalObj.item.id);
@@ -535,7 +644,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         if (ac === 'realestate') availableBookingTypes = ['Wertanpassung'];
         else if (ac === 'mortgage') availableBookingTypes = ['Abzahlung', 'Zinszahlung', 'Schulderhöhung'];
         else if (ac === 'credit_card') availableBookingTypes = ['Auszahlung', 'Einzahlung', 'Gebühr', 'Umbuchung'];
-        else if (['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(ac)) availableBookingTypes = ['Kauf', 'Verkauf', 'Dividende', 'Gebühr', 'Wertanpassung'];
+        else if (['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(ac)) availableBookingTypes = ['Kauf', 'Verkauf', 'Dividende', 'Split', 'Gebühr', 'Wertanpassung'];
         else if (['pension_cash', 'pension_3a_cash'].includes(ac)) availableBookingTypes = ['Einzahlung', 'Auszahlung', 'Umbuchung', 'Zinszahlung', 'Gebühr'];
         else if (['managed_fund', 'pension_3a_managed'].includes(ac)) availableBookingTypes = ['Einzahlung', 'Auszahlung', 'Umbuchung', 'Wertanpassung', 'Gebühr'];
     }
@@ -553,18 +662,23 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
     if (modalObj.type === 'printAssetBookings') modalTitle = safeT(t, 'printTitle', 'Journal Drucken');
     if (modalObj.type === 'bulkAction') modalTitle = safeT(t, 'titleBulkAction', 'Massenbearbeitung');
 
-    const recalculateSecurityAmount = (shVal, prVal, feeVal, taxVal, txType) => {
-        if (!['Kauf', 'Verkauf'].includes(txType)) return form.amount;
-        const sh = Number(shVal || 0);
-        const pr = Number(prVal || 0);
-        const fee = Number(feeVal || 0);
-        const tax = Number(taxVal || 0);
-        if (sh > 0 && pr > 0) {
-            const base = sh * pr;
-            const total = txType === 'Kauf' ? (base + fee + tax) : Math.max(0, base - fee - tax);
-            return total.toFixed(2);
+    const recalculateSecurityAmounts = (shVal, prAssetVal, feeAssetVal, taxAssetVal, txType, rate = activeFxRate) => {
+        if (!['Kauf', 'Verkauf'].includes(txType)) {
+            return { amount: form.amount, amountBase: form.amountBase };
         }
-        return form.amount;
+        const sh = parseNum(shVal);
+        const pr = parseNum(prAssetVal);
+        const fee = isNaN(parseNum(feeAssetVal)) ? 0 : parseNum(feeAssetVal);
+        const tax = isNaN(parseNum(taxAssetVal)) ? 0 : parseNum(taxAssetVal);
+        if (!isNaN(sh) && sh > 0 && !isNaN(pr) && pr > 0) {
+            const gross = sh * pr;
+            const totalAsset = txType === 'Kauf' ? (gross + fee + tax) : Math.max(0, gross - fee - tax);
+            return {
+                amount: totalAsset.toFixed(2),
+                amountBase: (totalAsset * rate).toFixed(2)
+            };
+        }
+        return { amount: form.amount, amountBase: form.amountBase };
     };
 
     return (
@@ -616,7 +730,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                       {form.bulkOperation === 'changeComment' && (
                           <div className="animate-fade-in mt-4">
                               <label className="block font-bold mb-2 text-xs uppercase tracking-wider text-gray-500">{safeT(t, 'labelSetNewComment', 'Neuer Kommentar / Tags')}</label>
-                              <input type="text" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-white shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder={safeT(t, 'placeholderTaxExample', '#Steuererklärung2026')} value={form.comment || ''} onChange={e => setForm({...form, comment: e.target.value})} />
+                              <input type="text" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-white shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder={safeT(t, 'placeholderTaxExample', `#Steuererklärung${currentYear}`)} value={form.comment || ''} onChange={e => setForm({...form, comment: e.target.value})} />
                           </div>
                       )}
 
@@ -761,6 +875,12 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                           <option value="EUR">EUR</option>
                                           <option value="USD">USD</option>
                                           <option value="GBP">GBP</option>
+                                          <option value="JPY">JPY</option>
+                                          <option value="CAD">CAD</option>
+                                          <option value="AUD">AUD</option>
+                                          <option value="SEK">SEK</option>
+                                          <option value="NOK">NOK</option>
+                                          <option value="DKK">DKK</option>
                                       </select>
                                   </div>
                               </div>
@@ -808,15 +928,45 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                           <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'labelBalanceDate', 'Datum')}</label>
                           <input type="date" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent tabular-nums" value={form.date} onChange={e=>setForm({...form, date: e.target.value})}/>
                       </div>
-                      <div>
-                          <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'labelAbsoluteBalance', 'Saldo')} ({targetAssetNode?.currency || baseCurrency})</label>
-                          <input type="number" step="any" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent font-bold tabular-nums" value={form.amount} onChange={e=>setForm({...form, amount: e.target.value})}/>
+                      <div className={`grid gap-3 ${isForeignCurrency ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                          <div>
+                              <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'labelAbsoluteBalance', 'Saldo')} ({targetAssetNode?.currency || baseCurrency})</label>
+                              <input
+                                  type="number"
+                                  step="any"
+                                  className={`w-full p-2.5 border rounded-lg dark:bg-slate-800 bg-transparent font-bold tabular-nums ${isForeignCurrency && inputCurrencyMode === 'asset' ? 'border-blue-500 ring-1 ring-blue-400/40' : 'border-gray-300 dark:border-slate-600'}`}
+                                  value={form.amount}
+                                  onChange={e => {
+                                      const val = e.target.value;
+                                      const num = parseNum(val);
+                                      setInputCurrencyMode('asset');
+                                      setForm({ ...form, amount: val, amountBase: !isNaN(num) ? (num * activeFxRate).toFixed(2) : '' });
+                                  }}
+                              />
+                          </div>
+                          {isForeignCurrency && (
+                              <div>
+                                  <label className="block font-bold mb-1 text-xs uppercase text-blue-600 dark:text-blue-400">⇄ {safeT(t, 'labelAbsoluteBalance', 'Saldo')} ({baseCurrency})</label>
+                                  <input
+                                      type="number"
+                                      step="any"
+                                      className={`w-full p-2.5 border rounded-lg bg-blue-50/40 dark:bg-slate-800 font-bold tabular-nums ${inputCurrencyMode === 'base' ? 'border-blue-500 ring-1 ring-blue-400/40' : 'border-blue-200 dark:border-slate-600'}`}
+                                      value={form.amountBase}
+                                      onChange={e => {
+                                          const val = e.target.value;
+                                          const num = parseNum(val);
+                                          setInputCurrencyMode('base');
+                                          setForm({ ...form, amountBase: val, amount: !isNaN(num) ? (num / activeFxRate).toFixed(2) : '' });
+                                      }}
+                                  />
+                              </div>
+                          )}
                       </div>
                       {isForeignCurrency && (
                           <div>
                               <label className="block font-bold mb-1 text-[10px] uppercase text-gray-500">{safeT(t, 'labelExchangeRateDate', 'Kurs')} ({targetAssetNode?.currency} → {baseCurrency})</label>
                               <div className="relative">
-                                 <input type="number" step="0.0001" className="w-full p-2 pr-8 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 bg-white tabular-nums" value={form.bookingExchangeRate} onChange={e=>setForm({...form, bookingExchangeRate: e.target.value})}/>
+                                 <input type="number" step="0.0001" className="w-full p-2 pr-8 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 bg-white tabular-nums" value={form.bookingExchangeRate} onChange={e=>applyFxRateChange(e.target.value)}/>
                                  <button type="button" onMouseDown={(e) => { e.preventDefault(); }} onClick={() => fetchHistoricalRate(true)} className={`absolute right-2 top-1/2 -translate-y-1/2 text-blue-500 hover:text-blue-700 transition-colors ${isFetchingFx ? 'animate-spin text-gray-400' : ''}`} title={safeT(t, 'titleUpdateRate', "Kurs ermitteln")}>
                                      <Icon name="RefreshCw" size={14} />
                                  </button>
@@ -825,7 +975,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                   {!isFetchingFx && suggestedFxRate !== null && suggestedFxRate !== Number(form.bookingExchangeRate) && (
                                       <button 
                                           type="button" 
-                                          onClick={() => setForm({...form, bookingExchangeRate: suggestedFxRate})}
+                                          onClick={() => applyFxRateChange(suggestedFxRate)}
                                           className="text-[10px] text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-medium flex items-center gap-1 transition-colors"
                                       >
                                           <Icon name="Download" size={10} />
@@ -864,9 +1014,10 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                           <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'entryType', 'Typ')}</label>
                           <select className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent" value={form.type} onChange={e=>setForm({...form, type: e.target.value, subCategory: ''})}>
                               {availableBookingTypes.map(tOption => {
-                                  const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
+                                  const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Split': 'typeSplit', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
                                   const translationKey = typeMap[tOption] || tOption;
                                   let label = safeT(t, translationKey, tOption);
+                                  if (tOption === 'Split') label = `${label} (z.B. 1:4 / 10:1)`;
                                   if (isCreditCardAsset && tOption === 'Auszahlung') label = `${label} (Kartenbelastung)`;
                                   if (isCreditCardAsset && tOption === 'Einzahlung') label = `${label} (Abrechnung ausgleichen)`;
                                   return <option key={tOption} value={tOption}>{label}</option>;
@@ -874,15 +1025,160 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                           </select>
                       </div>
 
-                      {!(isSecurities && form.type === 'Wertanpassung') && (
-                          <div>
-                              <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'amount', 'Betrag')} ({targetAssetNode?.currency || baseCurrency})</label>
-                              <input type="number" step="any" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent font-bold tabular-nums" value={form.amount} onChange={e=>setForm({...form, amount: e.target.value})}/>
+                      {/* FREMDWÄHRUNG ↔ APP-WÄHRUNG SCHNELLUMSCHALTER (RC6) */}
+                      {isForeignCurrency && form.type !== 'Split' && (
+                          <div className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-1.5 font-bold text-blue-800 dark:text-blue-300">
+                                  <Icon name="Globe" size={13} />
+                                  <span>{safeT(t, 'labelDualCurrencyMode', 'Auto-Umrechnung')}:</span>
+                              </div>
+                              <div className="flex items-center bg-white dark:bg-slate-900 rounded-lg p-0.5 border border-blue-200 dark:border-slate-700 font-bold text-[11px]">
+                                  <button
+                                      type="button"
+                                      onClick={() => setInputCurrencyMode('asset')}
+                                      className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${inputCurrencyMode === 'asset' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                                  >
+                                      {targetAssetNode.currency}
+                                  </button>
+                                  <span className="px-1 text-gray-400">⇄</span>
+                                  <button
+                                      type="button"
+                                      onClick={() => setInputCurrencyMode('base')}
+                                      className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${inputCurrencyMode === 'base' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                                  >
+                                      {baseCurrency} ({safeT(t, 'labelAppCurrency', 'App')})
+                                  </button>
+                              </div>
+                              <div className="w-full text-[10px] font-mono text-blue-700/80 dark:text-blue-300/80 flex justify-between">
+                                  <span>1 {targetAssetNode.currency} = {activeFxRate.toFixed(4)} {baseCurrency}</span>
+                                  <span>1 {baseCurrency} = {(1 / activeFxRate).toFixed(4)} {targetAssetNode.currency}</span>
+                              </div>
                           </div>
                       )}
 
-                      {isSecurities && (
-                          <div className={`grid gap-3 mt-3 ${form.type === 'Wertanpassung' ? 'grid-cols-1 bg-emerald-50/50 dark:bg-emerald-900/20 p-4 border border-emerald-200 dark:border-emerald-800/50 rounded-xl' : 'grid-cols-2'}`}>
+                      {/* AKTIENSPLIT-KONFIGURATION (RC6) */}
+                      {isSecurities && form.type === 'Split' && (() => {
+                          const sFrom = Math.max(0.0001, parseNum(form.splitFrom) || 1);
+                          const sTo = Math.max(0.0001, parseNum(form.splitTo) || 1);
+                          const sRatio = sTo / sFrom;
+                          const projectedShares = currentSh * sRatio;
+                          const projectedPrice = currentPr > 0 ? (currentPr / sRatio) : 0;
+                          const presets = [
+                              { label: '1 : 2', from: 1, to: 2 },
+                              { label: '1 : 4', from: 1, to: 4 },
+                              { label: '1 : 5', from: 1, to: 5 },
+                              { label: '1 : 10', from: 1, to: 10 },
+                              { label: '10 : 1 (Rev)', from: 10, to: 1 }
+                          ];
+                          return (
+                              <div className="p-4 rounded-xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800/60 space-y-3">
+                                  <div className="flex items-center justify-between">
+                                      <span className="text-xs font-black uppercase tracking-wider text-violet-800 dark:text-violet-300 flex items-center gap-1.5">
+                                          <Icon name="GitMerge" size={14} /> {safeT(t, 'titleStockSplit', 'Aktiensplit (Alt : Neu)')}
+                                      </span>
+                                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-violet-200/80 dark:bg-violet-900/60 text-violet-900 dark:text-violet-200">
+                                          {sRatio >= 1 ? `×${sRatio.toFixed(4)}` : `÷${(1 / sRatio).toFixed(4)}`}
+                                      </span>
+                                  </div>
+
+                                  <div className="flex flex-wrap gap-1.5">
+                                      {presets.map(p => (
+                                          <button
+                                              key={p.label}
+                                              type="button"
+                                              onClick={() => setForm({ ...form, splitFrom: p.from, splitTo: p.to })}
+                                              className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${Number(form.splitFrom) === p.from && Number(form.splitTo) === p.to ? 'bg-violet-600 text-white border-violet-600' : 'bg-white dark:bg-slate-900 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800 hover:border-violet-400'}`}
+                                          >
+                                              {p.label}
+                                          </button>
+                                      ))}
+                                  </div>
+
+                                  <div className="grid grid-cols-5 gap-2 items-end">
+                                      <div className="col-span-2">
+                                          <label className="block font-bold mb-1 text-[10px] uppercase text-violet-700 dark:text-violet-300">{safeT(t, 'labelSplitFrom', 'Alt (Vorher)')}</label>
+                                          <input
+                                              type="number"
+                                              step="any"
+                                              min="0.0001"
+                                              className="w-full p-2 border border-violet-300 dark:border-violet-700 rounded-lg bg-white dark:bg-slate-900 font-mono font-bold text-center tabular-nums"
+                                              value={form.splitFrom}
+                                              onChange={e => setForm({ ...form, splitFrom: e.target.value })}
+                                          />
+                                      </div>
+                                      <div className="text-center font-black text-lg text-violet-500 pb-2">→</div>
+                                      <div className="col-span-2">
+                                          <label className="block font-bold mb-1 text-[10px] uppercase text-violet-700 dark:text-violet-300">{safeT(t, 'labelSplitTo', 'Neu (Nachher)')}</label>
+                                          <input
+                                              type="number"
+                                              step="any"
+                                              min="0.0001"
+                                              className="w-full p-2 border border-violet-300 dark:border-violet-700 rounded-lg bg-white dark:bg-slate-900 font-mono font-bold text-center tabular-nums"
+                                              value={form.splitTo}
+                                              onChange={e => setForm({ ...form, splitTo: e.target.value })}
+                                          />
+                                      </div>
+                                  </div>
+
+                                  <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-violet-200/70 dark:border-violet-800/50 text-[11px] space-y-1 font-mono">
+                                      <div className="flex justify-between">
+                                          <span className="text-gray-500 font-sans">{safeT(t, 'shares', 'Stücke')}:</span>
+                                          <span className="font-bold text-slate-800 dark:text-slate-100">
+                                              {currentSh.toLocaleString('de-CH', { maximumFractionDigits: 4 })} → <span className="text-violet-600 dark:text-violet-400">{projectedShares.toLocaleString('de-CH', { maximumFractionDigits: 4 })}</span> {safeT(t, 'labelPcs', 'Stk.')}
+                                          </span>
+                                      </div>
+                                      {currentPr > 0 && (
+                                          <div className="flex justify-between">
+                                              <span className="text-gray-500 font-sans">{safeT(t, 'labelMarketPrice', 'Börsenkurs')}:</span>
+                                              <span className="font-bold text-slate-800 dark:text-slate-100">
+                                                  {currentPr.toFixed(2)} → <span className="text-violet-600 dark:text-violet-400">{projectedPrice.toFixed(2)}</span> {targetAssetNode?.currency}
+                                              </span>
+                                          </div>
+                                      )}
+                                  </div>
+                              </div>
+                          );
+                      })()}
+
+                      {!(isSecurities && (form.type === 'Wertanpassung' || form.type === 'Split')) && (
+                          <div className={`grid gap-3 ${isForeignCurrency ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                              <div>
+                                  <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'amount', 'Betrag')} ({targetAssetNode?.currency || baseCurrency})</label>
+                                  <input
+                                      type="number"
+                                      step="any"
+                                      className={`w-full p-2.5 border rounded-lg dark:bg-slate-800 bg-transparent font-bold tabular-nums ${isForeignCurrency && inputCurrencyMode === 'asset' ? 'border-blue-500 ring-1 ring-blue-400/40' : 'border-gray-300 dark:border-slate-600'}`}
+                                      value={form.amount}
+                                      onChange={e => {
+                                          const val = e.target.value;
+                                          const num = parseNum(val);
+                                          setInputCurrencyMode('asset');
+                                          setForm({ ...form, amount: val, amountBase: !isNaN(num) ? (num * activeFxRate).toFixed(2) : '' });
+                                      }}
+                                  />
+                              </div>
+                              {isForeignCurrency && (
+                                  <div>
+                                      <label className="block font-bold mb-1 text-xs uppercase text-blue-600 dark:text-blue-400">⇄ {safeT(t, 'amount', 'Betrag')} ({baseCurrency})</label>
+                                      <input
+                                          type="number"
+                                          step="any"
+                                          className={`w-full p-2.5 border rounded-lg bg-blue-50/40 dark:bg-slate-800 font-bold tabular-nums ${inputCurrencyMode === 'base' ? 'border-blue-500 ring-1 ring-blue-400/40' : 'border-blue-200 dark:border-slate-600'}`}
+                                          value={form.amountBase}
+                                          onChange={e => {
+                                              const val = e.target.value;
+                                              const num = parseNum(val);
+                                              setInputCurrencyMode('base');
+                                              setForm({ ...form, amountBase: val, amount: !isNaN(num) ? (num / activeFxRate).toFixed(2) : '' });
+                                          }}
+                                      />
+                                  </div>
+                              )}
+                          </div>
+                      )}
+
+                      {isSecurities && form.type !== 'Split' && (
+                          <div className={`space-y-3 mt-3 ${form.type === 'Wertanpassung' ? 'bg-emerald-50/50 dark:bg-emerald-900/20 p-4 border border-emerald-200 dark:border-emerald-800/50 rounded-xl' : ''}`}>
                               
                               {['Kauf', 'Verkauf'].includes(form.type) && (
                                   <div>
@@ -894,64 +1190,122 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                           value={form.shares || ''} 
                                           onChange={e => { 
                                               const sh = e.target.value; 
-                                              const newAmt = recalculateSecurityAmount(sh, form.price, form.fees, form.taxes, form.type);
-                                              setForm({ ...form, shares: sh, amount: newAmt }); 
+                                              const res = recalculateSecurityAmounts(sh, form.price, form.fees, form.taxes, form.type);
+                                              setForm({ ...form, shares: sh, amount: res.amount, amountBase: res.amountBase }); 
                                           }}
                                       />
                                   </div>
                               )}
                               
-                              <div className={['Kauf', 'Verkauf'].includes(form.type) ? "" : "col-span-2"}>
-                                  <label className={`block font-bold mb-1 text-xs uppercase ${form.type === 'Wertanpassung' ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-500'}`}>
-                                      {form.type === 'Wertanpassung' ? safeT(t, 'labelNewMarketPrice', 'Neuer Börsenkurs') : safeT(t, 'labelMarketPriceOpt', 'Börsenkurs (Optional)')}
-                                  </label>
-                                  <input 
-                                      type="number" 
-                                      step="any" 
-                                      className={`w-full p-2.5 border rounded-lg dark:bg-slate-800 bg-transparent tabular-nums ${form.type === 'Wertanpassung' ? 'border-emerald-300 dark:border-emerald-700 focus:ring-emerald-500' : 'border-gray-300 dark:border-slate-600'}`} 
-                                      placeholder={currentPr ? `${safeT(t, 'labelUntilNow', 'Bisher:')} ${currentPr}` : ''}
-                                      value={form.price || ''} 
-                                      onChange={e => { 
-                                          const pr = e.target.value; 
-                                          const newAmt = form.type === 'Wertanpassung' ? 0 : recalculateSecurityAmount(form.shares, pr, form.fees, form.taxes, form.type);
-                                          setForm({ ...form, price: pr, amount: newAmt }); 
-                                      }}
-                                  />
+                              <div className={`grid gap-3 ${isForeignCurrency ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                                  <div>
+                                      <label className={`block font-bold mb-1 text-xs uppercase ${form.type === 'Wertanpassung' ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-500'}`}>
+                                          {form.type === 'Wertanpassung' ? safeT(t, 'labelNewMarketPrice', 'Neuer Kurs') : safeT(t, 'labelMarketPriceOpt', 'Kurs (Opt.)')} ({targetAssetNode?.currency})
+                                      </label>
+                                      <input 
+                                          type="number" 
+                                          step="any" 
+                                          className={`w-full p-2.5 border rounded-lg dark:bg-slate-800 bg-transparent tabular-nums ${form.type === 'Wertanpassung' ? 'border-emerald-300 dark:border-emerald-700 focus:ring-emerald-500' : (isForeignCurrency && inputCurrencyMode === 'asset' ? 'border-blue-500' : 'border-gray-300 dark:border-slate-600')}`} 
+                                          placeholder={currentPr ? `${safeT(t, 'labelUntilNow', 'Bisher:')} ${currentPr}` : ''}
+                                          value={form.price || ''} 
+                                          onChange={e => { 
+                                              const pr = e.target.value; 
+                                              const prNum = parseNum(pr);
+                                              setInputCurrencyMode('asset');
+                                              const prBase = !isNaN(prNum) ? (prNum * activeFxRate).toFixed(4) : '';
+                                              const res = form.type === 'Wertanpassung' ? { amount: 0, amountBase: '0.00' } : recalculateSecurityAmounts(form.shares, pr, form.fees, form.taxes, form.type);
+                                              setForm({ ...form, price: pr, priceBase: prBase, amount: res.amount, amountBase: res.amountBase }); 
+                                          }}
+                                      />
+                                  </div>
+
+                                  {isForeignCurrency && (
+                                      <div>
+                                          <label className="block font-bold mb-1 text-xs uppercase text-blue-600 dark:text-blue-400">
+                                              ⇄ {safeT(t, 'labelMarketPrice', 'Kurs')} ({baseCurrency})
+                                          </label>
+                                          <input 
+                                              type="number" 
+                                              step="any" 
+                                              className={`w-full p-2.5 border rounded-lg bg-blue-50/40 dark:bg-slate-800 tabular-nums ${inputCurrencyMode === 'base' ? 'border-blue-500 ring-1 ring-blue-400/40' : 'border-blue-200 dark:border-slate-600'}`} 
+                                              placeholder={currentPr ? `≈ ${(currentPr * activeFxRate).toFixed(2)}` : ''}
+                                              value={form.priceBase || ''} 
+                                              onChange={e => { 
+                                                  const prB = e.target.value; 
+                                                  const prBNum = parseNum(prB);
+                                                  setInputCurrencyMode('base');
+                                                  const prAsset = !isNaN(prBNum) ? (prBNum / activeFxRate).toFixed(4) : '';
+                                                  const res = form.type === 'Wertanpassung' ? { amount: 0, amountBase: '0.00' } : recalculateSecurityAmounts(form.shares, prAsset, form.fees, form.taxes, form.type);
+                                                  setForm({ ...form, priceBase: prB, price: prAsset, amount: res.amount, amountBase: res.amountBase }); 
+                                              }}
+                                          />
+                                      </div>
+                                  )}
                               </div>
 
                               {['Kauf', 'Verkauf'].includes(form.type) && (
-                                  <>
+                                  <div className="grid grid-cols-2 gap-3">
                                       <div>
-                                          <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'fees', 'Gebühren (Opt.)')}</label>
+                                          <label className="block font-bold mb-1 text-xs uppercase text-gray-500">
+                                              {safeT(t, 'fees', 'Gebühren')} ({isForeignCurrency && inputCurrencyMode === 'base' ? baseCurrency : (targetAssetNode?.currency || baseCurrency)})
+                                          </label>
                                           <input 
                                               type="number" 
                                               step="any" 
                                               className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent tabular-nums text-xs" 
                                               placeholder="0.00"
-                                              value={form.fees || ''} 
+                                              value={isForeignCurrency && inputCurrencyMode === 'base' ? (form.feesBase || '') : (form.fees || '')} 
                                               onChange={e => {
-                                                  const f = e.target.value;
-                                                  const newAmt = recalculateSecurityAmount(form.shares, form.price, f, form.taxes, form.type);
-                                                  setForm({ ...form, fees: f, amount: newAmt });
+                                                  const rawVal = e.target.value;
+                                                  const num = parseNum(rawVal);
+                                                  if (isForeignCurrency && inputCurrencyMode === 'base') {
+                                                      const fAsset = !isNaN(num) ? (num / activeFxRate).toFixed(2) : '';
+                                                      const res = recalculateSecurityAmounts(form.shares, form.price, fAsset, form.taxes, form.type);
+                                                      setForm({ ...form, feesBase: rawVal, fees: fAsset, amount: res.amount, amountBase: res.amountBase });
+                                                  } else {
+                                                      const fBase = !isNaN(num) ? (num * activeFxRate).toFixed(2) : '';
+                                                      const res = recalculateSecurityAmounts(form.shares, form.price, rawVal, form.taxes, form.type);
+                                                      setForm({ ...form, fees: rawVal, feesBase: fBase, amount: res.amount, amountBase: res.amountBase });
+                                                  }
                                               }}
                                           />
+                                          {isForeignCurrency && (form.fees || form.feesBase) && (
+                                              <div className="text-[10px] font-mono text-gray-400 mt-0.5">
+                                                  ≈ {inputCurrencyMode === 'base' ? `${form.fees || '0.00'} ${targetAssetNode.currency}` : `${form.feesBase || '0.00'} ${baseCurrency}`}
+                                              </div>
+                                          )}
                                       </div>
                                       <div>
-                                          <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'taxes', 'Steuern/Stempel (Opt.)')}</label>
+                                          <label className="block font-bold mb-1 text-xs uppercase text-gray-500">
+                                              {safeT(t, 'taxes', 'Steuern/Stempel')} ({isForeignCurrency && inputCurrencyMode === 'base' ? baseCurrency : (targetAssetNode?.currency || baseCurrency)})
+                                          </label>
                                           <input 
                                               type="number" 
                                               step="any" 
                                               className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent tabular-nums text-xs" 
                                               placeholder="0.00"
-                                              value={form.taxes || ''} 
+                                              value={isForeignCurrency && inputCurrencyMode === 'base' ? (form.taxesBase || '') : (form.taxes || '')} 
                                               onChange={e => {
-                                                  const tx = e.target.value;
-                                                  const newAmt = recalculateSecurityAmount(form.shares, form.price, form.fees, tx, form.type);
-                                                  setForm({ ...form, taxes: tx, amount: newAmt });
+                                                  const rawVal = e.target.value;
+                                                  const num = parseNum(rawVal);
+                                                  if (isForeignCurrency && inputCurrencyMode === 'base') {
+                                                      const txAsset = !isNaN(num) ? (num / activeFxRate).toFixed(2) : '';
+                                                      const res = recalculateSecurityAmounts(form.shares, form.price, form.fees, txAsset, form.type);
+                                                      setForm({ ...form, taxesBase: rawVal, taxes: txAsset, amount: res.amount, amountBase: res.amountBase });
+                                                  } else {
+                                                      const txBase = !isNaN(num) ? (num * activeFxRate).toFixed(2) : '';
+                                                      const res = recalculateSecurityAmounts(form.shares, form.price, form.fees, rawVal, form.type);
+                                                      setForm({ ...form, taxes: rawVal, taxesBase: txBase, amount: res.amount, amountBase: res.amountBase });
+                                                  }
                                               }}
                                           />
+                                          {isForeignCurrency && (form.taxes || form.taxesBase) && (
+                                              <div className="text-[10px] font-mono text-gray-400 mt-0.5">
+                                                  ≈ {inputCurrencyMode === 'base' ? `${form.taxes || '0.00'} ${targetAssetNode.currency}` : `${form.taxesBase || '0.00'} ${baseCurrency}`}
+                                              </div>
+                                          )}
                                       </div>
-                                  </>
+                                  </div>
                               )}
 
                               {form.type === 'Wertanpassung' && (
@@ -1003,14 +1357,14 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                       
                       <div>
                           <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'comment', 'Kommentar / Tags')}</label>
-                          <input type="text" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent" placeholder={safeT(t, 'placeholderTaxExample', '#Steuern2026 oder Notiz...')} value={form.comment || ''} onChange={e=>setForm({...form, comment: e.target.value})}/>
+                          <input type="text" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent" placeholder={safeT(t, 'placeholderTaxExample', `#Steuern${currentYear} oder Notiz...`)} value={form.comment || ''} onChange={e=>setForm({...form, comment: e.target.value})}/>
                       </div>
 
-                      {isForeignCurrency && (
+                      {isForeignCurrency && form.type !== 'Split' && (
                           <div>
                               <label className="block font-bold mb-1 text-[10px] uppercase text-gray-500">{safeT(t, 'labelExchangeRateDate', 'Wechselkurs')} ({targetAssetNode?.currency} → {baseCurrency})</label>
                               <div className="relative">
-                                 <input type="number" step="0.0001" className="w-full p-2 pr-8 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 bg-white tabular-nums" value={form.bookingExchangeRate} onChange={e=>setForm({...form, bookingExchangeRate: e.target.value})}/>
+                                 <input type="number" step="0.0001" className="w-full p-2 pr-8 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 bg-white tabular-nums" value={form.bookingExchangeRate} onChange={e=>applyFxRateChange(e.target.value)}/>
                                  <button type="button" onMouseDown={(e) => { e.preventDefault(); }} onClick={() => fetchHistoricalRate(true)} className={`absolute right-2 top-1/2 -translate-y-1/2 text-blue-500 hover:text-blue-700 transition-colors ${isFetchingFx ? 'animate-spin text-gray-400' : ''}`} title={safeT(t, 'titleUpdateRate', "Kurs ermitteln")}>
                                      <Icon name="RefreshCw" size={14} />
                                  </button>
@@ -1020,7 +1374,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                   {!isFetchingFx && suggestedFxRate !== null && suggestedFxRate !== Number(form.bookingExchangeRate) && (
                                       <button 
                                           type="button" 
-                                          onClick={() => setForm({...form, bookingExchangeRate: suggestedFxRate})}
+                                          onClick={() => applyFxRateChange(suggestedFxRate)}
                                           className="text-[10px] text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-medium flex items-center gap-1 transition-colors"
                                       >
                                           <Icon name="Download" size={10} />

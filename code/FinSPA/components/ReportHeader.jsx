@@ -9,6 +9,7 @@ const ReportHeader = ({
     iconName, 
     iconColor = "text-blue-600 dark:text-blue-400",
     iconBg = "bg-blue-100 dark:bg-blue-900/30",
+    t,
     children 
 }) => {
   return (
@@ -23,7 +24,7 @@ const ReportHeader = ({
              <button 
                 onClick={() => setIsTreeVisible(true)} 
                 className="hidden md:flex mt-1.5 shrink-0 p-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl shadow-sm hover:shadow-md hover:border-blue-300 dark:hover:border-blue-600 transition-all group print-hide cursor-pointer"
-                title="Seitenleiste einblenden"
+                title={t && t('titleShowTree') !== 'titleShowTree' ? t('titleShowTree') : "Seitenleiste einblenden"}
              >
                  <Icon name="ChevronRight" size={20} className="text-gray-400 group-hover:text-blue-500 transition-colors" />
              </button>

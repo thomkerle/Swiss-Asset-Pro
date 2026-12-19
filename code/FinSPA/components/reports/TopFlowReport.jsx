@@ -14,19 +14,44 @@ const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+
 const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const reportRef = useRef(null);
   const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
 
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState('abs'); // 'abs' | 'pct'
+  const locale = getActiveLocale(data);
+  const safeFrom = dateRange?.from || `${new Date().getFullYear() - 1}-01-01`;
+  const safeTo = dateRange?.to || getLocalTodayStr();
 
   const repTitle = safeT(t, 'repTopFlowTitle', "Top Gewinner & Verlierer");
   const repSub = safeT(t, 'repTopFlowSub', "Absolute und relative Wertveränderung je Asset");
 
   const getAcName = (ac) => {
     const map = { 
-      cash: safeT(t, 'acCashLong', 'Konto / Liquidität'), 
+      cash: safeT(t, 'acCashLong', 'Konto / Liquidität'),
+      credit_card: safeT(t, 'acCreditCard', 'Kreditkarte'),
+      pension_fund: safeT(t, 'acPensionFund', 'Vorsorgefonds'), 
       fund: safeT(t, 'acFundLong', 'Fonds / ETFs'), 
       stock: safeT(t, 'acStockLong', 'Aktie'), 
       crypto: safeT(t, 'acCryptoLong', 'Krypto'), 
@@ -58,8 +83,8 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
       const classMap = {};
 
       let calcFlows = (activeAssets || []).map(a => {
-          const s = getAssetValueAtDate(a, dateRange?.from || '2000-01-01');
-          const e = getAssetValueAtDate(a, dateRange?.to || new Date().toISOString().split('T')[0]);
+          const s = getAssetValueAtDate(a, safeFrom, activeAssets, baseCur);
+          const e = getAssetValueAtDate(a, safeTo, activeAssets, baseCur);
           const diff = e - s;
           const pct = s > 0 ? (diff / s) * 100 : (e > 0 ? 100 : 0);
           
@@ -108,7 +133,7 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
           profitFactor: pf,
           classFlows: cFlowsArray
       };
-  }, [activeAssets, dateRange, t]);
+  }, [activeAssets, safeFrom, safeTo, baseCur, t]);
 
   const topSplitFlows = useMemo(() => {
       const topWins = winners.slice(0, 5);
@@ -125,13 +150,16 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
           const q = searchQuery.toLowerCase();
           list = list.filter(f => f.name.toLowerCase().includes(q) || getAcName(f.class).toLowerCase().includes(q));
       }
+      if (sortMode === 'pct') {
+          return [...list].sort((a, b) => b.pct - a.pct);
+      }
       return list;
-  }, [flows, winners, losers, activeTab, searchQuery]);
+  }, [flows, winners, losers, activeTab, searchQuery, sortMode]);
 
   useEffect(() => {
     const buildReportData = async () => {
-        const startDateStr = new Date(dateRange.from).toLocaleDateString('de-CH');
-        const endDateStr = new Date(dateRange.to).toLocaleDateString('de-CH');
+        const startDateStr = formatIsoDate(safeFrom, locale);
+        const endDateStr = formatIsoDate(safeTo, locale);
 
         const kpis = [
             { label: safeT(t, 'kpiTopPerformerGain', 'Top Performer (Gewinn)'), value: topWinner ? topWinner.name : '-', sub: topWinner ? `+${fCur(topWinner.diff)} (+${topWinner.pct.toFixed(1)}%)` : '-', color: '#10b981' },
@@ -150,7 +178,7 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
             safeT(t, 'category', 'Kategorie'),
             safeT(t, 'startValue', 'Startwert'),
             safeT(t, 'endValue', 'Endwert'),
-            safeT(t, 'colChangeCurrency', 'Delta (CHF)').replace('{cur}', 'CHF'),
+            safeT(t, 'colChangeCurrency', `Delta (${baseCur})`).replace('{cur}', baseCur),
             safeT(t, 'kpiSavingsRate', 'Performance (%)')
         ];
 
@@ -173,7 +201,7 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
 
         await PdfToolkit.exportReport({
           title: repTitle,
-          subtitle: `${repSub} (${new Date(dateRange.from).toLocaleDateString('de-CH')} ${safeT(t, 'wordTo', 'bis')} ${new Date(dateRange.to).toLocaleDateString('de-CH')})`,
+          subtitle: `${repSub} (${formatIsoDate(safeFrom, locale)} ${safeT(t, 'wordTo', 'bis')} ${formatIsoDate(safeTo, locale)})`,
           tableHeaders,
           tableBody,
           colWidthsPct: [0.30, 0.18, 0.13, 0.13, 0.13, 0.13],
@@ -194,7 +222,7 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                 resolve({
                     order: 14, 
                     title: repTitle,
-                    subtitle: `${new Date(dateRange.from).toLocaleDateString('de-CH')} ${safeT(t, 'wordTo', 'bis')} ${new Date(dateRange.to).toLocaleDateString('de-CH')}`,
+                    subtitle: `${formatIsoDate(safeFrom, locale)} ${safeT(t, 'wordTo', 'bis')} ${formatIsoDate(safeTo, locale)}`,
                     tableHeaders,
                     tableBody,
                     colWidthsPct: [0.30, 0.18, 0.13, 0.13, 0.13, 0.13],
@@ -233,7 +261,6 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
     );
   }
 
-  const baseCur = data?.settings?.baseCurrency || 'CHF';
   const topWinnersChartTitle = safeT(t, 'titleTopWinnersVsLosersChart', 'Top Gewinner & Verlierer ({cur})').replace('{cur}', baseCur);
   const topWinnersPdfTitle = safeT(t, 'titleTopWinnersVsLosersPdf', 'Top Gewinner vs. Verlierer ({cur})').replace('{cur}', baseCur);
 
@@ -412,6 +439,14 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                       </button>
                   </div>
 
+                  <button
+                      type="button"
+                      onClick={() => setSortMode(prev => prev === 'abs' ? 'pct' : 'abs')}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-blue-400 cursor-pointer transition-colors"
+                      title={safeT(t, 'titleToggleSortAbsPct', 'Sortierung zwischen absolutem Delta und relativer Performance (%) wechseln')}
+                  >
+                      {sortMode === 'abs' ? `${baseCur} ↓` : '% ↓'}
+                  </button>
                   <div className="relative w-full sm:w-48">
                       <input 
                           type="text" 

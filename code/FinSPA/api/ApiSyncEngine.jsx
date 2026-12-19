@@ -1,4 +1,9 @@
-// ApiSyncEngine.jsx
+// ApiSyncEngine.jsx (RC6: Dual-FX-Helper & Corporate Splits Support)
+const getLocalTodayStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 const ApiSyncEngine = {
     fetchHybrid: async (url) => {
         const isElectron = typeof navigator !== 'undefined' && navigator.userAgent.toLowerCase().includes('electron');
@@ -25,7 +30,7 @@ const ApiSyncEngine = {
     fetchCached: async (url, ttlMinutes = 15) => {
         // Generiert einen sicheren, URL-basierten Cache-Key
         const cacheKey = 'finspa_api_' + url.replace(/[^a-zA-Z0-9]/g, '_');
-        const cachedStr = localStorage.getItem(cacheKey);
+        const cachedStr = typeof localStorage !== 'undefined' ? localStorage.getItem(cacheKey) : null;
         
         if (cachedStr) {
             try {
@@ -40,7 +45,7 @@ const ApiSyncEngine = {
         // Cache abgelaufen oder nicht vorhanden -> Neu laden
         const data = await ApiSyncEngine.fetchHybrid(url);
         try {
-            localStorage.setItem(cacheKey, JSON.stringify({ timestamp: Date.now(), data }));
+            if (typeof localStorage !== 'undefined') localStorage.setItem(cacheKey, JSON.stringify({ timestamp: Date.now(), data }));
         } catch(e) {
             console.warn("LocalStorage Limit erreicht, Caching übersprungen.");
         }
@@ -65,7 +70,7 @@ const ApiSyncEngine = {
 
         let price = 0;
         let provider = '';
-        let apiDate = new Date().toISOString().split('T')[0];
+        let apiDate = getLocalTodayStr();
 
         try {
             if (!ticker && isin && finKeys.eodhd) {
@@ -92,7 +97,7 @@ const ApiSyncEngine = {
                     if (rtJson && rtJson.close !== undefined && rtJson.close !== 'NA' && Number(rtJson.close) > 0) {
                         price = Number(rtJson.close);
                         provider = 'EODHD (Live)';
-                        apiDate = new Date().toISOString().split('T')[0];
+                        apiDate = getLocalTodayStr();
                     } else {
                         // 2. Fallback auf End of Day (TTL: 12 Stunden)
                         const json = await ApiSyncEngine.fetchCached(`https://eodhd.com/api/eod/${ticker}?api_token=${finKeys.eodhd}&fmt=json`, 12 * 60);
@@ -209,6 +214,57 @@ const ApiSyncEngine = {
             }
         }
         return null;
+    },
+
+    // --- RC6: Bidirektionaler FX-Kursabruf (Fremdwährung <-> App-Währung) ---
+    fetchFxRate: async ({ fromCurrency, toCurrency, date = null }) => {
+        if (!fromCurrency || !toCurrency || fromCurrency === toCurrency) return 1;
+        const todayStr = getLocalTodayStr();
+        const endpointDate = (!date || date > todayStr) ? 'latest' : date;
+
+        const urls = [
+            `https://api.frankfurter.dev/v1/${endpointDate}?base=${encodeURIComponent(fromCurrency)}&symbols=${encodeURIComponent(toCurrency)}`,
+            `https://api.frankfurter.app/${endpointDate}?base=${encodeURIComponent(fromCurrency)}&symbols=${encodeURIComponent(toCurrency)}`
+        ];
+        if (endpointDate !== 'latest') {
+            urls.push(`https://api.frankfurter.dev/v1/latest?base=${encodeURIComponent(fromCurrency)}&symbols=${encodeURIComponent(toCurrency)}`);
+        }
+
+        for (const u of urls) {
+            try {
+                const json = await ApiSyncEngine.fetchCached(u, 12 * 60);
+                if (json?.rates?.[toCurrency]) {
+                    return Number(json.rates[toCurrency]);
+                }
+            } catch (e) {}
+        }
+        return null;
+    },
+
+    // --- RC6: Historische Aktiensplits über EODHD abrufen ---
+    fetchSplits: async ({ ticker, finKeys, fromDate = '2000-01-01' }) => {
+        if (!ticker || !finKeys?.eodhd) return [];
+        const url = `https://eodhd.com/api/splits/${encodeURIComponent(ticker)}?from=${encodeURIComponent(fromDate)}&api_token=${finKeys.eodhd}&fmt=json`;
+        try {
+            const json = await ApiSyncEngine.fetchCached(url, 24 * 60);
+            if (!Array.isArray(json)) return [];
+            return json.map(item => {
+                // EODHD Format: { date: '2024-06-10', split: '10.000000/1.000000' } (Neu/Alt)
+                const parts = String(item.split || '1/1').split('/').map(Number);
+                const splitTo = parts[0] > 0 ? parts[0] : 1;
+                const splitFrom = parts[1] > 0 ? parts[1] : 1;
+                return {
+                    date: item.date,
+                    splitFrom,
+                    splitTo,
+                    splitRatio: Number((splitTo / splitFrom).toFixed(6)),
+                    rawSplit: item.split
+                };
+            }).filter(s => s.date && s.splitRatio > 0 && Math.abs(s.splitRatio - 1) > 1e-6);
+        } catch (e) {
+            console.warn("EODHD Splits Fetch Error:", e);
+            return [];
+        }
     }
 };
 

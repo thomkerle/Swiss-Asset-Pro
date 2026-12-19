@@ -844,6 +844,17 @@ window.FinSPA_API = {
         return this.getAllAssets(customData).filter(a => this._isAssetLiquid(a));
     },
 
+    getPinnedAssets: function(customData) {
+        return this.getAllAssets(customData)
+            .filter(a => Boolean(a.isPinned))
+            .sort((a, b) => {
+                const ordA = typeof a.pinOrder === 'number' ? a.pinOrder : 999999;
+                const ordB = typeof b.pinOrder === 'number' ? b.pinOrder : 999999;
+                if (ordA !== ordB) return ordA - ordB;
+                return String(a.name || '').localeCompare(String(b.name || ''));
+            });
+    },
+
     getAssetsByBank: function(bankNameOrId, customData) {
         const self = this;
         return this.getAllAssets(customData).filter(a =>
@@ -1243,7 +1254,25 @@ window.FinSPA_API = {
         const estimatedAnnualPension3b = p3bValue * 0.04;
         const estimatedAnnualLiquidDrawdown = liquidValue * 0.04;
 
+        const dObj = customData || this._getData();
+        const yrNum = Number(curYear) || new Date().getFullYear();
+        const empStatus = dObj?.settings?.employmentStatus || 'employed';
+        const netInc = Number(dObj?.settings?.annualNetIncome || 0);
+        const bsvBounds = yrNum >= 2027 ? { small: 7373, large: 36864 }
+            : (yrNum >= 2025 ? { small: 7258, large: 36288 }
+            : (yrNum >= 2023 ? { small: 7056, large: 35280 }
+            : { small: 6883, large: 34416 }));
+        const customYrLim = Number(dObj?.settings?.pillar3aLimits?.[yrNum]);
+        const customGlobalLim = Number(dObj?.settings?.pillar3aMaxLimit);
+        let maxAllowance3a = bsvBounds.small;
+        if (customYrLim > 0) maxAllowance3a = customYrLim;
+        else if (customGlobalLim > 0) maxAllowance3a = customGlobalLim;
+        else if (empStatus === 'self_employed') {
+            maxAllowance3a = netInc > 0 ? Math.min(Math.round(netInc * 0.20), bsvBounds.large) : bsvBounds.large;
+        }
+
         return {
+            employmentStatus: empStatus,
             pillar2: {
                 value: p2Value,
                 invested: p2Invested,
@@ -1258,8 +1287,9 @@ window.FinSPA_API = {
                 invested: p3aInvested,
                 gain: p3aValue - p3aInvested,
                 depositsThisYear: deposits3aThisYear,
-                maxAnnualAllowance: 7258,
-                remainingAllowanceThisYear: Math.max(0, 7258 - deposits3aThisYear),
+                maxAnnualAllowance: maxAllowance3a,
+                remainingAllowanceThisYear: Math.max(0, maxAllowance3a - deposits3aThisYear),
+                maxRetroactiveBuyInCap: yrNum >= 2026 ? bsvBounds.small : 0,
                 estimatedAnnualPension: estimatedAnnualPension3a,
                 estimatedMonthlyPension: estimatedAnnualPension3a / 12,
                 assets: p3aAssets

@@ -7,16 +7,38 @@ const safeRequire = getRequire();
 const Icon = safeRequire('../Icons.jsx') || window.Icon || (({name, size = 16}) => <span style={{fontSize: size}}>[{name}]</span>);
 const ReportHeader = safeRequire('../ReportHeader.jsx') || window.ReportHeader || (({title, subtitle}) => <div className="mb-8 border-b pb-4"><h2 className="text-3xl font-extrabold">{title}</h2><p>{subtitle}</p></div>);
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center text-gray-500">UniversalChart fehlt</div>);
-const { getAssetValueAtDate } = safeRequire('../../data/DataEngine.jsx') || window.DataEngine || {};
+const { getAssetValueAtDate, getAllAssets } = safeRequire('../../data/DataEngine.jsx') || window.DataEngine || {};
 
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+
 const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const reportRef = useRef(null);
   const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+  const locale = getActiveLocale(data);
+  const safeFrom = dateRange?.from || `${new Date().getFullYear() - 1}-01-01`;
+  const safeTo = dateRange?.to || getLocalTodayStr();
 
   const labelUncategorized = safeT(t, 'catUncategorized', "Unkategorisiert");
   const titleText = safeT(t, 'repCatFlow', "Kategorienfluss");
@@ -41,14 +63,16 @@ const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, 
     let tStart = 0;
     let tEnd = 0;
 
+    const allPortfolioAssets = typeof getAllAssets === 'function' ? getAllAssets(data?.banks || []).filter(a => !a?.isArchived) : [];
+
     const traverse = (nodes, currentCatName = labelUncategorized) => {
        (nodes || []).forEach(n => {
           let catName = currentCatName;
           if (n.type === 'category') catName = n.name;
           
           if (n.type === 'asset' && !n.isArchived) {
-              const startVal = getAssetValueAtDate(n, dateRange.from);
-              const endVal = getAssetValueAtDate(n, dateRange.to);
+              const startVal = getAssetValueAtDate(n, safeFrom, allPortfolioAssets, baseCurrency);
+              const endVal = getAssetValueAtDate(n, safeTo, allPortfolioAssets, baseCurrency);
               const deltaVal = endVal - startVal;
 
               if (!catDataMap[catName]) {
@@ -110,12 +134,12 @@ const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, 
       bestCat: topGain,
       mostDynamicCat: topPct
     };
-  }, [data, dateRange, labelUncategorized]);
+  }, [data, safeFrom, safeTo, baseCurrency, labelUncategorized]);
 
   useEffect(() => {
     const buildReportData = async () => {
-        const startDateStr = new Date(dateRange.from).toLocaleDateString('de-CH');
-        const endDateStr = new Date(dateRange.to).toLocaleDateString('de-CH');
+        const startDateStr = formatIsoDate(safeFrom, locale);
+        const endDateStr = formatIsoDate(safeTo, locale);
 
         const kpis = [
             { label: safeT(t, 'kpiStartVolumeTotal', 'Startwert Gesamt'), value: fCur(totalStart), sub: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${startDateStr}`, color: '#64748b' },
@@ -178,7 +202,7 @@ const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, 
       try {
         if (!PdfToolkit) return;
         const { chartsData, tableHeaders, tableBody, kpis } = await buildReportData();
-        const subtitleText = `${new Date(dateRange.from).toLocaleDateString('de-CH')} ${safeT(t, 'wordTo', 'bis')} ${new Date(dateRange.to).toLocaleDateString('de-CH')} | ${catData.length} ${safeT(t, 'tabCategories', 'Kategorien')}`;
+        const subtitleText = `${formatIsoDate(safeFrom, locale)} ${safeT(t, 'wordTo', 'bis')} ${formatIsoDate(safeTo, locale)} | ${catData.length} ${safeT(t, 'tabCategories', 'Kategorien')}`;
 
         await PdfToolkit.exportReport({
           title: titleText, 
@@ -203,7 +227,7 @@ const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, 
                 resolve({
                     order: 5, 
                     title: titleText,
-                    subtitle: `${new Date(dateRange.from).toLocaleDateString('de-CH')} ${safeT(t, 'wordTo', 'bis')} ${new Date(dateRange.to).toLocaleDateString('de-CH')}`,
+                    subtitle: `${formatIsoDate(safeFrom, locale)} ${safeT(t, 'wordTo', 'bis')} ${formatIsoDate(safeTo, locale)}`,
                     tableHeaders,
                     tableBody,
                     colWidthsPct: [0.32, 0.15, 0.15, 0.15, 0.11, 0.12],
@@ -261,7 +285,7 @@ const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, 
                     {fCur(totalStart)}
                 </div>
                 <div className="text-xs text-gray-400 mt-2">
-                    {safeT(t, 'atDate', 'am')} {new Date(dateRange.from).toLocaleDateString('de-CH')}
+                    {safeT(t, 'atDate', 'am')} {formatIsoDate(safeFrom, locale)}
                 </div>
              </div>
 
@@ -274,7 +298,7 @@ const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, 
                     {fCur(totalEnd)}
                 </div>
                 <div className="text-xs text-gray-400 mt-2">
-                    {safeT(t, 'atDate', 'am')} {new Date(dateRange.to).toLocaleDateString('de-CH')}
+                    {safeT(t, 'atDate', 'am')} {formatIsoDate(safeTo, locale)}
                 </div>
              </div>
 
@@ -398,9 +422,25 @@ const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, 
                   <h3 className="font-bold text-lg text-slate-800 dark:text-slate-200 flex items-center gap-2">
                       <Icon name="Layers" className="text-slate-500" /> {safeT(t, 'titleCategoryDetailsDrilldown', 'Kategorie-Details & Portfolio-Verschiebungen')}
                   </h3>
-                  <span className="text-xs text-gray-500 font-medium">
-                      {safeT(t, 'descClickToDrilldown', 'Klick auf eine Kategorie öffnet den Asset-Drilldown')}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs text-gray-500 font-medium hidden sm:inline">
+                        {safeT(t, 'descClickToDrilldown', 'Klick auf eine Kategorie öffnet den Asset-Drilldown')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const anyClosed = catData.some(c => !expandedCats[c.name]);
+                        const next = {};
+                        catData.forEach(c => { next[c.name] = anyClosed; });
+                        setExpandedCats(next);
+                      }}
+                      className="print-hide px-2.5 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 cursor-pointer transition-colors"
+                    >
+                      {catData.some(c => !expandedCats[c.name])
+                        ? safeT(t, 'btnExpandAll', 'Alle aufklappen')
+                        : safeT(t, 'btnCollapseAll', 'Alle zuklappen')}
+                    </button>
+                  </div>
               </div>
 
               <div className="overflow-x-auto">

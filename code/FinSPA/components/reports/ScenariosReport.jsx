@@ -14,6 +14,32 @@ const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+const subtractMonthsSafe = (dateInput, months) => {
+  const base = dateInput instanceof Date ? dateInput : parseIsoLocal(dateInput);
+  const target = new Date(base.getFullYear(), base.getMonth() - months, 1);
+  const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(base.getDate(), maxDay));
+  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
+};
+
 const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const reportRef = useRef(null);
   const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
@@ -24,10 +50,12 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
 
   const [scenarioModal, setScenarioModal] = useState(null);
 
-  const reportDate = dateRange?.to || new Date().toISOString().split('T')[0];
+  const locale = getActiveLocale(data);
+  const reportDate = dateRange?.to || getLocalTodayStr();
   const currentWealth = getTotalWealthAtDate(activeAssets, reportDate);
   const fireTarget = data?.goals?.fire?.target || 0;
   const targetYear = data?.goals?.fire?.year || '-';
+  const fireMonthlySwr4 = fireTarget > 0 ? (fireTarget * 0.04) / 12 : 0;
 
   const fireProg = fireTarget > 0 ? Math.min(100, (currentWealth / fireTarget) * 100) : 0;
 
@@ -42,9 +70,8 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
     timelineWealthData,
     timelineTargetData
   } = useMemo(() => {
-    const rawScenarios = [...(data?.scenarios || [])];
-    
-    rawScenarios.sort((a, b) => new Date(a.date) - new Date(b.date));
+    const rawScenarios = (data?.scenarios || []).map((sc, origIdx) => ({ ...sc, _origIndex: origIdx }));
+    rawScenarios.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 
     let impactSum = 0;
     let runningWealth = currentWealth;
@@ -53,19 +80,21 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
     const tWealth = [currentWealth];
     const tTarget = [fireTarget];
 
-    const processed = rawScenarios.map((sc, idx) => {
+    const processed = rawScenarios.map((sc) => {
         const val = Number(sc.impact || 0);
         impactSum += val;
         runningWealth += val;
         const prog = fireTarget > 0 ? (runningWealth / fireTarget) * 100 : 0;
+        const safeName = sc.name || safeT(t, 'scenarioName', 'Szenario');
 
-        tLabels.push(sc.name.length > 18 ? sc.name.substring(0, 16) + '...' : sc.name);
+        tLabels.push(safeName.length > 18 ? safeName.substring(0, 16) + '...' : safeName);
         tWealth.push(runningWealth);
         tTarget.push(fireTarget);
 
         return {
             ...sc,
-            index: idx,
+            name: safeName,
+            index: sc._origIndex,
             numericImpact: val,
             cumulativeWealth: runningWealth,
             progress: prog
@@ -134,7 +163,7 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
   useEffect(() => {
     const buildReportData = async () => {
         const kpis = [
-            { label: safeT(t, 'labelStatusQuoTodayHeader', 'Status Quo (Heute)'), value: fCur(currentWealth), sub: safeT(t, 'descFireGoalPct', `${fireProg.toFixed(1)}% des FIRE-Ziels`).replace('%', `${fireProg.toFixed(1)}%`), color: '#2563eb' },
+            { label: safeT(t, 'labelStatusQuoTodayHeader', 'Status Quo (Heute)'), value: fCur(currentWealth), sub: safeT(t, 'descFireGoalPct', '{pct}% des FIRE-Ziels').replace('{pct}', fireProg.toFixed(1)), color: '#2563eb' },
             { label: safeT(t, 'labelFireGoal', 'FIRE Sparziel'), value: fCur(fireTarget), sub: `${safeT(t, 'labelTargetYear', 'Zieljahr:')} ${targetYear}`, color: '#f59e0b' },
             { label: safeT(t, 'kpiNetScenarioEffect', 'Netto-Szenarieneffekt'), value: `${totalImpact >= 0 ? '+' : ''}${fCur(totalImpact)}`, sub: safeT(t, 'descPlannedEventsCountKpi', `${sortedScenarios.length} Ereignisse geplant`).replace('{count}', sortedScenarios.length), color: totalImpact >= 0 ? '#10b981' : '#ef4444' },
             { label: safeT(t, 'kpiProjectedStand', 'Projizierter Stand'), value: fCur(projectedWealth), sub: safeT(t, 'descTargetAchievedWithGap', `Zielerreichung: ${projectedProg.toFixed(1)}% (Rest: ${fCur(remainingGap)})`).replace('{pct}', projectedProg.toFixed(1)).replace('{val}', fCur(remainingGap)), color: '#8b5cf6' }
@@ -155,7 +184,7 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
 
         const tableBody = sortedScenarios.map(sc => [
             sc.name,
-            new Date(sc.date).toLocaleDateString('de-CH'),
+            formatIsoDate(sc.date, locale),
             `${sc.numericImpact >= 0 ? '+' : ''}${fCur(sc.numericImpact)}`,
             fCur(sc.cumulativeWealth),
             `${sc.progress.toFixed(1)}%`
@@ -179,7 +208,7 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
 
         await PdfToolkit.exportReport({
           title: repTitle,
-          subtitle: `${repSub} | ${safeT(t, 'statusAsOf', 'Stand per')} ${new Date(reportDate).toLocaleDateString('de-CH')}`,
+          subtitle: `${repSub} | ${safeT(t, 'statusAsOf', 'Stand per')} ${formatIsoDate(reportDate, locale)}`,
           tableHeaders,
           tableBody,
           colWidthsPct: [0.32, 0.16, 0.18, 0.20, 0.14],
@@ -200,7 +229,7 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
                 resolve({
                     order: 11, 
                     title: repTitle,
-                    subtitle: `${repSub} | ${safeT(t, 'statusAsOf', 'Stand per')} ${new Date(reportDate).toLocaleDateString('de-CH')}`,
+                    subtitle: `${repSub} | ${safeT(t, 'statusAsOf', 'Stand per')} ${formatIsoDate(reportDate, locale)}`,
                     tableHeaders,
                     tableBody,
                     colWidthsPct: [0.32, 0.16, 0.18, 0.20, 0.14],
@@ -269,6 +298,7 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
               </div>
               <div className="text-xs font-medium text-amber-700/70 dark:text-amber-500/70 mt-2 truncate">
                   {safeT(t, 'labelTargetYear', 'Zieljahr:')} {targetYear}
+                  {fireMonthlySwr4 > 0 && ` • ~${fCur(fireMonthlySwr4)}/Mt. (4%)`}
               </div>
            </div>
 
@@ -354,7 +384,7 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-8 mb-6 sm:mb-10">
           
-          <div className="xl:col-span-5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-6 shadow-sm chart-export-block self-start sticky top-8" data-pdf-title={safeT(t, 'titleComparisonWealthGoal', 'Abgleich Vermögen & Ziel')}>
+          <div className="xl:col-span-5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-6 shadow-sm chart-export-block self-start xl:sticky xl:top-8" data-pdf-title={safeT(t, 'titleComparisonWealthGoal', 'Abgleich Vermögen & Ziel')}>
               <h3 className="font-bold text-lg mb-6 flex items-center gap-2 text-slate-800 dark:text-slate-200">
                   <Icon name="BarChart" className="text-blue-500" /> {safeT(t, 'titleComparisonWealthGoal', 'Abgleich Vermögen & Ziel')}
               </h3>
@@ -425,7 +455,7 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
                 </div>
                 <button 
                     className="text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 shadow-sm" 
-                    onClick={() => setScenarioModal({ isNew: true, name: '', date: new Date().toISOString().split('T')[0], impact: 0 })}
+                    onClick={() => setScenarioModal({ isNew: true, name: '', date: getLocalTodayStr(), impact: 0 })}
                 >
                     <Icon name="Plus" size={14} /> {safeT(t, 'btnNewScenario', 'Neues Szenario')}
                 </button>
@@ -450,7 +480,7 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
                                 <Icon name="Database" size={14} className="text-blue-500"/>
                                 {safeT(t, 'msTodayStatusQuo', 'Status Quo (Heute)')}
                             </td>
-                            <td className="p-2.5 sm:p-4 whitespace-nowrap text-center text-gray-500">{new Date(reportDate).toLocaleDateString('de-CH')}</td>
+                            <td className="p-2.5 sm:p-4 whitespace-nowrap text-center text-gray-500">{formatIsoDate(reportDate, locale)}</td>
                             <td className="p-2.5 sm:p-4 whitespace-nowrap text-right text-gray-400">-</td>
                             <td className="p-2.5 sm:p-4 whitespace-nowrap text-right font-black text-slate-900 dark:text-white">{fCur(currentWealth)}</td>
                             <td className="p-2.5 sm:p-4 whitespace-nowrap text-right text-blue-600 dark:text-blue-400">{fireProg.toFixed(1)}%</td>
@@ -466,7 +496,7 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
                                         {sc.name}
                                     </td>
                                     <td className="p-2.5 sm:p-4 whitespace-nowrap text-center text-gray-500 font-sans text-xs">
-                                        {new Date(sc.date).toLocaleDateString('de-CH')}
+                                        {formatIsoDate(sc.date, locale)}
                                     </td>
                                     <td className={`p-4 text-right font-bold ${isPos ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                                         {isPos ? '+' : ''}{fCur(sc.numericImpact)}

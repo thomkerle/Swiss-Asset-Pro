@@ -13,9 +13,32 @@ const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+
 const HistoryReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const reportRef = useRef(null);
-  const activeChartEngine = data?.settings?.chartEngine || 'echarts';
+  const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
+  const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+  const locale = getActiveLocale(data);
+  const safeFrom = dateRange?.from || `${new Date().getFullYear() - 1}-01-01`;
+  const safeTo = dateRange?.to || getLocalTodayStr();
 
   const lblTotal = safeT(t, 'labelTotalWealth', 'Gesamtvermögen');
   const lblCash = safeT(t, 'catCashAccounts', 'Cash & Konten');
@@ -37,27 +60,31 @@ const HistoryReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
     avgMonthlyGrowth,
     isPositive 
   } = useMemo(() => {
-    let dates = generateMonthEnds ? generateMonthEnds(dateRange.from, dateRange.to) : [];
-    if (dates.length === 0 || dates[0] > dateRange.from) dates = [dateRange.from, ...dates];
-    if (dates[dates.length - 1] < dateRange.to) dates = [...dates, dateRange.to];
+    const rangeFrom = safeFrom <= safeTo ? safeFrom : safeTo;
+    const rangeTo = safeFrom <= safeTo ? safeTo : safeFrom;
+    let dates = generateMonthEnds ? generateMonthEnds(rangeFrom, rangeTo) : [];
+    if (dates.length === 0 || dates[0] > rangeFrom) dates = [rangeFrom, ...dates];
+    if (dates[dates.length - 1] < rangeTo) dates = [...dates, rangeTo];
     dates = [...new Set(dates)].sort();
 
     let prevTotal = null;
-    let peak = { val: 0, date: '-' };
+    let peak = { val: -Infinity, date: '-' };
 
     const dataList = dates.map(d => {
         let tTotal = 0, tCash = 0, tSec = 0, tPen = 0, tRE = 0;
         
         if (activeAssets && getAssetValueAtDate) {
             activeAssets.forEach(a => {
-                const val = getAssetValueAtDate(a, d, activeAssets);
+                const val = getAssetValueAtDate(a, d, activeAssets, baseCurrency);
                 if (val === 0) return;
                 
                 tTotal += val;
-                if (a.assetClass === 'cash') tCash += val;
-                else if (['stock', 'fund', 'crypto', 'managed_fund'].includes(a.assetClass)) tSec += val;
-                else if (a.assetClass?.includes('pension')) tPen += val;
-                else if (['realestate', 'mortgage'].includes(a.assetClass)) tRE += val;
+                const ac = (a.assetClass || 'cash').toLowerCase();
+                if (ac === 'cash' || ac === 'credit_card') tCash += val;
+                else if (['stock', 'fund', 'crypto', 'managed_fund'].includes(ac)) tSec += val;
+                else if (ac.includes('pension')) tPen += val;
+                else if (['realestate', 'mortgage'].includes(ac)) tRE += val;
+                else tCash += val;
             });
         }
 
@@ -100,24 +127,24 @@ const HistoryReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
       endValue: endVal,
       diff: totalDiff,
       percentChange: pct,
-      peakValue: peak.val,
+      peakValue: peak.val === -Infinity ? 0 : peak.val,
       peakDate: peak.date,
       monthsCount: mCount,
       avgMonthlyGrowth: totalDiff / mCount,
       isPositive: totalDiff >= 0
     };
-  }, [activeAssets, dateRange]);
+  }, [activeAssets, safeFrom, safeTo, baseCurrency]);
 
   useEffect(() => {
     const buildReportData = async () => {
-        const startDateStr = new Date(dateRange.from).toLocaleDateString('de-CH');
-        const endDateStr = new Date(dateRange.to).toLocaleDateString('de-CH');
+        const startDateStr = formatIsoDate(safeFrom, locale);
+        const endDateStr = formatIsoDate(safeTo, locale);
 
         const kpis = [
             { label: safeT(t, 'labelStartWealth', 'Startvermögen'), value: fCur(startValue), sub: startDateStr, color: '#94a3b8' },
             { label: safeT(t, 'currentVolume', 'Aktuelles Volumen'), value: fCur(endValue), sub: endDateStr, color: '#2563eb' },
             { label: safeT(t, 'kpiTotalPerformance', 'Gesamtperformance'), value: `${isPositive ? '+' : ''}${fCur(diff)}`, sub: `${isPositive ? '+' : ''}${percentChange.toFixed(2)}% ${safeT(t, 'descNoWinnersPeriod', 'im Zeitraum')}`, color: isPositive ? '#10b981' : '#ef4444' },
-            { label: safeT(t, 'kpiPeakAllTime', 'Höchststand (Peak)'), value: fCur(peakValue), sub: safeT(t, 'descReachedOnDate', `Erreicht am ${new Date(peakDate).toLocaleDateString('de-CH')}`).replace('{date}', new Date(peakDate).toLocaleDateString('de-CH')), color: '#f59e0b' }
+            { label: safeT(t, 'kpiPeakAllTime', 'Höchststand (Peak)'), value: fCur(peakValue), sub: safeT(t, 'descReachedOnDate', `Erreicht am ${formatIsoDate(peakDate, locale)}`).replace('{date}', formatIsoDate(peakDate, locale)), color: '#f59e0b' }
         ];
 
         let chartsData = [];
@@ -136,7 +163,7 @@ const HistoryReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
         ];
 
         const tableBody = [...rawData].reverse().map((d) => [
-          new Date(d.date).toLocaleDateString('de-CH'),
+          formatIsoDate(d.date, locale),
           fCur(d.total),
           `${d.momDelta >= 0 ? '+' : ''}${fCur(d.momDelta)} (${d.momPct.toFixed(1)}%)`,
           fCur(d.cash),
@@ -153,8 +180,8 @@ const HistoryReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
         if (!PdfToolkit) return;
         const { chartsData, tableHeaders, tableBody, kpis } = await buildReportData();
 
-        const pdfStartDateStr = new Date(dateRange.from).toLocaleDateString('de-CH');
-        const pdfEndDateStr = new Date(dateRange.to).toLocaleDateString('de-CH');
+        const pdfStartDateStr = formatIsoDate(safeFrom, locale);
+        const pdfEndDateStr = formatIsoDate(safeTo, locale);
         const pdfSubtitle = safeT(t, 'pdfSubHistoryReport', `${pdfStartDateStr} bis ${pdfEndDateStr} | Dynamik & Entwicklung`)
           .replace('{start}', pdfStartDateStr)
           .replace('{end}', pdfEndDateStr);
@@ -179,8 +206,8 @@ const HistoryReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
         const exportPromise = new Promise(async (resolve) => {
             try {
                 const { chartsData, tableHeaders, tableBody, kpis } = await buildReportData();
-                const pdfStartDateStr = new Date(dateRange.from).toLocaleDateString('de-CH');
-                const pdfEndDateStr = new Date(dateRange.to).toLocaleDateString('de-CH');
+                const pdfStartDateStr = formatIsoDate(safeFrom, locale);
+                const pdfEndDateStr = formatIsoDate(safeTo, locale);
 
                 resolve({
                     order: 4, 
@@ -239,7 +266,7 @@ const HistoryReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                     {fCur(startValue)}
                  </div>
                  <div className="text-xs text-gray-400 mt-2 font-medium">
-                    {new Date(dateRange.from).toLocaleDateString('de-CH')}
+                    {formatIsoDate(safeFrom, locale)}
                  </div>
              </div>
              
@@ -252,7 +279,7 @@ const HistoryReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                     {fCur(endValue)}
                  </div>
                  <div className="text-xs text-gray-400 mt-2 font-medium">
-                    {new Date(dateRange.to).toLocaleDateString('de-CH')}
+                    {formatIsoDate(safeTo, locale)}
                  </div>
              </div>
              
@@ -283,7 +310,7 @@ const HistoryReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                     {fCur(peakValue)}
                  </div>
                  <div className="text-xs text-gray-400 mt-2 truncate">
-                    {safeT(t, 'descReachedOnDate', `Erreicht am ${new Date(peakDate).toLocaleDateString('de-CH')}`).replace('{date}', new Date(peakDate).toLocaleDateString('de-CH'))}
+                    {safeT(t, 'descReachedOnDate', `Erreicht am ${formatIsoDate(peakDate, locale)}`).replace('{date}', formatIsoDate(peakDate, locale))}
                  </div>
              </div>
           </div>
@@ -432,7 +459,7 @@ const HistoryReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                               return (
                                   <tr key={idx} className="hover:bg-gray-50/80 dark:hover:bg-slate-800/30 transition-colors">
                                       <td className="p-2.5 sm:p-4 whitespace-nowrap font-bold font-sans text-slate-800 dark:text-slate-200">
-                                          {new Date(d.date).toLocaleDateString('de-CH')}
+                                          {formatIsoDate(d.date, locale)}
                                       </td>
                                       <td className="p-2.5 sm:p-4 whitespace-nowrap text-right font-black text-slate-900 dark:text-white">
                                           {fCur(d.total)}

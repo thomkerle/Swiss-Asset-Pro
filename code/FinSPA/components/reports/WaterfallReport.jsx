@@ -11,11 +11,39 @@ const { getTotalWealthAtDate } = safeRequire('../../data/DataEngine.jsx') || win
 
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
+const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
+
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+
 const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const reportRef = useRef(null);
   const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
 
-  // 1. Berechnung der Vermögensbrücke & Buchungsflüsse
+  const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+  const locale = getActiveLocale(data);
+  const safeFrom = dateRange?.from || `${new Date().getFullYear() - 1}-01-01`;
+  const safeTo = dateRange?.to || getLocalTodayStr();
+  const rangeFrom = safeFrom <= safeTo ? safeFrom : safeTo;
+  const rangeTo = safeFrom <= safeTo ? safeTo : safeFrom;
+
+  // 1. Berechnung der Vermögensbrücke & Buchungsflüsse (2027- & RC6-fähig)
   const {
       startVal,
       endVal,
@@ -30,8 +58,8 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
       categoryColors
   } = useMemo(() => {
       const safeAssets = activeAssets || [];
-      const sVal = getTotalWealthAtDate ? getTotalWealthAtDate(safeAssets, dateRange.from) : 0;
-      const eVal = getTotalWealthAtDate ? getTotalWealthAtDate(safeAssets, dateRange.to) : 0;
+      const sVal = getTotalWealthAtDate ? getTotalWealthAtDate(safeAssets, rangeFrom) : 0;
+      const eVal = getTotalWealthAtDate ? getTotalWealthAtDate(safeAssets, rangeTo) : 0;
 
       let inc = 0;
       let exp = 0;
@@ -39,28 +67,36 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
 
       const allBookings = [];
       safeAssets.forEach(asset => {
-          const rate = parseFloat(String(asset.exchangeRate || '1').replace(',', '.'));
+          const isForeign = asset.currency && asset.currency !== baseCurrency;
+          const assetRate = parseFloat(String(asset.exchangeRate || '1').replace(',', '.')) || 1;
           (asset.bookings || []).forEach(bk => {
+              if (bk._isAutoValuation) return;
+              const bkRate = parseFloat(String(bk.bookingExchangeRate || '0').replace(',', '.'));
+              const effRate = isForeign ? ((bkRate && bkRate !== 1) ? bkRate : assetRate) : 1;
               allBookings.push({
                   ...bk,
-                  _baseValue: Number(bk.amount || 0) * rate,
+                  _baseValue: Number(bk.amount || 0) * effRate,
                   assetName: asset.name
               });
           });
       });
 
-      allBookings.filter(bk => bk.date && bk.date >= dateRange.from && bk.date <= dateRange.to).forEach(bk => {
+      allBookings.filter(bk => bk.date && bk.date >= rangeFrom && bk.date <= rangeTo).forEach(bk => {
           const originalType = bk.normType || bk.type || '';
           const originalCategory = bk.category || bk.subCategory || bk.normCategory || '';
           
           const rawType = String(originalType).toLowerCase();
           const rawCat = String(originalCategory).toLowerCase();
 
-          // Markteffekte (Kursanpassungen, Dividenden, Zinsen) nicht als externen Cashflow werten
-          const isMarketEffect = ['wertanpassung', 'dividende', 'ausschüttung', 'zinszahlung'].includes(rawType) ||
-                                 ['dividenden', 'zinsen', 'mieteinnahmen'].includes(rawCat);
+          // Splits, Markteffekte & interne Umbuchungen nicht als externen Cashflow werten
+          const isNonCashflow =
+            ['split', 'wertanpassung', 'dividende', 'ausschüttung', 'zinszahlung', 'umbuchung'].includes(rawType) ||
+            ['dividenden', 'zinsen', 'mieteinnahmen'].includes(rawCat) ||
+            rawCat.includes('umbuchung') ||
+            rawCat.includes('transfer') ||
+            rawCat.includes('übertrag');
 
-          if (isMarketEffect) return;
+          if (isNonCashflow) return;
 
           // Flussrichtung ermitteln
           let isPos = ['einzahlung', 'kauf', 'abzahlung'].includes(rawType);
@@ -70,7 +106,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
               isPos = Number(bk.amount) >= 0;
           }
 
-          const displayCategory = originalCategory || originalType || (t ? (t('catOthers') || 'Sonstiges') : 'Sonstiges');
+          const displayCategory = originalCategory || originalType || safeT(t, 'catOthers', 'Sonstiges');
           const absValue = Math.abs(bk._baseValue);
 
           if (isPos) {
@@ -126,10 +162,10 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
           categoryValues: cValues,
           categoryColors: cColors
       };
-  }, [activeAssets, dateRange, t]);
+  }, [activeAssets, rangeFrom, rangeTo, baseCurrency, t]);
 
   const repTitle = t ? (t('repWaterfallTitle') || "Wasserfall-Analyse (Brückenrechnung)") : "Wasserfall-Analyse (Brückenrechnung)";
-  const repSub = `${new Date(dateRange.from).toLocaleDateString('de-CH')} bis ${new Date(dateRange.to).toLocaleDateString('de-CH')} | Vermögensüberleitung & Cashflow`;
+  const repSub = `${formatIsoDate(rangeFrom, locale)} ${safeT(t, 'wordTo', 'bis')} ${formatIsoDate(rangeTo, locale)} | ${safeT(t, 'subWaterfallBridge', 'Vermögensüberleitung & Cashflow')}`;
 
   const lblStart = t ? (t('labelWaterfallStart') || 'Startvermögen') : 'Startvermögen';
   const lblIn = t ? (t('labelWaterfallInflows') || 'Einzahlungen (+)') : 'Einzahlungen (+)';
@@ -150,8 +186,8 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
   // 2. PdfToolkit Export
   useEffect(() => {
     const buildReportData = async () => {
-        const startDateStr = new Date(dateRange.from).toLocaleDateString('de-CH');
-        const endDateStr = new Date(dateRange.to).toLocaleDateString('de-CH');
+        const startDateStr = formatIsoDate(rangeFrom, locale);
+        const endDateStr = formatIsoDate(rangeTo, locale);
 
         const kpis = [
             { label: 'Startvermögen', value: fCur(startVal), sub: `Stichtag: ${startDateStr}`, color: '#64748b' },
@@ -302,7 +338,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
                 {fCur(startVal)}
             </div>
             <div className="text-xs text-gray-400 mt-2">
-                am {new Date(dateRange.from).toLocaleDateString('de-CH')}
+                am {formatIsoDate(rangeFrom, locale)}
             </div>
          </div>
          
@@ -315,7 +351,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
             <div className="text-xs font-bold uppercase tracking-wider mb-2 flex items-center justify-between text-slate-600 dark:text-slate-400">
                 <span className="flex items-center gap-2">
                     <Icon name={netCashflow >= 0 ? "TrendingUp" : "TrendingDown"} size={14} className={netCashflow >= 0 ? "text-emerald-500" : "text-rose-500"} />
-                    <span>NETTO-CASHFLOW</span>
+                    <span>{safeT(t, 'labelNetCashflow', 'NETTO-CASHFLOW')}</span>
                 </span>
             </div>
             <div className={`text-lg sm:text-2xl font-black truncate ${netCashflow >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
@@ -345,7 +381,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
                 {marketPerf >= 0 ? '+' : ''}{fCur(marketPerf)}
             </div>
             <div className="text-xs text-gray-400 mt-2 truncate">
-                Rendite auf arbeitendes Kapital
+                {safeT(t, 'descReturnWorkingCap', 'Rendite auf arbeitendes Kapital')}
             </div>
          </div>
 
@@ -359,7 +395,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
                 {fCur(endVal)}
             </div>
             <div className="text-xs text-gray-400 mt-2">
-                am {new Date(dateRange.to).toLocaleDateString('de-CH')}
+                am {formatIsoDate(rangeTo, locale)}
             </div>
          </div>
       </div>
@@ -368,9 +404,9 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-8 mb-6 sm:mb-10">
         
         {/* Chart 1: Wasserfall-Überleitung */}
-        <div className="xl:col-span-7 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-6 shadow-sm chart-export-block self-start sticky top-8" data-pdf-title="Wasserfall Vermögensbrücke">
+        <div className="xl:col-span-7 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-6 shadow-sm chart-export-block self-start xl:sticky xl:top-8" data-pdf-title="Wasserfall Vermögensbrücke">
             <h3 className="font-bold text-lg mb-6 flex items-center gap-2 text-slate-800 dark:text-slate-200">
-                <Icon name="BarChart" className="text-blue-500" /> Vermögensbrücke (Überleitung)
+                <Icon name="BarChart" className="text-blue-500" /> {safeT(t, 'titleWealthBridge', 'Vermögensbrücke (Überleitung)')}
             </h3>
             <div style={{ width: '100%', height: '360px' }}>
                 <UniversalChart 
@@ -381,10 +417,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
                         label: 'Betrag',
                         data: chartData,
                         backgroundColor: chartColors,
-                        valueFormatter: (val) => {
-                            const isDeltaCol = chartData.indexOf(val) !== 0 && chartData.indexOf(val) !== 4;
-                            return `${isDeltaCol && val > 0 ? '+' : ''}${fCur(val)}`;
-                        }
+                        valueFormatter: (val) => fCur(val)
                     }]}
                     height="100%"
                     options={{
@@ -400,7 +433,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
         {/* Chart 2: Cashflow-Treiber & Kategorien */}
         <div className="xl:col-span-5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-6 shadow-sm chart-export-block" data-pdf-title="Grösste Cashflow-Treiber">
             <h3 className="font-bold text-lg mb-6 flex items-center gap-2 text-slate-800 dark:text-slate-200">
-                <Icon name="List" className="text-emerald-500" /> Grösste Cashflow-Treiber
+                <Icon name="List" className="text-emerald-500" /> {safeT(t, 'titleTopCashflowDrivers', 'Grösste Cashflow-Treiber')}
             </h3>
             {categoryLabels.length > 0 ? (
                 <div style={{ width: '100%', height: '360px' }}>
@@ -426,7 +459,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
                 </div>
             ) : (
                 <div className="h-[360px] flex items-center justify-center text-gray-400 text-sm">
-                    Keine Buchungsbewegungen im Zeitraum
+                    {safeT(t, 'msgNoBookingsInPeriod', 'Keine Buchungsbewegungen im Zeitraum')}
                 </div>
             )}
         </div>
@@ -437,7 +470,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
       <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden mb-8">
           <div className="p-3.5 sm:p-5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/30 flex flex-wrap justify-between items-center gap-2">
               <h3 className="font-bold text-lg text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                  <Icon name="Layers" className="text-slate-500" /> Detaillierte Brückenrechnung (Überleitungs-Tabelle)
+                  <Icon name="Layers" className="text-slate-500" /> {safeT(t, 'titleDetailedBridgeTable', 'Detaillierte Brückenrechnung (Überleitungs-Tabelle)')}
               </h3>
               <span className="text-xs text-gray-500 font-medium">
                   Differenz: {endVal - startVal >= 0 ? '+' : ''}{fCur(endVal - startVal)}
@@ -448,11 +481,11 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
               <table className="w-full text-left text-sm">
                   <thead className="bg-white dark:bg-slate-900 text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-slate-800 text-xs uppercase font-bold">
                       <tr>
-                          <th className="p-2.5 sm:p-4 whitespace-nowrap">Überleitungs-Position</th>
-                          <th className="p-2.5 sm:p-4 whitespace-nowrap">Kategorie / Treiber</th>
-                          <th className="p-2.5 sm:p-4 whitespace-nowrap text-right">Zufluss (+)</th>
-                          <th className="p-2.5 sm:p-4 whitespace-nowrap text-right">Abfluss (-)</th>
-                          <th className="p-2.5 sm:p-4 whitespace-nowrap text-right">Effekt auf Vermögen</th>
+                          <th className="p-2.5 sm:p-4 whitespace-nowrap">{safeT(t, 'colBridgePosition', 'Überleitungs-Position')}</th>
+                          <th className="p-2.5 sm:p-4 whitespace-nowrap">{safeT(t, 'colCategoryDriver', 'Kategorie / Treiber')}</th>
+                          <th className="p-2.5 sm:p-4 whitespace-nowrap text-right">{safeT(t, 'colInflowPlus', 'Zufluss (+)')}</th>
+                          <th className="p-2.5 sm:p-4 whitespace-nowrap text-right">{safeT(t, 'colOutflowMinus', 'Abfluss (-)')}</th>
+                          <th className="p-2.5 sm:p-4 whitespace-nowrap text-right">{safeT(t, 'colWealthEffect', 'Effekt auf Vermögen')}</th>
                       </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-slate-800 font-mono">
@@ -460,7 +493,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
                       {/* Startvermögen */}
                       <tr className="bg-slate-50/50 dark:bg-slate-800/20 font-bold">
                           <td className="p-2.5 sm:p-4 whitespace-nowrap font-sans text-slate-900 dark:text-white uppercase">{lblStart}</td>
-                          <td className="p-2.5 sm:p-4 whitespace-nowrap font-sans text-gray-500 font-normal">Stand am {new Date(dateRange.from).toLocaleDateString('de-CH')}</td>
+                          <td className="p-2.5 sm:p-4 whitespace-nowrap font-sans text-gray-500 font-normal">Stand am {formatIsoDate(rangeFrom, locale)}</td>
                           <td className="p-2.5 sm:p-4 whitespace-nowrap text-right text-gray-400">-</td>
                           <td className="p-2.5 sm:p-4 whitespace-nowrap text-right text-gray-400">-</td>
                           <td className="p-2.5 sm:p-4 whitespace-nowrap text-right font-black text-slate-900 dark:text-white">{fCur(startVal)}</td>
@@ -522,7 +555,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
                       {/* Endvermögen */}
                       <tr className="bg-blue-50/60 dark:bg-slate-800/80 font-bold border-t-2 border-blue-500">
                           <td className="p-2.5 sm:p-4 whitespace-nowrap font-sans text-blue-900 dark:text-white uppercase">{lblEnd}</td>
-                          <td className="p-2.5 sm:p-4 whitespace-nowrap font-sans text-gray-500 font-normal">Stand am {new Date(dateRange.to).toLocaleDateString('de-CH')}</td>
+                          <td className="p-2.5 sm:p-4 whitespace-nowrap font-sans text-gray-500 font-normal">Stand am {formatIsoDate(rangeTo, locale)}</td>
                           <td className="p-2.5 sm:p-4 whitespace-nowrap text-right text-gray-400">-</td>
                           <td className="p-2.5 sm:p-4 whitespace-nowrap text-right text-gray-400">-</td>
                           <td className="p-2.5 sm:p-4 whitespace-nowrap text-right font-black text-xl text-blue-700 dark:text-blue-400">{fCur(endVal)}</td>

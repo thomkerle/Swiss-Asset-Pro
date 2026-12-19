@@ -14,28 +14,65 @@ const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+const addMonthsSafe = (baseDate, months) => {
+  const target = new Date(baseDate.getFullYear(), baseDate.getMonth() + months, 1);
+  const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(baseDate.getDate(), maxDay));
+  return target;
+};
+
 const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const reportRef = useRef(null);
   const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
 
   const safeAssets = activeAssets || [];
-  const reportEndDate = dateRange?.to || new Date().toISOString().split('T')[0];
-  const reportTodayDate = new Date(reportEndDate);
+  const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+  const locale = getActiveLocale(data);
+  const reportEndDate = dateRange?.to || getLocalTodayStr();
+  const defaultFromDate = `${parseIsoLocal(reportEndDate).getFullYear() - 1}-01-01`;
+  const safeFromDate = dateRange?.from || defaultFromDate;
+  const reportTodayDate = useMemo(() => parseIsoLocal(reportEndDate), [reportEndDate]);
 
-  const { histDates, currentWealth, monthlySavingsRate } = useMemo(() => {
-      const dates = generateMonthEnds(dateRange?.from || '2020-01-01', reportEndDate);
-      const safeDates = dates.length >= 2 ? dates : [dateRange?.from || '2020-01-01', reportEndDate];
+  // RC6 (2027-fähig): Interaktiver Projektionshorizont (5 / 10 / 15 / 20 Jahre) & optionale Sparrate
+  const [horizonYears, setHorizonYears] = useState(5);
+  const [customSavingsInput, setCustomSavingsInput] = useState('');
+
+  const { histDates, currentWealth, computedMonthlySavings } = useMemo(() => {
+      const dates = generateMonthEnds(safeFromDate, reportEndDate);
+      const safeDates = dates.length >= 2 ? dates : [safeFromDate, reportEndDate];
       const cWealth = getTotalWealthAtDate(safeAssets, reportEndDate);
 
       let netDeposits = 0;
-      let monthsCount = Math.max(1, safeDates.length - 1);
+      const monthsCount = Math.max(1, safeDates.length - 1);
 
       safeAssets.forEach(a => {
+          const isForeign = a.currency && a.currency !== baseCurrency;
           (a.bookings || []).forEach(bk => {
-              if (bk.date && bk.date >= dateRange?.from && bk.date <= reportEndDate) {
-                  const bType = String(bk.type || '').toLowerCase();
+              if (bk._isAutoValuation) return;
+              const bType = String(bk.type || '').toLowerCase();
+              if (bType === 'split' || bType === 'wertanpassung') return;
+              if (bk.date && bk.date >= safeFromDate && bk.date <= reportEndDate) {
                   const sub = String(bk.subCategory || bk.category || '').toLowerCase();
-                  const rate = parseFloat(String(bk.bookingExchangeRate || a.exchangeRate || 1).replace(',', '.'));
+                  if (sub.includes('umbuchung') || sub.includes('transfer')) return;
+                  const rate = isForeign ? (parseFloat(String(bk.bookingExchangeRate || a.exchangeRate || 1).replace(',', '.')) || 1) : 1;
                   const amt = Number(bk.amount || 0) * rate;
 
                   if (['einzahlung', 'kauf'].includes(bType) && !sub.includes('zins') && !sub.includes('dividende')) {
@@ -53,9 +90,13 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
       return {
           histDates: safeDates,
           currentWealth: cWealth,
-          monthlySavingsRate: calcMonthlyRate
+          computedMonthlySavings: calcMonthlyRate
       };
-  }, [safeAssets, dateRange, reportEndDate]);
+  }, [safeAssets, safeFromDate, reportEndDate, baseCurrency]);
+
+  const monthlySavingsRate = customSavingsInput !== '' && !isNaN(Number(customSavingsInput)) && Number(customSavingsInput) >= 0
+      ? Number(customSavingsInput)
+      : computedMonthlySavings;
 
   const scenarios = useMemo(() => [
       { rate: 0.00, label: safeT(t, 'scen0Percent', '0% (Nur Sparen)'), key: '0%', color: '#94a3b8' },
@@ -65,108 +106,106 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
       { rate: 0.08, label: safeT(t, 'scen8Percent', '8% p.a. (Optimistisch)'), key: '8%', color: '#ef4444' }
   ], [t]);
 
+  const horizonMonths = horizonYears * 12;
+
   const { 
       chartMonthLabels, 
       projectionCurves, 
       milestonesTable, 
-      endResults5Years
+      endResultsHorizon
   } = useMemo(() => {
-      const months = Array.from({ length: 61 }, (_, i) => i);
+      const stepMonths = horizonYears <= 5 ? 1 : (horizonYears <= 10 ? 2 : 3);
+      const months = [];
+      for (let m = 0; m <= horizonMonths; m += stepMonths) months.push(m);
+      if (months[months.length - 1] !== horizonMonths) months.push(horizonMonths);
 
       const labels = months.map(m => {
-          const d = new Date(reportTodayDate);
-          d.setMonth(d.getMonth() + m);
+          const d = addMonthsSafe(reportTodayDate, m);
           return `${('0' + (d.getMonth() + 1)).slice(-2)}.${d.getFullYear().toString().slice(-2)}`;
       });
 
       const futureScenarios = (data?.scenarios || []).filter(sc => {
-          const scDate = new Date(sc.date);
+          const scDate = parseIsoLocal(sc.date);
           return scDate > reportTodayDate;
       });
 
-      const curves = scenarios.map(sc => {
-          const dataPoints = months.map(m => {
-              if (m === 0) return currentWealth;
-
-              let val = 0;
-              const futureDate = new Date(reportTodayDate);
-              futureDate.setMonth(futureDate.getMonth() + m);
-
-              if (sc.rate === 0) {
-                  val = currentWealth + (monthlySavingsRate * m);
-              } else {
-                  const monthlyRate = sc.rate / 12;
-                  const compoundFactor = Math.pow(1 + monthlyRate, m);
-                  const startCapitalGrowth = currentWealth * compoundFactor;
-                  const savingsGrowth = monthlySavingsRate * ((compoundFactor - 1) / monthlyRate);
-                  val = startCapitalGrowth + savingsGrowth;
-              }
-
-              futureScenarios.forEach(s => {
-                  const sDate = new Date(s.date);
-                  if (sDate <= futureDate) {
-                      val += Number(s.impact || 0);
-                  }
-              });
-
-              return Math.max(0, val);
+      const calcValAtMonth = (scRate, m) => {
+          if (m === 0) return currentWealth;
+          const futureDate = addMonthsSafe(reportTodayDate, m);
+          let val = 0;
+          if (scRate === 0) {
+              val = currentWealth + (monthlySavingsRate * m);
+          } else {
+              const monthlyRate = scRate / 12;
+              const compoundFactor = Math.pow(1 + monthlyRate, m);
+              val = (currentWealth * compoundFactor) + (monthlySavingsRate * ((compoundFactor - 1) / monthlyRate));
+          }
+          futureScenarios.forEach(s => {
+              const sDate = parseIsoLocal(s.date);
+              if (sDate <= futureDate) val += Number(s.impact || 0);
           });
+          return Math.max(0, val);
+      };
 
-          return {
-              ...sc,
-              data: dataPoints
-          };
-      });
+      const curves = scenarios.map(sc => ({
+          ...sc,
+          data: months.map(m => calcValAtMonth(sc.rate, m))
+      }));
 
-      const milestoneSteps = [
-          { m: 0, label: safeT(t, 'msTodayStatusQuo', 'Heute (Status Quo)') },
-          { m: 12, label: safeT(t, 'msIn1Year', 'In 1 Jahr') },
-          { m: 24, label: safeT(t, 'msIn2Years', 'In 2 Jahren') },
-          { m: 36, label: safeT(t, 'msIn3Years', 'In 3 Jahren') },
-          { m: 60, label: safeT(t, 'msIn5Years', 'In 5 Jahren') }
-      ];
+      const milestoneYearsList = horizonYears === 5
+          ? [0, 1, 2, 3, 5]
+          : (horizonYears === 10
+              ? [0, 1, 3, 5, 7, 10]
+              : (horizonYears === 15 ? [0, 1, 3, 5, 10, 15] : [0, 1, 5, 10, 15, 20]));
 
-      const tableRows = milestoneSteps.map(step => {
-          const rowObj = { label: step.label, months: step.m };
-          curves.forEach(c => {
-              rowObj[c.key] = c.data[step.m] || 0;
+      const tableRows = milestoneYearsList.map(yr => {
+          const m = yr * 12;
+          const targetYear = reportTodayDate.getFullYear() + yr;
+          const lbl = yr === 0
+              ? safeT(t, 'msTodayStatusQuo', 'Heute (Status Quo)')
+              : `${safeT(t, 'msInPrefix', 'In')} ${yr} ${yr === 1 ? safeT(t, 'labelYearSingle', 'Jahr') : safeT(t, 'labelYearsPlural', 'Jahren')} (${targetYear})`;
+          const rowObj = { label: lbl, months: m };
+          scenarios.forEach(sc => {
+              rowObj[sc.key] = calcValAtMonth(sc.rate, m);
           });
           rowObj.compoundGain6 = (rowObj['6%'] || 0) - (rowObj['0%'] || 0);
           return rowObj;
       });
 
-      const final0 = curves.find(c => c.key === '0%')?.data[60] || 0;
-      const final4 = curves.find(c => c.key === '4%')?.data[60] || 0;
-      const final6 = curves.find(c => c.key === '6%')?.data[60] || 0;
-      const final8 = curves.find(c => c.key === '8%')?.data[60] || 0;
+      const final0 = calcValAtMonth(0.00, horizonMonths);
+      const final2 = calcValAtMonth(0.02, horizonMonths);
+      const final4 = calcValAtMonth(0.04, horizonMonths);
+      const final6 = calcValAtMonth(0.06, horizonMonths);
+      const final8 = calcValAtMonth(0.08, horizonMonths);
 
       return {
           chartMonthLabels: labels,
           projectionCurves: curves,
           milestonesTable: tableRows,
-          endResults5Years: {
+          endResultsHorizon: {
               final0,
+              final2,
               final4,
               final6,
               final8,
               compoundLeverage6: final6 - final0,
-              totalDeposits5Y: monthlySavingsRate * 60
+              totalDepositsHorizon: monthlySavingsRate * horizonMonths
           }
       };
-  }, [currentWealth, monthlySavingsRate, scenarios, data?.scenarios, reportTodayDate, t]);
+  }, [currentWealth, monthlySavingsRate, scenarios, data?.scenarios, reportTodayDate, horizonYears, horizonMonths, t]);
 
   const repTitle = safeT(t, 'titleFutureAnalysisReport', "Zukunftsanalyse & Vermögensprojektion");
   const repSub = safeT(t, 'subFutureAnalysisReport', `Extrapolation ab {date} | Angenommener Sparbetrag: ~{amount}/Mt.`)
-    .replace('{date}', new Date(reportEndDate).toLocaleDateString('de-CH'))
+    .replace('{date}', formatIsoDate(reportEndDate, locale))
     .replace('{amount}', fCur(monthlySavingsRate));
 
   useEffect(() => {
     const buildReportData = async () => {
         const kpis = [
-            { label: safeT(t, 'kpiStartCapitalToday', 'Startvermögen (Heute)'), value: fCur(currentWealth), sub: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${new Date(reportEndDate).toLocaleDateString('de-CH')}`, color: '#2563eb' },
-            { label: safeT(t, 'kpiSavingsRateBasis', 'Ø Sparquote (Basis)'), value: `${fCur(monthlySavingsRate)}/Mt.`, sub: safeT(t, 'descDeposits5Y', '+{amount} in 5 Jahren').replace('{amount}', fCur(endResults5Years.totalDeposits5Y)), color: '#10b981' },
-            { label: safeT(t, 'kpiProj5Y6Pct', 'Projektion 5J (6% p.a.)'), value: fCur(endResults5Years.final6), sub: safeT(t, 'descRealisticMarketScen', 'Realistisches Marktszenario'), color: '#f59e0b' },
-            { label: safeT(t, 'kpiCompoundLeverage6Pct', 'Zinseszins-Hebel (6%)'), value: `+${fCur(endResults5Years.compoundLeverage6)}`, sub: safeT(t, 'descCompoundLeverageSub', 'Reiner Ertragsgewinn vs. Sparen'), color: '#8b5cf6' }
+            { label: safeT(t, 'kpiStartCapitalToday', 'Startvermögen (Heute)'), value: fCur(currentWealth), sub: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${formatIsoDate(reportEndDate, locale)}`, color: '#2563eb' },
+            { label: safeT(t, 'kpiSavingsRateBasis', 'Ø Sparquote (Basis)'), value: `${fCur(monthlySavingsRate)}/Mt.`, sub: safeT(t, 'descDepositsHorizon', `+{amount} in ${horizonYears} Jahren`).replace('{amount}', fCur(endResultsHorizon.totalDepositsHorizon)), color: '#10b981' },
+            { label: safeT(t, 'kpiProj5Y6Pct', `Projektion ${horizonYears}J (6% p.a.)`), value: fCur(endResultsHorizon.final6), sub: safeT(t, 'descRealisticMarketScen', 'Realistisches Marktszenario'), color: '#f59e0b' },
+            { label: safeT(t, 'kpiCompoundLeverage6Pct', 'Zinseszins-Hebel (6%)'), value: `+${fCur(endResultsHorizon.compoundLeverage6)}`, sub: safeT(t, 'descCompoundLeverageSub', 'Reiner Ertragsgewinn vs. Sparen'), color: '#8b5cf6' }
         ];
 
         let chartsData = [];
@@ -251,13 +290,13 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
         window.removeEventListener('triggerPdfExport', handlePdfExport);
         window.removeEventListener('triggerPdfBatchExport', handleBatchExport);
     };
-  }, [milestonesTable, currentWealth, monthlySavingsRate, endResults5Years, reportEndDate, fCur, data, repTitle, repSub, t]);
+  }, [milestonesTable, currentWealth, monthlySavingsRate, endResultsHorizon, reportEndDate, fCur, data, repTitle, repSub, t]);
 
   if (currentWealth === 0) {
       return (
           <div className="max-w-7xl px-2.5 sm:px-4 md:px-8 pb-10 sm:pb-12 relative">
              <div className="bg-gray-50 dark:bg-slate-900 border-2 border-dashed border-gray-300 dark:border-slate-700 rounded-xl p-10 text-center text-gray-500">
-                <Icon name="AlertCircle" size={32} className="mx-auto mb-3 opacity-50"/>
+                <Icon name="AlertTriangle" size={32} className="mx-auto mb-3 opacity-50"/>
                 <p>{safeT(t, 'msgNotEnoughAssetsForProj', 'Nicht genügend Vermögenswerte zum Stichtag vorhanden, um eine Projektion zu berechnen.')}</p>
              </div>
           </div>
@@ -272,17 +311,64 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
       safeT(t, 'scenShort8', '8% Optimist.')
   ];
   const startCapitalFixed = Array(5).fill(currentWealth);
-  const savingsFixed = Array(5).fill(endResults5Years.totalDeposits5Y);
+  const savingsFixed = Array(5).fill(endResultsHorizon.totalDepositsHorizon);
   const compoundYields = [
       0,
-      Math.max(0, (projectionCurves.find(c => c.key === '2%')?.data[60] || 0) - currentWealth - endResults5Years.totalDeposits5Y),
-      Math.max(0, (projectionCurves.find(c => c.key === '4%')?.data[60] || 0) - currentWealth - endResults5Years.totalDeposits5Y),
-      Math.max(0, (projectionCurves.find(c => c.key === '6%')?.data[60] || 0) - currentWealth - endResults5Years.totalDeposits5Y),
-      Math.max(0, (projectionCurves.find(c => c.key === '8%')?.data[60] || 0) - currentWealth - endResults5Years.totalDeposits5Y)
+      Math.max(0, endResultsHorizon.final2 - currentWealth - endResultsHorizon.totalDepositsHorizon),
+      Math.max(0, endResultsHorizon.final4 - currentWealth - endResultsHorizon.totalDepositsHorizon),
+      Math.max(0, endResultsHorizon.final6 - currentWealth - endResultsHorizon.totalDepositsHorizon),
+      Math.max(0, endResultsHorizon.final8 - currentWealth - endResultsHorizon.totalDepositsHorizon)
   ];
 
   return (
     <div className="max-w-7xl px-2.5 sm:px-4 md:px-8 pb-10 sm:pb-12 relative" ref={reportRef}>
+
+      {/* Interaktive Simulations-Steuerung (2027-fähig bis +20 Jahre) */}
+      <div className="print-hide bg-gray-50/80 dark:bg-slate-900/70 border border-gray-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Icon name="Calendar" size={14} className="text-blue-500" />
+          <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{safeT(t, 'labelHorizonSelect', 'Projektionshorizont')}:</span>
+          <div className="inline-flex bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl p-0.5 gap-0.5 text-xs font-bold">
+            {[5, 10, 15, 20].map(yr => (
+              <button
+                key={yr}
+                type="button"
+                onClick={() => setHorizonYears(yr)}
+                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                  horizonYears === yr
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700'
+                }`}
+              >
+                {yr}J ({reportTodayDate.getFullYear() + yr})
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          <span className="font-bold text-slate-600 dark:text-slate-300">{safeT(t, 'labelCustomSavingsRate', 'Sparrate/Mt.')} ({baseCurrency}):</span>
+          <input
+            type="number"
+            min="0"
+            step="50"
+            placeholder={Math.round(computedMonthlySavings).toString()}
+            value={customSavingsInput}
+            onChange={e => setCustomSavingsInput(e.target.value)}
+            className="w-28 px-2.5 py-1 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          {customSavingsInput !== '' && (
+            <button
+              type="button"
+              onClick={() => setCustomSavingsInput('')}
+              className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              title={safeT(t, 'btnResetToAuto', 'Auf berechneten Schnitt zurücksetzen')}
+            >
+              Auto
+            </button>
+          )}
+        </div>
+      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-5 mb-5 sm:mb-8 p-1">
          
@@ -308,17 +394,17 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
                 ~{fCur(monthlySavingsRate)}/Mt.
             </div>
             <div className="text-xs text-gray-400 mt-2 truncate">
-                {safeT(t, 'descSavings5YEigen', '+{amount} Eigenersparnis in 5 Jahren').replace('{amount}', fCur(endResults5Years.totalDeposits5Y))}
+                {safeT(t, 'descSavingsHorizonEigen', `+{amount} Eigenersparnis in ${horizonYears} Jahren`).replace('{amount}', fCur(endResultsHorizon.totalDepositsHorizon))}
             </div>
          </div>
 
          <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3.5 sm:p-6 rounded-2xl shadow-sm border-b-4 border-b-amber-500 overflow-hidden">
             <div className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-2">
                 <Icon name="TrendingUp" size={14} className="text-amber-500"/>
-                {safeT(t, 'labelProj5Y6PctHeader', 'PROGNOSE 5J (6% P.A.)')}
+                {safeT(t, 'labelProj5Y6PctHeader', `PROGNOSE ${horizonYears}J (6% P.A.)`)}
             </div>
             <div className="text-lg sm:text-2xl font-black text-amber-600 dark:text-amber-400 truncate">
-                {fCur(endResults5Years.final6)}
+                {fCur(endResultsHorizon.final6)}
             </div>
             <div className="text-xs text-gray-400 mt-2 truncate">
                 {safeT(t, 'descRealisticLongTrend', 'Realistischer langfristiger Markttrend')}
@@ -331,7 +417,7 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
                 {safeT(t, 'labelCompoundLeverageHeader', 'ZINSESZINS-HEBEL (6%)')}
             </div>
             <div className="text-lg sm:text-2xl font-black text-purple-600 dark:text-purple-400 truncate">
-                +{fCur(endResults5Years.compoundLeverage6)}
+                +{fCur(endResultsHorizon.compoundLeverage6)}
             </div>
             <div className="text-xs text-gray-400 mt-2 truncate">
                 {safeT(t, 'descExtraCompoundYield', 'Zusätzlicher Ertrag durch Zinseszins')}
@@ -343,7 +429,7 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
         
         <div className="xl:col-span-7 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-6 shadow-sm chart-export-block" data-pdf-title={safeT(t, 'titleProj5YPdf', 'Vermögensprojektion 5 Jahre')}>
             <h3 className="font-bold text-lg mb-6 flex items-center gap-2 text-slate-800 dark:text-slate-200">
-                <Icon name="TrendingUp" className="text-blue-500" /> {safeT(t, 'titleGrowthCurves5Y', 'Wachstumskurven (5-Jahres-Projektion)')}
+                <Icon name="TrendingUp" className="text-blue-500" /> {safeT(t, 'titleGrowthCurvesHorizon', `Wachstumskurven (${horizonYears}-Jahres-Projektion)`)}
             </h3>
             <div style={{ width: '100%', height: '360px' }}>
                 <UniversalChart 
@@ -368,7 +454,7 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
                         },
                         xAxis: {
                             axisLabel: {
-                                interval: 5,
+                                interval: 'auto',
                                 hideOverlap: true,
                                 margin: 10,
                                 fontSize: 10.5
@@ -382,7 +468,7 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
 
         <div className="xl:col-span-5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-6 shadow-sm chart-export-block" data-pdf-title={safeT(t, 'titleComp5YPdf', 'Zusammensetzung nach 5 Jahren')}>
             <h3 className="font-bold text-lg mb-6 flex items-center gap-2 text-slate-800 dark:text-slate-200">
-                <Icon name="Layers" className="text-emerald-500" /> {safeT(t, 'titleEndWealth5YBuilding', 'Endvermögens-Aufbau nach 5 Jahren')}
+                <Icon name="Layers" className="text-emerald-500" /> {safeT(t, 'titleEndWealthHorizonBuilding', `Endvermögens-Aufbau nach ${horizonYears} Jahren`)}
             </h3>
             <div style={{ width: '100%', height: '360px' }}>
                 <UniversalChart 
@@ -398,7 +484,7 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
                             valueFormatter: fCur
                         },
                         {
-                            name: safeT(t, 'labelSavings5YComponent', 'Sparleistung (5J)'),
+                            name: safeT(t, 'labelSavingsHorizonComponent', `Sparleistung (${horizonYears}J)`),
                             data: savingsFixed,
                             backgroundColor: '#3b82f6',
                             stack: 'total',

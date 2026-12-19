@@ -14,6 +14,25 @@ const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+
 const BookingAnalysisReport = ({ activeAssets, dateRange, isTreeVisible, setIsTreeVisible, fCur, t, data }) => {
   const reportRef = useRef(null);
   const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
@@ -43,8 +62,17 @@ const BookingAnalysisReport = ({ activeAssets, dateRange, isTreeVisible, setIsTr
       let shiftsOut = 0;
       let shiftsIn = 0;
 
+      const safeFrom = dateRange?.from || `${new Date().getFullYear() - 1}-01-01`;
+      const safeTo = dateRange?.to || getLocalTodayStr();
+      const rangeFrom = safeFrom <= safeTo ? safeFrom : safeTo;
+      const rangeTo = safeFrom <= safeTo ? safeTo : safeFrom;
+
       const normBookings = getNormalizedBookings ? getNormalizedBookings(targetAssets) : [];
-      const valid = normBookings.filter(bk => bk.date && bk.date >= dateRange.from && bk.date <= dateRange.to);
+      const valid = normBookings.filter(bk =>
+        bk.date && bk.date >= rangeFrom && bk.date <= rangeTo &&
+        String(bk.type || '').toLowerCase() !== 'split' &&
+        String(bk.normType || '').toLowerCase() !== 'split'
+      );
 
       valid.forEach(bk => {
           const val = Number(bk._baseValue || 0);
@@ -84,21 +112,25 @@ const BookingAnalysisReport = ({ activeAssets, dateRange, isTreeVisible, setIsTr
       const net = totInc - totExp;
       const rate = totInc > 0 ? (net / totInc) * 100 : 0;
 
-      const startStr = (dateRange?.from || `${new Date().getFullYear()}-01-01`).substring(0, 7);
-      const endStr = (dateRange?.to || new Date().toISOString().split('T')[0]).substring(0, 7);
+      const startStr = rangeFrom.substring(0, 7);
+      const endStr = rangeTo.substring(0, 7);
 
       let [sY, sM] = startStr.split('-').map(Number);
       const [eY, eM] = endStr.split('-').map(Number);
 
       const mData = {};
-      while (sY < eY || (sY === eY && sM <= eM)) {
-          const mKey = `${sY}-${String(sM).padStart(2, '0')}`;
-          mData[mKey] = { key: mKey, income: 0, expense: 0, net: 0 };
-          sM++;
-          if (sM > 12) {
-              sM = 1;
-              sY++;
-          }
+      let safetyGuard = 0;
+      if (!isNaN(sY) && !isNaN(sM) && !isNaN(eY) && !isNaN(eM)) {
+        while ((sY < eY || (sY === eY && sM <= eM)) && safetyGuard < 600) {
+            const mKey = `${sY}-${String(sM).padStart(2, '0')}`;
+            mData[mKey] = { key: mKey, income: 0, expense: 0, net: 0 };
+            sM++;
+            if (sM > 12) {
+                sM = 1;
+                sY++;
+            }
+            safetyGuard++;
+        }
       }
 
       valid.forEach(bk => {
@@ -138,7 +170,8 @@ const BookingAnalysisReport = ({ activeAssets, dateRange, isTreeVisible, setIsTr
   }, [targetAssets, dateRange, t]);
 
   const repTitle = safeT(t, 'repBookAnaTitle', 'Buchungsanalyse & Cashflow');
-  const repSub = `${new Date(dateRange.from).toLocaleDateString('de-CH')} ${safeT(t, 'wordTo', 'bis')} ${new Date(dateRange.to).toLocaleDateString('de-CH')} | ${safeT(t, 'labelIncomesReal', 'Echte Einnahmen')} vs. ${safeT(t, 'labelExpensesReal', 'Echte Ausgaben')}`;
+  const locale = getActiveLocale(data);
+  const repSub = `${formatIsoDate(dateRange?.from, locale)} ${safeT(t, 'wordTo', 'bis')} ${formatIsoDate(dateRange?.to, locale)} | ${safeT(t, 'labelIncomesReal', 'Echte Einnahmen')} vs. ${safeT(t, 'labelExpensesReal', 'Echte Ausgaben')}`;
 
   const chartColors = [
       '#4f46e5', '#7c3aed', '#c026d3', '#e11d48', '#ea580c', '#d97706', 
@@ -283,7 +316,7 @@ const BookingAnalysisReport = ({ activeAssets, dateRange, isTreeVisible, setIsTr
 
          <div className="bg-rose-50/60 dark:bg-slate-900 border border-rose-200 dark:border-rose-900/50 p-3.5 sm:p-6 rounded-2xl shadow-sm border-b-4 border-b-rose-600 overflow-hidden">
             <div className="text-rose-800 dark:text-rose-300 text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-2">
-                <Icon name="Trash2" size={14} className="text-rose-600" />
+                <Icon name="TrendingDown" size={14} className="text-rose-600" />
                 {safeT(t, 'kpiRealExpenses', 'ECHTE AUSGABEN')}
             </div>
             <div className="text-lg sm:text-2xl font-black text-rose-700 dark:text-rose-400 truncate">

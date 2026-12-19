@@ -15,24 +15,47 @@ const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+
 const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const chartRef = useRef(null);
   const reportRef = useRef(null);
   const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getLocalTodayStr();
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+  const locale = getActiveLocale(data);
+  const currentYear = new Date().getFullYear();
 
   const [activeTab, setActiveTab] = useState('calendar');
+  // RC6 (2027-fähig): Rollierende 12 Monate oder gezieltes Kalenderjahr (z. B. 2026 / 2027 / 2028)
+  const [calendarYearMode, setCalendarYearMode] = useState('rolling');
 
   const yieldAssets = useMemo(() => {
       return (activeAssets || []).filter(a => 
-          ['stock', 'fund', 'managed_fund'].includes(a.assetClass) && 
+          ['stock', 'fund', 'managed_fund', 'pension_fund', 'pension_3a_fund', 'pension_3a_managed'].includes(a.assetClass) && 
           parseFloat(a.forwardYield || 0) > 0
       );
   }, [activeAssets]);
 
   const totalYieldAssetsValue = useMemo(() => {
-      return yieldAssets.reduce((sum, a) => sum + getAssetValueAtDate(a, todayStr, activeAssets), 0);
+      return yieldAssets.reduce((sum, a) => sum + getAssetValueAtDate(a, todayStr, activeAssets, baseCurrency), 0);
   }, [yieldAssets, todayStr, activeAssets]);
 
   const { 
@@ -46,14 +69,17 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
   } = useMemo(() => {
       const today = new Date();
       const next12Months = [];
+      const isFixedYear = calendarYearMode !== 'rolling' && !isNaN(Number(calendarYearMode));
+      const startYear = isFixedYear ? Number(calendarYearMode) : today.getFullYear();
+      const startMonthIdx = isFixedYear ? 0 : today.getMonth();
       
       for (let i = 0; i < 12; i++) {
-          const d = new Date(today.getFullYear(), today.getMonth() + i, 1);
+          const d = new Date(startYear, startMonthIdx + i, 1);
           next12Months.push({
               id: `${d.getFullYear()}-${d.getMonth() + 1}`,
               year: d.getFullYear(),
               month: d.getMonth() + 1,
-              label: d.toLocaleDateString('de-CH', { month: 'short', year: 'numeric' }),
+              label: d.toLocaleDateString(locale, { month: 'short', year: 'numeric' }),
               expectedAmount: 0,
               details: []
           });
@@ -72,7 +98,7 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
           let currentValueNative = getAssetRawValueAtDate(asset, todayStr);
           
           if (!currentValueNative || currentValueNative === 0) {
-              const bVal = getAssetValueAtDate(asset, todayStr, activeAssets);
+              const bVal = getAssetValueAtDate(asset, todayStr, activeAssets, baseCurrency);
               const fx = parseFloat(String(asset.exchangeRate || 1).replace(',', '.'));
               currentValueNative = fx !== 0 ? bVal / fx : bVal;
           }
@@ -149,7 +175,7 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
           bestMonth: maxMonth,
           weightedYieldPct: weightedYield
       };
-  }, [yieldAssets, todayStr, activeAssets, baseCurrency, totalYieldAssetsValue]);
+  }, [yieldAssets, todayStr, activeAssets, baseCurrency, totalYieldAssetsValue, calendarYearMode, locale]);
 
   const topPayersChartData = useMemo(() => {
       const topList = assetDividendList.slice(0, 8);
@@ -189,7 +215,8 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
   }, [monthlyData, fCur]);
 
   const repTitle = safeT(t, 'repDividendCalendarTitle', "Dividenden-Prognose (Forward Yield)");
-  const repSub = safeT(t, 'repDividendCalendarSub', `Erwartetes passives Einkommen über die nächsten 12 Monate (${baseCurrency})`);
+  const periodText = calendarYearMode === 'rolling' ? safeT(t, 'labelNext12Months', 'nächste 12 Monate') : `${safeT(t, 'labelCalendarYear', 'Kalenderjahr')} ${calendarYearMode}`;
+  const repSub = `${safeT(t, 'repDividendCalendarSubShort', 'Erwartetes passives Einkommen')} (${periodText} • ${baseCurrency})`;
 
   useEffect(() => {
     const buildReportData = async () => {
@@ -197,7 +224,7 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
             { label: safeT(t, 'kpiExpectedNet12M', 'Erwartetes Netto (12M)'), value: fCur(totalAnnual, baseCurrency), sub: safeT(t, 'descTotalYieldNext12M', 'Gesamtertrag der nächsten 12 Monate'), color: '#10b981' },
             { label: safeT(t, 'labelAvgMonthlyCashflow', 'Ø Monatlicher Cashflow'), value: fCur(totalAnnual / 12, baseCurrency), sub: safeT(t, 'labelSmoothingYear', 'Gleichmäßig geglättet'), color: '#2563eb' },
             { label: safeT(t, 'kpiAvgDivYield', 'Ø Dividendenrendite'), value: `${weightedYieldPct.toFixed(2)}%`, sub: safeT(t, 'descOnActiveYieldAssets', `Auf ${fCur(totalYieldAssetsValue, baseCurrency)} Depotwert`).replace('{val}', fCur(totalYieldAssetsValue, baseCurrency)), color: '#8b5cf6' },
-            { label: safeT(t, 'labelTopPayer', 'Top Zahler'), value: topPayer.name, sub: `${fCur(topPayer.amount, baseCurrency)} (${topPayerShare.toFixed(1)}% Anteil)`, color: '#f59e0b' }
+            { label: safeT(t, 'labelTopPayer', 'Top Zahler'), value: topPayer.name, sub: `${fCur(topPayer.amount, baseCurrency)} (${topPayerShare.toFixed(1)}% {safeT(t, 'share', 'Anteil')})`, color: '#f59e0b' }
         ];
 
         let chartsData = [];
@@ -310,6 +337,35 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
   return (
     <div className="max-w-7xl px-2.5 sm:px-4 md:px-8 pb-10 sm:pb-12 mx-auto" ref={reportRef}>
 
+      {/* 2027-fähiger Zeitraum-Umschalter: Rollierende 12 Monate vs. Kalenderjahr */}
+      <div className="print-hide flex flex-wrap items-center justify-between gap-2 mb-4 px-1">
+        <div className="text-xs font-bold text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+          <Icon name="Calendar" size={14} className="text-blue-500" />
+          <span>{safeT(t, 'labelForecastPeriod', 'Prognose-Zeitraum')}:</span>
+        </div>
+        <div className="inline-flex items-center bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl p-1 gap-1 text-xs font-bold">
+          {[
+            { id: 'rolling', label: safeT(t, 'btnRolling12M', 'Nächste 12M') },
+            { id: String(currentYear), label: String(currentYear) },
+            { id: String(currentYear + 1), label: String(currentYear + 1) },
+            { id: String(currentYear + 2), label: String(currentYear + 2) }
+          ].map(opt => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setCalendarYearMode(opt.id)}
+              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                calendarYearMode === opt.id
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-700'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 md:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-5 mb-5 sm:mb-8 p-1">
          
          <div className="bg-emerald-50/60 dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900/50 p-3.5 sm:p-6 rounded-2xl shadow-sm border-b-4 border-b-emerald-600 overflow-hidden">
@@ -340,7 +396,7 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
          
          <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3.5 sm:p-6 rounded-2xl shadow-sm border-b-4 border-b-purple-500 overflow-hidden">
             <div className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-2">
-                <Icon name="Percent" size={14} className="text-purple-500" />
+                <Icon name="TrendingUp" size={14} className="text-purple-500" />
                 {safeT(t, 'kpiAvgDivYield', 'Ø DIVIDENDENRENDITE')}
             </div>
             <div className="text-lg sm:text-2xl font-black text-purple-600 dark:text-purple-400 truncate">
@@ -358,7 +414,7 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
                     {safeT(t, 'kpiTopYieldPayer', 'TOP ERTRAGSBRINGER')}
                 </span>
                 <span className="text-[10px] font-bold bg-orange-50 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 px-2 py-0.5 rounded">
-                    {topPayerShare.toFixed(1)}% Anteil
+                    {topPayerShare.toFixed(1)}% {safeT(t, 'share', 'Anteil')}
                 </span>
             </div>
             <div className="text-xl font-black text-slate-800 dark:text-slate-200 truncate" title={topPayer.name}>
@@ -428,7 +484,7 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
       </div>
 
       <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-         <div className="px-3 sm:px-3 sm:px-6 py-2.5 sm:py-3 sm:py-4 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+         <div className="px-3 sm:px-6 py-2.5 sm:py-4 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
              <div className="font-bold text-gray-700 dark:text-gray-300 flex items-center gap-2">
                  <Icon name="List" className="text-slate-500" />
                  {activeTab === 'calendar' 
@@ -456,15 +512,15 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
                 <table className="w-full text-sm text-left">
                    <thead className="text-xs text-gray-500 uppercase bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800">
                       <tr>
-                         <th className="px-3 sm:px-3 sm:px-6 py-2.5 sm:py-3 sm:py-4 w-1/5">{safeT(t, 'colMonth', 'Monat')}</th>
+                         <th className="px-3 sm:px-6 py-2.5 sm:py-4 w-1/5">{safeT(t, 'colMonth', 'Monat')}</th>
                          <th className="px-4 py-4 w-1/5 text-right">{safeT(t, 'colSumNet', 'Summe Netto')}</th>
-                         <th className="px-3 sm:px-3 sm:px-6 py-2.5 sm:py-3 sm:py-4 w-3/5">{safeT(t, 'colPayingAssetsSingleAmounts', 'Zahlende Assets & Einzelbeträge')}</th>
+                         <th className="px-3 sm:px-6 py-2.5 sm:py-4 w-3/5">{safeT(t, 'colPayingAssetsSingleAmounts', 'Zahlende Assets & Einzelbeträge')}</th>
                       </tr>
                    </thead>
                    <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                       {monthlyData.map((d) => (
                           <tr key={d.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
-                              <td className="px-3 sm:px-3 sm:px-6 py-2.5 sm:py-3 sm:py-4 font-bold text-slate-800 dark:text-slate-200 bg-gray-50/20 dark:bg-slate-900/10 whitespace-nowrap">
+                              <td className="px-3 sm:px-6 py-2.5 sm:py-4 font-bold text-slate-800 dark:text-slate-200 bg-gray-50/20 dark:bg-slate-900/10 whitespace-nowrap">
                                   {d.label}
                               </td>
                               <td className="px-4 py-4 text-right font-mono font-bold text-blue-600 dark:text-blue-400 text-base">

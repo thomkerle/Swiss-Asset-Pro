@@ -175,7 +175,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
         <div className="w-screen max-w-lg bg-white dark:bg-slate-900 shadow-2xl border-l border-gray-200 dark:border-slate-800 flex flex-col animate-slide-left">
           
           {/* Header */}
-          <div className="p-4 px-6 border-b border-gray-200 dark:border-slate-800 bg-gray-50/80 dark:bg-slate-850/80 backdrop-blur-md flex justify-between items-center shrink-0">
+          <div className="p-4 px-6 border-b border-gray-200 dark:border-slate-800 bg-gray-50/80 dark:bg-slate-800/80 backdrop-blur-md flex justify-between items-center shrink-0">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-blue-600 text-white rounded-xl shadow-md">
                 <Icon name="Activity" size={16} />
@@ -289,7 +289,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                       className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
                         filterMode === 'ACTION' 
                           ? 'bg-amber-500 text-white shadow-xs font-black' 
-                          : 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-slate-750'
+                          : 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-slate-700'
                       }`}
                     >
                       <span>⚠️ ≥ 5% ({centerData.actionCount})</span>
@@ -322,7 +322,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                 </div>
 
                 {displayedTiles.length === 0 ? (
-                  <div className="p-8 text-center bg-gray-50 dark:bg-slate-850 rounded-2xl border border-dashed border-gray-200 dark:border-slate-800 text-gray-400 text-xs">
+                  <div className="p-8 text-center bg-gray-50 dark:bg-slate-800/80 rounded-2xl border border-dashed border-gray-200 dark:border-slate-800 text-gray-400 text-xs">
                     {centerData.movers.length === 0 
                       ? safeT('notifNoMoversFound', 'Keine Wertschriften mit Ticker gefunden oder EODHD-API liefert keine Daten.')
                       : safeT('notifNoFilterMatch', 'Keine Positionen für diesen Filter vorhanden.')}
@@ -374,7 +374,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                             <div>
                               <span className="text-[9px] text-gray-400 block uppercase font-mono">{safeT('notifBookedPrice', 'Buchungskurs')}</span>
                               <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-400">
-                                {tile.lastBookedPrice.toFixed(2)} {tile.currency}
+                                {Number(tile.lastBookedPrice || 0).toFixed(2)} {tile.currency}
                               </span>
                             </div>
 
@@ -385,7 +385,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                               <div className="text-right">
                                 <span className="text-[9px] text-gray-400 block uppercase font-mono">{safeT('notifLivePrice', 'Live (EODHD)')}</span>
                                 <span className="text-xs font-mono font-black text-slate-900 dark:text-white">
-                                  {tile.livePrice.toFixed(2)} {tile.currency}
+                                  {Number(tile.livePrice || 0).toFixed(2)} {tile.currency}
                                 </span>
                               </div>
                             </div>
@@ -395,7 +395,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                             <div>
                               <span className="text-[9px] text-gray-400 block font-sans">{safeT('notifEffectBase', 'Effekt')} ({baseCur})</span>
                               <strong className={`font-black text-xs ${isUp ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                {isUp ? '+' : ''}{tile.totalGainLossBase.toFixed(2)} {baseCur}
+                                {isUp ? '+' : ''}{Number(tile.totalGainLossBase || 0).toFixed(2)} {baseCur}
                               </strong>
                             </div>
 
@@ -426,7 +426,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                         <div key={`${fx.pair}_${idx}`} className="p-2.5 bg-gray-50 dark:bg-slate-800/60 rounded-xl border border-gray-200/60 dark:border-slate-800 flex justify-between items-center text-xs">
                           <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{fx.pair}</span>
                           <div className="text-right font-mono">
-                            <span className="text-gray-400 text-[11px] mr-2">{safeT('rateLabel', 'Kurs:')} {fx.currentRate.toFixed(4)}</span>
+                            <span className="text-gray-400 text-[11px] mr-2">{safeT('rateLabel', 'Kurs:')} {Number(fx.currentRate || 0).toFixed(4)}</span>
                             <span className={`font-bold ${fx.direction === 'UP' ? 'text-emerald-500' : 'text-rose-500'}`}>
                               {fx.direction === 'UP' ? '+' : ''}{fx.diffPct}%
                             </span>
@@ -457,7 +457,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                       <div 
                         key={`${b.id || 'b'}_${b.assetId || ''}_${idx}`}
                         onClick={() => handleSelectAssetById(b.assetId)}
-                        className="p-3 bg-white dark:bg-slate-855 rounded-xl border border-gray-200/80 dark:border-slate-700/80 hover:border-blue-400 cursor-pointer transition-all flex items-center justify-between text-xs"
+                        className="p-3 bg-white dark:bg-slate-800/90 rounded-xl border border-gray-200/80 dark:border-slate-700/80 hover:border-blue-400 cursor-pointer transition-all flex items-center justify-between text-xs"
                       >
                         <div className="min-w-0 pr-2">
                           <div className="font-bold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1.5">
@@ -503,7 +503,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                       <div 
                         key={`${item.id || 'h'}_${item.timestamp || ''}_${idx}`}
                         onClick={() => handleNavigateToHistoryItem(item)}
-                        className="p-3 bg-white dark:bg-slate-850 rounded-xl border border-gray-200/70 dark:border-slate-800 hover:border-blue-400 hover:bg-blue-50/40 dark:hover:bg-slate-800 cursor-pointer transition-all flex justify-between items-center text-xs group"
+                        className="p-3 bg-white dark:bg-slate-800/80 rounded-xl border border-gray-200/70 dark:border-slate-800 hover:border-blue-400 hover:bg-blue-50/40 dark:hover:bg-slate-800 cursor-pointer transition-all flex justify-between items-center text-xs group"
                       >
                         <div className="flex items-center gap-2.5 truncate">
                           <div className="p-1 rounded-md bg-gray-100 dark:bg-slate-800 text-blue-500 group-hover:scale-110 transition-transform">

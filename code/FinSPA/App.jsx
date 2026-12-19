@@ -290,7 +290,7 @@ const AboutDialog = ({ setModalObj, t }) => {
                             <div>
                                 <h2 className="text-2xl font-black tracking-tight text-slate-800 dark:text-white">FinBundle <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-emerald-400">Pro</span></h2>
                                 <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-900/30 py-0.5 px-3 rounded-full inline-block mt-2 border border-emerald-100 dark:border-emerald-800/50 shadow-xs">
-                                    Version 1.0.0 RC4
+                                    Version 1.0.0 RC6
                                 </p>
                             </div>
                             <p className="text-xs text-gray-600 dark:text-gray-300 px-3 leading-relaxed">
@@ -369,6 +369,31 @@ const AboutDialog = ({ setModalObj, t }) => {
     );
 };
 
+// --- 2027-FÄHIGE PROJEKT-MIGRATION & DATEN-INTEGRITÄT (RC6) ---
+const migrateProjectData = (raw) => {
+  if (!raw || typeof raw !== 'object') return raw;
+  let migrated = typeof ensureDefaultAssetClasses === 'function' ? ensureDefaultAssetClasses(raw) : { ...raw };
+  migrated = {
+    ...migrated,
+    banks: Array.isArray(migrated.banks) ? migrated.banks : [],
+    scenarios: Array.isArray(migrated.scenarios) ? migrated.scenarios : [],
+    budget: {
+      incomeSources: migrated.budget?.incomeSources || [],
+      expenses: migrated.budget?.expenses || [],
+      subscriptions: migrated.budget?.subscriptions || []
+    },
+    settings: {
+      ...(migrated.settings || {}),
+      bookingCategories: {
+        ...(defaultBookingCategories || {}),
+        ...(migrated.settings?.bookingCategories || {}),
+        Split: migrated.settings?.bookingCategories?.Split || ['Aktiensplit', 'Reverse-Split', 'Spin-off']
+      }
+    }
+  };
+  return migrated;
+};
+
 const App = () => {
   const [fileHandle, setFileHandle] = useState(null);
   
@@ -379,14 +404,14 @@ const App = () => {
         if (localData) {
           const parsed = JSON.parse(localData);
           if (parsed && parsed.version) {
-            return parsed;
+            return migrateProjectData(parsed);
           }
         }
       } catch (e) {
         console.error("[FinBundle] Autosave konnte nicht geladen werden:", e);
       }
     }
-    return initialData;
+    return migrateProjectData(initialData);
   });
 
   // --- RESPONSIVE & ANDROID RUNTIME DETECTION ---
@@ -411,7 +436,25 @@ const App = () => {
     return true;
   });
   const [showArchived, setShowArchived] = useState(false);
-  const [expandedNodes, setExpandedNodes] = useState({'root': true, 'bank_ubs': true, 'cat_ubs_alltag': true, 'cat_ubs_immo': true, 'broker_ibkr': true});
+  const [expandedNodes, setExpandedNodes] = useState(() => {
+    const defaults = {'root': true, 'bank_ubs': true, 'cat_ubs_alltag': true, 'cat_ubs_immo': true, 'broker_ibkr': true};
+    if (typeof window === 'undefined') return defaults;
+    try {
+      const saved = localStorage.getItem('finbundle_tree_expanded_nodes');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (e) {}
+    return defaults;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem('finbundle_tree_expanded_nodes', JSON.stringify(expandedNodes));
+    } catch (e) {}
+  }, [expandedNodes]);
   const [toasts, setToasts] = useState([]);
   
   const [lastAutoSave, setLastAutoSave] = useState(new Date());
@@ -630,6 +673,18 @@ const App = () => {
       }
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleKeyDownSave = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleSaveProject(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDownSave);
+    return () => window.removeEventListener('keydown', handleKeyDownSave);
+  }, [data, fileHandle]);
+
   const handlePrint = () => {
       if (typeof window !== 'undefined') {
           if (Env.isAndroid()) {
@@ -711,9 +766,9 @@ const App = () => {
       if (window.confirm(t('msgNewProjectWarning') || 'Achtung: Alle nicht gespeicherten Änderungen gehen verloren. Neues Projekt starten?')) {
           setFileHandle(null);
           setData({
-              version: "Version 1.0.0 RC4", lastModified: new Date().toISOString(), settings: data.settings, 
+              version: "Version 1.0.0 RC6", lastModified: new Date().toISOString(), settings: data.settings, 
               banks: [], budget: { incomeSources: [], expenses: [], subscriptions: [] },
-              goals: { fire: { target: 0, year: new Date().getFullYear() } }, scenarios: []          
+              goals: { fire: { target: 0, year: new Date().getFullYear() + 15 } }, scenarios: []          
           });
           setSelectedNode(null); 
           setActiveReport('allocation'); 
@@ -758,7 +813,7 @@ const App = () => {
                             };
                             imported.budget = safeBudget;
                             setFileHandle(handle); 
-                            setData(ensureDefaultAssetClasses(imported));
+                            setData(migrateProjectData(imported));
                             if (imported.settings?.language) setLang(imported.settings.language);
                             showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
                         }
@@ -779,7 +834,7 @@ const App = () => {
               };
               imported.budget = safeBudget;
               setFileHandle(handle); 
-              setData(imported);
+              setData(migrateProjectData(imported));
               if (imported.settings?.language) setLang(imported.settings.language);
               showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
             }
@@ -823,7 +878,7 @@ const App = () => {
                             };
                             imported.budget = safeBudget;
                             setFileHandle(null);
-                            setData(imported);
+                            setData(migrateProjectData(imported));
                             if (imported.settings?.language) setLang(imported.settings.language);
                             showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
                         } else {
@@ -846,7 +901,7 @@ const App = () => {
               };
               imported.budget = safeBudget;
               setFileHandle(null);
-              setData(imported);
+              setData(migrateProjectData(imported));
               if (imported.settings?.language) setLang(imported.settings.language);
               showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
             } else {
@@ -1172,6 +1227,7 @@ const App = () => {
       }
 
       return <FormModal 
+          key={`${modalObj.type}_${modalObj.assetId || modalObj.parentId || modalObj.item?.id || 'new'}`}
           data={data} 
           modalObj={modalObj} 
           setModalObj={setModalObj} 
@@ -1666,7 +1722,7 @@ const App = () => {
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
               {safeT('labelAutoSave', 'Auto-Save')}: {lastModTime}
             </span>
-            <span>v1.0.0 RC4</span>
+            <span>v1.0.0 RC6</span>
           </div>
         </div>
       </div>
@@ -1931,6 +1987,7 @@ const App = () => {
                   showArchived={showArchived} 
                   setShowArchived={setShowArchived} 
                   expandedNodes={expandedNodes} 
+                  setExpandedNodes={setExpandedNodes} 
                   toggleExpand={toggleExpand} 
                   deleteNode={requestDeleteNode} 
                   setModalObj={setModalObj} 
@@ -1952,6 +2009,7 @@ const App = () => {
             showArchived={showArchived} 
             setShowArchived={setShowArchived} 
             expandedNodes={expandedNodes} 
+            setExpandedNodes={setExpandedNodes} 
             toggleExpand={toggleExpand} 
             deleteNode={requestDeleteNode} 
             setModalObj={setModalObj} 
@@ -2084,7 +2142,7 @@ const App = () => {
                         </strong>
                     </span>
                 )}
-                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC4</span>
+                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC6</span>
             </div>
         </div>
       )}

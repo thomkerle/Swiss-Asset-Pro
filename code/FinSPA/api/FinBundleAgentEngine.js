@@ -129,11 +129,12 @@ class FinBundleAgentEngine {
 
   async getWorkingModelName(apiKey) {
     const cached = localStorage.getItem('finbundle_gemini_active_model');
-    if (cached && !cached.includes('2.5') && !cached.includes('1.5')) {
+    if (cached && !cached.includes('2.5') && !cached.includes('2.0') && !cached.includes('1.5') && !cached.includes('1.0')) {
       return cached;
     }
 
-    const preferred = 'gemini-3.8-flash';
+    const preferredList = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+    const fallbackDefault = 'gemini-helium';
 
     try {
       const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
@@ -143,23 +144,26 @@ class FinBundleAgentEngine {
           .filter(m => m.supportedGenerationMethods?.includes('generateContent'))
           .map(m => m.name.replace('models/', ''));
 
-        if (available.includes(preferred)) {
-          localStorage.setItem('finbundle_gemini_active_model', preferred);
-          return preferred;
+        for (const candidate of preferredList) {
+          if (available.includes(candidate)) {
+            localStorage.setItem('finbundle_gemini_active_model', candidate);
+            return candidate;
+          }
         }
 
-        const flashModel = available.find(m => m.includes('3.') && m.includes('flash')) || available.find(m => m.includes('flash'));
-        if (flashModel) {
-          localStorage.setItem('finbundle_gemini_active_model', flashModel);
-          return flashModel;
+        const latestGen = available.find(m => /^gemini-(helium|4-|3\.8-flash)/i.test(m) && !/(tts|live|image|audio)/i.test(m))
+          || available.find(m => m.includes('3.') && m.includes('flash') && !/(tts|live|image)/i.test(m));
+        if (latestGen) {
+          localStorage.setItem('finbundle_gemini_active_model', latestGen);
+          return latestGen;
         }
       }
     } catch (e) {
       console.warn('[AgentEngine] ListModels-Abfrage fehlgeschlagen, nutze Standard:', e);
     }
 
-    localStorage.setItem('finbundle_gemini_active_model', preferred);
-    return preferred;
+    localStorage.setItem('finbundle_gemini_active_model', fallbackDefault);
+    return fallbackDefault;
   }
 
   async transcribeAudio(audioBlob) {

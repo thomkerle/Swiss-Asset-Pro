@@ -13,10 +13,30 @@ const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+
 const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const reportRef = useRef(null);
   const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
-  const targetDate = dateRange?.to || new Date().toISOString().split('T')[0];
+  const targetDate = dateRange?.to || getLocalTodayStr();
+  const locale = getActiveLocale(data);
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
 
   const [isDark, setIsDark] = useState(typeof document !== 'undefined' ? document.documentElement.classList.contains('dark') : false);
@@ -62,13 +82,17 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
       realestate: { label: safeT(t, 'catMacroRealEstate', safeT(t, 'catRealEstateShort', 'Immobilien & Sachwerte')), value: 0, color: '#f59e0b' }
     };
 
+    const allPortfolioAssets = typeof getAllAssets === 'function' ? getAllAssets(data.banks).filter(a => !a?.isArchived) : [];
+
     const mappedData = data.banks.map(b => {
-      const assets = getAllAssets([b]).filter(a => !a?.isArchived);
+      const assets = (typeof getAllAssets === 'function' ? getAllAssets([b]) : []).filter(a => !a?.isArchived);
       let bankVal = 0;
       const bankCurrencies = {};
 
       assets.forEach(a => {
-        const val = getAssetValueAtDate(a, targetDate);
+        const val = typeof getAssetValueAtDate === 'function'
+          ? getAssetValueAtDate(a, targetDate, allPortfolioAssets, baseCurrency)
+          : 0;
         bankVal += val;
         gt += val;
         tac++;
@@ -78,14 +102,14 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
         bankCurrencies[cur] = (bankCurrencies[cur] || 0) + val;
 
         const ac = (a.assetClass || '').toLowerCase();
-        if (ac === 'cash') macroMap.cash.value += val;
+        if (ac === 'cash' || ac === 'credit_card') macroMap.cash.value += val;
         else if (['stock', 'fund', 'crypto', 'managed_fund'].includes(ac)) macroMap.securities.value += val;
         else if (ac.includes('pension')) macroMap.pension.value += val;
         else if (['realestate', 'mortgage'].includes(ac)) macroMap.realestate.value += val;
         else macroMap.cash.value += val;
       });
 
-      const primaryCur = Object.keys(bankCurrencies).sort((x, y) => bankCurrencies[y] - bankCurrencies[x])[0] || baseCurrency;
+      const primaryCur = Object.keys(bankCurrencies).sort((x, y) => Math.abs(bankCurrencies[y]) - Math.abs(bankCurrencies[x]))[0] || baseCurrency;
 
       return { 
           label: b.name || safeT(t, 'unknown', 'Unbekannt'), 
@@ -97,24 +121,31 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
     .filter(d => d.value > 0)
     .sort((a, b) => b.value - a.value);
 
+    // Positive Summe für Anteilsberechnung nutzen, damit Schulden-Banken die Prozent-Summe nicht über 100% treiben
+    const positiveTotal = mappedData.reduce((sum, item) => sum + item.value, 0);
+
     let runningSum = 0;
     mappedData.forEach(item => {
       runningSum += item.value;
-      item.cumPercentage = gt > 0 ? (runningSum / gt) * 100 : 0;
-      item.percentage = gt > 0 ? (item.value / gt) * 100 : 0;
+      item.cumPercentage = positiveTotal > 0 ? (runningSum / positiveTotal) * 100 : 0;
+      item.percentage = positiveTotal > 0 ? (item.value / positiveTotal) * 100 : 0;
     });
 
     const top = mappedData.length > 0 ? mappedData[0] : null;
-    const topPercent = (gt > 0 && top) ? Number(top.percentage.toFixed(1)) : 0;
+    const topPercent = (positiveTotal > 0 && top) ? Number(top.percentage.toFixed(1)) : 0;
     
     const top3Sum = mappedData.slice(0, 3).reduce((sum, item) => sum + item.value, 0);
-    const top3Pct = gt > 0 ? Number(((top3Sum / gt) * 100).toFixed(1)) : 0;
+    const top3Pct = positiveTotal > 0 ? Number(((top3Sum / positiveTotal) * 100).toFixed(1)) : 0;
 
-    const curArray = Object.keys(curMap).map(cur => ({
-      currency: cur,
-      value: curMap[cur],
-      percentage: gt > 0 ? (curMap[cur] / gt) * 100 : 0
-    })).sort((a, b) => b.value - a.value);
+    const positiveCurTotal = Object.values(curMap).reduce((s, v) => s + (v > 0 ? v : 0), 0);
+    const curArray = Object.keys(curMap)
+      .filter(cur => Math.abs(curMap[cur]) > 0.01)
+      .map(cur => ({
+        currency: cur,
+        value: curMap[cur],
+        percentage: positiveCurTotal > 0 ? (Math.max(0, curMap[cur]) / positiveCurTotal) * 100 : 0
+      }))
+      .sort((a, b) => b.value - a.value);
 
     const macroArray = Object.values(macroMap).filter(m => m.value > 0);
 
@@ -166,7 +197,7 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
         const exposureSuffix = safeT(t, 'descExposureSuffix', 'Exposure');
 
         const kpis = [
-            { label: safeT(t, 'totalWealth', 'Gesamtkapital'), value: formatCurrency(grandTotal), sub: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${new Date(targetDate).toLocaleDateString('de-CH')}`, color: '#2563eb' },
+            { label: safeT(t, 'totalWealth', 'Gesamtkapital'), value: formatCurrency(grandTotal), sub: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${formatIsoDate(targetDate, locale)}`, color: '#2563eb' },
             { label: safeT(t, 'topInstitution', 'Grösstes Institut'), value: topBank ? topBank.label : '-', sub: `${topBankPercent}% ${safeT(t, 'ofPortfolio', 'vom Portfolio')}`, color: '#10b981' },
             { label: safeT(t, 'labelTop3Concentration', 'Top-3 Konzentration'), value: `${top3Percent}%`, sub: `${Math.min(3, uniqueBanksCount)} / ${uniqueBanksCount} ${safeT(t, 'banks', 'Banken/Institute')}`, color: '#f59e0b' },
             { label: safeT(t, 'colPrimaryCurrency', 'Hauptwährung'), value: currencyData[0]?.currency || baseCurrency, sub: `${(currencyData[0]?.percentage || 0).toFixed(1)}% ${exposureSuffix}`, color: '#8b5cf6' }
@@ -184,7 +215,7 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
       try {
         if (!PdfToolkit) return;
         const { chartsData, tableHeaders, tableBody, kpis } = await buildReportData();
-        const subtitleText = `${safeT(t, 'reportDate', 'Stichtag:')} ${new Date(targetDate).toLocaleDateString('de-CH')} | ${uniqueBanksCount} ${safeT(t, 'banks', 'Banken/Institute')}`;
+        const subtitleText = `${safeT(t, 'reportDate', 'Stichtag:')} ${formatIsoDate(targetDate, locale)} | ${uniqueBanksCount} ${safeT(t, 'banks', 'Banken/Institute')}`;
 
         await PdfToolkit.exportReport({
           title: safeT(t, 'repAlloc', 'Asset Allokation nach Instituten'),
@@ -209,7 +240,7 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
           resolve({
             order: 2, 
             title: safeT(t, 'repAlloc', 'Asset Allokation nach Instituten'),
-            subtitle: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${new Date(targetDate).toLocaleDateString('de-CH')}`,
+            subtitle: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${formatIsoDate(targetDate, locale)}`,
             tableHeaders,
             tableBody,
             colWidthsPct: [0.30, 0.12, 0.14, 0.22, 0.11, 0.11],
@@ -268,7 +299,7 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
                     {formatCurrency(grandTotal)}
                 </div>
                 <div className="text-xs text-gray-400 mt-2">
-                    {safeT(t, 'statusAsOf', 'Stichtag:')} {new Date(targetDate).toLocaleDateString('de-CH')}
+                    {safeT(t, 'statusAsOf', 'Stichtag:')} {formatIsoDate(targetDate, locale)}
                 </div>
              </div>
 
@@ -321,6 +352,40 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
                 </div>
              </div>
           </div>
+
+          {macroClasses.length > 0 && (() => {
+            const macroSum = macroClasses.reduce((s, m) => s + m.value, 0);
+            if (macroSum <= 0) return null;
+            return (
+              <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm mb-5 sm:mb-8">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-2">
+                    <Icon name="Layers" size={14} className="text-blue-500" />
+                    {safeT(t, 'titleMacroAllocation', 'Makro-Vermögensstruktur')}
+                  </span>
+                  <div className="flex flex-wrap gap-3 text-xs">
+                    {macroClasses.map((m, idx) => (
+                      <span key={idx} className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
+                        <span>{m.label}:</span>
+                        <strong className="font-mono">{((m.value / macroSum) * 100).toFixed(1)}%</strong>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="w-full h-3 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden flex">
+                  {macroClasses.map((m, idx) => (
+                    <div
+                      key={idx}
+                      style={{ width: `${(m.value / macroSum) * 100}%`, backgroundColor: m.color }}
+                      title={`${m.label}: ${formatCurrency(m.value)} (${((m.value / macroSum) * 100).toFixed(1)}%)`}
+                      className="h-full transition-all duration-300 first:rounded-l-full last:rounded-r-full"
+                    />
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-8 mb-6 sm:mb-10">
             

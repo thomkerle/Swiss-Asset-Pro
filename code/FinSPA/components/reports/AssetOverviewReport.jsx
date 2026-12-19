@@ -1,12 +1,12 @@
 const React = require('react');
-const { useEffect, useRef } = React;
+const { useEffect, useRef, useMemo } = React;
 
 const getRequire = () => { try { return require; } catch (e) { return () => ({}); } };
 const safeRequire = getRequire();
 
 const Icon = safeRequire('../Icons.jsx') || (({name}) => <span>[{name}]</span>);
 const DataEngine = safeRequire('../../data/DataEngine.jsx') || window.DataEngine || {};
-const { getAssetValueAtDate = () => 0 } = DataEngine;
+const { getAssetValueAtDate = () => 0, getAllAssets = () => [] } = DataEngine;
 const ReportHeader = safeRequire('../ReportHeader.jsx') || window.ReportHeader || (({title, subtitle}) => <div className="mb-8 border-b pb-4"><h2 className="text-3xl font-extrabold">{title}</h2><p>{subtitle}</p></div>);
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center text-gray-500">UniversalChart fehlt</div>);
 
@@ -14,54 +14,90 @@ const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+
 const AssetOverviewReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const chartRef = useRef(null);
   
   const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
-  const targetDate = dateRange?.to || new Date().toISOString().split('T')[0];
-  const overview = {};
-  
-  let grandTotal = 0;
-  let totalAssetsCount = 0;
-  let uniqueBanks = new Set();
+  const targetDate = dateRange?.to || getLocalTodayStr();
+  const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+  const locale = getActiveLocale(data);
 
   const repTitle = safeT(t, 'repOverviewTitle', 'Banken & Kategorien');
   const repSub = safeT(t, 'repOverviewSub', 'Konsolidierte Übersicht der Assets per');
 
-  const processNode = (node, bankName) => {
-    if (node.isArchived) return;
-    
-    if (node.type === 'asset') {
-      const val = getAssetValueAtDate(node, targetDate);
-      const ac = node.assetClass || 'cash';
-      
-      if (!overview[ac]) overview[ac] = { total: 0, banks: {} };
-      if (!overview[ac].banks[bankName]) overview[ac].banks[bankName] = { total: 0, assets: [] };
-      
-      overview[ac].total += val;
-      overview[ac].banks[bankName].total += val;
-      overview[ac].banks[bankName].assets.push({ name: node.name || safeT(t, 'unknown', 'Unbenannt'), val });
-      
-      grandTotal += val; 
-      totalAssetsCount++;
-      uniqueBanks.add(bankName);
-    }
-    
-    if (node.children) {
-      node.children.forEach(child => processNode(child, bankName));
-    }
-  };
+  const { overview, grandTotal, positiveClassTotal, totalAssetsCount, uniqueBanksCount, sortedClasses, positiveClasses, topClass, topClassVal, topClassPercent } = useMemo(() => {
+    const ov = {};
+    let gTotal = 0;
+    let count = 0;
+    const banksSet = new Set();
+    const allPortfolioAssets = typeof getAllAssets === 'function' ? getAllAssets(data?.banks || []).filter(a => !a?.isArchived) : [];
 
-  data?.banks?.forEach(bank => {
-    processNode(bank, bank.name || safeT(t, 'unknown', 'Unbekannte Bank'));
-  });
+    const processNode = (node, bankName) => {
+      if (!node || node.isArchived) return;
+      if (node.type === 'asset') {
+        const val = getAssetValueAtDate(node, targetDate, allPortfolioAssets, baseCurrency);
+        const ac = node.assetClass || 'cash';
+        if (!ov[ac]) ov[ac] = { total: 0, banks: {} };
+        if (!ov[ac].banks[bankName]) ov[ac].banks[bankName] = { total: 0, assets: [] };
+        ov[ac].total += val;
+        ov[ac].banks[bankName].total += val;
+        ov[ac].banks[bankName].assets.push({ name: node.name || safeT(t, 'unknown', 'Unbenannt'), val });
+        gTotal += val;
+        count++;
+        banksSet.add(bankName);
+      }
+      if (node.children) node.children.forEach(child => processNode(child, bankName));
+    };
+
+    (data?.banks || []).forEach(bank => {
+      processNode(bank, bank.name || safeT(t, 'unknown', 'Unbekannte Bank'));
+    });
+
+    const sorted = Object.keys(ov).sort((a, b) => ov[b].total - ov[a].total);
+    const posClasses = sorted.filter(ac => ov[ac].total > 0);
+    const posTotal = posClasses.reduce((s, ac) => s + ov[ac].total, 0);
+    const topC = posClasses.length > 0 ? posClasses[0] : (sorted[0] || null);
+    const topV = topC ? ov[topC].total : 0;
+    const topP = posTotal > 0 ? ((topV / posTotal) * 100).toFixed(1) : '0.0';
+
+    return {
+      overview: ov,
+      grandTotal: gTotal,
+      positiveClassTotal: posTotal,
+      totalAssetsCount: count,
+      uniqueBanksCount: banksSet.size,
+      sortedClasses: sorted,
+      positiveClasses: posClasses,
+      topClass: topC,
+      topClassVal: topV,
+      topClassPercent: topP
+    };
+  }, [data?.banks, targetDate, baseCurrency, t]);
 
   const getAcName = (ac) => {
     if (!ac) return safeT(t, 'unknown', 'Unbekannt');
-    
     if (data?.settings?.assetClasses) {
-        const foundClass = data.settings.assetClasses.find(a => a.id === ac);
-        if (foundClass && foundClass.name) return foundClass.name;
+      const foundClass = data.settings.assetClasses.find(a => a.id === ac);
+      if (foundClass && foundClass.name) return foundClass.name;
     }
     const key = `ac${ac.charAt(0).toUpperCase() + ac.slice(1)}`;
     if (t) {
@@ -69,35 +105,33 @@ const AssetOverviewReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible,
       if (translated && translated !== key) return translated;
     }
     const map = { 
-      cash: safeT(t, 'acCash', 'Bargeld / Konto'), 
+      cash: safeT(t, 'acCash', 'Bargeld / Konto'),
+      credit_card: safeT(t, 'acCreditCard', 'Kreditkarte'),
       fund: safeT(t, 'acFund', 'Fonds / ETFs'), 
       stock: safeT(t, 'acStock', 'Aktien'), 
       crypto: safeT(t, 'acCrypto', 'Krypto'), 
       realestate: safeT(t, 'acRealEstate', 'Immobilien'), 
       mortgage: safeT(t, 'acMortgage', 'Hypotheken'), 
       pension_cash: safeT(t, 'acPensionCash', 'Pensionskasse'), 
-      pension_fund: safeT(t, 'acPensionFund', 'Vorsorgefonds (alt)'),
+      pension_fund: safeT(t, 'acPensionFund', 'Vorsorgefonds'),
       pension_3a_cash: safeT(t, 'acPension3aCash', '3a Vorsorgekonto'), 
-      pension_3a_fund: safeT(t, 'acPension3aFund', '3a Vorsorgefonds')
+      pension_3a_fund: safeT(t, 'acPension3aFund', '3a Vorsorgefonds'),
+      managed_fund: safeT(t, 'acManagedFund', 'Verwaltetes Vermögen'),
+      pension_3a_managed: safeT(t, 'acPension3aManaged', '3a Fonds (Gesamtwert)')
     };
     return map[ac] || ac;
   };
 
   const getAcIcon = (ac) => {
+    if (ac === 'credit_card') return 'CreditCard';
     if (ac === 'realestate') return 'Home';
     if (ac === 'mortgage') return 'Building';
     if (ac?.includes('pension')) return 'Lock'; 
     if (ac === 'crypto') return 'Coins';
-    if (ac === 'fund' || ac === 'stock') return 'TrendingUp';
-    if (ac === 'cash') return 'DollarSign';
+    if (ac === 'fund' || ac === 'stock' || ac === 'managed_fund') return 'TrendingUp';
+    if (ac === 'cash') return 'Wallet';
     return 'PieChart';
   };
-
-  const sortedClasses = Object.keys(overview).sort((a,b) => overview[b].total - overview[a].total);
-
-  const topClass = sortedClasses.length > 0 ? sortedClasses[0] : null;
-  const topClassVal = topClass ? overview[topClass].total : 0;
-  const topClassPercent = grandTotal > 0 ? ((topClassVal / grandTotal) * 100).toFixed(1) : 0;
 
   useEffect(() => {
     const buildReportData = async () => {
@@ -129,9 +163,9 @@ const AssetOverviewReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible,
         });
 
         const kpis = [
-            { label: safeT(t, 'totalWealth', 'Gesamtvermögen'), value: fCur ? fCur(grandTotal) : grandTotal, sub: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${new Date(targetDate).toLocaleDateString('de-CH')}`, color: '#3b82f6' },
+            { label: safeT(t, 'totalWealth', 'Gesamtvermögen'), value: fCur ? fCur(grandTotal) : grandTotal, sub: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${formatIsoDate(targetDate, locale)}`, color: '#3b82f6' },
             { label: safeT(t, 'topAssetClass', 'Stärkste Anlageklasse'), value: getAcName(topClass), sub: `${fCur ? fCur(topClassVal) : topClassVal} (${topClassPercent}%)`, color: '#10b981' },
-            { label: safeT(t, 'diversification', 'Diversifikation'), value: `${totalAssetsCount} ${safeT(t, 'assets', 'Assets')}`, sub: `${uniqueBanks.size} ${safeT(t, 'banks', 'Banken/Institute')}`, color: '#6366f1' }
+            { label: safeT(t, 'diversification', 'Diversifikation'), value: `${totalAssetsCount} ${safeT(t, 'assets', 'Assets')}`, sub: `${uniqueBanksCount} ${safeT(t, 'banks', 'Banken/Institute')}`, color: '#6366f1' }
         ];
 
         let chartsData = [];
@@ -149,7 +183,7 @@ const AssetOverviewReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible,
 
         await PdfToolkit.exportReport({
           title: repTitle,
-          subtitle: `${repSub} ${new Date(targetDate).toLocaleDateString('de-CH')} | ${safeT(t, 'totalVolume', 'Gesamtvolumen')}: ${fCur ? fCur(grandTotal) : grandTotal}`,
+          subtitle: `${repSub} ${formatIsoDate(targetDate, locale)} | ${safeT(t, 'totalVolume', 'Gesamtvolumen')}: ${fCur ? fCur(grandTotal) : grandTotal}`,
           tableHeaders,
           tableBody,
           colWidthsPct: [0.25, 0.30, 0.30, 0.15],
@@ -170,7 +204,7 @@ const AssetOverviewReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible,
                 resolve({
                     order: 1,
                     title: repTitle,
-                    subtitle: `${repSub} ${new Date(targetDate).toLocaleDateString('de-CH')} | ${safeT(t, 'totalVolume', 'Gesamtvolumen')}: ${fCur ? fCur(grandTotal) : grandTotal}`,
+                    subtitle: `${repSub} ${formatIsoDate(targetDate, locale)} | ${safeT(t, 'totalVolume', 'Gesamtvolumen')}: ${fCur ? fCur(grandTotal) : grandTotal}`,
                     tableHeaders,
                     tableBody,
                     colWidthsPct: [0.25, 0.30, 0.30, 0.15],
@@ -196,7 +230,7 @@ const AssetOverviewReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible,
         window.removeEventListener('triggerPdfExport', handlePdfExport);
         window.removeEventListener('triggerPdfBatchExport', handleBatchExport);
     };
-  }, [sortedClasses, overview, targetDate, grandTotal, fCur, t, data, repTitle, repSub, topClass, topClassVal, topClassPercent, totalAssetsCount, uniqueBanks.size]);
+  }, [sortedClasses, overview, targetDate, grandTotal, fCur, t, data, repTitle, repSub, topClass, topClassVal, topClassPercent, totalAssetsCount, uniqueBanksCount]);
 
   if (sortedClasses.length === 0) {
     return (
@@ -226,7 +260,7 @@ const AssetOverviewReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible,
                     </div>
                 </div>
                 <div className="text-xs text-gray-400 mt-1">
-                    {safeT(t, 'statusAsOf', 'Stichtag:')} {new Date(targetDate).toLocaleDateString('de-CH')}
+                    {safeT(t, 'statusAsOf', 'Stichtag:')} {formatIsoDate(targetDate, locale)}
                 </div>
              </div>
              
@@ -256,7 +290,7 @@ const AssetOverviewReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible,
                     </div>
                 </div>
                 <div className="text-sm font-bold text-indigo-500 dark:text-indigo-400 mt-1 truncate">
-                    {safeT(t, 'distributedOver', 'Verteilt auf')} {uniqueBanks.size} {safeT(t, 'banks', 'Banken/Institute')}
+                    {safeT(t, 'distributedOver', 'Verteilt auf')} {uniqueBanksCount} {safeT(t, 'banks', 'Banken/Institute')}
                 </div>
              </div>
 
@@ -275,10 +309,10 @@ const AssetOverviewReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible,
                         engine={activeChartEngine}
                         type="doughnut"
                         height="100%"
-                        labels={sortedClasses.map(ac => getAcName(ac))}
+                        labels={positiveClasses.map(ac => getAcName(ac))}
                         datasets={[{
                             label: safeT(t, 'repOverviewTitle', 'Anlageklassen'),
-                            data: sortedClasses.map(ac => overview[ac].total),
+                            data: positiveClasses.map(ac => overview[ac].total),
                             valueFormatter: fCur
                         }]}
                         options={{
@@ -339,7 +373,7 @@ const AssetOverviewReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible,
           <div className="space-y-8">
             {sortedClasses.map(ac => {
               const acTotal = overview[ac].total;
-              const acPercent = grandTotal > 0 ? ((acTotal / grandTotal) * 100).toFixed(1) : 0;
+              const acPercent = positiveClassTotal > 0 ? ((acTotal / positiveClassTotal) * 100).toFixed(1) : 0;
               
               return (
               <div key={ac} className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">

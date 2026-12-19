@@ -39,6 +39,7 @@ const editorCache = {
     selectedAssets: new Set(),
     searchTerm: '',
     onlyValidTickers: true,
+    sparklineMode: 'market',
     chartTimeframe: '6m',
     chartMode: 'normalized',
     indicator: 'none',
@@ -50,24 +51,69 @@ const editorCache = {
     expandedFundamentals: {}
 };
 
-const AssetGridSparkline = ({ asset, dates, isBaseCurrency, fxRates, baseCurrency, t }) => {
+// Hilfsfunktion für überlaufsichere Monatsberechnung (2027-sicher)
+const subtractMonthsSafe = (baseDate, months) => {
+    const target = new Date(baseDate.getFullYear(), baseDate.getMonth() - months, 1);
+    const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    target.setDate(Math.min(baseDate.getDate(), maxDay));
+    return target;
+};
+
+// Split-fähige Berechnung für Wertpapiere (Bestand, Kurs, Wert + Dividenden)
+const getSplitAdjustedAssetMetricsAtDate = (asset, dateStr) => {
+    const bookings = [...(asset?.bookings || [])]
+        .filter(b => !b._isAutoValuation && b.date <= dateStr)
+        .sort((a, b) => {
+            const dDiff = new Date(a.date) - new Date(b.date);
+            return dDiff === 0 ? ((a.customOrder || 0) - (b.customOrder || 0)) : dDiff;
+        });
+
+    let shares = 0;
+    let price = 0;
+    let accDiv = 0;
+
+    bookings.forEach(b => {
+        if (b.type === 'Split') {
+            const ratio = Number(b.splitRatio) || ((Number(b.splitTo) || 1) / (Number(b.splitFrom) || 1)) || 1;
+            if (ratio > 0) {
+                shares = shares * ratio;
+                if (price > 0) price = price / ratio;
+            }
+            return;
+        }
+        if (['Kauf', 'Einzahlung'].includes(b.type) && b.shares) shares += Number(b.shares);
+        if (['Verkauf', 'Auszahlung'].includes(b.type) && b.shares) shares -= Number(b.shares);
+        if (b.type === 'Dividende') accDiv += Number(b.amount || 0);
+        if (['Kauf', 'Verkauf', 'Wertanpassung'].includes(b.type) && Number(b.price) > 0) {
+            price = Number(b.price);
+        }
+    });
+
+    if (price <= 0) price = Number(getAssetPriceAtDate(asset, dateStr)) || Number(asset?.price) || 0;
+    const rawValue = (shares > 0 && price > 0) ? (shares * price) : (getAssetRawValueAtDate(asset, dateStr) || 0);
+    return { shares, price, rawValue, accDiv, totalWithDiv: rawValue + accDiv };
+};
+
+const AssetGridSparkline = ({ asset, dates, isBaseCurrency, fxRates, baseCurrency, sparklineMode = 'market', t }) => {
     const currency = isBaseCurrency ? baseCurrency : asset.currency;
     
     const history = useMemo(() => {
         return dates.map(d => {
-            let nativePrice = getAssetPriceAtDate(asset, d);
-            
-            if (!nativePrice || nativePrice === 0 || nativePrice === 1) {
-                nativePrice = getAssetRawValueAtDate(asset, d) || 0;
+            const metrics = getSplitAdjustedAssetMetricsAtDate(asset, d);
+            let nativeVal;
+            if (sparklineMode === 'total') {
+                nativeVal = metrics.totalWithDiv;
+            } else {
+                nativeVal = metrics.price > 0 ? metrics.price : (metrics.rawValue || 0);
             }
 
             if (isBaseCurrency && asset.currency !== baseCurrency) {
-                const rate = fxRates?.[asset.currency]?.[d] || 1;
-                return nativePrice * rate;
+                const rate = fxRates?.[asset.currency]?.[d] || Number(asset.exchangeRate) || 1;
+                return nativeVal * rate;
             }
-            return nativePrice;
+            return nativeVal;
         });
-    }, [asset, dates, isBaseCurrency, fxRates, baseCurrency]);
+    }, [asset, dates, isBaseCurrency, fxRates, baseCurrency, sparklineMode]);
 
     if (!history || history.length < 2 || history.every(v => v === 0 || v === history[0])) {
         return (
@@ -107,7 +153,9 @@ const AssetGridSparkline = ({ asset, dates, isBaseCurrency, fxRates, baseCurrenc
     const areaPath = `${linePath} L ${(width - padX).toFixed(1)},${height} L ${padX},${height} Z`;
 
     const firstY = ptsObj[0].y;
-    const gradId = `spark-grad-${asset.id || Math.random().toString(36).substr(2, 5)}-${currency}`;
+    const pctChange = first > 0 ? ((last - first) / first) * 100 : 0;
+    const safeId = String(asset.id || 'asset').replace(/[^a-zA-Z0-9_-]/g, '');
+    const gradId = `spark-grad-${safeId}-${currency}-${sparklineMode}`;
 
     return (
         <div className="flex flex-col items-center">
@@ -130,9 +178,16 @@ const AssetGridSparkline = ({ asset, dates, isBaseCurrency, fxRates, baseCurrenc
                     )}
                 </svg>
             </div>
-            <span className="text-[9px] font-bold text-slate-400 uppercase mt-1.5 tracking-wider">
-                {safeT(t, 'sparklinePerformance', 'Performance')} ({currency})
-            </span>
+            <div className="flex items-center gap-1 mt-1.5">
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                    {sparklineMode === 'total' ? safeT(t, 'sparklineTotalShort', 'Abs.+Div.') : safeT(t, 'sparklineMarketShort', 'Börse')} ({currency})
+                </span>
+                {first > 0 && (
+                    <span className={`text-[9px] font-mono font-black px-1 rounded ${isUp ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400'}`}>
+                        {pctChange >= 0 ? '+' : ''}{pctChange.toFixed(1)}%
+                    </span>
+                )}
+            </div>
         </div>
     );
 };
@@ -166,13 +221,54 @@ const calculateEMA = (data, periods) => {
     return emaArray;
 };
 
+const calculateBollingerBands = (data, periods = 20, multiplier = 2) => {
+    const middle = [];
+    const upper = [];
+    const lower = [];
+    for (let i = 0; i < data.length; i++) {
+        if (i < periods - 1) {
+            middle.push(null);
+            upper.push(null);
+            lower.push(null);
+            continue;
+        }
+        let sum = 0;
+        let validCount = 0;
+        for (let j = 0; j < periods; j++) {
+            const v = data[i - j];
+            if (v !== null && v !== undefined && !isNaN(v)) {
+                sum += v;
+                validCount++;
+            }
+        }
+        if (validCount < periods) {
+            middle.push(null);
+            upper.push(null);
+            lower.push(null);
+            continue;
+        }
+        const mean = sum / periods;
+        let varianceSum = 0;
+        for (let j = 0; j < periods; j++) {
+            const diff = data[i - j] - mean;
+            varianceSum += diff * diff;
+        }
+        const stdDev = Math.sqrt(varianceSum / periods);
+        middle.push(Number(mean.toFixed(4)));
+        upper.push(Number((mean + multiplier * stdDev).toFixed(4)));
+        lower.push(Number((mean - multiplier * stdDev).toFixed(4)));
+    }
+    return { middle, upper, lower };
+};
+
 const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) => {
     const [activeTab, setActiveTab] = useState(editorCache.activeTab); 
     const [selectedAssets, setSelectedAssets] = useState(editorCache.selectedAssets);
     const [isSyncing, setIsSyncing] = useState(false);
     
     const [searchTerm, setSearchTerm] = useState(editorCache.searchTerm);
-    const [onlyValidTickers, setOnlyValidTickers] = useState(editorCache.onlyValidTickers); 
+    const [onlyValidTickers, setOnlyValidTickers] = useState(editorCache.onlyValidTickers);
+    const [sparklineMode, setSparklineMode] = useState(editorCache.sparklineMode || 'market');
     
     const [chartTimeframe, setChartTimeframe] = useState(editorCache.chartTimeframe); 
     const [chartMode, setChartMode] = useState(editorCache.chartMode);
@@ -194,6 +290,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
         editorCache.selectedAssets = selectedAssets;
         editorCache.searchTerm = searchTerm;
         editorCache.onlyValidTickers = onlyValidTickers;
+        editorCache.sparklineMode = sparklineMode;
         editorCache.chartTimeframe = chartTimeframe;
         editorCache.chartMode = chartMode;
         editorCache.indicator = indicator;
@@ -204,7 +301,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
         editorCache.intradayChartData = intradayChartData;
         editorCache.expandedFundamentals = expandedFundamentals;
     }, [
-        activeTab, selectedAssets, searchTerm, onlyValidTickers, 
+        activeTab, selectedAssets, searchTerm, onlyValidTickers, sparklineMode, 
         chartTimeframe, chartMode, indicator, useBaseFx, 
         liveMetrics, sparklineFxRates, historyChartData, intradayChartData, expandedFundamentals
     ]);
@@ -232,11 +329,12 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
 
     const sparklineDates = useMemo(() => {
         const today = new Date();
-        const sixMonthsAgo = new Date();
-        sixMonthsAgo.setMonth(today.getMonth() - 6);
+        const sixMonthsAgo = subtractMonthsSafe(today, 6);
         const startStr = sixMonthsAgo.toISOString().split('T')[0];
         const endStr = today.toISOString().split('T')[0];
-        return generateMonthEnds(startStr, endStr);
+        const d = generateMonthEnds(startStr, endStr);
+        if (d.length > 0 && d[d.length - 1] !== endStr) d.push(endStr);
+        return d;
     }, []);
 
     useEffect(() => {
@@ -355,6 +453,15 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
         copy.bookings.filter(b => !(b._isAutoValuation || (b.subCategory || '').includes('Auto-Anpassung'))).forEach(b => {
             finalBookings.push(b); 
             if (b.date > lastBookingDate) lastBookingDate = b.date;
+
+            if (b.type === 'Split') {
+                const ratio = Number(b.splitRatio) || ((Number(b.splitTo) || 1) / (Number(b.splitFrom) || 1)) || 1;
+                if (ratio > 0) {
+                    totalShares = totalShares * ratio;
+                    if (latestPrice > 0) latestPrice = latestPrice / ratio;
+                }
+                return;
+            }
   
             if (['Kauf', 'Einzahlung'].includes(b.type)) {
                 if (b.shares) totalShares += Number(b.shares);
@@ -519,13 +626,13 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
 
         setIsLoadingCharts(true);
         const toDate = new Date();
-        const fromDate = new Date();
+        let fromDate = new Date(toDate.getTime());
         
-        if (chartTimeframe === '1m') { fromDate.setMonth(fromDate.getMonth() - 1); }
-        else if (chartTimeframe === '6m') { fromDate.setMonth(fromDate.getMonth() - 6); }
-        else if (chartTimeframe === 'ytd') { fromDate.setMonth(0, 1); }
-        else if (chartTimeframe === '1y') { fromDate.setFullYear(fromDate.getFullYear() - 1); }
-        else if (chartTimeframe === '5y') { fromDate.setFullYear(fromDate.getFullYear() - 5); }
+        if (chartTimeframe === '1m') { fromDate = subtractMonthsSafe(toDate, 1); }
+        else if (chartTimeframe === '6m') { fromDate = subtractMonthsSafe(toDate, 6); }
+        else if (chartTimeframe === 'ytd') { fromDate = new Date(toDate.getFullYear(), 0, 1); }
+        else if (chartTimeframe === '1y') { fromDate = subtractMonthsSafe(toDate, 12); }
+        else if (chartTimeframe === '5y') { fromDate = subtractMonthsSafe(toDate, 60); }
 
         const unbufferedStartDateStr = fromDate.toISOString().split('T')[0];
         let neededBuffer = 0;
@@ -705,6 +812,11 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
                     } else if (indicator === 'ema20') {
                         indData = calculateEMA(filledCloses, 20);
                         datasets.push({ label: `EMA 20`, type: 'line', data: indData, itemStyle: { color: '#8b5cf6' }, lineStyle: { type: 'solid', width: 2 }, symbol: 'none' });
+                    } else if (indicator === 'bollinger') {
+                        const bb = calculateBollingerBands(filledCloses, 20, 2);
+                        datasets.push({ label: `BB Upper (20,2)`, type: 'line', data: bb.upper, itemStyle: { color: '#0ea5e9' }, lineStyle: { type: 'dashed', width: 1.5 }, symbol: 'none' });
+                        datasets.push({ label: `BB SMA 20`, type: 'line', data: bb.middle, itemStyle: { color: '#f59e0b' }, lineStyle: { type: 'solid', width: 1.5 }, symbol: 'none' });
+                        datasets.push({ label: `BB Lower (20,2)`, type: 'line', data: bb.lower, itemStyle: { color: '#0ea5e9' }, lineStyle: { type: 'dashed', width: 1.5 }, symbol: 'none' });
                     }
                 }
             });
@@ -787,6 +899,25 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
                                 {selectedAssets.size} / {filteredAssets.length} {safeT(t, 'liveEditorMarked', 'markiert')}
                             </span>
                             
+                            <div className="flex items-center bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[11px] font-bold">
+                                <button
+                                    type="button"
+                                    onClick={() => setSparklineMode('market')}
+                                    className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${sparklineMode === 'market' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                                    title={safeT(t, 'titleSparklineMarket', 'Reine Börsenkurs-Performance')}
+                                >
+                                    {safeT(t, 'sparklineMarketBtn', 'Spikes: Börse')}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setSparklineMode('total')}
+                                    className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${sparklineMode === 'total' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                                    title={safeT(t, 'titleSparklineTotal', 'Absolute Performance inkl. kumulierter Dividenden')}
+                                >
+                                    {safeT(t, 'sparklineTotalBtn', 'Absolut (+Div.)')}
+                                </button>
+                            </div>
+
                             <button 
                                 onClick={fetchLiveMetrics} 
                                 disabled={isFetchingMetrics || selectedAssets.size === 0 || !hasKeys}
@@ -896,6 +1027,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
                                                             dates={sparklineDates} 
                                                             isBaseCurrency={false} 
                                                             baseCurrency={baseCurrency} 
+                                                            sparklineMode={sparklineMode}
                                                             t={t}
                                                         />
                                                         
@@ -906,6 +1038,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
                                                                 isBaseCurrency={true} 
                                                                 fxRates={sparklineFxRates} 
                                                                 baseCurrency={baseCurrency} 
+                                                                sparklineMode={sparklineMode}
                                                                 t={t}
                                                             />
                                                         )}

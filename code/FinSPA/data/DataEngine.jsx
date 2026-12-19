@@ -6,6 +6,7 @@ const defaultBookingCategories = {
     'Kauf': ['Investition', 'Reinvestition'],
     'Verkauf': ['Liquidation', 'Teilverkauf'],
     'Dividende': ['Ausschüttung'],
+    'Split': ['Aktiensplit', 'Reverse-Split', 'Spin-off'],
     'Wertanpassung': ['Marktbewertung', 'Abschreibung'],
     'Abzahlung': ['Amortisation', 'Sondertilgung'],
     'Zinszahlung': ['Hypothekarzins', 'Sollzins'],
@@ -41,11 +42,17 @@ const ensureDefaultAssetClasses = (loadedData) => {
         }
     });
 
+    if (!loadedData.settings.bookingCategories) {
+        loadedData.settings.bookingCategories = JSON.parse(JSON.stringify(defaultBookingCategories));
+    } else if (!loadedData.settings.bookingCategories.Split) {
+        loadedData.settings.bookingCategories.Split = ['Aktiensplit', 'Reverse-Split', 'Spin-off'];
+    }
+
     return loadedData;
 };
 
 const initialData = {
-  version: "1.0.0 RC1", 
+  version: "Version 1.0.0 RC6", 
   lastModified: new Date().toISOString(), 
   settings: { 
       baseCurrency: 'CHF', 
@@ -78,7 +85,7 @@ const initialData = {
   },
   banks: [],
   budget: { incomeSources: [], expenses: [], subscriptions: [] },
-  goals: { fire: { target: 500000, year: 2035 } }, 
+  goals: { fire: { target: 500000, year: new Date().getFullYear() + 15 } }, 
   scenarios: [],
   alerts: [], // Alert-Speicher für Kurs-Benachrichtigungen
   aiContext: { history: [], apiMessages: [] } 
@@ -87,7 +94,18 @@ const initialData = {
 const isSecurity = (assetClass) => ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes((assetClass || '').toLowerCase());
 
 const parseRate = (val) => parseFloat(String(val || '1').replace(',', '.'));
-const getTodayStr = () => new Date().toISOString().split('T')[0];
+const getTodayStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoDateLocal = (isoStr) => {
+    if (!isoStr || typeof isoStr !== 'string') return new Date();
+    const parts = isoStr.split('-').map(Number);
+    if (parts.length === 3 && !parts.some(isNaN)) {
+        return new Date(parts[0], parts[1] - 1, parts[2]);
+    }
+    return new Date(isoStr);
+};
 
 const isAssetLiquid = (asset) => {
     if (!asset) return false;
@@ -118,6 +136,12 @@ const classifyBooking = (bk, asset) => {
         category: rawCategory || 'Unkategorisiert',
         isLiquid: isLiquid
     };
+
+    if (rawType === 'split') {
+        classification.type = 'ignore';
+        classification.category = rawCategory || 'Aktiensplit';
+        return classification;
+    }
 
     if (['dividende', 'ausschüttung'].includes(rawType) || catLower.includes('dividende')) {
         const ac = (asset.assetClass || '').toLowerCase();
@@ -186,7 +210,8 @@ const getAllAssets = (nodes, curBankName = '', curBankId = '', curCatName = '', 
               categoryId: node.categoryId || cId || bId || '',
               categoryName: node.categoryName || cName || bName || 'Hauptportfolio',
               ancestorCategoryIds: node.ancestorCategoryIds || nextAncIds,
-              ancestorCategoryNames: node.ancestorCategoryNames || nextAncNames
+              ancestorCategoryNames: node.ancestorCategoryNames || nextAncNames,
+              isPinned: Boolean(node.isPinned)
           }));
       }
       if (node.children) {
@@ -196,42 +221,96 @@ const getAllAssets = (nodes, curBankName = '', curBankId = '', curCatName = '', 
   return assets;
 };
 
+const sortBookingsChronological = (bookings = []) => {
+    return [...bookings].sort((a, b) => {
+        const dDiff = new Date(a.date || 0) - new Date(b.date || 0);
+        if (dDiff !== 0) return dDiff;
+        return (a.customOrder || 0) - (b.customOrder || 0);
+    });
+};
+
+const resolveSplitRatio = (b) => {
+    const ratio = Number(b?.splitRatio) || ((Number(b?.splitTo) || 1) / (Number(b?.splitFrom) || 1)) || 1;
+    return ratio > 0 ? ratio : 1;
+};
+
 const getAssetSharesAtDate = (asset, targetDate) => {
-    if (!isSecurity(asset.assetClass)) return 0;
+    if (!asset || !isSecurity(asset.assetClass)) return 0;
+    const dStr = targetDate || getTodayStr();
     let sh = 0;
-    if (asset.bookings) {
-        asset.bookings.forEach(b => {
-            if (b.date <= targetDate) {
-                const bType = String(b.type || '').toLowerCase();
-                if (['kauf', 'einzahlung', 'dividende', 'ausschüttung'].includes(bType) && b.shares) sh += Number(b.shares);
-                if (['verkauf', 'auszahlung'].includes(bType) && b.shares) sh -= Number(b.shares);
+    let hadShareHistory = false;
+    if (asset.bookings && asset.bookings.length > 0) {
+        const sorted = sortBookingsChronological(asset.bookings.filter(b => !b._isAutoValuation && b.date <= dStr));
+        sorted.forEach(b => {
+            const bType = String(b.type || '').toLowerCase();
+            if (bType === 'split') {
+                const ratio = resolveSplitRatio(b);
+                if (sh > 0) {
+                    sh = sh * ratio;
+                    hadShareHistory = true;
+                }
+                return;
+            }
+            if (['kauf', 'einzahlung', 'dividende', 'ausschüttung'].includes(bType) && b.shares) {
+                sh += Number(b.shares);
+                hadShareHistory = true;
+            }
+            if (['verkauf', 'auszahlung'].includes(bType) && b.shares) {
+                sh -= Number(b.shares);
+                hadShareHistory = true;
             }
         });
     }
-    return sh > 0 ? sh : (Number(asset.shares) || 0);
+    if (Math.abs(sh) < 1e-8) sh = 0;
+    if (hadShareHistory) return sh > 0 ? Number(sh.toFixed(6)) : 0;
+    return Number(asset.shares) || 0;
 };
 
 const getAssetPriceAtDate = (asset, targetDate) => {
-    if (!isSecurity(asset.assetClass)) return 1;
-    
-    if (targetDate >= getTodayStr() && Number(asset.price) > 0) {
+    if (!asset || !isSecurity(asset.assetClass)) return 1;
+    const dStr = targetDate || getTodayStr();
+
+    let p = 0;
+    let lastPriceDate = '';
+    let lastSplitDate = '';
+
+    if (asset.bookings && asset.bookings.length > 0) {
+        const sorted = sortBookingsChronological(asset.bookings.filter(b => !b._isAutoValuation && b.date <= dStr));
+        sorted.forEach(b => {
+            const bType = String(b.type || '').toLowerCase();
+            if (bType === 'split') {
+                const ratio = resolveSplitRatio(b);
+                if (p > 0) p = p / ratio;
+                lastSplitDate = b.date || lastSplitDate;
+                return;
+            }
+            if (['kauf', 'verkauf', 'wertanpassung'].includes(bType) && Number(b.price) > 0) {
+                p = Number(b.price);
+                lastPriceDate = b.date || lastPriceDate;
+            }
+        });
+    }
+
+    // Falls ein Split NACH der letzten Kursbuchung erfolgte, hat der split-bereinigte Kurs Vorrang
+    if (lastSplitDate && lastSplitDate >= lastPriceDate && p > 0) {
+        return Number(p.toFixed(4));
+    }
+
+    if (dStr >= getTodayStr() && Number(asset.price) > 0) {
         return Number(asset.price);
     }
-    
-    let p = 0;
-    if (asset.bookings) {
-        const sorted = [...asset.bookings].sort((a,b) => new Date(a.date) - new Date(b.date));
-        const pastBookings = sorted.filter(b => b.date <= targetDate && Number(b.price) > 0);
-        if (pastBookings.length > 0) {
-            p = Number(pastBookings[pastBookings.length - 1].price);
-        }
-    }
-    return p > 0 ? p : (Number(asset.price) || 0);
+
+    return p > 0 ? Number(p.toFixed(4)) : (Number(asset.price) || 0);
 };
 
 const getBookingFlow = (booking) => {
-    let amt = Number(booking.amount || 0);
+    if (!booking) return { isPositive: true, amount: 0 };
     const type = String(booking.type || '').toLowerCase().trim();
+    if (type === 'split') {
+        return { isPositive: true, amount: 0 };
+    }
+
+    let amt = Number(booking.amount || 0);
     const subCat = String(booking.subCategory || booking.category || '').toLowerCase().trim();
     const comment = String(booking.comment || '').toLowerCase().trim();
 
@@ -253,24 +332,27 @@ const getBookingFlow = (booking) => {
 };
 
 const getAssetRawValueAtDate = (asset, targetDate) => {
+    if (!asset) return 0;
+    const dStr = targetDate || getTodayStr();
     const hasShares = isSecurity(asset.assetClass) && (Number(asset.shares) > 0 || (asset.bookings || []).some(b => Number(b.shares) > 0));
     if (hasShares) {
-        const sh = getAssetSharesAtDate(asset, targetDate);
+        const sh = getAssetSharesAtDate(asset, dStr);
         if (sh <= 0) return 0;
-        const pr = getAssetPriceAtDate(asset, targetDate);
+        const pr = getAssetPriceAtDate(asset, dStr);
         if (pr > 0) return sh * pr;
     }
 
     let sortedBalances = [...(asset.balances || [])].sort((a,b) => new Date(a.date) - new Date(b.date));
-    let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= targetDate);
+    let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= dStr);
     let baseAmount = applicableBalance ? Number(applicableBalance.amount) : 0;
     let baseDate = applicableBalance ? applicableBalance.date : '1970-01-01';
     let netBookings = 0;
 
     if (asset.bookings) {
-        asset.bookings.forEach(bk => {
-            if (bk._isAutoValuation) return;
-            if (bk.date > baseDate && bk.date <= targetDate) {
+        const sorted = sortBookingsChronological(asset.bookings);
+        sorted.forEach(bk => {
+            if (bk._isAutoValuation || String(bk.type || '').toLowerCase() === 'split') return;
+            if (bk.date > baseDate && bk.date <= dStr) {
                 const flow = getBookingFlow(bk);
                 if (flow.isPositive) netBookings += flow.amount;
                 else netBookings -= flow.amount;
@@ -280,35 +362,38 @@ const getAssetRawValueAtDate = (asset, targetDate) => {
     return baseAmount + netBookings;
 };
 
-const getAssetValueAtDate = (asset, targetDate, allAssets = []) => {
-    const rawValue = getAssetRawValueAtDate(asset, targetDate);
+const getAssetValueAtDate = (asset, targetDate, allAssets = [], baseCurrency = 'CHF') => {
+    if (!asset) return 0;
+    const dStr = targetDate || getTodayStr();
+    const rawValue = getAssetRawValueAtDate(asset, dStr);
     
-    if (!asset.currency || asset.currency === 'CHF') return rawValue;
+    if (!asset.currency || asset.currency === baseCurrency) return rawValue;
 
-    if (targetDate >= getTodayStr() && asset.exchangeRate) {
+    if (dStr >= getTodayStr() && asset.exchangeRate) {
         return rawValue * parseRate(asset.exchangeRate);
     }
 
     let sortedBalances = [...(asset.balances || [])].sort((a,b) => new Date(a.date) - new Date(b.date));
-    let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= targetDate);
+    let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= dStr);
     let applicableRate = applicableBalance && applicableBalance.bookingExchangeRate ? applicableBalance.bookingExchangeRate : parseRate(asset.exchangeRate);
     let baseDate = applicableBalance ? applicableBalance.date : '1970-01-01';
 
     if (asset.bookings) {
-        asset.bookings.forEach(bk => {
-            if (bk.date > baseDate && bk.date <= targetDate) {
-                if (bk.bookingExchangeRate && bk.bookingExchangeRate !== 1) applicableRate = bk.bookingExchangeRate;
+        const sorted = sortBookingsChronological(asset.bookings);
+        sorted.forEach(bk => {
+            if (bk.date > baseDate && bk.date <= dStr && String(bk.type || '').toLowerCase() !== 'split') {
+                if (bk.bookingExchangeRate && Number(bk.bookingExchangeRate) !== 1) applicableRate = bk.bookingExchangeRate;
             }
         });
     }
 
-    if (!applicableRate || applicableRate === 1) {
+    if (!applicableRate || Number(applicableRate) === 1) {
         let latestDate = '1970-01-01';
         allAssets.forEach(otherAsset => {
             if (otherAsset.currency === asset.currency) {
                 if (otherAsset.bookings) {
                     otherAsset.bookings.forEach(b => {
-                        if (b.bookingExchangeRate && b.bookingExchangeRate !== 1 && b.date <= targetDate && b.date > latestDate) {
+                        if (b.bookingExchangeRate && Number(b.bookingExchangeRate) !== 1 && b.date <= dStr && b.date > latestDate) {
                             applicableRate = b.bookingExchangeRate;
                             latestDate = b.date;
                         }
@@ -322,7 +407,7 @@ const getAssetValueAtDate = (asset, targetDate, allAssets = []) => {
 };
 
 // --- Investiertes Kapital berechnen (inkl. FX-Handhabung) ---
-const getInvestedCapitalAtDate = (asset, targetDate, allAssets = []) => {
+const getInvestedCapitalAtDate = (asset, targetDate, allAssets = [], baseCurrency = 'CHF') => {
     let investedRaw = 0;
     const ac = (asset.assetClass || '').toLowerCase();
     const isFluctuating = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund', 'managed_fund', 'pension_3a_managed'].includes(ac);
@@ -363,7 +448,7 @@ const getInvestedCapitalAtDate = (asset, targetDate, allAssets = []) => {
         }
 
         (asset.bookings || []).forEach(bk => {
-            if (bk._isAutoValuation) return;
+            if (bk._isAutoValuation || String(bk.type || '').toLowerCase() === 'split') return;
             if (bk.date > baseDate && bk.date <= targetDate) {
                 const bType = String(bk.type || '');
                 const sub = String(bk.subCategory || '');
@@ -380,7 +465,7 @@ const getInvestedCapitalAtDate = (asset, targetDate, allAssets = []) => {
         });
     }
 
-    if (!asset.currency || asset.currency === 'CHF') return investedRaw;
+    if (!asset.currency || asset.currency === baseCurrency) return investedRaw;
     if (targetDate >= getTodayStr() && asset.exchangeRate) {
         return investedRaw * parseRate(asset.exchangeRate);
     }
@@ -418,17 +503,61 @@ const getInvestedCapitalAtDate = (asset, targetDate, allAssets = []) => {
 const getTotalWealthAtDate = (assets, date) => assets.reduce((sum, a) => sum + getAssetValueAtDate(a, date, assets), 0);
 
 const generateMonthEnds = (startStr, endStr) => {
-    let dates = []; 
-    let curr = new Date(startStr); 
-    let end = new Date(endStr);
+    let dates = [];
+    let curr = parseIsoDateLocal(startStr);
+    let end = parseIsoDateLocal(endStr);
+    if (isNaN(curr.getTime()) || isNaN(end.getTime()) || curr > end) {
+        return endStr ? [endStr] : [];
+    }
     while (curr <= end) {
         let lastDay = new Date(curr.getFullYear(), curr.getMonth() + 1, 0);
         if (lastDay > end) lastDay = end;
-        dates.push(lastDay.getFullYear() + '-' + String(lastDay.getMonth() + 1).padStart(2, '0') + '-' + String(lastDay.getDate()).padStart(2, '0'));
+        const iso = lastDay.getFullYear() + '-' + String(lastDay.getMonth() + 1).padStart(2, '0') + '-' + String(lastDay.getDate()).padStart(2, '0');
+        if (!dates.includes(iso)) dates.push(iso);
         curr = new Date(curr.getFullYear(), curr.getMonth() + 1, 1);
     }
-    if (!dates.includes(endStr)) dates.push(endStr);
+    if (endStr && !dates.includes(endStr)) dates.push(endStr);
     return dates;
+};
+
+// RC6: Liefert sowohl Börsenkurs- als auch Gesamtperformance-Reihen (inkl. kumulierter Dividenden)
+const getAssetPerformanceSeries = (asset, dates = [], allAssets = [], baseCurrency = 'CHF') => {
+    const marketRaw = [];
+    const marketBase = [];
+    const totalRaw = [];
+    const totalBase = [];
+    const isSec = isSecurity(asset?.assetClass);
+
+    dates.forEach(d => {
+        const rawVal = getAssetRawValueAtDate(asset, d);
+        const baseVal = getAssetValueAtDate(asset, d, allAssets, baseCurrency);
+        if (isSec) {
+            const price = getAssetPriceAtDate(asset, d);
+            const fxRate = (rawVal && rawVal !== 0) ? (baseVal / rawVal) : (asset?.currency && asset.currency !== baseCurrency ? parseRate(asset.exchangeRate) : 1);
+            let accDivRaw = 0;
+            let accDivBase = 0;
+            (asset.bookings || []).forEach(b => {
+                if (b.type === 'Dividende' && b.date <= d) {
+                    const amt = Number(b.amount || 0);
+                    const bRate = (asset.currency && asset.currency !== baseCurrency)
+                        ? (b.bookingExchangeRate ? parseRate(b.bookingExchangeRate) : (parseRate(asset.exchangeRate) || 1))
+                        : 1;
+                    accDivRaw += amt;
+                    accDivBase += amt * bRate;
+                }
+            });
+            marketRaw.push(price);
+            marketBase.push(price * fxRate);
+            totalRaw.push(rawVal + accDivRaw);
+            totalBase.push(baseVal + accDivBase);
+        } else {
+            marketRaw.push(rawVal);
+            marketBase.push(baseVal);
+            totalRaw.push(rawVal);
+            totalBase.push(baseVal);
+        }
+    });
+    return { dates, marketRaw, marketBase, totalRaw, totalBase };
 };
 
 const calcLinearRegression = (points) => {
@@ -461,7 +590,7 @@ const getNormalizedBookings = (assets) => {
     assets.forEach(asset => {
         if (asset.isArchived) return;
         (asset.bookings || []).forEach(bk => {
-            if (bk._isAutoValuation) return;
+            if (bk._isAutoValuation || String(bk.type || '').toLowerCase() === 'split') return;
             const classif = classifyBooking(bk, asset);
             const bkRate = bk.bookingExchangeRate ? parseRate(bk.bookingExchangeRate) : 0;
             const assetRate = parseRate(asset.exchangeRate || 1);
@@ -496,5 +625,6 @@ module.exports = {
     formatCurrency,
     getNormalizedBookings,
     getBookingFlow,
+    getAssetPerformanceSeries,
     ensureDefaultAssetClasses 
 };

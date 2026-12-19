@@ -158,6 +158,86 @@ if (typeof window !== 'undefined' && activePdfToolkit) {
 
 const parseRate = (val) => parseFloat(String(val || '1').replace(',', '.'));
 
+const subtractMonthsSafe = (dateInput, months) => {
+    const base = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    const target = new Date(base.getFullYear(), base.getMonth() - months, 1);
+    const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    target.setDate(Math.min(base.getDate(), maxDay));
+    return target;
+};
+
+const hasSplitBookings = (asset) => Array.isArray(asset?.bookings) && asset.bookings.some(b => b.type === 'Split');
+
+const calcSplitAwareSharesAtDate = (asset, dateStr) => {
+    if (!hasSplitBookings(asset)) {
+        return typeof getAssetSharesAtDate === 'function' ? getAssetSharesAtDate(asset, dateStr) : 0;
+    }
+    let sh = 0;
+    const sorted = [...(asset.bookings || [])]
+        .filter(b => !b._isAutoValuation && b.date <= dateStr)
+        .sort((a, b) => {
+            const dDiff = new Date(a.date) - new Date(b.date);
+            return dDiff === 0 ? ((a.customOrder || 0) - (b.customOrder || 0)) : dDiff;
+        });
+    sorted.forEach(b => {
+        if (b.type === 'Split') {
+            const ratio = Number(b.splitRatio) || ((Number(b.splitTo) || 1) / (Number(b.splitFrom) || 1)) || 1;
+            if (ratio > 0) sh = sh * ratio;
+            return;
+        }
+        if (['Kauf', 'Einzahlung'].includes(b.type) && b.shares) sh += Number(b.shares);
+        if (['Verkauf', 'Auszahlung'].includes(b.type) && b.shares) sh -= Number(b.shares);
+    });
+    return Math.abs(sh) < 1e-8 ? 0 : Number(sh.toFixed(6));
+};
+
+const calcSplitAwarePriceAtDate = (asset, dateStr) => {
+    if (!hasSplitBookings(asset)) {
+        return typeof getAssetPriceAtDate === 'function' ? getAssetPriceAtDate(asset, dateStr) : (Number(asset?.price) || 0);
+    }
+    let price = 0;
+    const sorted = [...(asset.bookings || [])]
+        .filter(b => !b._isAutoValuation && b.date <= dateStr)
+        .sort((a, b) => {
+            const dDiff = new Date(a.date) - new Date(b.date);
+            return dDiff === 0 ? ((a.customOrder || 0) - (b.customOrder || 0)) : dDiff;
+        });
+    sorted.forEach(b => {
+        if (b.type === 'Split') {
+            const ratio = Number(b.splitRatio) || ((Number(b.splitTo) || 1) / (Number(b.splitFrom) || 1)) || 1;
+            if (ratio > 0 && price > 0) price = price / ratio;
+            return;
+        }
+        if (['Kauf', 'Verkauf', 'Wertanpassung'].includes(b.type) && Number(b.price) > 0) {
+            price = Number(b.price);
+        }
+    });
+    return price > 0 ? Number(price.toFixed(4)) : (Number(asset?.price) || 0);
+};
+
+const calcSplitAwareRawValueAtDate = (asset, dateStr) => {
+    const isSec = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(asset?.assetClass);
+    if (isSec && hasSplitBookings(asset)) {
+        const sh = calcSplitAwareSharesAtDate(asset, dateStr);
+        const pr = calcSplitAwarePriceAtDate(asset, dateStr);
+        return Number((sh * pr).toFixed(2));
+    }
+    return typeof getAssetRawValueAtDate === 'function' ? getAssetRawValueAtDate(asset, dateStr) : 0;
+};
+
+const calcSplitAwareBaseValueAtDate = (asset, dateStr, allAssetsList) => {
+    const isSec = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(asset?.assetClass);
+    if (isSec && hasSplitBookings(asset)) {
+        const raw = calcSplitAwareRawValueAtDate(asset, dateStr);
+        const sorted = [...(asset.bookings || [])]
+            .filter(b => !b._isAutoValuation && b.date <= dateStr && Number(b.bookingExchangeRate) > 0 && b.type !== 'Split')
+            .sort((a, b) => new Date(b.date) - new Date(a.date));
+        const rate = sorted.length > 0 ? parseRate(sorted[0].bookingExchangeRate) : (parseRate(asset.exchangeRate) || 1);
+        return Number((raw * rate).toFixed(2));
+    }
+    return typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(asset, dateStr, allAssetsList) : 0;
+};
+
 const safeT = (t, key, fallback) => {
     if (!t) return fallback;
     const res = t(key);
@@ -232,8 +312,8 @@ const JsonNode = ({ label, data, depth = 0, t, searchQuery = '' }) => {
     );
 };
 
-// --- KOMPAKTE SPARKLINE FÜR TABLET & DESKTOP ---
-const Sparkline = ({ dataSeries, dateSeries, title }) => {
+// --- KOMPAKTE SPARKLINE FÜR TABLET & DESKTOP (MIT DUAL-OVERLAY & %-PERFORMANCE) ---
+const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, primaryLabel = '', secondaryLabel = '', pctOverride = null }) => {
     const [hoveredIdx, setHoveredIdx] = useState(null);
     const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 
@@ -245,14 +325,20 @@ const Sparkline = ({ dataSeries, dateSeries, title }) => {
     }
     let plotData = dataSeries.slice(startIndex);
     let plotDates = dateSeries ? dateSeries.slice(startIndex) : [];
+    let plotSecondary = secondarySeries ? secondarySeries.slice(startIndex) : null;
     if (plotData.length < 2) {
         plotData = dataSeries;
         plotDates = dateSeries || [];
+        plotSecondary = secondarySeries;
     }
 
     const min = Math.min(...plotData);
     const max = Math.max(...plotData);
     const range = max - min || 1;
+
+    const secMin = plotSecondary && plotSecondary.length === plotData.length ? Math.min(...plotSecondary) : 0;
+    const secMax = plotSecondary && plotSecondary.length === plotData.length ? Math.max(...plotSecondary) : 1;
+    const secRange = secMax - secMin || 1;
     
     const timestamps = plotDates.map(dateStr => new Date(dateStr).getTime());
     const minTime = timestamps.length > 0 ? timestamps[0] : 0;
@@ -262,32 +348,47 @@ const Sparkline = ({ dataSeries, dateSeries, title }) => {
     const paddingX = 5;
     const paddingY = 6;
     const bottomPadding = 14; 
-    const width = 136;   
-    const height = 52; 
+    const width = 144;   
+    const height = 54; 
 
     const chartHeight = height - bottomPadding;
 
-    const getCoords = (d, i) => {
+    const getX = (i) => {
         let xPct;
         if (timestamps.length === plotData.length && timeRange > 0) {
             xPct = (timestamps[i] - minTime) / timeRange;
         } else {
             xPct = plotData.length > 1 ? i / (plotData.length - 1) : 0;
         }
-        
-        const x = paddingX + xPct * (width - paddingX * 2);
+        return paddingX + xPct * (width - paddingX * 2);
+    };
+
+    const getCoords = (d, i) => {
+        const x = getX(i);
         const y = chartHeight - paddingY - ((d - min) / range) * (chartHeight - paddingY * 2);
         return { x, y };
     };
 
+    const getSecCoords = (d, i) => {
+        const x = getX(i);
+        const y = chartHeight - paddingY - ((d - secMin) / secRange) * (chartHeight - paddingY * 2);
+        return { x, y };
+    };
+
     const points = plotData.map((d, i) => `${getCoords(d, i).x},${getCoords(d, i).y}`).join(' L ');
+    const secPoints = (plotSecondary && plotSecondary.length === plotData.length)
+        ? plotSecondary.map((d, i) => `${getSecCoords(d, i).x},${getSecCoords(d, i).y}`).join(' L ')
+        : null;
     const firstPt = getCoords(plotData[0], 0);
     const lastPt = getCoords(plotData[plotData.length - 1], plotData.length - 1);
     const areaPath = `M ${firstPt.x},${chartHeight} L ${points} L ${lastPt.x},${chartHeight} Z`;
 
-    const isPositive = plotData[plotData.length - 1] >= plotData[0];
+    const firstVal = plotData[0];
+    const lastVal = plotData[plotData.length - 1];
+    const computedPct = pctOverride !== null ? pctOverride : (Math.abs(firstVal) > 1e-6 ? ((lastVal - firstVal) / Math.abs(firstVal)) * 100 : null);
+    const isPositive = computedPct !== null ? computedPct >= 0 : lastVal >= firstVal;
     const strokeColor = isPositive ? '#10b981' : '#ef4444'; 
-    const gradientId = `sparkline-grad-${title.replace(/[^a-zA-Z0-9]/g, '')}`;
+    const gradientId = `sparkline-grad-${title.replace(/[^a-zA-Z0-9]/g, '')}-${plotData.length}`;
 
     const handleMouseMove = (e) => {
         const rect = e.currentTarget.getBoundingClientRect();
@@ -389,6 +490,10 @@ const Sparkline = ({ dataSeries, dateSeries, title }) => {
 
                     <path d={areaPath} fill={`url(#${gradientId})`} />
                     <path d={`M ${points}`} fill="none" stroke={strokeColor} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+
+                    {secPoints && (
+                        <path d={`M ${secPoints}`} fill="none" stroke="#6366f1" strokeWidth="1.4" strokeDasharray="3,2" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
+                    )}
                     
                     {plotData.map((d, i) => {
                         const { x, y } = getCoords(d, i);
@@ -423,19 +528,33 @@ const Sparkline = ({ dataSeries, dateSeries, title }) => {
 
                 {hoveredIdx !== null && (
                     <div 
-                        className="fixed bg-slate-900/95 dark:bg-slate-950/95 backdrop-blur-md text-white text-[10px] py-1 px-2.5 rounded-lg shadow-2xl pointer-events-none z-[9999] transition-all duration-75 font-mono border border-slate-700 whitespace-nowrap"
+                        className="fixed bg-slate-900/95 dark:bg-slate-950/95 backdrop-blur-md text-white text-[10px] py-1.5 px-2.5 rounded-lg shadow-2xl pointer-events-none z-[9999] transition-all duration-75 font-mono border border-slate-700 whitespace-nowrap"
                         style={{
                             left: `${tooltipPos.fixedLeft ?? (Math.min(Math.max(tooltipPos.x - 40, 0), width - 75))}px`,
                             top: `${tooltipPos.fixedTop ?? 0}px`,
                             transform: tooltipPos.placeBelow ? 'translate(-50%, 0)' : 'translate(-50%, -100%)'
                         }}
                     >
-                        <div className="font-semibold text-slate-300 text-center text-[9px]">{plotDates[hoveredIdx] || ''}</div>
-                        <div className="font-bold text-center text-emerald-300">{plotData[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                        <div className="font-semibold text-slate-300 text-center text-[9px] mb-0.5">{plotDates[hoveredIdx] || ''}</div>
+                        <div className="font-bold text-center text-emerald-300">
+                            {primaryLabel ? `${primaryLabel}: ` : ''}{plotData[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                        {plotSecondary && plotSecondary[hoveredIdx] !== undefined && (
+                            <div className="font-bold text-center text-indigo-300 mt-0.5">
+                                {secondaryLabel ? `${secondaryLabel}: ` : ''}{plotSecondary[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
-            <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mt-1 mr-1">{title}</span>
+            <div className="flex items-center gap-1.5 mt-1 mr-1">
+                <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">{title}</span>
+                {computedPct !== null && isFinite(computedPct) && (
+                    <span className={`text-[9px] font-mono font-black px-1.5 py-0.2 rounded ${isPositive ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400'}`}>
+                        {computedPct >= 0 ? '+' : ''}{computedPct.toFixed(1)}%
+                    </span>
+                )}
+            </div>
         </div>
     );
 };
@@ -706,7 +825,7 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
   let bookingsSumInBase = 0;
   let bookingsSumOutBase = 0;
   matchedBookings.forEach(({ booking, asset }) => {
-    if (!booking._isBal && booking.type !== 'Wertanpassung') {
+    if (!booking._isBal && booking.type !== 'Wertanpassung' && booking.type !== 'Split') {
       const flow = getBookingFlow(booking);
       const bRate = booking.bookingExchangeRate ? parseRate(booking.bookingExchangeRate) : (parseRate(asset.exchangeRate) || 1);
       const isForeign = asset.currency && asset.currency !== baseCur;
@@ -872,8 +991,8 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
                           {safeT(t, 'labelAsset', 'Asset')}: <strong>{asset.name}</strong> ({pathStr})
                         </div>
                       </div>
-                      <div className={`font-mono text-xs font-bold shrink-0 ${isBal ? 'text-blue-600' : (flow.isPositive ? 'text-emerald-600' : 'text-rose-600')}`}>
-                        {!isBal ? (flow.isPositive ? '+' : '-') : ''}{fCur ? fCur(isBal ? booking.amount : flow.amount, asset.currency || baseCur) : booking.amount}
+                      <div className={`font-mono text-xs font-bold shrink-0 ${booking.type === 'Split' ? 'text-violet-600' : (isBal ? 'text-blue-600' : (flow.isPositive ? 'text-emerald-600' : 'text-rose-600'))}`}>
+                        {booking.type === 'Split' ? `${booking.splitFrom || 1}:${booking.splitTo || 1}` : `${!isBal ? (flow.isPositive ? '+' : '-') : ''}${fCur ? fCur(isBal ? booking.amount : flow.amount, asset.currency || baseCur) : booking.amount}`}
                       </div>
                     </div>
                   );
@@ -1187,6 +1306,10 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
   });
   const [selectedBookingIds, setSelectedBookingIds] = useState(new Set());
   const [activeTab, setActiveTab] = useState('transactions');
+  // RC6: Sparkline-Modus für Aktien/Fonds ('market' = Börse, 'total' = Absolut inkl. Dividenden, 'both' = Vergleich)
+  const [sparklineMode, setSparklineMode] = useState('total');
+  // RC6: Aktiver Grafik-Tab in der Bank-/Kategorie-Übersicht
+  const [bankChartTab, setBankChartTab] = useState('categories');
 
   const [filterQuery, setFilterQuery] = useState('');
   const [filterType, setFilterType] = useState('');
@@ -1354,6 +1477,15 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           finalBookings.push(b); 
           if (b.date > lastBookingDate) lastBookingDate = b.date;
 
+          if (b.type === 'Split') {
+              const ratio = Number(b.splitRatio) || ((Number(b.splitTo) || 1) / (Number(b.splitFrom) || 1)) || 1;
+              if (ratio > 0) {
+                  totalShares = totalShares * ratio;
+                  if (latestPrice > 0) latestPrice = latestPrice / ratio;
+              }
+              return;
+          }
+
           const isCapitalAddition = ['Kauf', 'Einzahlung'].includes(b.type);
           const isCapitalReduction = ['Verkauf', 'Auszahlung'].includes(b.type);
 
@@ -1453,7 +1585,11 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
       });
       updateTreeData({ banks: updateRecursive(data.banks) });
     }
-  }, [selectedNode?.id, selectedNode?.bookings?.length, selectedNode?.price]);
+  }, [
+    selectedNode?.id,
+    selectedNode?.price,
+    (selectedNode?.bookings || []).filter(b => !b._isAutoValuation).map(b => `${b.id}:${b.date}:${b.type}:${b.amount}:${b.shares}:${b.price}:${b.splitRatio}:${b.splitFrom}:${b.splitTo}`).join('|')
+  ]);
 
   const syncLivePriceForAsset = async (targetAsset) => {
       if (!targetAsset) return;
@@ -1740,7 +1876,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                     setActiveReport(null);
                                     setViewMode('vermoegen');
                                   }}
-                                  className="flex items-center justify-between p-2 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-850 border border-gray-200/70 dark:border-slate-800 hover:border-blue-400 cursor-pointer transition-all"
+                                  className="flex items-center justify-between p-2 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-gray-200/70 dark:border-slate-800 hover:border-blue-400 cursor-pointer transition-all"
                                 >
                                   <div className="flex items-center gap-2 truncate">
                                     <Icon name="CheckCircle" size={12} className="text-blue-500 shrink-0" />
@@ -1773,7 +1909,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                   setActiveReport(null);
                                   setViewMode('vermoegen');
                                 }}
-                                className="flex items-center justify-between p-2 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-850 border border-gray-200/70 dark:border-slate-800 hover:border-blue-400 cursor-pointer transition-all"
+                                className="flex items-center justify-between p-2 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-gray-200/70 dark:border-slate-800 hover:border-blue-400 cursor-pointer transition-all"
                               >
                                 <div className="min-w-0 pr-2">
                                   <div className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
@@ -1803,7 +1939,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                   setIsFlyInOpen(false);
                                   navigate('plugin', p.id);
                                 }}
-                                className="flex items-center justify-between p-2 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-850 border border-gray-200/70 dark:border-slate-800 hover:border-blue-400 cursor-pointer transition-all"
+                                className="flex items-center justify-between p-2 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-gray-200/70 dark:border-slate-800 hover:border-blue-400 cursor-pointer transition-all"
                               >
                                 <div className="flex items-center gap-2 truncate">
                                   <Icon name="Sparkles" size={12} className="text-amber-500 shrink-0" />
@@ -1831,7 +1967,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                   setIsFlyInOpen(false);
                                   navigate('vermoegen', rep.id);
                                 }}
-                                className="flex items-center justify-between p-2 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-850 border border-gray-200/70 dark:border-slate-800 hover:border-blue-400 cursor-pointer transition-all"
+                                className="flex items-center justify-between p-2 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-gray-200/70 dark:border-slate-800 hover:border-blue-400 cursor-pointer transition-all"
                               >
                                 <div className="flex items-center gap-2">
                                   <Icon name={rep.icon} size={13} className="text-blue-500" />
@@ -1872,7 +2008,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                 else if (['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(ac)) defType = 'Kauf';
                                 setModalObj({ type: 'addBooking', assetId: selectedNode.id, defaultType: defType });
                               }}
-                              className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gray-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-850 border border-gray-200/80 dark:border-slate-800 hover:border-blue-400 text-left transition-all cursor-pointer group shadow-xs"
+                              className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gray-50 hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-gray-200/80 dark:border-slate-800 hover:border-blue-400 text-left transition-all cursor-pointer group shadow-xs"
                             >
                               <div className="p-1.5 rounded-lg bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform shrink-0">
                                 <Icon name="PlusCircle" size={15} />
@@ -1913,7 +2049,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                 navigate('liveEditor', null);
                               }
                             }}
-                            className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gray-50 hover:bg-indigo-50 dark:bg-slate-900 dark:hover:bg-slate-850 border border-gray-200/80 dark:border-slate-800 hover:border-indigo-300 text-left transition-all cursor-pointer group"
+                            className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gray-50 hover:bg-indigo-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-gray-200/80 dark:border-slate-800 hover:border-indigo-300 text-left transition-all cursor-pointer group"
                           >
                             <div className="p-1.5 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform shrink-0">
                               <Icon name="Cloud" size={15} />
@@ -1929,7 +2065,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                               setIsFlyInOpen(false);
                               setModalObj({ type: 'pdfImport' });
                             }}
-                            className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gray-50 hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-slate-850 border border-gray-200/80 dark:border-slate-800 hover:border-emerald-300 text-left transition-all cursor-pointer group"
+                            className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gray-50 hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-gray-200/80 dark:border-slate-800 hover:border-emerald-300 text-left transition-all cursor-pointer group"
                           >
                             <div className="p-1.5 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform shrink-0">
                               <Icon name="FileText" size={15} />
@@ -1945,7 +2081,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                               setIsFlyInOpen(false);
                               setModalObj({ type: 'csvImport' });
                             }}
-                            className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gray-50 hover:bg-purple-50 dark:bg-slate-900 dark:hover:bg-slate-850 border border-gray-200/80 dark:border-slate-800 hover:border-purple-300 text-left transition-all cursor-pointer group"
+                            className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gray-50 hover:bg-purple-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-gray-200/80 dark:border-slate-800 hover:border-purple-300 text-left transition-all cursor-pointer group"
                           >
                             <div className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400 group-hover:scale-105 transition-transform shrink-0">
                               <Icon name="Upload" size={15} />
@@ -2459,6 +2595,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               iconBg="bg-indigo-100"
               isTreeVisible={isTreeVisible} 
               setIsTreeVisible={setIsTreeVisible}
+              t={t}
           >
               <div className="flex items-center gap-2">
                   <button 
@@ -2619,7 +2756,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           case 'allocation': return <AllocationReport data={data} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
           case 'liquidity': return <LiquidityReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
           case 'history': return <HistoryReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
-          case 'tax': return <TaxReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;        
+          case 'tax': return <TaxReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} updateTreeData={updateTreeData} fCur={fCur} t={t} />;        
           case 'categoryFlow': return <CategoryFlowReport data={data} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
           case 'waterfall': return <WaterfallReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
           case 'passive': return <PassiveIncomeReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
@@ -2627,7 +2764,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           case 'bookingAnalysis': return <BookingAnalysisReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
           case 'future': return <FutureReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
           case 'scenarios': return <ScenariosReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} setModalObj={setModalObj} updateTreeData={updateTreeData} fCur={fCur} t={t} />;
-          case 'pension3a': return <PensionPerformanceReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
+          case 'pension3a': return <PensionPerformanceReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} updateTreeData={updateTreeData} fCur={fCur} t={t} />;
           case 'securities': return <SecuritiesPerformanceReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
           case 'dividendCalendar': return <DividendCalendarReport data={data} activeAssets={activeAssets} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={fCur} t={t} />;
           default: return <div className="text-gray-500">{safeT(t, 'reportLoading', 'Report wird geladen...')}</div>;
@@ -2645,6 +2782,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               iconBg={headerConfig.iconBg}
               isTreeVisible={isTreeVisible} 
               setIsTreeVisible={setIsTreeVisible}
+              t={t}
           >
               <div className="flex items-center gap-2 bg-white/60 dark:bg-slate-900/60 backdrop-blur-md border border-gray-200 dark:border-slate-700 px-3 py-1.5 rounded-xl text-xs shadow-xs transition-all hover:shadow-sm">
                   <Icon name="Calendar" className="text-blue-500" size={14}/>
@@ -2668,7 +2806,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         return (
           <div className="h-full relative overflow-hidden">
             {renderFlyInDrawer()}
-            <BudgetDashboard data={data} fCur={fCur} t={t} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} />
+            <BudgetDashboard data={data} fCur={fCur} t={t} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} setSelectedNode={setSelectedNode} setModalObj={setModalObj} />
           </div>
         );
     }
@@ -2685,21 +2823,54 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
     // 6. ASSET & BANK/KATEGORIEDETAILS
     if (selectedNode) {
       if (selectedNode.budgetType) {
-          return <BudgetEditor selectedNode={selectedNode} setSelectedNode={setSelectedNode} fCur={fCur} t={t} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} />;
+          return <BudgetEditor data={data} selectedNode={selectedNode} setSelectedNode={setSelectedNode} updateTreeData={updateTreeData} fCur={fCur} t={t} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} />;
       }
       if (selectedNode.type === 'bank' || selectedNode.type === 'category') {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const currentYearStr = String(new Date().getFullYear());
+        const acTranslationMap = {
+          cash: 'acCash', credit_card: 'acCreditCard', fund: 'acFund', stock: 'acStock', crypto: 'acCrypto',
+          realestate: 'acRealEstate', mortgage: 'acMortgage', pension_cash: 'acPensionCash',
+          pension_fund: 'acPensionFund', pension_3a_cash: 'acPension3aCash', pension_3a_fund: 'acPension3aFund',
+          managed_fund: 'acManagedFund', pension_3a_managed: 'acPension3aManaged'
+        };
+
         const analyzeStructure = (node, currentCategory = safeT(t, 'mainPortfolio', 'Hauptportfolio')) => {
           let items = [];
           if (node.type === 'category') currentCategory = node.name;
           if (node.type === 'asset') {
             if (node.isArchived && !showArchived) return [];
-            const todayStr = new Date().toISOString().split('T')[0];
-            const origVal = getAssetRawValueAtDate(node, todayStr);
-            const baseVal = getAssetValueAtDate(node, todayStr, allAssets);
+            const origVal = calcSplitAwareRawValueAtDate(node, todayStr);
+            const baseVal = calcSplitAwareBaseValueAtDate(node, todayStr, allAssets);
             const subCatKey = node.assetClass || 'cash';
-            const subCategoryName = safeT(t, `ac${subCatKey.charAt(0).toUpperCase() + subCatKey.slice(1)}`, subCatKey.toUpperCase());
+            const subCategoryName = acTranslationMap[subCatKey] ? safeT(t, acTranslationMap[subCatKey], subCatKey.toUpperCase()) : subCatKey.toUpperCase();
 
-            items.push({ id: node.id, name: node.name, category: currentCategory, subCategory: subCategoryName, valueInBase: baseVal, originalValue: origVal, currency: node.currency });
+            let passiveYtd = 0;
+            let passiveAll = 0;
+            (node.bookings || []).forEach(b => {
+              if (b.type === 'Dividende' || b.type === 'Zinszahlung') {
+                const bRate = (node.currency && node.currency !== baseCurrency)
+                  ? (b.bookingExchangeRate ? parseRate(b.bookingExchangeRate) : (parseRate(node.exchangeRate) || 1))
+                  : 1;
+                const valB = Number(b.amount || 0) * bRate;
+                passiveAll += valB;
+                if (String(b.date || '').startsWith(currentYearStr)) passiveYtd += valB;
+              }
+            });
+
+            items.push({
+              id: node.id,
+              name: node.name,
+              category: currentCategory,
+              subCategory: subCategoryName,
+              assetClass: subCatKey,
+              isLiquid: Boolean(node.isLiquid),
+              valueInBase: baseVal,
+              originalValue: origVal,
+              currency: node.currency || baseCurrency,
+              passiveYtd,
+              passiveAll
+            });
           }
           if (node.children) node.children.forEach(child => { items = items.concat(analyzeStructure(child, currentCategory)); });
           return items;
@@ -2707,24 +2878,66 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
         const allBankAssets = analyzeStructure(selectedNode, selectedNode.name);
         const totalBankValue = allBankAssets.reduce((sum, item) => sum + item.valueInBase, 0);
-        const categoryMap = {}; const subCategoryMap = {};
+        const positiveBankTotal = allBankAssets.reduce((sum, item) => sum + (item.valueInBase > 0 ? item.valueInBase : 0), 0);
+        const categoryMap = {};
+        const subCategoryMap = {};
+        const assetClassMap = {};
+        const currencyMap = {};
+        let liquidTotal = 0;
+        let illiquidTotal = 0;
+        let totalPassiveYtd = 0;
+        let totalPassiveAll = 0;
 
         allBankAssets.forEach(item => {
-          if (!categoryMap[item.category]) categoryMap[item.category] = 0;
-          categoryMap[item.category] += item.valueInBase;
+          categoryMap[item.category] = (categoryMap[item.category] || 0) + item.valueInBase;
           const subKey = `${item.category} → ${item.subCategory}`;
-          if (!subCategoryMap[subKey]) subCategoryMap[subKey] = 0;
-          subCategoryMap[subKey] += item.valueInBase;
+          subCategoryMap[subKey] = (subCategoryMap[subKey] || 0) + item.valueInBase;
+          assetClassMap[item.subCategory] = (assetClassMap[item.subCategory] || 0) + item.valueInBase;
+          const curKey = item.currency || baseCurrency;
+          currencyMap[curKey] = (currencyMap[curKey] || 0) + item.valueInBase;
+          if (item.valueInBase > 0) {
+            if (item.isLiquid) liquidTotal += item.valueInBase;
+            else illiquidTotal += item.valueInBase;
+          }
+          totalPassiveYtd += item.passiveYtd;
+          totalPassiveAll += item.passiveAll;
         });
 
+        const liquidityPct = positiveBankTotal > 0 ? (liquidTotal / positiveBankTotal) * 100 : 0;
+        const topAssets = [...allBankAssets].filter(a => a.valueInBase > 0).sort((a, b) => b.valueInBase - a.valueInBase).slice(0, 5);
+        const topAsset = topAssets[0] || null;
+        const topAssetPct = (topAsset && positiveBankTotal > 0) ? (topAsset.valueInBase / positiveBankTotal) * 100 : 0;
+
         const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#64748b', '#06b6d4'];
-        const chartDataCategories = Object.keys(categoryMap).map((key, idx) => ({ label: key, value: categoryMap[key], color: colors[idx % colors.length] })).filter(d => d.value > 0);
+        const toChartSlices = (mapObj) => Object.keys(mapObj)
+          .map((key, idx) => ({ label: key, value: mapObj[key], color: colors[idx % colors.length] }))
+          .filter(d => d.value > 0)
+          .sort((a, b) => b.value - a.value);
+
+        const chartDataCategories = toChartSlices(categoryMap);
+        const chartDataAssetClasses = toChartSlices(assetClassMap);
+        const chartDataCurrencies = toChartSlices(currencyMap);
+        const chartDataLiquidity = [
+          { label: safeT(t, 'labelLiquidAssets', 'Liquide Mittel'), value: liquidTotal, color: '#10b981' },
+          { label: safeT(t, 'labelIlliquidAssets', 'Gebundene Mittel'), value: illiquidTotal, color: '#6366f1' }
+        ].filter(d => d.value > 0);
+
+        const activeChartSlices =
+          bankChartTab === 'assetClasses' ? chartDataAssetClasses :
+          bankChartTab === 'currencies' ? chartDataCurrencies :
+          bankChartTab === 'liquidity' ? chartDataLiquidity :
+          chartDataCategories;
+
+        const activeChartTitle =
+          bankChartTab === 'assetClasses' ? safeT(t, 'allocByAssetClass', 'Aufteilung nach Anlageklassen') :
+          bankChartTab === 'currencies' ? safeT(t, 'allocByCurrency', 'Währungs-Allokation') :
+          bankChartTab === 'liquidity' ? safeT(t, 'allocByLiquidity', 'Liquiditätsverteilung') :
+          safeT(t, 'allocByCat', 'Aufteilung nach Kategorien');
 
         const isBank = selectedNode.type === 'bank';
         const headerIcon = isBank ? "Shield" : "FolderOpen";
         const headerSubtitle = isBank ? safeT(t, 'consWealthOverview', 'Konsolidierte Vermögensübersicht') : safeT(t, 'allocByCatSub', 'Kategorie-Übersicht');
 
-        const todayStr = new Date().toISOString().split('T')[0];
         let datesSet = new Set();
         const extractDates = (node) => {
            if (node.type === 'asset') {
@@ -2738,21 +2951,52 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         let sortedDates = Array.from(datesSet).sort();
         
         if (sortedDates.length === 1) {
-            const d = new Date(sortedDates[0]);
-            d.setMonth(d.getMonth() - 1);
+            const d = subtractMonthsSafe(new Date(sortedDates[0]), 1);
             sortedDates.unshift(d.toISOString().split('T')[0]);
         } else if (sortedDates.length === 0) {
-            sortedDates = ['2000-01-01', todayStr];
+            sortedDates = [`${new Date().getFullYear() - 1}-01-01`, todayStr];
         }
 
         const calcNodeHist = (n, d) => {
-            if (n.type === 'asset') return getAssetValueAtDate(n, d, allAssets);
+            if (n.type === 'asset') return (n.isArchived && !showArchived) ? 0 : calcSplitAwareBaseValueAtDate(n, d, allAssets);
             let sum = 0;
             if (n.children) n.children.forEach(c => sum += calcNodeHist(c, d));
             return sum;
         };
 
         const historyData = sortedDates.map(d => calcNodeHist(selectedNode, d));
+        const firstNonZeroIdx = historyData.findIndex(v => Math.abs(v) > 0.01);
+        const startHistVal = firstNonZeroIdx >= 0 ? historyData[firstNonZeroIdx] : 0;
+        const endHistVal = historyData.length > 0 ? historyData[historyData.length - 1] : 0;
+        const histDiffAbs = endHistVal - startHistVal;
+        const histDiffPct = Math.abs(startHistVal) > 0.01 ? (histDiffAbs / Math.abs(startHistVal)) * 100 : null;
+
+        // Führende Nullwerte abschneiden, damit die Y-Achse auf den echten Wertebereich skaliert
+        const histStartIdx = firstNonZeroIdx >= 0 ? firstNonZeroIdx : 0;
+        const effectiveHistDates = sortedDates.slice(histStartIdx);
+        const effectiveHistValues = historyData.slice(histStartIdx);
+        const chartStep = Math.max(1, Math.floor(effectiveHistDates.length / 24));
+        const sampledHistoryLabels = [];
+        const sampledHistoryValues = [];
+        effectiveHistDates.forEach((d, idx) => {
+          if (idx % chartStep === 0 || idx === effectiveHistDates.length - 1) {
+            sampledHistoryLabels.push(d);
+            sampledHistoryValues.push(Number((effectiveHistValues[idx] || 0).toFixed(2)));
+          }
+        });
+        const formatCompactAxisVal = (val) => {
+          const n = Number(val || 0);
+          const abs = Math.abs(n);
+          if (abs >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+          if (abs >= 1e3) return `${Math.round(n / 1e3)}k`;
+          return `${Math.round(n)}`;
+        };
+        const formatShortAxisDate = (iso) => {
+          if (!iso || typeof iso !== 'string') return iso;
+          const parts = iso.split('-');
+          if (parts.length !== 3) return iso;
+          return `${parts[2]}.${parts[1]}.${parts[0].slice(-2)}`;
+        };
 
         return (
           <div className="p-3 sm:p-5 lg:p-6 flex flex-col h-full bg-white dark:bg-slate-950 overflow-auto finspa-scrollbar relative">
@@ -2785,6 +3029,57 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               </div>
             </div>
 
+            {/* RC6: BANK-KPI-ÜBERSICHT */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-4">
+              <div className="bg-gray-50 dark:bg-slate-900/60 border border-gray-200/80 dark:border-slate-800 rounded-xl p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                  <Icon name="Layers" size={11} className="text-blue-500" /> {safeT(t, 'kpiPositions', 'Positionen')}
+                </div>
+                <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1 tabular-nums">
+                  {allBankAssets.length} <span className="text-xs font-semibold text-gray-400">{safeT(t, 'assets', 'Assets')}</span>
+                </div>
+                <div className="text-[10px] text-gray-500 mt-0.5">
+                  {Object.keys(categoryMap).length} {safeT(t, 'categories', 'Kategorien')} • {Object.keys(currencyMap).length} {safeT(t, 'currencies', 'Währungen')}
+                </div>
+              </div>
+
+              <div className="bg-gray-50 dark:bg-slate-900/60 border border-gray-200/80 dark:border-slate-800 rounded-xl p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                  <Icon name="Droplet" size={11} className="text-emerald-500" /> {safeT(t, 'kpiLiquidityRatio', 'Liquiditätsquote')}
+                </div>
+                <div className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
+                  {liquidityPct.toFixed(1)}%
+                </div>
+                <div className="text-[10px] text-gray-500 font-mono truncate mt-0.5">
+                  {fCur ? fCur(liquidTotal, baseCurrency) : liquidTotal} {safeT(t, 'labelLiquidShort', 'liquide')}
+                </div>
+              </div>
+
+              <div className="bg-gray-50 dark:bg-slate-900/60 border border-gray-200/80 dark:border-slate-800 rounded-xl p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                  <Icon name="DollarSign" size={11} className="text-amber-500" /> {safeT(t, 'kpiPassiveIncome', 'Dividenden & Zinsen')} ({currentYearStr})
+                </div>
+                <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1 font-mono tabular-nums truncate">
+                  {fCur ? fCur(totalPassiveYtd, baseCurrency) : totalPassiveYtd}
+                </div>
+                <div className="text-[10px] text-gray-500 font-mono truncate mt-0.5">
+                  {safeT(t, 'labelTotalShort', 'Total')}: {fCur ? fCur(totalPassiveAll, baseCurrency) : totalPassiveAll}
+                </div>
+              </div>
+
+              <div className="bg-gray-50 dark:bg-slate-900/60 border border-gray-200/80 dark:border-slate-800 rounded-xl p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                  <Icon name="TrendingUp" size={11} className="text-indigo-500" /> {safeT(t, 'kpiTopPosition', 'Top-Position')}
+                </div>
+                <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white mt-1 truncate" title={topAsset?.name || '-'}>
+                  {topAsset ? topAsset.name : '-'}
+                </div>
+                <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-mono font-bold mt-0.5">
+                  {topAsset ? `${topAssetPct.toFixed(1)}% (${fCur ? fCur(topAsset.valueInBase, baseCurrency) : topAsset.valueInBase})` : '-'}
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 print:grid-cols-3 xl:grid-cols-3 gap-4 sm:gap-6 items-start">
               <div className="print:col-span-2 xl:col-span-2 space-y-4">
                 {Object.keys(categoryMap).map(categoryName => {
@@ -2813,7 +3108,14 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                           >
                             <div>
                               <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">{asset.name}</div>
-                              <div className="text-[10px] text-gray-400 mt-0.5 flex items-center gap-1.5"><span className="uppercase font-semibold tracking-wider px-1.5 py-0.2 bg-gray-100 dark:bg-slate-800 rounded text-[9px]">{asset.subCategory}</span></div>
+                              <div className="text-[10px] text-gray-400 mt-0.5 flex items-center gap-1.5">
+                                <span className="uppercase font-semibold tracking-wider px-1.5 py-0.2 bg-gray-100 dark:bg-slate-800 rounded text-[9px]">{asset.subCategory}</span>
+                                {asset.passiveYtd > 0 && (
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-mono">
+                                    +{fCur ? fCur(asset.passiveYtd, baseCurrency) : asset.passiveYtd} {safeT(t, 'labelDivShort', 'Ertrag')}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                             <div className="text-right">
                               <div className="font-black font-mono text-xs sm:text-sm text-slate-900 dark:text-white">{fCur ? fCur(asset.valueInBase, baseCurrency) : asset.valueInBase}</div>
@@ -2827,33 +3129,175 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 })}
               </div>
 
+              {/* RC6: ERWEITERTE GRAFIK-SEKTION (Multi-Tab Allokation, Wertverlauf, Top-Positionen, Subkategorien) */}
               <div className="space-y-4 print:col-span-1 print:break-inside-avoid">
-                <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs p-4 flex flex-col items-center">
-                  <h3 className="font-bold text-xs sm:text-sm text-gray-700 dark:text-gray-300 self-start mb-4 flex items-center gap-2"><Icon name="PieChart" size={15} /> {safeT(t, 'allocByCat', 'Aufteilung nach Kategorien')}</h3>
-                  {chartDataCategories.length > 0 ? (
-                    <UniversalChart 
-                      engine={activeChartEngine} 
-                      type="doughnut" 
-                      height="230px" 
-                      labels={chartDataCategories.map(d => d.label)} 
-                      datasets={[{ 
-                          label: safeT(t, 'totalValue', 'Gesamtwert'), 
-                          data: chartDataCategories.map(d => d.value),
-                          valueFormatter: (val) => fCur ? fCur(val, baseCurrency) : Number(val).toFixed(2)
-                      }]} 
-                    />
+                <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs p-4 flex flex-col">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h3 className="font-bold text-xs sm:text-sm text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
+                      <Icon name="PieChart" size={15} className="text-blue-500" /> {activeChartTitle}
+                    </h3>
+                  </div>
+
+                  {/* Interaktiver Grafik-Umschalter */}
+                  <div className="print-hide grid grid-cols-4 gap-1 bg-gray-100 dark:bg-slate-800 p-1 rounded-lg mb-3 text-[10px] font-bold">
+                    {[
+                      { id: 'categories', label: safeT(t, 'tabChartCat', 'Kategorien') },
+                      { id: 'assetClasses', label: safeT(t, 'tabChartClass', 'Klassen') },
+                      { id: 'currencies', label: safeT(t, 'tabChartCur', 'Währung') },
+                      { id: 'liquidity', label: safeT(t, 'tabChartLiq', 'Liquidität') }
+                    ].map(tab => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setBankChartTab(tab.id)}
+                        style={bankChartTab === tab.id ? { color: '#ffffff' } : undefined}
+                        className={`py-1.5 px-1 rounded-md truncate transition-colors cursor-pointer ${
+                          bankChartTab === tab.id
+                            ? 'bg-blue-600 !text-white shadow-xs'
+                            : 'bg-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {activeChartSlices.length > 0 ? (
+                    <>
+                      <UniversalChart 
+                        engine={activeChartEngine} 
+                        type="doughnut" 
+                        height="195px" 
+                        labels={activeChartSlices.map(d => d.label)} 
+                        datasets={[{ 
+                            label: safeT(t, 'totalValue', 'Gesamtwert'), 
+                            data: activeChartSlices.map(d => d.value),
+                            backgroundColor: activeChartSlices.map(d => d.color),
+                            valueFormatter: (val) => fCur ? fCur(val, baseCurrency) : Number(val).toFixed(2)
+                        }]} 
+                        options={{ legend: { show: false } }}
+                      />
+                      <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-slate-800 space-y-1.5 text-[11px]">
+                        {activeChartSlices.map((slice, idx) => {
+                          const sharePct = positiveBankTotal > 0 ? (slice.value / positiveBankTotal) * 100 : 0;
+                          return (
+                            <div key={`${slice.label}_${idx}`} className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: slice.color }} />
+                                <span className="text-gray-600 dark:text-gray-300 truncate font-medium">{slice.label}</span>
+                              </div>
+                              <div className="font-mono text-right shrink-0">
+                                <span className="font-bold text-slate-800 dark:text-slate-100">{sharePct.toFixed(1)}%</span>
+                                <span className="text-gray-400 ml-1.5 text-[10px]">({fCur ? fCur(slice.value, baseCurrency) : slice.value})</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
                   ) : <div className="text-gray-400 py-8 text-center text-xs">{safeT(t, 'noValuedAssets', 'Keine bewerteten Assets vorhanden.')}</div>}
                 </div>
+
+                {/* Historischer Wertverlauf der Bank direkt in der Grafik-Sektion */}
+                {sampledHistoryValues.length > 1 && (
+                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs p-4">
+                    <div className="flex items-center justify-between mb-2">
+                      <h4 className="text-xs font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
+                        <Icon name="TrendingUp" size={14} className="text-emerald-500" /> {safeT(t, 'bankHistoryChartTitle', 'Historischer Verlauf')}
+                      </h4>
+                      {histDiffPct !== null && (
+                        <span className={`text-[10px] font-mono font-black px-2 py-0.5 rounded-full ${histDiffAbs >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'}`}>
+                          {histDiffAbs >= 0 ? '+' : ''}{histDiffPct.toFixed(1)}%
+                        </span>
+                      )}
+                    </div>
+                    <UniversalChart
+                      engine={activeChartEngine}
+                      type="line"
+                      height="260px"
+                      labels={sampledHistoryLabels}
+                      datasets={[{
+                        label: `${selectedNode.name} (${baseCurrency})`,
+                        data: sampledHistoryValues,
+                        backgroundColor: histDiffAbs >= 0 ? '#10b981' : '#ef4444',
+                        valueFormatter: (val) => fCur ? fCur(val, baseCurrency) : Number(val).toFixed(2)
+                      }]}
+                      options={{
+                        legend: { show: false },
+                        grid: { top: 18, left: 10, right: 16, bottom: 26, containLabel: true },
+                        xAxis: {
+                          axisLabel: {
+                            rotate: 0,
+                            interval: 'auto',
+                            hideOverlap: true,
+                            margin: 10,
+                            fontSize: 10,
+                            formatter: formatShortAxisDate
+                          }
+                        },
+                        yAxis: {
+                          splitNumber: 4,
+                          axisLabel: {
+                            margin: 10,
+                            fontSize: 10,
+                            formatter: formatCompactAxisVal
+                          }
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* Top-Positionen Konzentration */}
+                {topAssets.length > 0 && (
+                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs p-4">
+                    <h4 className="text-[11px] font-bold uppercase text-gray-400 tracking-wider mb-3 flex items-center gap-1.5">
+                      <Icon name="BarChart2" size={12} className="text-indigo-500" /> {safeT(t, 'bankTopPositions', 'Top-Positionen (Gewichtung)')}
+                    </h4>
+                    <div className="space-y-2.5 text-xs">
+                      {topAssets.map((item) => {
+                        const pct = positiveBankTotal > 0 ? Math.min(100, (item.valueInBase / positiveBankTotal) * 100) : 0;
+                        return (
+                          <div
+                            key={`top_${item.id}`}
+                            onClick={() => {
+                              const found = allAssets.find(a => a.id === item.id);
+                              if (found) setSelectedNode(found);
+                            }}
+                            className="cursor-pointer group"
+                          >
+                            <div className="flex justify-between items-center mb-1">
+                              <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2 group-hover:text-blue-600 dark:group-hover:text-blue-400">{item.name}</span>
+                              <span className="font-mono font-bold text-[11px] text-slate-900 dark:text-white shrink-0">
+                                {pct.toFixed(1)}%
+                              </span>
+                            </div>
+                            <div className="w-full h-1.5 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                              <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs p-4">
                   <h4 className="text-[11px] font-bold uppercase text-gray-400 tracking-wider mb-2.5 flex items-center gap-1"><Icon name="List" size={12} /> {safeT(t, 'subcatTotals', 'Subkategorien-Summen')}</h4>
                   <div className="space-y-1.5 divide-y divide-gray-50 dark:divide-slate-800 text-xs">
-                    {Object.keys(subCategoryMap).sort((a,b) => subCategoryMap[b] - subCategoryMap[a]).map(subKey => (
-                      <div key={subKey} className="flex justify-between items-center pt-1.5 first:pt-0">
-                        <span className="text-gray-600 dark:text-gray-400 font-medium">{subKey}</span>
-                        <span className="font-mono font-bold text-slate-900 dark:text-white">{fCur ? fCur(subCategoryMap[subKey], baseCurrency) : subCategoryMap[subKey]}</span>
-                      </div>
-                    ))}
+                    {Object.keys(subCategoryMap).sort((a,b) => subCategoryMap[b] - subCategoryMap[a]).map(subKey => {
+                      const subVal = subCategoryMap[subKey];
+                      const subPct = positiveBankTotal > 0 ? (subVal / positiveBankTotal) * 100 : 0;
+                      return (
+                        <div key={subKey} className="flex justify-between items-center pt-1.5 first:pt-0 gap-2">
+                          <span className="text-gray-600 dark:text-gray-400 font-medium truncate">{subKey}</span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                            {fCur ? fCur(subVal, baseCurrency) : subVal}
+                            <span className="text-[10px] text-gray-400 font-normal ml-1">({subPct.toFixed(0)}%)</span>
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -2868,8 +3312,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         const isCreditCard = adjustedNode.assetClass === 'credit_card';
         
         const todayStr = new Date().toISOString().split('T')[0];
-        const rawSum = getAssetRawValueAtDate(adjustedNode, todayStr);
-        const currentVal = getAssetValueAtDate(adjustedNode, todayStr, allAssets);
+        const rawSum = calcSplitAwareRawValueAtDate(adjustedNode, todayStr);
+        const currentVal = calcSplitAwareBaseValueAtDate(adjustedNode, todayStr, allAssets);
 
         let defaultType = 'Einzahlung'; 
         const ac = adjustedNode.assetClass;
@@ -2879,7 +3323,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         else if (['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(ac)) defaultType = 'Kauf';
 
         const isSecurities = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(ac);
-        const currentShares = typeof getAssetSharesAtDate === 'function' ? getAssetSharesAtDate(adjustedNode, todayStr) : 0;
+        const currentShares = calcSplitAwareSharesAtDate(adjustedNode, todayStr);
 
         const handleFetchLivePrice = () => syncLivePriceForAsset(adjustedNode);
 
@@ -2958,20 +3402,21 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         let sortedDates = Array.from(dates).sort();
         
         if (sortedDates.length === 1) {
-            const d = new Date(sortedDates[0]);
-            d.setMonth(d.getMonth() - 1);
+            const d = subtractMonthsSafe(new Date(sortedDates[0]), 1);
             sortedDates.unshift(d.toISOString().split('T')[0]);
         } else if (sortedDates.length === 0) {
-            sortedDates = ['2000-01-01', todayStr];
+            sortedDates = [`${new Date().getFullYear() - 1}-01-01`, todayStr];
         }
 
-        let dataRaw = [];
-        let dataBase = [];
+        let dataTotalRaw = [];
+        let dataTotalBase = [];
+        let dataMarketRaw = [];
+        let dataMarketBase = [];
 
         sortedDates.forEach(d => {
             if (isSecurities) {
-                const shares = getAssetSharesAtDate(adjustedNode, d);
-                const price = getAssetPriceAtDate(adjustedNode, d);
+                const shares = calcSplitAwareSharesAtDate(adjustedNode, d);
+                const price = calcSplitAwarePriceAtDate(adjustedNode, d);
                 const positionValueRaw = shares * price;
                 
                 let accDivRaw = 0;
@@ -2984,19 +3429,30 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                     }
                 });
 
-                const rVal = getAssetRawValueAtDate(adjustedNode, d);
-                const bVal = getAssetValueAtDate(adjustedNode, d, allAssets);
+                const rVal = calcSplitAwareRawValueAtDate(adjustedNode, d);
+                const bVal = calcSplitAwareBaseValueAtDate(adjustedNode, d, allAssets);
                 const fxRate = (rVal && rVal !== 0) ? (bVal / rVal) : (parseRate(adjustedNode.exchangeRate) || 1);
                 
                 const positionValueBase = positionValueRaw * fxRate;
 
-                dataRaw.push(positionValueRaw + accDivRaw);
-                dataBase.push(positionValueBase + accDivBase);
+                dataTotalRaw.push(positionValueRaw + accDivRaw);
+                dataTotalBase.push(positionValueBase + accDivBase);
+                dataMarketRaw.push(price);
+                dataMarketBase.push(price * fxRate);
             } else {
-                dataRaw.push(getAssetRawValueAtDate(adjustedNode, d));
-                dataBase.push(getAssetValueAtDate(adjustedNode, d, allAssets));
+                const rVal = calcSplitAwareRawValueAtDate(adjustedNode, d);
+                const bVal = calcSplitAwareBaseValueAtDate(adjustedNode, d, allAssets);
+                dataTotalRaw.push(rVal);
+                dataTotalBase.push(bVal);
+                dataMarketRaw.push(rVal);
+                dataMarketBase.push(bVal);
             }
         });
+
+        const activeSparkSeriesBase = (isSecurities && sparklineMode === 'market') ? dataMarketBase : dataTotalBase;
+        const activeSparkSeriesRaw = (isSecurities && sparklineMode === 'market') ? dataMarketRaw : dataTotalRaw;
+        const secondarySparkBase = (isSecurities && sparklineMode === 'both') ? dataMarketBase : null;
+        const secondarySparkRaw = (isSecurities && sparklineMode === 'both') ? dataMarketRaw : null;
 
         const handleDeleteEntry = (itemToDelete, e) => {
             e.stopPropagation(); 
@@ -3085,7 +3541,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
         let totalInRaw = 0, totalOutRaw = 0, totalInBase = 0, totalOutBase = 0;
         sortedItems.forEach(item => {
-            if (!item._isBal && item.type !== 'Wertanpassung') {
+            if (!item._isBal && item.type !== 'Wertanpassung' && item.type !== 'Split') {
                 const flow = getBookingFlow(item);
                 const bRate = item.bookingExchangeRate ? parseRate(item.bookingExchangeRate) : (parseRate(adjustedNode.exchangeRate) || 1);
                 if (flow.isPositive) {
@@ -3178,19 +3634,64 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 </div>
 
                 {/* Sparklines (Auf Mobilgeräten horizontal scrollbar / kompakt, auf Desktop rechtsbündig) */}
-                <div className="flex flex-wrap items-end gap-3 sm:gap-6 ml-auto overflow-visible max-w-full pb-0.5">
-                  <Sparkline
-                    dataSeries={dataBase}
-                    dateSeries={sortedDates}
-                    title={isCreditCard ? `${safeT(t, 'titleCardBalance', 'Verbindlichkeit')} (${baseCurrency})` : (isSecurities ? `${safeT(t, 'titlePerformance', 'Performance')} (${baseCurrency})` : `${safeT(t, 'titleValueDevelopment', 'Wertentwicklung')} (${baseCurrency})`)}
-                  />
-                  {isForeignCurrency && (
-                    <Sparkline
-                      dataSeries={dataRaw}
-                      dateSeries={sortedDates}
-                      title={isCreditCard ? `${safeT(t, 'titleCardBalance', 'Verbindlichkeit')} (${adjustedNode.currency})` : (isSecurities ? `${safeT(t, 'titlePerformance', 'Performance')} (${adjustedNode.currency})` : `${safeT(t, 'titleValueDevelopment', 'Wertentwicklung')} (${adjustedNode.currency})`)}
-                    />
+                <div className="flex flex-col items-end gap-1.5 ml-auto max-w-full">
+                  {isSecurities && (
+                    <div className="print-hide inline-flex items-center bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[10px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setSparklineMode('market')}
+                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${sparklineMode === 'market' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                        title={safeT(t, 'titleSparklineMarket', 'Reine Börsenkurs-Performance (ohne Dividenden & Zukäufe)')}
+                      >
+                        {safeT(t, 'sparklineMarketBtn', 'Börse (Kurs)')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSparklineMode('total')}
+                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${sparklineMode === 'total' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                        title={safeT(t, 'titleSparklineTotal', 'Absolute Performance inkl. kumulierter Dividenden')}
+                      >
+                        {safeT(t, 'sparklineTotalBtn', 'Absolut (+Div.)')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSparklineMode('both')}
+                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${sparklineMode === 'both' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                        title={safeT(t, 'titleSparklineBoth', 'Beide Kurven im Vergleich (Grün = Absolut +Div., Indigo gestrichelt = Börsenkurs)')}
+                      >
+                        {safeT(t, 'sparklineBothBtn', 'Kombi')}
+                      </button>
+                    </div>
                   )}
+
+                  <div className="flex flex-wrap items-end gap-3 sm:gap-5 overflow-visible max-w-full pb-0.5">
+                    <Sparkline
+                      dataSeries={activeSparkSeriesBase}
+                      secondarySeries={secondarySparkBase}
+                      dateSeries={sortedDates}
+                      primaryLabel={isSecurities ? (sparklineMode === 'market' ? safeT(t, 'sparklineMarketShort', 'Kurs') : safeT(t, 'sparklineTotalShort', 'Abs.+Div.')) : ''}
+                      secondaryLabel={isSecurities && sparklineMode === 'both' ? safeT(t, 'sparklineMarketShort', 'Börsenkurs') : ''}
+                      title={isCreditCard
+                        ? `${safeT(t, 'titleCardBalance', 'Verbindlichkeit')} (${baseCurrency})`
+                        : (isSecurities
+                            ? `${sparklineMode === 'market' ? safeT(t, 'sparklineMarketShort', 'Börse') : (sparklineMode === 'both' ? safeT(t, 'sparklineBothShort', 'Abs.+Div. / Börse') : safeT(t, 'sparklineTotalShort', 'Absolut +Div.'))} (${baseCurrency})`
+                            : `${safeT(t, 'titleValueDevelopment', 'Wertentwicklung')} (${baseCurrency})`)}
+                    />
+                    {isForeignCurrency && (
+                      <Sparkline
+                        dataSeries={activeSparkSeriesRaw}
+                        secondarySeries={secondarySparkRaw}
+                        dateSeries={sortedDates}
+                        primaryLabel={isSecurities ? (sparklineMode === 'market' ? safeT(t, 'sparklineMarketShort', 'Kurs') : safeT(t, 'sparklineTotalShort', 'Abs.+Div.')) : ''}
+                        secondaryLabel={isSecurities && sparklineMode === 'both' ? safeT(t, 'sparklineMarketShort', 'Börsenkurs') : ''}
+                        title={isCreditCard
+                          ? `${safeT(t, 'titleCardBalance', 'Verbindlichkeit')} (${adjustedNode.currency})`
+                          : (isSecurities
+                              ? `${sparklineMode === 'market' ? safeT(t, 'sparklineMarketShort', 'Börse') : (sparklineMode === 'both' ? safeT(t, 'sparklineBothShort', 'Abs.+Div. / Börse') : safeT(t, 'sparklineTotalShort', 'Absolut +Div.'))} (${adjustedNode.currency})`
+                              : `${safeT(t, 'titleValueDevelopment', 'Wertentwicklung')} (${adjustedNode.currency})`)}
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -3208,7 +3709,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                       <div className="text-[10px] font-bold uppercase text-gray-400 truncate">{safeT(t, 'labelMarketPrice', 'Akt. Kurs')}</div>
                       <div className="text-xs font-black font-mono text-blue-600 dark:text-blue-400 truncate mt-0.5 tabular-nums">
                         {(() => {
-                          const latestP = typeof getAssetPriceAtDate === 'function' ? getAssetPriceAtDate(adjustedNode, todayStr) : (adjustedNode.price || 0);
+                          const latestP = calcSplitAwarePriceAtDate(adjustedNode, todayStr);
                           return fCur ? fCur(latestP, adjustedNode.currency || baseCurrency) : `${latestP} ${adjustedNode.currency || baseCurrency}`;
                         })()}
                       </div>
@@ -3428,6 +3929,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                             <option value="Auszahlung">{safeT(t, 'Auszahlung', 'Auszahlung')}</option>
                             <option value="Kauf">{safeT(t, 'Kauf', 'Kauf')}</option>
                             <option value="Verkauf">{safeT(t, 'Verkauf', 'Verkauf')}</option>
+                            <option value="Split">{safeT(t, 'typeSplit', 'Aktiensplit')}</option>
                             <option value="Dividende">{safeT(t, 'Dividende', 'Dividende')}</option>
                             <option value="Zinszahlung">{safeT(t, 'Zinszahlung', 'Zinszahlung')}</option>
                             <option value="Gebühr">{safeT(t, 'Gebühr', 'Gebühr')}</option>
@@ -3481,7 +3983,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                         let flowOut = 0;
 
                         items.forEach(item => {
-                          if (!item._isBal && item.type !== 'Wertanpassung') {
+                          if (!item._isBal && item.type !== 'Wertanpassung' && item.type !== 'Split') {
                             const flow = getBookingFlow(item);
                             if (flow.isPositive) flowIn += flow.amount;
                             else flowOut += flow.amount;
@@ -3490,8 +3992,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
                         const endOfMonthStr = getEndDayStrMobile(year, parseInt(month));
                         const endOfPrevMonthStr = getEndDayStrMobile(year, parseInt(month) - 1);
-                        const startBal = getAssetRawValueAtDate(adjustedNode, endOfPrevMonthStr);
-                        const endBal = getAssetRawValueAtDate(adjustedNode, endOfMonthStr);
+                        const startBal = calcSplitAwareRawValueAtDate(adjustedNode, endOfPrevMonthStr);
+                        const endBal = calcSplitAwareRawValueAtDate(adjustedNode, endOfMonthStr);
 
                         return (
                           <div key={`mob-group-${monthYear}`} className="bg-white dark:bg-slate-900">
@@ -3529,30 +4031,40 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                 if ((!usedRate || usedRate === 1) && isForeignCurrency) usedRate = nodeRate;
                                 if (!usedRate) usedRate = 1;
 
-                                const runningShares = getAssetSharesAtDate(adjustedNode, item.date);
-                                const runningPrice = getAssetPriceAtDate(adjustedNode, item.date);
-                                const runningTotal = getAssetRawValueAtDate(adjustedNode, item.date);
+                                const runningShares = calcSplitAwareSharesAtDate(adjustedNode, item.date);
+                                const runningPrice = calcSplitAwarePriceAtDate(adjustedNode, item.date);
+                                const runningTotal = calcSplitAwareRawValueAtDate(adjustedNode, item.date);
                                 const runningTotalBase = runningTotal * usedRate;
 
-                                const badgeColor = item._isBal
-                                  ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400'
-                                  : (isPositiveType
-                                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400'
-                                    : 'bg-rose-50 text-rose-700 ring-1 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-400');
+                                const isSplit = !item._isBal && item.type === 'Split';
+                                const badgeColor = isSplit
+                                  ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-600/25 dark:bg-violet-500/15 dark:text-violet-300'
+                                  : (item._isBal
+                                    ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400'
+                                    : (isPositiveType
+                                      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400'
+                                      : 'bg-rose-50 text-rose-700 ring-1 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-400'));
 
-                                const amountColor = item._isBal
-                                  ? 'text-blue-600 dark:text-blue-400'
-                                  : (isPositiveType ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400');
-                                const prefix = !item._isBal ? (isPositiveType ? '+' : '-') : '';
+                                const amountColor = isSplit
+                                  ? 'text-violet-600 dark:text-violet-400'
+                                  : (item._isBal
+                                    ? 'text-blue-600 dark:text-blue-400'
+                                    : (isPositiveType ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'));
+                                const prefix = (!item._isBal && !isSplit) ? (isPositiveType ? '+' : '-') : '';
 
                                 let typeLabel = item.type;
                                 if (!item._isBal) {
-                                  const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
+                                  const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Split': 'typeSplit', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
                                   if (typeMap[item.type]) typeLabel = safeT(t, typeMap[item.type], item.type);
                                 }
 
                                 let categoryDisplay = item._isBal ? safeT(t, 'systemManual', 'System/Manuell') : (item.subCategory || '-');
-                                if (isSecurities && item.type === 'Wertanpassung') {
+                                if (isSplit) {
+                                  const sFrom = Number(item.splitFrom) || 1;
+                                  const sTo = Number(item.splitTo) || 1;
+                                  const sRatio = Number(item.splitRatio) || (sTo / sFrom);
+                                  categoryDisplay = `${safeT(t, 'typeSplit', 'Aktiensplit')} ${sFrom} → ${sTo} (×${sRatio.toFixed(4)})`;
+                                } else if (isSecurities && item.type === 'Wertanpassung') {
                                   categoryDisplay = `${safeT(t, 'typeReval', 'Wertanpassung')}: ${item.price ? `${item.price} ${adjustedNode.currency}` : safeT(t, 'catManualAdjustment', 'Manuelle Anpassung')}`;
                                 }
 
@@ -3599,6 +4111,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                               </div>
                                             )}
                                           </>
+                                        ) : isSplit ? (
+                                          <div className="text-xs sm:text-sm font-black">{item.splitFrom || 1} : {item.splitTo || 1}</div>
                                         ) : (
                                           <>
                                             <div className="text-xs sm:text-sm">{prefix}{fCur ? fCur(displayAmount, adjustedNode.currency) : displayAmount}</div>
@@ -3758,7 +4272,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                         let flowInBase = 0; let flowOutBase = 0;
                         
                         items.forEach(item => {
-                          if (!item._isBal && item.type !== 'Wertanpassung') {
+                          if (!item._isBal && item.type !== 'Wertanpassung' && item.type !== 'Split') {
                             const flow = getBookingFlow(item);
                             const bRate = item.bookingExchangeRate ? parseRate(item.bookingExchangeRate) : (parseRate(adjustedNode.exchangeRate) || 1);
                             if (flow.isPositive) {
@@ -3774,10 +4288,10 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                         const endOfMonthStr = getEndDayStr(year, parseInt(month));
                         const endOfPrevMonthStr = getEndDayStr(year, parseInt(month) - 1);
                         
-                        const startBal = getAssetRawValueAtDate(adjustedNode, endOfPrevMonthStr);
-                        const endBal = getAssetRawValueAtDate(adjustedNode, endOfMonthStr);
-                        const startBalBase = getAssetValueAtDate(adjustedNode, endOfPrevMonthStr, allAssets);
-                        const endBalBase = getAssetValueAtDate(adjustedNode, endOfMonthStr, allAssets);
+                        const startBal = calcSplitAwareRawValueAtDate(adjustedNode, endOfPrevMonthStr);
+                        const endBal = calcSplitAwareRawValueAtDate(adjustedNode, endOfMonthStr);
+                        const startBalBase = calcSplitAwareBaseValueAtDate(adjustedNode, endOfPrevMonthStr, allAssets);
+                        const endBalBase = calcSplitAwareBaseValueAtDate(adjustedNode, endOfMonthStr, allAssets);
 
                         return (
                           <React.Fragment key={`group-${monthYear}`}>
@@ -3820,9 +4334,9 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                               if ((!usedRate || usedRate === 1) && (adjustedNode.currency && adjustedNode.currency !== baseCurrency)) usedRate = nodeRate;
                               if (!usedRate) usedRate = 1;
 
-                              const runningShares = getAssetSharesAtDate(adjustedNode, item.date);
-                              const runningPrice = getAssetPriceAtDate(adjustedNode, item.date);
-                              const runningTotal = getAssetRawValueAtDate(adjustedNode, item.date);
+                              const runningShares = calcSplitAwareSharesAtDate(adjustedNode, item.date);
+                              const runningPrice = calcSplitAwarePriceAtDate(adjustedNode, item.date);
+                              const runningTotal = calcSplitAwareRawValueAtDate(adjustedNode, item.date);
                               const runningTotalBase = runningTotal * usedRate; 
                               
                               let hoverText = `${safeT(t, 'balanceAt', 'Bestand am')} ${item.date}: ${fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}`;
@@ -3834,23 +4348,31 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                   hoverText += `\n${safeT(t, 'inBaseCurrency', 'In Basiswährung')} (${baseCurrency}): ${fCur ? fCur(runningTotalBase, baseCurrency) : runningTotalBase}`;
                               }
 
-                              const badgeColor = item._isBal 
-                                  ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-500/20' 
-                                  : (isPositiveType 
-                                      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/20' 
-                                      : 'bg-rose-50 text-rose-700 ring-1 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-400 dark:ring-rose-500/20');
+                              const isSplit = !item._isBal && item.type === 'Split';
+                              const badgeColor = isSplit
+                                  ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-600/25 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/30'
+                                  : (item._isBal 
+                                      ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-500/20' 
+                                      : (isPositiveType 
+                                          ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/20' 
+                                          : 'bg-rose-50 text-rose-700 ring-1 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-400 dark:ring-rose-500/20'));
                               
-                              const amountColor = item._isBal ? 'text-blue-600 dark:text-blue-400' : (isPositiveType ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400');
-                              const prefix = !item._isBal ? (isPositiveType ? '+' : '-') : '';
+                              const amountColor = isSplit ? 'text-violet-600 dark:text-violet-400' : (item._isBal ? 'text-blue-600 dark:text-blue-400' : (isPositiveType ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'));
+                              const prefix = (!item._isBal && !isSplit) ? (isPositiveType ? '+' : '-') : '';
                               
                               let typeLabel = item.type;
                               if (!item._isBal) {
-                                const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
+                                const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Split': 'typeSplit', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
                                 if (typeMap[item.type]) typeLabel = safeT(t, typeMap[item.type], item.type);
                               }
 
                               let categoryDisplay = item._isBal ? safeT(t, 'systemManual', 'System/Manuell') : (item.subCategory || '-');
-                              if (isSecurities && item.type === 'Wertanpassung') {
+                              if (isSplit) {
+                                  const sFrom = Number(item.splitFrom) || 1;
+                                  const sTo = Number(item.splitTo) || 1;
+                                  const sRatio = Number(item.splitRatio) || (sTo / sFrom);
+                                  categoryDisplay = `${safeT(t, 'typeSplit', 'Aktiensplit')} (${sFrom} → ${sTo}, ×${sRatio.toFixed(4)})`;
+                              } else if (isSecurities && item.type === 'Wertanpassung') {
                                   categoryDisplay = `${safeT(t, 'typeReval', 'Wertanpassung')}: ${item.price ? `${item.price}${adjustedNode.currency}` : safeT(t, 'catManualAdjustment', 'Manuelle Anpassung')}`;
                               }
                               
@@ -3968,6 +4490,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                           </span>
                                       )}
                                     </>
+                                  ) : isSplit ? (
+                                    <span className="tracking-tight font-mono">{item.splitFrom || 1} : {item.splitTo || 1}</span>
                                   ) : (
                                     <>
                                       <span className="tracking-tight">{prefix}{fCur ? fCur(displayAmount, adjustedNode.currency) : displayAmount}</span>
@@ -4007,7 +4531,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 {sortedItems.length > 0 && (!isSecurities || activeTab === 'transactions') && (
                     <div className="sticky bottom-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-gray-200 dark:border-slate-700 py-2 px-3 sm:px-4 flex flex-wrap justify-between items-center gap-2 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-20 print-hide">
                         <div className="text-xs font-bold text-gray-600 dark:text-gray-300">
-                            {safeT(t, 'labelSumDisplayedEntries', 'Summe der angezeigten Einträge')} ({sortedItems.filter(i=>!i._isBal && i.type !== 'Wertanpassung').length})
+                            {safeT(t, 'labelSumDisplayedEntries', 'Summe der angezeigten Einträge')} ({sortedItems.filter(i=>!i._isBal && i.type !== 'Wertanpassung' && i.type !== 'Split').length})
                         </div>
                         <div className="flex gap-4 sm:gap-6 text-xs tabular-nums">
                             <div className="flex flex-col items-end">

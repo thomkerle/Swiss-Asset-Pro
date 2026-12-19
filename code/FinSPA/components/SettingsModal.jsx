@@ -14,6 +14,9 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
         if (!initial.pdfCompanyName) initial.pdfCompanyName = 'FINBUNDLE PRO';
         if (!initial.pdfSubtitle) initial.pdfSubtitle = 'ENTERPRISE ASSET MANAGEMENT & REPORTING';
         if (!initial.saveMethod) initial.saveMethod = 'plaintext';
+        if (!initial.employmentStatus) initial.employmentStatus = 'employed';
+        if (initial.annualNetIncome === undefined) initial.annualNetIncome = '';
+        if (initial.pillar3aMaxLimit === undefined) initial.pillar3aMaxLimit = '';
 
         if (!initial.bookingCategories) initial.bookingCategories = defaultBookingCategories;
         
@@ -260,9 +263,97 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                     type="text" 
                                     className="w-full max-w-sm p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
                                     value={localSettings.pdfSubtitle}
-                                    placeholder={safeT('placeholderPdfSubtitle', 'z.B. VERMÖGENSÜBERSICHT 2026')}
+                                    placeholder={safeT('placeholderPdfSubtitle', 'z.B. VERMÖGENSÜBERSICHT 2027')}
                                     onChange={e => setLocalSettings({...localSettings, pdfSubtitle: e.target.value})}
                                 />
+                            </div>
+
+                            {/* Vorsorge & Säule 3a Erwerbsstatus (2027-fähig) */}
+                            <div className="pt-5 border-t border-gray-200 dark:border-slate-700 space-y-4">
+                                <div>
+                                    <h4 className="font-bold text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                                        <Icon name="Shield" size={15} className="text-emerald-500" />
+                                        {safeT('settingsPillar3aTitle', 'Vorsorge & Säule 3a (Erwerbsstatus)')}
+                                    </h4>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                        {safeT('settingsPillar3aDesc', 'Bestimmt automatisch den gesetzlichen Schweizer Säule-3a-Maximalbetrag im Vorsorge- und Steuer-Report (inkl. Erhöhung ab 2027).')}
+                                    </p>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                                    <button
+                                        type="button"
+                                        onClick={() => setLocalSettings({...localSettings, employmentStatus: 'employed'})}
+                                        className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                            (localSettings.employmentStatus || 'employed') === 'employed'
+                                                ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500 ring-1 ring-blue-500'
+                                                : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-blue-300'
+                                        }`}
+                                    >
+                                        <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
+                                            <span>{safeT('labelEmployedWithPk', 'Angestellt (mit Pensionskasse)')}</span>
+                                            {(localSettings.employmentStatus || 'employed') === 'employed' && <Icon name="CheckCircle" size={14} className="text-blue-600" />}
+                                        </div>
+                                        <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 font-mono">
+                                            2026: CHF 7'258 • 2027: CHF 7'373
+                                        </div>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setLocalSettings({...localSettings, employmentStatus: 'self_employed'})}
+                                        className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                            localSettings.employmentStatus === 'self_employed'
+                                                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-1 ring-emerald-500'
+                                                : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-emerald-300'
+                                        }`}
+                                    >
+                                        <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
+                                            <span>{safeT('labelSelfEmployedNoPk', 'Selbstständig (ohne Pensionskasse)')}</span>
+                                            {localSettings.employmentStatus === 'self_employed' && <Icon name="CheckCircle" size={14} className="text-emerald-600" />}
+                                        </div>
+                                        <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 font-mono">
+                                            20% Eink. • max. 2026: 36'288 / 2027: 36'864
+                                        </div>
+                                    </button>
+                                </div>
+
+                                {localSettings.employmentStatus === 'self_employed' && (
+                                    <div className="max-w-sm">
+                                        <label className="block font-bold mb-1.5 text-xs text-gray-700 dark:text-gray-300">
+                                            {safeT('labelAnnualNetIncome', 'Netto-Erwerbseinkommen p.a. (optional, für 20%-Grenze)')}
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="1000"
+                                            className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-sm"
+                                            value={localSettings.annualNetIncome ?? ''}
+                                            placeholder={safeT('placeholderNetIncome3a', 'z.B. 120000 (leer = gesetzl. Maximum)')}
+                                            onChange={e => setLocalSettings({...localSettings, annualNetIncome: e.target.value === '' ? '' : Number(e.target.value)})}
+                                        />
+                                        {Number(localSettings.annualNetIncome) > 0 && (
+                                            <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-mono font-semibold">
+                                                20%: CHF {Math.round(Number(localSettings.annualNetIncome) * 0.2).toLocaleString('de-CH')} → 2027 Max: CHF {Math.min(Math.round(Number(localSettings.annualNetIncome) * 0.2), 36864).toLocaleString('de-CH')}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+
+                                <div className="max-w-sm">
+                                    <label className="block font-bold mb-1.5 text-xs text-gray-700 dark:text-gray-300">
+                                        {safeT('labelCustom3aOverride', 'Manuelles 3a-Jahreslimit (optional, überschreibt BSV-Tabelle)')}
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="100"
+                                        className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
+                                        value={localSettings.pillar3aMaxLimit ?? ''}
+                                        placeholder={safeT('placeholderAutoBsvLimit', 'Leer lassen für automatische BSV-Jahrestabelle')}
+                                        onChange={e => setLocalSettings({...localSettings, pillar3aMaxLimit: e.target.value === '' ? '' : Number(e.target.value)})}
+                                    />
+                                </div>
                             </div>
                         </div>
                     )}
@@ -442,7 +533,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                 placeholder="sk-..." 
                                                 className="w-full max-w-lg p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                                             />
-                                            <p className="text-[10px] text-gray-400 mt-1">{safeT('descOpenAiApiKey', 'Aktiviert Modelle wie GPT-4o und GPT-4o-mini im Beleg-Scanner.')}</p>
+                                            <p className="text-[10px] text-gray-400 mt-1">{safeT('descOpenAiApiKey', 'Aktiviert aktuelle OpenAI-Modelle wie GPT-6.2 Sol, GPT-6.1 Terra und GPT-6 Luna im Beleg-Scanner.')}</p>
                                         </div>
 
                                         <div className="bg-slate-50 dark:bg-slate-800/50 p-4 border border-gray-200 dark:border-slate-700 rounded-xl">
@@ -454,7 +545,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                 placeholder="AIza..." 
                                                 className="w-full max-w-lg p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                                             />
-                                            <p className="text-[10px] text-gray-400 mt-1">{safeT('descGeminiApiKey', 'Aktiviert Modelle wie Gemini 1.5 Pro im Beleg-Scanner.')}</p>
+                                            <p className="text-[10px] text-gray-400 mt-1">{safeT('descGeminiApiKey', 'Aktiviert aktuelle Google-Modelle wie Gemini Helium, Gemini 4 Hydrogen/Neon und Gemini 3.8 Flash im Beleg-Scanner.')}</p>
                                         </div>
 
                                         <div className="bg-slate-50 dark:bg-slate-800/50 p-4 border border-gray-200 dark:border-slate-700 rounded-xl">
@@ -466,7 +557,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                 placeholder="sk-ant-..." 
                                                 className="w-full max-w-lg p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                                             />
-                                            <p className="text-[10px] text-gray-400 mt-1">{safeT('descAnthropicApiKey', 'Aktiviert Modelle wie Claude 3.5 Sonnet im Beleg-Scanner.')}</p>
+                                            <p className="text-[10px] text-gray-400 mt-1">{safeT('descAnthropicApiKey', 'Aktiviert aktuelle Anthropic-Modelle wie Claude Sonnet 5.5, Haiku 5.5 und Opus 5.5 im Beleg-Scanner.')}</p>
                                         </div>
                                     </div>
                                 </div>

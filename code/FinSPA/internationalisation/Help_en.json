@@ -1,5 +1,6 @@
 {
   "title": "User Manual",
+  "version": "1.0.0 RC6 (2027-ready)",
   "sections": [
     {
       "id": "intro",
@@ -8,11 +9,26 @@
       "content": [
         {
           "type": "h4",
-          "text": "Welcome to FinBundle Pro"
+          "text": "Welcome to FinBundle Pro (RC6)"
+        },
+        {
+          "type": "badges",
+          "items": [
+            "Local-First",
+            "4 Languages (DE/EN/FR/IT)",
+            "Light & Dark Mode",
+            "2027-ready",
+            "Desktop & Android"
+          ]
         },
         {
           "type": "p",
-          "text": "FinBundle Pro is a modern desktop and tablet application for holistic wealth management, liquidity monitoring, tax declaration, and long-term budgeting according to Swiss and international standards."
+          "text": "FinBundle Pro is a modern desktop, tablet, and mobile application for holistic wealth management, liquidity monitoring, Swiss pension & tax planning, and rule-based budgeting — fully local with zero cloud lock-in."
+        },
+        {
+          "type": "svg",
+          "diagram": "layout_3col",
+          "caption": "Overview of the 3-column workspace including Quick Access Cockpit"
         },
         {
           "type": "h5",
@@ -21,66 +37,233 @@
         {
           "type": "list",
           "items": [
-            "**Structure Tree (Left):** Organize institutions, banks, brokers, nested categories, and individual assets. Can be toggled with a single click to maximize screen space for charts.",
-            "**Workspace (Center):** The interactive command center for transaction journals, 15 specialized financial reports, ECharts vector diagrams, and AI dashboards.",
-            "**Property Editor (Right):** Direct editing of master data for the active node (currency, exchange rates, ticker symbols, tax and dividend yields) with seamless background auto-save."
+            "**Structure Tree (Left):** Organize banks, brokers, nested categories, and individual assets. Includes collapsible Pinned Quick Access, grouping, sorting, currency toggle, and drag & drop.",
+            "**Workspace (Center):** Interactive command center for booking journals, 3-way sparklines, the upgraded bank dashboard, 15 financial reports, budget analytics, and the AI Copilot.",
+            "**Property Editor (Right):** Direct master-data editing (currency, FX rate, ticker/ISIN, credit card limit, splits, forward yield & pinning) with continuous auto-save."
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "Essential Keyboard Shortcuts"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Shortcut",
+            "Action"
+          ],
+          "rows": [
+            [
+              "Ctrl + K / Cmd + K",
+              "Open Global Search & Quick Access Cockpit"
+            ],
+            [
+              "Ctrl + S / Cmd + S",
+              "Save project immediately (JSON or encrypted ZIP)"
+            ],
+            [
+              "Double-click (Tree)",
+              "Rename bank, category, or asset inline"
+            ],
+            [
+              "Esc",
+              "Close active modal, fly-in panel, or fullscreen widget"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "treeview",
+      "title": "Structure Tree & Quick Access",
+      "icon": "FolderOpen",
+      "content": [
+        {
+          "type": "h4",
+          "text": "Smart Navigation in the Structure Tree"
+        },
+        {
+          "type": "p",
+          "text": "The upgraded structure tree scales effortlessly to large portfolios and provides instant access to your most important accounts and securities."
+        },
+        {
+          "type": "svg",
+          "diagram": "treeview_features",
+          "caption": "Pinned Quick Access, Grouping, Currency Toggle & Sync Indicators"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Pinned Quick Access:** Pin frequently used accounts or portfolios to the top via hover icon, context menu, or drag & drop, and reorder pins freely.",
+            "**Grouping & Sorting:** Switch the tree view between **Bank**, **Asset Class**, and **Currency**, and sort **Manual**, by **Value ↓**, or **A–Z**.",
+            "**Quick Filters & Search:** Filter with one click by **Accounts**, **Securities**, or **Liquid Assets**, with a live filtered total shown in the footer.",
+            "**Currency Toggle:** Switch directly between each asset's **Original Currency** and unified **Base Currency** display (CHF/EUR/USD/GBP).",
+            "**Warning & Sync Badges:** Highlights high credit card utilization and indicates when API market prices are due for a sync."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bookings_splits",
+      "title": "Bookings, Splits & Credit Cards",
+      "icon": "CreditCard",
+      "content": [
+        {
+          "type": "h4",
+          "text": "Accurate Transaction Logic & Multi-Currency"
+        },
+        {
+          "type": "p",
+          "text": "FinBundle Pro models standard account transactions as well as corporate actions, foreign currencies, and credit card cycles with historical precision."
+        },
+        {
+          "type": "svg",
+          "diagram": "split_and_cc",
+          "caption": "Value-neutral stock split mechanics and credit card limit & settlement flow"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Stock Splits, Reverse Splits & Spin-offs:** The **Split** booking type (presets `1:2`, `1:4`, `1:5`, `1:10`, `10:1` with live preview) scales shares and prices cleanly without distorting historical performance.",
+            "**Bidirectional FX Input:** Enter amounts, prices, fees, taxes, or balance checkpoints in either the **Asset Currency** or **App Base Currency** with live conversion.",
+            "**Credit Card Management:** Track card expenses against a defined **Credit Limit**, monitor utilization percentage, and settle monthly bills directly against a linked bank account.",
+            "**3-Way Sparklines & Bank Dashboard:** Compare **Market (Price)**, **Absolute (+Div.)**, and **Combo** curves on every security, plus 4 KPI cards, 4 allocation tabs, and historical curves at the bank level."
           ]
         }
       ]
     },
     {
       "id": "fly_in",
-      "title": "Quick Access & Fly-In Cockpit",
+      "title": "Command Center & Notifications",
       "icon": "Zap",
       "content": [
         {
           "type": "h4",
-          "text": "The Right Command Center"
+          "text": "Quick Access Cockpit & Intelligence Hub"
         },
         {
           "type": "p",
-          "text": "Access the quick cockpit anytime via the floating tab on the right screen border or using the system shortcut **Ctrl + K** (or **Cmd + K**)."
+          "text": "Open the Quick Access Cockpit anytime via the right edge tab or **Ctrl + K** (**Cmd + K**). The **Notification Center** in the top-right keeps you informed on market movers and recent activity."
         },
         {
           "type": "list",
           "items": [
-            "**Spotlight Search:** Instantly locates any asset, installed plugin, or analytical report in milliseconds.",
-            "**Smart Action Guard:** Automatically detects whether an active account is selected in the tree and opens the appropriate booking form.",
-            "**Favorites & History:** Displays your most recently edited assets along with their current balance.",
-            "**Pinned Add-Ins:** Launches frequently used custom widgets with a single click."
+            "**Global Search:** Searches assets, tickers, ISINs, banks, booking notes, `#Tags`, amounts, budget items, reports, and plugins in real time.",
+            "**Smart Action Guard:** Detects the currently selected account and opens the matching transaction or card-expense dialog immediately.",
+            "**Market Radar (10-min interval):** Compares booked prices against live EODHD quotes and flags winners/losers moving ≥ 5%.",
+            "**Booking Audit & History:** Lists recent bookings and your last 10 visited views for one-click navigation."
           ]
         },
         {
           "type": "infoBox",
-          "text": "Tip: Simply press 'Escape' to close the fly-in panel immediately."
+          "text": "Tip: Press 'Esc' at any time to close the Fly-In Cockpit or Notification Center immediately."
         }
       ]
     },
     {
       "id": "bank_import",
-      "title": "Bank Data Import (CSV, CAMT, MT940)",
-      "icon": "UploadCloud",
+      "title": "Bank Import & AI PDF Scanner",
+      "icon": "Upload",
       "content": [
         {
           "type": "h4",
-          "text": "Automated Statement Processing"
+          "text": "Automated Statement & Receipt Ingestion"
         },
         {
           "type": "p",
-          "text": "FinBundle Pro features a three-step universal import wizard for banking and brokerage files:"
+          "text": "Import structured banking files via the universal wizard or extract itemized bookings directly from PDF bank and credit card statements."
+        },
+        {
+          "type": "svg",
+          "diagram": "import_pipeline",
+          "caption": "Secure import pipeline with local privacy sanitizer & smart duplicate protection"
+        },
+        {
+          "type": "h5",
+          "text": "Universal Import Wizard (CSV, CAMT.053, MT940)"
         },
         {
           "type": "list",
           "items": [
-            "**CAMT.053 (XML):** Modern Swiss ISO 20022 banking standard. Automatically parses value dates, counterparties, references, and credit/debit indicators.",
-            "**MT940 (.sta / .txt):** Classic SWIFT standard. Parses transaction records (:61:) and transaction narrative details (:86:).",
-            "**Generic CSV Files:** Flexible column mapping with automatic delimiter detection, header offsets, sign logic (+/-), and combined turnover columns.",
-            "**Target Modes:** Choose between 'Single Account' (imports all bookings into an existing asset) or 'Broker / Multi-Asset' (automatically creates individual assets for each traded security/ISIN)."
+            "**CAMT.053 (ISO 20022 XML) & MT940 (.sta/.txt):** Automatically parses value dates, amounts, currencies, counterparties, and references.",
+            "**Flexible CSV Mapping:** Selectable delimiter, character encoding (UTF-8 / ISO-8859-1 / Windows-1252), sign logic, and optional category, note, and FX-rate columns.",
+            "**Smart Duplicate Protection:** Frequency-based matching against existing account bookings ensures multiple identical same-day transactions within one file never block each other."
           ]
         },
         {
-          "type": "infoBox",
-          "text": "Duplicate Protection: FinBundle automatically checks date, amount, and booking narrative against existing records so re-importing statements never creates duplicate entries."
+          "type": "h5",
+          "text": "AI Receipt & Statement Scanner (PDF)"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Spatial Layout Reconstruction:** Preserves debit/credit column alignment directly from PDF text coordinates.",
+            "**Editable Local Privacy Sanitizer:** Automatically masks IBANs, Swiss AHV/SSN numbers, emails, card numbers, street addresses, phone numbers, and bank/user names before any cloud submission.",
+            "**Single or Batch Apply:** Edit extracted rows, link dividends to a source portfolio, and apply transactions individually or all at once."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai_copilot",
+      "title": "AI Copilot, Models (2027) & Voice",
+      "icon": "Cpu",
+      "content": [
+        {
+          "type": "h4",
+          "text": "FinBundle Copilot & Privacy Architecture"
+        },
+        {
+          "type": "p",
+          "text": "The built-in AI Copilot generates interactive 4-language widgets in Light & Dark mode, supporting both 100% offline local models and the latest cloud AI models."
+        },
+        {
+          "type": "svg",
+          "diagram": "ai_privacy_shield",
+          "caption": "FinSPA Privacy Shield: Real names never leave your device on cloud requests"
+        },
+        {
+          "type": "h5",
+          "text": "Supported AI Models (Late 2026 / 2027 Lineup)"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Provider",
+            "Current Models",
+            "Highlights"
+          ],
+          "rows": [
+            [
+              "Local (Ollama)",
+              "qwen3-coder:30b, gpt-oss:20b, qwen2.5-coder:14b",
+              "100% offline via localhost:11434, live discovery"
+            ],
+            [
+              "Google Gemini",
+              "Gemini Helium, Gemini 4 Hydrogen/Neon, 3.8 Flash",
+              "Thinking effort control (Low / Medium / High)"
+            ],
+            [
+              "OpenAI",
+              "GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna, 6.3 Astra",
+              "Adaptive reasoning without legacy temperature"
+            ],
+            [
+              "Anthropic Claude",
+              "Claude Sonnet 5.5, Haiku 5.5, Opus 5.5, Fable 5.2",
+              "High-precision code & JSON extraction"
+            ]
+          ]
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Live Model Discovery:** Click the refresh button next to the model dropdown to query locally installed Ollama models and current cloud API models live.",
+            "**Privacy Shield (ID Routing):** Bank, category, budget, and scenario names are replaced with anonymous IDs before cloud calls and resolved locally in your browser via `FinSPA_API`.",
+            "**Hybrid Voice Input:** Dictate prompts or quick bookings using the microphone (Web Speech API in DE/EN/FR/IT with automatic `MediaRecorder` audio fallback).",
+            "**Fullscreen & Regenerate:** Expand widgets to fullscreen, regenerate responses with one click, or save any widget permanently as a plugin."
+          ]
         }
       ]
     },
@@ -91,67 +274,43 @@
       "content": [
         {
           "type": "h4",
-          "text": "Market Quotes & Fundamentals Sync"
+          "text": "Market Quotes, Indicators & Fundamentals"
         },
         {
           "type": "p",
-          "text": "The API LiveEditor is the central control hub for all publicly traded assets (stocks, ETFs, funds, crypto)."
+          "text": "The API LiveEditor consolidates all publicly traded securities (stocks, ETFs, funds, crypto) into one live workspace."
         },
         {
           "type": "list",
           "items": [
-            "**Data Grid with Inline Editing:** Add ticker symbols (e.g., AAPL.US, NESN.SW) directly within the table.",
-            "**Bulk Sync:** Update current End-of-Day (EOD) prices and historical exchange rates in one batch via EODHD or Alpha Vantage.",
-            "**Sparkline Trends:** Visualizes 6-month price trajectories in native currency as well as adjusted to your base currency.",
-            "**Fundamental Insights:** Displays dividend yield, ex-dividend date, P/E ratio, EPS, 52-week range, and market capitalization.",
-            "**Chart Comparisons:** Run relative performance tests (%), absolute price comparisons, and OHLC candlesticks with technical indicators (SMA 50/200, EMA 20)."
+            "**Inline Ticker & ISIN Resolution:** Edit tickers (e.g., `AAPL.US`, `NESN.SW`) directly in the grid or resolve ISINs automatically.",
+            "**Bulk Sync:** Fetch current EOD prices and exchange rates in batches via **EODHD**, **Alpha Vantage**, and the **Frankfurter FX API**.",
+            "**Sparkline Toggle:** Switch table sparklines between **Spikes: Market** (pure price) and **Absolute (+Div.)**.",
+            "**Fundamentals:** Displays dividend yield, ex-date, P/E ratio, EPS, 52-week range, market cap, and sector.",
+            "**Performance Analyser:** Compare securities relatively (%) or absolutely, render OHLC candlesticks, and overlay **SMA 50/200**, **EMA 20**, and **Bollinger Bands (20, ±2σ)**."
           ]
         }
       ]
     },
     {
       "id": "plugins",
-      "title": "Plugins, Add-Ins & Custom Reports",
+      "title": "Plugins, Add-Ins & FinSPA_API",
       "icon": "Box",
       "content": [
         {
           "type": "h4",
-          "text": "Extensible Add-In Ecosystem"
+          "text": "Modular Add-In Ecosystem"
         },
         {
           "type": "p",
-          "text": "FinBundle Pro provides a sandboxed runtime environment for custom analytical views and visual components."
+          "text": "Save any widget generated by the AI Copilot as a permanent plugin, organize it into categories, pin it to Quick Access, or share it as `.finplugin.json`."
         },
         {
           "type": "list",
           "items": [
-            "**Creation via Copilot:** Describe your desired widget in plain English. The integrated AI generates the complete HTML/JavaScript code automatically.",
-            "**FinSPA JavaScript API:** Plugins receive secure, read-only access to portfolio structures, exchange rates, and cashflow logs.",
-            "**Export & Import (.finplugin.json):** Share custom plugins with other users or backup your add-in collection as a bundle.",
-            "**Vector PDF Export:** Every add-in can generate high-resolution report pages with charts using the native PdfToolkit bridge."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "full_export",
-      "title": "Full PDF Report & Excel Export",
-      "icon": "Layers",
-      "content": [
-        {
-          "type": "h4",
-          "text": "Executive-Quality Reporting"
-        },
-        {
-          "type": "p",
-          "text": "Access comprehensive exports via 'File ➔ Export':"
-        },
-        {
-          "type": "list",
-          "items": [
-            "**Full PDF Report (Full Report Orchestrator):** Aggregates all 15 analytical reports in the background into a single consolidated master PDF with a standardized cover page, KPI summaries, and continuous page numbering.",
-            "**Vector Chart Capture:** All ECharts and SVG diagrams are rendered with razor-sharp fidelity into the print layout.",
-            "**Excel Export (.xlsx):** Generates a formatted workbook with dedicated sheets for portfolio overview, account balances, securities directory, transaction journal, and dividend calendar."
+            "**4-Language & Live Theme Sync:** Plugins leverage `FinSPA_API.getLanguage()`, `FinSPA_API.getThemeColors()`, and `FinSPA_API.onThemeChange()` for flicker-free Light/Dark mode.",
+            "**Comprehensive FinSPA_API:** Safe read-only access to `getTotalWealth()`, `getPinnedAssets()`, `getPensionSummary()` (incl. 2027 limits), `getDividendCalendar()`, `getBudgetOverview()`, and `createSandbox()` for what-if simulations.",
+            "**Built-in PDF Export:** Any plugin can trigger `FinSPA_API.exportPdfReport(...)` to export KPIs, parameters, charts, and tables in enterprise layout."
           ]
         }
       ]
@@ -168,99 +327,167 @@
         {
           "type": "list",
           "items": [
-            "**Asset Allocation:** Breakdown by bank, asset class, and currency exposure including cluster risk measurement (Top 3).",
-            "**Wealth Overview:** Consolidated statement of all accounts, portfolios, and real estate assets on a specific date.",
-            "**Liquidity Risk:** Compares instantly accessible cash against market liquidity and tied-up retirement capital.",
-            "**Historical Development:** Long-term trajectory of total wealth with MoM deltas and all-time high tracking.",
-            "**Category Flow:** Compares start and end balances across categories to highlight your primary growth drivers.",
-            "**Waterfall Analysis:** Mathematical wealth bridge: Shows exactly how much growth stemmed from your own savings versus market performance.",
-            "**Booking Analysis & Cashflow:** Isolates real income from real expenses and calculates the savings rate while excluding neutral transfers.",
-            "**Passive Income:** Complete history of dividends, interest, and rental revenue with monthly and yearly breakdowns.",
-            "**Top Flow Assets:** Lists the strongest winners and weakest positions for the selected timeframe.",
-            "**Dividend Calendar:** 12-month forward dividend forecast with monthly distribution timelines and ex-date tracking.",
-            "**Pension & Pillar 3a:** Evaluates 2nd pillar (occupational) and 3rd pillar assets while monitoring your annual deposit room.",
-            "**Securities Performance:** Return analysis of your free stock and fund portfolio with time-weighted yields.",
-            "**Tax Report:** Key date valuation of assets and debts as of Dec 31 with automated withholding tax (35%) refund calculation.",
-            "**Future Projection (Regression):** Mathematical 5-year extrapolation of past saving habits and compound interest leverage.",
-            "**Scenarios & FIRE:** Simulates wealth trajectories across planned life events and evaluates progress toward early retirement."
+            "**Asset Allocation:** Macro wealth structure, breakdown by bank, asset class & currency, plus Top-3 cluster risk.",
+            "**Wealth Overview:** Consolidated holdings statement across all institutions, categories, and real estate on any key date.",
+            "**Liquidity Risk:** Instant cash vs. market liquidity & tied capital, including **Emergency Runway** in months.",
+            "**Historical Development:** Long-term wealth curve with MoM deltas, All-Time High tracking, and class breakdown.",
+            "**Category Flow:** Start vs. end balances per category with expand/collapse asset drilldown.",
+            "**Waterfall Analysis:** Exact wealth bridge separating your own net savings from market performance.",
+            "**Booking Analysis & Cashflow:** Isolates real income and expenses from neutral internal transfers to compute your true savings rate.",
+            "**Passive Income:** Complete history of dividends, interest, and rent with monthly, annual, and cumulative views.",
+            "**Top Flow Assets:** Ranks top winners and losers — toggleable between absolute delta and relative performance (%).",
+            "**Dividend Calendar:** Toggle between **Next 12M (Rolling)** and **Calendar Year** with monthly payouts and net yields.",
+            "**Pension & Pillar 3a:** Pillar 2 (PF), Pillar 3a (incl. 2027 limits & buy-in tracker), and free Pillar 3b.",
+            "**Securities Performance:** Free-market return analysis including a dedicated **Individual Positions** performance ranking tab.",
+            "**Tax Report:** Key-date statement as of Dec 31 for any selectable tax year, incl. 3a deduction and 35% withholding tax refund.",
+            "**Future Projection (Regression):** Configurable projection horizon and custom monthly savings slider with compound leverage.",
+            "**Scenarios & FIRE:** Simulates planned life events along your trajectory toward financial independence."
           ]
         }
       ]
     },
     {
-      "id": "uc7",
-      "title": "Pension & Pillar 3a",
+      "id": "pillar3a_2027",
+      "title": "Pension & Pillar 3a (2027)",
       "icon": "Lock",
       "content": [
         {
           "type": "h4",
-          "text": "Swiss Occupational & Private Pension"
+          "text": "Swiss Pension Planning — Ready for 2027"
+        },
+        {
+          "type": "p",
+          "text": "FinBundle Pro automatically applies the official Swiss BSV/ESTV Pillar 3a limits (including the 2027 increase), your employment status, and retroactive Pillar 3a buy-in rules."
+        },
+        {
+          "type": "svg",
+          "diagram": "pillar3a_2027",
+          "caption": "Pillar 3a statutory limits 2025/2026 vs. 2027 and retroactive buy-in cap"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Tax Year",
+            "Employed (with PF)",
+            "Self-Employed (no PF, max. 20%)",
+            "Retroactive 3a Buy-In"
+          ],
+          "rows": [
+            [
+              "2023 – 2024",
+              "CHF 7'056",
+              "CHF 35'280",
+              "Not yet available"
+            ],
+            [
+              "2025 – 2026",
+              "CHF 7'258",
+              "CHF 36'288",
+              "From 2026 for gaps >= 2025 (max. CHF 7'258)"
+            ],
+            [
+              "From 2027",
+              "CHF 7'373",
+              "CHF 36'864",
+              "For gaps >= 2025 (max. CHF 7'373)"
+            ]
+          ]
         },
         {
           "type": "list",
           "items": [
-            "**Pension Fund (2nd Pillar):** Mandatory occupational pension wealth. Tracked as tied, illiquid capital.",
-            "**Pillar 3a Savings Account:** Interest-bearing bank account for private tied provision.",
-            "**Pillar 3a Fund Portfolio:** Security-based retirement solutions (e.g., VIAC, frankly, Finpension). Supports unit tracking or total value management.",
-            "**Deposit Tracker:** Monitors new money paid in during the current calendar year and warns you before exceeding the legal ceiling."
+            "**Employment Status in Settings:** Choose **Employed (with PF)** or **Self-Employed (without PF)** under *Settings → User & PDF*, with optional net earned income for the 20% cap or manual limit override.",
+            "**Clean Pillar 2 / 3a / 3b Separation:** Pension funds (`pension_cash`, `pension_fund`) and Pillar 3a (`pension_3a_*`) are tracked as tax-exempt tied retirement capital; Pillar 3b is separated as free taxable wealth.",
+            "**Retroactive 3a Buy-In:** Once your regular annual contribution is paid in full, the Pension Report highlights your eligible buy-in capacity for open gaps from 2025 onward."
           ]
         }
       ]
     },
     {
       "id": "tax_guide",
-      "title": "Tax Declaration & Withholding Tax",
+      "title": "Tax Declaration & WHT (35%)",
       "icon": "FileText",
       "content": [
         {
           "type": "h4",
-          "text": "Tax Return Preparation (Dec 31)"
+          "text": "Tax Return Preparation as of Dec 31"
         },
         {
           "type": "p",
-          "text": "The Tax Report formats your data for cantonal tax schedules:"
+          "text": "Select any tax year in the Tax Report to compile balances, closing quotes, taxable yields, and deductions as of December 31."
         },
         {
           "type": "list",
           "items": [
-            "**Taxable Net Wealth:** Offsets bank balances, securities valuations, and real estate tax values against mortgage liabilities.",
-            "**Tax-Exempt Pension Wealth:** Separately identifies Pillar 2 and Pillar 3a as tax-exempt capital during the accumulation phase.",
-            "**Income Statement:** Details all dividend and interest cashflows generated throughout the tax year.",
-            "**Withholding Tax Refund:** Automatically computes your 35% refund claim against the Federal Tax Administration (FTA / ESTV)."
+            "**Taxable Net Wealth:** Bank balances, securities, crypto, and properties minus mortgages and open credit card debt.",
+            "**Pillar 3a Tax Deduction:** Automatically sums eligible Pillar 3a contributions (including retroactive buy-ins) up to the statutory cap.",
+            "**Tax-Exempt Pension Wealth:** Separately lists Pillar 2 and Pillar 3a capital exempt during accumulation.",
+            "**Withholding Tax Refund:** Automatically estimates the 35% refund claim on declared dividend and interest income."
           ]
         }
       ]
     },
     {
       "id": "budget",
-      "title": "Budget & 50/30/20 Rule",
+      "title": "Budget, 50/30/20 & Plan vs. Actual",
       "icon": "DollarSign",
       "content": [
         {
           "type": "h4",
-          "text": "Rule-Based Cashflow Planning"
+          "text": "Rule-Based Cashflow & Budget Planning"
         },
         {
           "type": "p",
-          "text": "FinBundle automatically maps your revenue and expenses according to the **50/30/20 allocation model**:"
+          "text": "FinBundle normalizes all income, expenses, and subscriptions (weekly through yearly) and benchmarks your plan against actual account transactions."
+        },
+        {
+          "type": "svg",
+          "diagram": "budget_503020",
+          "caption": "50/30/20 benchmark allocation and monthly Plan vs. Actual comparison"
         },
         {
           "type": "list",
           "items": [
-            "**Needs (Target: max. 50%):** Fixed living expenses such as rent, taxes, health insurance, and utilities.",
-            "**Wants (Target: max. 30%):** Lifestyle, leisure, dining out, and subscriptions.",
-            "**Savings (Target: min. 20%):** Regular savings, investments, loan amortizations, and Pillar 3a contributions."
+            "**Needs (Target: max. 50%):** Essential fixed costs such as rent, taxes, health insurance, and transport.",
+            "**Wants (Target: max. 30%):** Lifestyle, leisure, dining, and subscriptions.",
+            "**Effective Savings (Target: min. 20%):** Fixed savings plans (e.g., 3a, ETFs) plus your freely available monthly buffer.",
+            "**Plan vs. Actual Comparison:** Contrasts planned monthly figures with the actual monthly average from your account bookings.",
+            "**5-Year Opportunity Cost & Notice Periods:** Calculates the 5-year impact (at 6% p.a.) per item and tracks contract notes and cancellation notice periods."
           ]
+        }
+      ]
+    },
+    {
+      "id": "full_export",
+      "title": "Full PDF Report & Excel Export",
+      "icon": "Layers",
+      "content": [
+        {
+          "type": "h4",
+          "text": "Executive-Quality Reporting"
         },
         {
-          "type": "infoBox",
-          "text": "Contract Management: Store custom notice periods for subscriptions in the budget editor to track cancellation deadlines proactively."
+          "type": "p",
+          "text": "Generate print-ready PDF master reports and styled Excel workbooks via *File → Export* — fully compatible with Desktop and Android."
+        },
+        {
+          "type": "svg",
+          "diagram": "export_orchestrator",
+          "caption": "Export pipeline for consolidated PDF master reports and Excel workbooks"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Full PDF Report (Full Report Orchestrator):** Combines all 15 reports into one PDF with a localized cover page, **automatic Table of Contents with page numbers**, KPI cards, and continuous pagination.",
+            "**Print-Optimized Chart Capture:** ECharts, Chart.js, and Plotly charts are automatically captured with high contrast on a clean white print background even when Dark Mode is active.",
+            "**Excel Export (.xlsx):** Includes a Dashboard with live `SUM`/`IF` formulas and a **Pillar 3a status box (2027)**, a dedicated **Budget sheet**, and collision-free bank tabs with collapsible bookings, splits, and credit cards."
+          ]
         }
       ]
     },
     {
       "id": "security",
-      "title": "Security & AES-256 Encryption",
+      "title": "Security & AES-256 Privacy",
       "icon": "Shield",
       "content": [
         {
@@ -269,19 +496,20 @@
         },
         {
           "type": "p",
-          "text": "FinBundle Pro stores all sensitive financial records locally on your device. There is no central server storage and no telemetry tracking."
+          "text": "Your financial data belongs exclusively to you. FinBundle Pro stores all project files locally on your device — no mandatory account, no developer cloud, and no telemetry."
         },
         {
           "type": "list",
           "items": [
-            "**Plaintext (JSON):** Transparent standard format for fast saving and manual backups.",
-            "**Encrypted ZIP (AES-256):** Military-grade encryption standard. The entire project is secured with your private PIN.",
-            "**Auto-Save:** All edits are persisted into the browser's local storage to prevent data loss in case of accidental window closing."
+            "**Plaintext (JSON):** Transparent, human-readable standard format for quick backups and personal scripts.",
+            "**Encrypted ZIP (AES-256):** Strong encryption of your entire project protected by your personal PIN.",
+            "**Zero-Knowledge Privacy Shield:** Both AI Copilot (ID anonymization) and PDF Scanner (masking of IBANs, SSN/AHV, addresses) keep personal identifiers private.",
+            "**Auto-Save & Migration:** Changes are saved locally in real time, and older project files are migrated automatically when opened."
           ]
         },
         {
-          "type": "infoBox",
-          "text": "Important Note on PINs: FinBundle never stores your PIN code permanently. If you forget your password for an encrypted ZIP file, your data cannot be recovered."
+          "type": "warningBox",
+          "text": "Important Note on PINs: FinBundle never stores your PIN permanently. If you forget the PIN of an AES-256 encrypted ZIP file, the data cannot be recovered."
         }
       ]
     }

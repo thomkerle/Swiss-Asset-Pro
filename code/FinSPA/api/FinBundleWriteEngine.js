@@ -91,30 +91,50 @@ class FinBundleWriteEngine {
   }
 
   /**
-   * Bucht eine Einzeltransaktion mit Valuta, Kategorie und Buchungstext
+   * Bucht eine Einzeltransaktion mit Valuta, Kategorie, Buchungstext und automatischer
+   * Umrechnung zwischen App-Basiswährung und Fremdwährung (RC6)
    */
-  bookTransaction({ bankName, assetIdOrName, amount, type = 'Auszahlung', category = 'Sonstiges', comment = '', date }) {
+  bookTransaction({ bankName, assetIdOrName, amount, type = 'Auszahlung', category = 'Sonstiges', comment = '', date, inputCurrency = null, shares = undefined, price = undefined, exchangeRate = null }) {
     const asset = this.findAssetByNameOrId(assetIdOrName, bankName);
     if (!asset) {
       throw new Error(`Konto "${assetIdOrName || 'Standard'}" ${bankName ? `bei ${bankName}` : ''} konnte in FinBundle Pro nicht gefunden werden.`);
     }
 
-    // Valuta-Datum absichern (Fallback auf Heute)
+    const baseCur = this.data?.settings?.baseCurrency || 'CHF';
+    const assetCur = asset.currency || baseCur;
+    const fxRate = parseFloat(String(exchangeRate || asset.exchangeRate || 1).replace(',', '.')) || 1;
+
+    // Valuta-Datum absichern (Fallback auf Heute lokal)
     let bookingDate = date;
     if (!bookingDate || !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) {
-      bookingDate = new Date().toISOString().split('T')[0];
+      const d = new Date();
+      bookingDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
     const cleanComment = comment ? String(comment).trim() : '';
+    let finalAmount = Math.abs(Number(amount || 0));
+    let finalPrice = price !== undefined && price !== null && price !== '' ? Number(price) : undefined;
+    let enteredCurrency = 'asset';
+
+    // Automatische Umrechnung App-Währung -> Asset-Fremdwährung
+    const normInputCur = inputCurrency ? String(inputCurrency).trim().toUpperCase() : null;
+    if (normInputCur && normInputCur !== assetCur && normInputCur === baseCur && fxRate > 0) {
+      finalAmount = Number((finalAmount / fxRate).toFixed(2));
+      if (finalPrice !== undefined) finalPrice = Number((finalPrice / fxRate).toFixed(4));
+      enteredCurrency = 'base';
+    }
 
     const newBooking = {
       id: generateId(),
       date: bookingDate,
       type: type,
       subCategory: category,
-      amount: Math.abs(Number(amount)),
+      amount: finalAmount,
+      shares: shares !== undefined && shares !== null && shares !== '' ? Number(shares) : undefined,
+      price: finalPrice,
       comment: cleanComment,
-      bookingExchangeRate: asset.exchangeRate || 1,
+      bookingExchangeRate: assetCur !== baseCur ? fxRate : 1,
+      enteredCurrency,
       _timestamp: Date.now()
     };
 
@@ -130,11 +150,65 @@ class FinBundleWriteEngine {
     const newBanks = updateRecursive(this.data.banks || []);
     this.updateTreeData({ banks: newBanks });
 
+    const fxNote = enteredCurrency === 'base' ? ` (umgerechnet aus ${Number(amount || 0).toFixed(2)} ${baseCur} @ ${fxRate})` : '';
     return {
       success: true,
       booking: newBooking,
       assetName: asset.name,
-      message: `${type} von ${newBooking.amount.toFixed(2)} ${asset.currency || 'CHF'} auf "${asset.name}" (Valuta: ${bookingDate}, Text: "${cleanComment || category}") erfolgreich verbucht.`
+      message: `${type} von ${newBooking.amount.toFixed(2)} ${assetCur}${fxNote} auf "${asset.name}" (Valuta: ${bookingDate}, Text: "${cleanComment || category}") erfolgreich verbucht.`
+    };
+  }
+
+  /**
+   * RC6: Verbucht einen Aktiensplit (Alt : Neu) auf einem Wertpapier
+   */
+  bookStockSplit({ bankName, assetIdOrName, splitFrom = 1, splitTo = 2, date, comment = '' }) {
+    const asset = this.findAssetByNameOrId(assetIdOrName, bankName);
+    if (!asset) {
+      throw new Error(`Wertpapier "${assetIdOrName || 'Unbekannt'}" ${bankName ? `bei ${bankName}` : ''} konnte nicht gefunden werden.`);
+    }
+
+    let bookingDate = date;
+    if (!bookingDate || !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) {
+      const d = new Date();
+      bookingDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    const sFrom = Math.max(0.0001, Number(splitFrom) || 1);
+    const sTo = Math.max(0.0001, Number(splitTo) || 1);
+    const sRatio = Number((sTo / sFrom).toFixed(6));
+
+    const splitBooking = {
+      id: generateId(),
+      date: bookingDate,
+      type: 'Split',
+      subCategory: sRatio >= 1 ? 'Aktiensplit' : 'Reverse-Split',
+      amount: 0,
+      splitFrom: sFrom,
+      splitTo: sTo,
+      splitRatio: sRatio,
+      comment: comment ? String(comment).trim() : `Split ${sFrom}:${sTo}`,
+      bookingExchangeRate: 1,
+      _timestamp: Date.now()
+    };
+
+    const updateRecursive = (nodes) => nodes.map(n => {
+      let copy = { ...n };
+      if (n.id === asset.id) {
+        copy.bookings = [splitBooking, ...(copy.bookings || [])];
+      }
+      if (n.children) copy.children = updateRecursive(n.children);
+      return copy;
+    });
+
+    const newBanks = updateRecursive(this.data.banks || []);
+    this.updateTreeData({ banks: newBanks });
+
+    return {
+      success: true,
+      booking: splitBooking,
+      assetName: asset.name,
+      message: `Aktiensplit ${sFrom}:${sTo} (×${sRatio.toFixed(4)}) auf "${asset.name}" per ${bookingDate} erfolgreich verbucht.`
     };
   }
 
@@ -162,14 +236,26 @@ class FinBundleWriteEngine {
           bDate = new Date().toISOString().split('T')[0];
         }
 
+        const baseCur = this.data?.settings?.baseCurrency || 'CHF';
+        const assetCur = targetAsset.currency || baseCur;
+        const fxRate = parseFloat(String(targetAsset.exchangeRate || 1).replace(',', '.')) || 1;
+        let finalAmt = Math.abs(Number(item.amount || 0));
+        let enteredCurrency = 'asset';
+        const normInCur = item.inputCurrency ? String(item.inputCurrency).trim().toUpperCase() : null;
+        if (normInCur && normInCur !== assetCur && normInCur === baseCur && fxRate > 0) {
+          finalAmt = Number((finalAmt / fxRate).toFixed(2));
+          enteredCurrency = 'base';
+        }
+
         const newBooking = {
           id: generateId(),
           date: bDate,
           type: item.type || 'Auszahlung',
           subCategory: item.category || 'Sonstiges',
-          amount: Math.abs(Number(item.amount)),
+          amount: finalAmt,
           comment: item.bookingText || item.description || '',
-          bookingExchangeRate: targetAsset.exchangeRate || 1,
+          bookingExchangeRate: assetCur !== baseCur ? fxRate : 1,
+          enteredCurrency,
           _timestamp: Date.now()
         };
 
@@ -183,7 +269,7 @@ class FinBundleWriteEngine {
         });
 
         updatedBanks = inject(updatedBanks);
-        results.push(`${newBooking.amount.toFixed(2)} CHF [${newBooking.subCategory}] (${newBooking.comment || 'Kein Text'}) -> "${targetAsset.name}" [${bDate}]`);
+        results.push(`${newBooking.amount.toFixed(2)} ${assetCur} [${newBooking.subCategory}] (${newBooking.comment || 'Kein Text'}) -> "${targetAsset.name}" [${bDate}]`);
       }
     });
 
@@ -197,18 +283,22 @@ class FinBundleWriteEngine {
   }
 
   /**
-   * Begleichung der Kreditkartenrechnung
+   * Begleichung der Kreditkartenrechnung (unterstützt cardIdOrName & cardName + FX-Umrechnung)
    */
-  settleCreditCardBill({ fromBankNameOrId, cardName, amount, date }) {
+  settleCreditCardBill({ fromBankNameOrId, cardIdOrName, cardName, amount, date }) {
     const bankAsset = this.findAssetByNameOrId(fromBankNameOrId);
-    const cardAsset = this.findAssetByNameOrId(cardName);
+    const resolvedCardQuery = cardIdOrName || cardName || 'kreditkarte';
+    const cardAsset = this.findAssetByNameOrId(resolvedCardQuery);
 
     if (!bankAsset || !cardAsset) {
       throw new Error('Bankkonto oder Kreditkartenkonto für den Ausgleich wurde nicht gefunden.');
     }
 
-    const bookingDate = date || new Date().toISOString().split('T')[0];
+    const d = new Date();
+    const todayLocal = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const bookingDate = (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) ? date : todayLocal;
     const parsedAmount = Math.abs(Number(amount));
+    const baseCur = this.data?.settings?.baseCurrency || 'CHF';
 
     const bankOutBooking = {
       id: generateId(),
@@ -246,7 +336,7 @@ class FinBundleWriteEngine {
     return {
       success: true,
       amount: parsedAmount,
-      message: `Kreditkartenabrechnung von ${parsedAmount.toFixed(2)} CHF beglichen (${bankAsset.name} -> ${cardAsset.name}).`
+      message: `Kreditkartenabrechnung von ${parsedAmount.toFixed(2)} ${cardAsset.currency || baseCur} beglichen (${bankAsset.name} -> ${cardAsset.name}).`
     };
   }
 }

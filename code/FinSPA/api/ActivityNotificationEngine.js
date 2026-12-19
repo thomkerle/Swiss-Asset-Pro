@@ -50,7 +50,7 @@ class ActivityNotificationEngine {
       let bankName = currentBank;
       if (node.type === 'bank') bankName = node.name;
       if (node.type === 'asset' && !node.isArchived) {
-        assets.push({ ...node, bankName: bankName || 'Depot' });
+        assets.push({ ...node, bankName: bankName || 'Depot', isPinned: Boolean(node.isPinned) });
       }
       if (node.children) node.children.forEach(child => traverse(child, bankName));
     };
@@ -106,18 +106,20 @@ class ActivityNotificationEngine {
 
     allAssets.forEach(asset => {
       (asset.bookings || []).forEach(b => {
+        if (b._isAutoValuation) return;
         const isWithinTime = b._timestamp && b._timestamp >= cutoffTime;
         const isToday = b.date === todayStr;
 
         if (isWithinTime || isToday) {
+          const isSplit = String(b.type || '').toLowerCase() === 'split';
           recent.push({
             id: b.id,
             assetId: asset.id,
             assetName: asset.name,
             assetClass: asset.assetClass,
-            amount: b.amount,
+            amount: isSplit ? 0 : b.amount,
             type: b.type,
-            category: b.subCategory || 'Sonstiges',
+            category: isSplit ? `${b.subCategory || 'Aktiensplit'} (${b.splitFrom || 1}:${b.splitTo || 1})` : (b.subCategory || 'Sonstiges'),
             comment: b.comment || '',
             currency: asset.currency || this.getBaseCurrency(),
             timestamp: b._timestamp || new Date(b.date).getTime(),
@@ -188,7 +190,7 @@ class ActivityNotificationEngine {
     const baseCur = this.getBaseCurrency();
     
     const securities = allAssets.filter(a => 
-      a.ticker && ['stock', 'fund', 'crypto', 'pension_fund'].includes(a.assetClass) && !a.isArchived
+      a.ticker && ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(a.assetClass) && !a.isArchived
     );
     
     const tiles = [];
@@ -252,7 +254,9 @@ class ActivityNotificationEngine {
   // --- 5. DEVISEN-MONITORING ---
   async evaluateFxDeviations(thresholdPct = 0.8) {
     const baseCur = this.getBaseCurrency();
-    const trackedCurrencies = ['EUR', 'USD', 'GBP'];
+    const portfolioAssets = this.getAllAssetsWithBank();
+    const portfolioCurs = portfolioAssets.map(a => a.currency).filter(c => c && c !== baseCur);
+    const trackedCurrencies = Array.from(new Set(['EUR', 'USD', 'GBP', ...portfolioCurs]));
     const fxAlerts = [];
 
     for (const cur of trackedCurrencies) {
@@ -262,7 +266,8 @@ class ActivityNotificationEngine {
         if (!res.ok) continue;
         const json = await res.json();
         const currentRate = json.rates?.[baseCur];
-        const savedRate = this.data.settings?.exchangeRates?.[cur] || (cur === 'USD' ? 0.89 : (cur === 'EUR' ? 0.95 : 1.13));
+        const assetWithCur = portfolioAssets.find(a => a.currency === cur && Number(a.exchangeRate) > 0 && Number(a.exchangeRate) !== 1);
+        const savedRate = this.data.settings?.exchangeRates?.[cur] || (assetWithCur ? Number(assetWithCur.exchangeRate) : (cur === 'USD' ? 0.89 : (cur === 'EUR' ? 0.95 : (cur === 'GBP' ? 1.13 : null))));
 
         if (currentRate && savedRate) {
           const diffPct = ((currentRate - savedRate) / savedRate) * 100;

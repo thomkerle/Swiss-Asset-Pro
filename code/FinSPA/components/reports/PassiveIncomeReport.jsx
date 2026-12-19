@@ -12,13 +12,35 @@ const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+
 const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const reportRef = useRef(null);
 
   const chartRef = useRef(null);
   const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getLocalTodayStr();
+  const locale = getActiveLocale(data);
+  const safeFrom = dateRange?.from || `${new Date().getFullYear() - 1}-01-01`;
+  const safeTo = dateRange?.to || todayStr;
 
   const [activeTab, setActiveTab] = useState('all'); 
   const [searchQuery, setSearchQuery] = useState('');
@@ -31,28 +53,34 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
     const cMap = { 'Dividenden': 0, 'Zinsen': 0, 'Mieteinnahmen': 0 };
     const aMap = {};
 
-    const startStr = (dateRange?.from || `${new Date().getFullYear()}-01-01`).substring(0, 7);
-    const endStr = (dateRange?.to || todayStr).substring(0, 7);
+    const rangeFrom = safeFrom <= safeTo ? safeFrom : safeTo;
+    const rangeTo = safeFrom <= safeTo ? safeTo : safeFrom;
+    const startStr = rangeFrom.substring(0, 7);
+    const endStr = rangeTo.substring(0, 7);
 
     let [startYear, startMonth] = startStr.split('-').map(Number);
     const [endYear, endMonth] = endStr.split('-').map(Number);
 
-    while (startYear < endYear || (startYear === endYear && startMonth <= endMonth)) {
-      const mKey = `${startYear}-${String(startMonth).padStart(2, '0')}`;
-      mData[mKey] = { dateStr: mKey, dividends: 0, interests: 0, rents: 0, total: 0 };
-      
-      startMonth++;
-      if (startMonth > 12) {
-        startMonth = 1;
-        startYear++;
+    let safetyGuard = 0;
+    if (!isNaN(startYear) && !isNaN(startMonth) && !isNaN(endYear) && !isNaN(endMonth)) {
+      while ((startYear < endYear || (startYear === endYear && startMonth <= endMonth)) && safetyGuard < 600) {
+        const mKey = `${startYear}-${String(startMonth).padStart(2, '0')}`;
+        mData[mKey] = { dateStr: mKey, dividends: 0, interests: 0, rents: 0, total: 0 };
+        startMonth++;
+        if (startMonth > 12) {
+          startMonth = 1;
+          startYear++;
+        }
+        safetyGuard++;
       }
     }
 
-    const allHistoricalAssets = getAllAssets ? getAllAssets(data?.banks || []) : activeAssets;
+    const allHistoricalAssets = getAllAssets ? getAllAssets(data?.banks || []) : (activeAssets || []);
     const normBookings = getNormalizedBookings ? getNormalizedBookings(allHistoricalAssets) : [];
     
     normBookings.filter(bk => {
-        if (!bk.date || bk.date < dateRange.from || bk.date > dateRange.to) return false;
+        if (!bk.date || bk.date < rangeFrom || bk.date > rangeTo) return false;
+        if (String(bk.type || '').toLowerCase() === 'split') return false;
         const isPassiveCat = ['Dividenden', 'Zinsen', 'Mieteinnahmen'].includes(bk.category);
         return bk.type === 'income' && isPassiveCat;
     }).forEach(bk => {
@@ -107,7 +135,7 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
       const allHistoricalAssets = getAllAssets ? getAllAssets(data?.banks || []) : (activeAssets || []);
       
       allHistoricalAssets.forEach(asset => {
-          if (!['stock', 'fund', 'managed_fund'].includes(asset.assetClass)) return;
+          if (!['stock', 'fund', 'managed_fund', 'pension_fund', 'pension_3a_fund', 'pension_3a_managed'].includes(asset.assetClass)) return;
           const yieldPct = parseFloat(asset.forwardYield || 0);
           if (yieldPct <= 0) return;
 
@@ -115,7 +143,7 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
           let currentValueNative = getAssetRawValueAtDate ? getAssetRawValueAtDate(asset, todayStr) : 0;
           
           if (!currentValueNative || currentValueNative === 0) {
-              const bVal = getAssetValueAtDate ? getAssetValueAtDate(asset, todayStr, allHistoricalAssets) : 0;
+              const bVal = getAssetValueAtDate ? getAssetValueAtDate(asset, todayStr, allHistoricalAssets, baseCurrency) : 0;
               const fx = parseFloat(String(asset.exchangeRate || 1).replace(',', '.'));
               currentValueNative = fx !== 0 ? bVal / fx : bVal;
           }
@@ -166,7 +194,7 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
   }, [assetMap, activeTab, searchQuery, sortBy, totalPassive]);
 
   const repTitle = safeT(t, 'repPassiveTitle', "Passives Einkommen");
-  const repSub = `${dateRange?.from} ${safeT(t, 'wordTo', 'bis')} ${dateRange?.to} | Cashflow, Akkumulation & Prognose`;
+  const repSub = `${formatIsoDate(safeFrom, locale)} ${safeT(t, 'wordTo', 'bis')} ${formatIsoDate(safeTo, locale)} | ${safeT(t, 'subPassiveDetail', 'Cashflow, Akkumulation & Prognose')}`;
 
   useEffect(() => {
     const buildReportData = async () => {
@@ -195,7 +223,7 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
         const tableBody = monthlyDataPoints.map(d => {
             runAcc += d.total;
             const [y, m] = d.dateStr.split('-');
-            const formattedDate = new Date(Number(y), Number(m) - 1).toLocaleDateString('de-CH', { month: 'long', year: 'numeric' });
+            const formattedDate = new Date(Number(y), Number(m) - 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' });
             return [
                 formattedDate,
                 `+${fCur(d.dividends)}`,
@@ -386,9 +414,22 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
                    className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-6 shadow-sm chart-export-block xl:col-span-2"
                    data-pdf-title={safeT(t, 'titleAnnualReturnDev', 'Jährliche Ertragsentwicklung')}
                 >
-                    <h3 className="font-bold text-lg mb-6 flex items-center gap-2 text-slate-800 dark:text-slate-200">
-                        <Icon name="Calendar" className="text-purple-500" /> {safeT(t, 'titleAnnualReturnDev', 'Jährliche Ertragsentwicklung')}
-                    </h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
+                      <h3 className="font-bold text-lg flex items-center gap-2 text-slate-800 dark:text-slate-200">
+                          <Icon name="Calendar" className="text-purple-500" /> {safeT(t, 'titleAnnualReturnDev', 'Jährliche Ertragsentwicklung')}
+                      </h3>
+                      {yearlyData.length >= 2 && (() => {
+                        const prevY = yearlyData[yearlyData.length - 2];
+                        const curY = yearlyData[yearlyData.length - 1];
+                        if (!prevY || prevY.total <= 0) return null;
+                        const yoyPct = ((curY.total - prevY.total) / prevY.total) * 100;
+                        return (
+                          <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-full ${yoyPct >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'}`}>
+                            {prevY.year} → {curY.year}: {yoyPct >= 0 ? '+' : ''}{yoyPct.toFixed(1)}% YoY
+                          </span>
+                        );
+                      })()}
+                    </div>
                     <div style={{ width: '100%', height: '280px' }}>
                         <UniversalChart 
                             engine={activeChartEngine}
@@ -543,7 +584,7 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
                     <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                         {monthlyDataPoints.slice().reverse().map((d, i) => {
                             const [y, m] = d.dateStr.split('-');
-                            const displayDate = new Date(Number(y), Number(m) - 1).toLocaleDateString('de-CH', { month: 'long', year: 'numeric' });
+                            const displayDate = new Date(Number(y), Number(m) - 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' });
 
                             return (
                                 <tr key={i} className="hover:bg-gray-50 dark:hover:bg-slate-800/50">

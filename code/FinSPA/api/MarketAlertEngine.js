@@ -20,7 +20,7 @@ class MarketAlertEngine {
     if (!eodKey) return null;
 
     const cacheKey = `finbundle_quote_${ticker}`;
-    const cached = localStorage.getItem(cacheKey);
+    const cached = typeof localStorage !== 'undefined' ? localStorage.getItem(cacheKey) : null;
     if (cached) {
       try {
         const { price, timestamp } = JSON.parse(cached);
@@ -31,21 +31,41 @@ class MarketAlertEngine {
       } catch (e) {}
     }
 
+    const cleanTicker = encodeURIComponent(String(ticker).trim());
     try {
-      // EODHD Free Endpoint für EOD Daten
-      const url = `https://eodhd.com/api/real-time/${ticker}?api_token=${eodKey}&fmt=json`;
+      const url = `https://eodhd.com/api/real-time/${cleanTicker}?api_token=${eodKey}&fmt=json`;
       const res = await fetch(url);
-      if (!res.ok) return null;
-      
-      const json = await res.json();
-      const price = Number(json.close || json.previousClose || json.price || 0);
-
-      if (price > 0) {
-        localStorage.setItem(cacheKey, JSON.stringify({ price, timestamp: Date.now() }));
-        return price;
+      if (res.ok) {
+        const json = await res.json();
+        const price = Number(json.close || json.previousClose || json.price || 0);
+        if (price > 0) {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(cacheKey, JSON.stringify({ price, timestamp: Date.now() }));
+          }
+          return price;
+        }
       }
     } catch (err) {
-      console.warn(`Fehler beim Kursabruf für ${ticker}:`, err);
+      console.warn(`Realtime-Kursabruf für ${ticker} fehlgeschlagen, versuche EOD-Fallback:`, err);
+    }
+
+    // EOD Fallback (wichtig an Wochenenden & Feiertagen)
+    try {
+      const eodUrl = `https://eodhd.com/api/eod/${cleanTicker}?api_token=${eodKey}&fmt=json&limit=1&order=d`;
+      const resEod = await fetch(eodUrl);
+      if (resEod.ok) {
+        const jsonEod = await resEod.json();
+        const item = Array.isArray(jsonEod) ? jsonEod[0] : jsonEod;
+        const price = Number(item?.close || item?.adjusted_close || 0);
+        if (price > 0) {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(cacheKey, JSON.stringify({ price, timestamp: Date.now() }));
+          }
+          return price;
+        }
+      }
+    } catch (errEod) {
+      console.warn(`EOD-Kursabruf für ${ticker} fehlgeschlagen:`, errEod);
     }
     return null;
   }
@@ -73,9 +93,12 @@ class MarketAlertEngine {
       }
 
       if (shouldTrigger) {
-        alert.triggered = true;
-        alert.triggeredAt = new Date().toISOString();
-        alert.triggeredPrice = currentPrice;
+        updatedAlerts[i] = {
+          ...alert,
+          triggered: true,
+          triggeredAt: new Date().toISOString(),
+          triggeredPrice: currentPrice
+        };
         triggeredCount++;
 
         if (this.showToast) {

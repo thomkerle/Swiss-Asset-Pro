@@ -13,10 +13,31 @@ const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const getLocalTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const parseIsoLocal = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return new Date();
+  const p = isoStr.split('-').map(Number);
+  return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
+};
+const getActiveLocale = (data) => {
+  const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
+};
+const formatIsoDate = (isoStr, locale = 'de-CH') => {
+  if (!isoStr || isoStr === '-') return '-';
+  const d = parseIsoLocal(isoStr);
+  return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
+};
+
 const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisible, fCur, t }) => {
   const reportRef = useRef(null);
-  const activeChartEngine = data?.settings?.chartEngine || 'echarts';
-  const targetDate = dateRange?.to || new Date().toISOString().split('T')[0];
+  const activeChartEngine = (typeof window !== 'undefined' && window.__activeChartEngine) || data?.settings?.chartEngine || 'echarts';
+  const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+  const locale = getActiveLocale(data);
+  const targetDate = dateRange?.to || getLocalTodayStr();
 
   const [viewTab, setViewTab] = useState('overview');
 
@@ -31,17 +52,29 @@ const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
       const ilAssets = [];
       const safeAssets = activeAssets || [];
 
+      const isAssetTrulyIlliquid = (a) => {
+        const ac = (a.assetClass || '').toLowerCase();
+        const nm = (a.name || '').toLowerCase();
+        const is3b = nm.includes('3b') || ac.includes('3b');
+        const isLockedPension = !is3b && (ac.includes('pension') || nm.includes('3a') || nm.includes('pensionskasse') || nm.includes('bvg'));
+        if (['pension_cash', 'pension_fund', 'pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed', 'realestate', 'mortgage'].includes(ac) || isLockedPension) {
+          return true;
+        }
+        return false;
+      };
+
       safeAssets.forEach(a => {
-        const val = getAssetValueAtDate(a, targetDate, safeAssets);
+        const val = getAssetValueAtDate(a, targetDate, safeAssets, baseCurrency);
         if (val === 0) return;
 
-        const isIlliquidClass = ['pension_cash', 'pension_fund', 'pension_3a_cash', 'pension_3a_fund', 'realestate', 'mortgage'].includes(a.assetClass);
-        const isLiquid = a.isLiquid !== undefined ? a.isLiquid : !isIlliquidClass;
+        const ac = (a.assetClass || 'cash').toLowerCase();
+        const forcedIlliquid = isAssetTrulyIlliquid(a);
+        const isLiquid = forcedIlliquid ? false : (a.isLiquid !== undefined ? Boolean(a.isLiquid) : !['stock', 'fund', 'managed_fund', 'crypto'].includes(ac));
         
-        if (a.assetClass === 'cash') { cCash += val; pCashTot += val; }
-        else if (['stock', 'fund', 'crypto'].includes(a.assetClass)) cSec += val;
-        else if (a.assetClass?.includes('pension')) cPen += val;
-        else if (['realestate', 'mortgage'].includes(a.assetClass)) cRE += val;
+        if (ac === 'cash' || ac === 'credit_card') { cCash += val; pCashTot += val; }
+        else if (['stock', 'fund', 'crypto', 'managed_fund'].includes(ac)) cSec += val;
+        else if (ac.includes('pension')) cPen += val;
+        else if (['realestate', 'mortgage'].includes(ac)) cRE += val;
 
         if (isLiquid) {
           lTot += val;
@@ -68,10 +101,10 @@ const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
           illiquidPercent: gTot > 0 ? (ilTot / gTot) * 100 : 0,
           cashPercentOfLiquid: lTot > 0 ? (pCashTot / lTot) * 100 : 0
       };
-  }, [activeAssets, targetDate]);
+  }, [activeAssets, targetDate, baseCurrency]);
 
   const { historyLabels, historyHardCash, historyLiquid, historyIlliquid } = useMemo(() => {
-      const fromDate = dateRange?.from || `${new Date().getFullYear()}-01-01`;
+      const fromDate = dateRange?.from || `${parseIsoLocal(targetDate).getFullYear() - 1}-01-01`;
       let dates = generateMonthEnds ? generateMonthEnds(fromDate, targetDate) : [];
       if (!dates.includes(targetDate)) dates.push(targetDate);
       dates = [...new Set(dates)].sort();
@@ -87,13 +120,14 @@ const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
           let dIlliq = 0;
 
           safeAssets.forEach(a => {
-              const val = getAssetValueAtDate(a, d, safeAssets);
+              const val = getAssetValueAtDate(a, d, safeAssets, baseCurrency);
               if (val === 0) return;
 
-              const isIlliquidClass = ['pension_cash', 'pension_fund', 'pension_3a_cash', 'pension_3a_fund', 'realestate', 'mortgage'].includes(a.assetClass);
-              const isLiquid = a.isLiquid !== undefined ? a.isLiquid : !isIlliquidClass;
+              const ac = (a.assetClass || 'cash').toLowerCase();
+              const isLockedClass = ['pension_cash', 'pension_fund', 'pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed', 'realestate', 'mortgage'].includes(ac);
+              const isLiquid = isLockedClass ? false : (a.isLiquid !== undefined ? Boolean(a.isLiquid) : !['stock', 'fund', 'managed_fund', 'crypto'].includes(ac));
 
-              if (a.assetClass === 'cash') dHard += val;
+              if (ac === 'cash' || ac === 'credit_card') dHard += val;
               if (isLiquid) dLiq += val;
               else dIlliq += val;
           });
@@ -114,7 +148,7 @@ const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
           historyLiquid: liquidArr,
           historyIlliquid: illiquidArr
       };
-  }, [activeAssets, dateRange, targetDate]);
+  }, [activeAssets, dateRange, targetDate, baseCurrency]);
 
   const labelLiquid = safeT(t, 'labelAvailable', 'Verfügbar (Liquide)');
   const labelIlliquid = safeT(t, 'labelTiedUp', 'Gebunden (Illiquide)');
@@ -138,7 +172,7 @@ const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
         });
 
         const kpis = [
-            { label: safeT(t, 'totalWealth', 'Gesamtkapital'), value: fCur(grandTotal), sub: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${new Date(targetDate).toLocaleDateString('de-CH')}`, color: '#3b82f6' },
+            { label: safeT(t, 'totalWealth', 'Gesamtkapital'), value: fCur(grandTotal), sub: `${safeT(t, 'statusAsOf', 'Stichtag:')} ${formatIsoDate(targetDate, locale)}`, color: '#3b82f6' },
             { label: labelLiquid, value: fCur(liquidTotal), sub: safeT(t, 'descSharePercent', '{pct}% Anteil').replace('{pct}', liquidPercent.toFixed(1)), color: '#0ea5e9' },
             { label: labelIlliquid, value: fCur(illiquidTotal), sub: safeT(t, 'descSharePercent', '{pct}% Anteil').replace('{pct}', illiquidPercent.toFixed(1)), color: '#f59e0b' },
             { label: safeT(t, 'labelHardLiquidity', 'Harte Liquidität'), value: fCur(pureCashTotal), sub: `${cashPercentOfLiquid.toFixed(0)}${safeT(t, 'labelPctOfLiq', '% d. Liq.')}`, color: '#10b981' }
@@ -156,7 +190,7 @@ const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
       try {
         if (!PdfToolkit) return;
         const { chartsData, tableHeaders, tableBody, kpis } = await buildReportData();
-        const subtitleText = `${safeT(t, 'repLiqSubTied', 'Verfügbare vs. gebundene Mittel per')} ${new Date(targetDate).toLocaleDateString('de-CH')}`;
+        const subtitleText = `${safeT(t, 'repLiqSubTied', 'Verfügbare vs. gebundene Mittel per')} ${formatIsoDate(targetDate, locale)}`;
 
         await PdfToolkit.exportReport({
           title: safeT(t, 'repLiqTitle', 'Liquiditätsrisiko'),
@@ -178,7 +212,7 @@ const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
         const exportPromise = new Promise(async (resolve) => {
             try {
                 const { chartsData, tableHeaders, tableBody, kpis } = await buildReportData();
-                const subtitleText = `${safeT(t, 'repLiqSubTied', 'Verfügbare vs. gebundene Mittel per')} ${new Date(targetDate).toLocaleDateString('de-CH')}`;
+                const subtitleText = `${safeT(t, 'repLiqSubTied', 'Verfügbare vs. gebundene Mittel per')} ${formatIsoDate(targetDate, locale)}`;
 
                 resolve({
                     order: 3, 
@@ -249,7 +283,7 @@ const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
                 </div>
                 <div className="text-xs text-gray-400 mt-1 flex gap-1">
                     <span>{safeT(t, 'statusAsOf', 'Stichtag:')}</span> 
-                    <span>{new Date(targetDate).toLocaleDateString('de-CH')}</span>
+                    <span>{formatIsoDate(targetDate, locale)}</span>
                 </div>
              </div>
 
@@ -310,7 +344,22 @@ const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
                     </div>
                 </div>
                 <div className="text-xs text-gray-400 mt-1">
-                    <span>{safeT(t, 'descCashFunds', 'Sofort verfügbare Geldmittel')}</span>
+                    <span>{(() => {
+                      const items = [...(data?.budget?.expenses || []), ...(data?.budget?.subscriptions || [])];
+                      const mOut = items.reduce((s, it) => {
+                        const amt = Number(it.amount || 0);
+                        const f = String(it.frequency || 'monthly').toLowerCase();
+                        if (f === 'yearly' || f === 'jährlich') return s + amt / 12;
+                        if (f === 'semi-annually' || f === 'halbjährlich') return s + amt / 6;
+                        if (f === 'quarterly' || f === 'vierteljährlich') return s + amt / 3;
+                        return s + amt;
+                      }, 0);
+                      if (mOut > 0 && pureCashTotal > 0) {
+                        const monthsCovered = (pureCashTotal / mOut).toFixed(1);
+                        return `${safeT(t, 'labelRunwayPrefix', 'Notgroschen')}: ~${monthsCovered} ${safeT(t, 'labelMonths', 'Monate')}`;
+                      }
+                      return safeT(t, 'descCashFunds', 'Sofort verfügbare Geldmittel');
+                    })()}</span>
                 </div>
              </div>
           </div>

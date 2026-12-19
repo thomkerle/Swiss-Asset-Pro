@@ -120,9 +120,10 @@ const BankSparklines = ({ data, t }) => {
 
   const dates = React.useMemo(() => {
     const today = new Date();
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(today.getMonth() - 5);
-    const startStr = sixMonthsAgo.toISOString().split('T')[0];
+    const startYear = today.getFullYear();
+    const startMonth = today.getMonth() - 5;
+    const sixMonthsAgo = new Date(startYear, startMonth, 1);
+    const startStr = `${sixMonthsAgo.getFullYear()}-${String(sixMonthsAgo.getMonth() + 1).padStart(2, '0')}-01`;
     const endStr = today.toISOString().split('T')[0];
     let d = typeof generateMonthEnds === 'function' ? generateMonthEnds(startStr, endStr) : [startStr, endStr];
     if (d[d.length - 1] !== endStr) d.push(endStr);
