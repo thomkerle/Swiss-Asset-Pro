@@ -475,7 +475,8 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
             if (Number(b.price) > 0) latestPrice = Number(b.price);
         });
   
-        const currentPriceToUse = Number(assetNode.price) > 0 ? Number(assetNode.price) : latestPrice;
+        const currentPriceToUse = latestPrice > 0 ? latestPrice : (Number(assetNode.price) || 0);
+        if (currentPriceToUse > 0) copy.price = currentPriceToUse;
   
         if (totalShares > 0 && currentPriceToUse > 0) {
             const expectedCurrentValue = totalShares * currentPriceToUse;
@@ -567,11 +568,13 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
                         for (let i=0; i<nodes.length; i++) {
                             if (nodes[i].id === asset.id) {
                                 let nodeToUpdate = nodes[i];
+                                nodeToUpdate.price = price;
                                 nodeToUpdate.exchangeRate = currentFxRate;
                                 if (ticker && !nodeToUpdate.ticker) nodeToUpdate.ticker = ticker;
                                 
                                 let bookings = [...(nodeToUpdate.bookings || [])];
-                                const existingSyncIdx = bookings.findIndex(b => b.date === apiDate && b.type === 'Wertanpassung' && b.subCategory === 'API Kurs-Sync');
+                                const syncSubCat = safeT(t, 'catApiPriceSync', 'API Kurs-Sync');
+                                const existingSyncIdx = bookings.findIndex(b => b.date === apiDate && b.type === 'Wertanpassung' && (b.subCategory === 'API Kurs-Sync' || b.subCategory === syncSubCat));
                                 
                                 const newBooking = {
                                     id: Math.random().toString(36).substr(2, 9), date: apiDate, type: 'Wertanpassung',
@@ -967,9 +970,15 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
                                                 </td>
                                                 <td className="p-3">
                                                     <div className="font-bold text-slate-800 dark:text-slate-200">{asset.name}</div>
-                                                    <div className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold flex items-center gap-2 mt-0.5">
-                                                        <span>{asset.assetClass}</span>
+                                                    <div className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold flex flex-wrap items-center gap-1.5 mt-0.5">
+                                                        <span>{(() => {
+                                                            const acMap = { stock: ['acStock', 'Aktie'], fund: ['acFund', 'Fonds / ETF'], crypto: ['acCrypto', 'Krypto'], pension_fund: ['acPensionFund', 'Vorsorge Fonds'], pension_3a_fund: ['acPension3aFund', 'Säule 3a Fonds'], managed_fund: ['acManagedFund', 'Verwaltet'], pension_3a_managed: ['acPension3aManaged', '3a Verwaltet'] };
+                                                            const entry = acMap[asset.assetClass];
+                                                            return entry ? safeT(t, entry[0], entry[1]) : asset.assetClass;
+                                                        })()}</span>
                                                         <span className="bg-gray-100 dark:bg-slate-800 px-1 py-0.5 rounded">{asset.currency}</span>
+                                                        {Number(asset.ter) > 0 && <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1 py-0.5 rounded font-mono">TER {asset.ter}%</span>}
+                                                        {Number(asset.targetWeight) > 0 && <span className="bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 px-1 py-0.5 rounded font-mono">Ziel {asset.targetWeight}%</span>}
                                                     </div>
                                                 </td>
                                                 <td className="p-3 flex items-center gap-2">
@@ -1061,9 +1070,25 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
                                                         <div className="flex flex-wrap gap-8 items-center">
                                                             <div className="flex flex-col">
                                                                 <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{safeT(t, 'fundDivYield', 'Div. Rendite')}</span>
-                                                                <span className="font-bold text-sm text-slate-800 dark:text-slate-200">
-                                                                    {fundData.yield ? (Number(fundData.yield) * 100).toFixed(2) + '%' : '-'}
-                                                                </span>
+                                                                <div className="flex items-center gap-2">
+                                                                    <span className="font-bold text-sm text-slate-800 dark:text-slate-200">
+                                                                        {fundData.yield ? (Number(fundData.yield) * 100).toFixed(2) + '%' : '-'}
+                                                                    </span>
+                                                                    {Number(fundData.yield) > 0 && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                const pct = Number((Number(fundData.yield) * 100).toFixed(2));
+                                                                                handleInlineUpdate(asset.id, 'forwardYield', pct);
+                                                                                if (showToast) showToast(`${asset.name}: ${safeT(t, 'msgYieldApplied', 'Erwartete Dividendenrendite übernommen')} (${pct}%)`, 'success');
+                                                                            }}
+                                                                            className="px-2 py-0.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold cursor-pointer transition-colors"
+                                                                            title={safeT(t, 'titleApplyYieldToAsset', 'In Dividenden-Prognose des Assets übernehmen')}
+                                                                        >
+                                                                            {safeT(t, 'btnApplyYield', 'Übernehmen')}
+                                                                        </button>
+                                                                    )}
+                                                                </div>
                                                             </div>
                                                             <div className="flex flex-col">
                                                                 <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{safeT(t, 'fundExDate', 'Ex-Datum')}</span>

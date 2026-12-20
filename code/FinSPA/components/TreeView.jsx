@@ -123,6 +123,12 @@ const TreeView = ({
   const [currencyDisplay, setCurrencyDisplay] = useState(() => readStorage('finbundle_tree_currencyDisplay', 'orig')); // 'orig' | 'base'
   const [quickFilter, setQuickFilter] = useState('all'); // 'all' | 'securities' | 'cash' | 'foreign' | 'liquid'
   const [isPinnedOpen, setIsPinnedOpen] = useState(true);
+  const [isWatchlistOpen, setIsWatchlistOpen] = useState(true);
+  const [showTreeControls, setShowTreeControls] = useState(() => readStorage('finbundle_tree_showControls', 'false') === 'true');
+  const [treeKeyDate, setTreeKeyDate] = useState(''); // '' = Heute, sonst 'YYYY-MM-DD'
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [multiSelectedIds, setMultiSelectedIds] = useState(() => new Set());
+  const [isPrivacyMode, setIsPrivacyMode] = useState(() => typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode));
   const [virtualExpanded, setVirtualExpanded] = useState({});
   const [focusedGroupId, setFocusedGroupId] = useState(null);
 
@@ -164,6 +170,12 @@ const TreeView = ({
   useEffect(() => { writeStorage('finbundle_tree_sortBy', sortBy); }, [sortBy]);
   useEffect(() => { writeStorage('finbundle_tree_currencyDisplay', currencyDisplay); }, [currencyDisplay]);
   useEffect(() => { writeStorage('finbundle_tree_width', treeWidth); }, [treeWidth]);
+  useEffect(() => { writeStorage('finbundle_tree_showControls', showTreeControls ? 'true' : 'false'); }, [showTreeControls]);
+  useEffect(() => {
+    const onPriv = (e) => setIsPrivacyMode(Boolean(e?.detail?.enabled ?? window.__finspaPrivacyMode));
+    window.addEventListener('finspa-privacy-change', onPriv);
+    return () => window.removeEventListener('finspa-privacy-change', onPriv);
+  }, []);
 
   // Resizable Splitter Event-Handling
   useEffect(() => {
@@ -190,7 +202,12 @@ const TreeView = ({
     };
   }, [isResizing]);
 
-  const today = new Date().toISOString().split('T')[0];
+  const todayReal = new Date().toISOString().split('T')[0];
+  const today = treeKeyDate || todayReal;
+  const formatTreeVal = useCallback((val, cur) => {
+    if (isPrivacyMode) return `•••• ${cur}`;
+    return DataEngine.formatCurrency ? DataEngine.formatCurrency(val, 'de', cur) : val;
+  }, [isPrivacyMode]);
   const allAssets = useMemo(() => (typeof DataEngine.getAllAssets === 'function' ? DataEngine.getAllAssets(data?.banks || []) : []), [data?.banks]);
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
 
@@ -237,13 +254,14 @@ const TreeView = ({
 
       let val = 0;
       if (node.type === 'asset') {
-        val = typeof DataEngine.getAssetValueAtDate === 'function'
+        const calcVal = typeof DataEngine.getAssetValueAtDate === 'function'
           ? DataEngine.getAssetValueAtDate(node, today, allAssets, baseCurrency)
           : 0;
         const rVal = typeof DataEngine.getAssetRawValueAtDate === 'function'
           ? DataEngine.getAssetRawValueAtDate(node, today)
-          : val;
+          : calcVal;
         rawValues[node.id] = rVal;
+        val = node.isWatchlist ? 0 : calcVal;
 
         // Status-Indikatoren berechnen
         const ac = node.assetClass || 'cash';
@@ -398,6 +416,24 @@ const TreeView = ({
       if (ordA !== ordB) return ordA - ordB;
       return (a.name || '').localeCompare(b.name || '', 'de');
     });
+  }, [data?.banks, showArchived, searchQuery]);
+
+  const watchlistNodes = useMemo(() => {
+    const res = [];
+    const walk = (nodes, bankName = '') => {
+      (nodes || []).forEach(n => {
+        if (n.isArchived && !showArchived) return;
+        const bName = n.type === 'bank' ? n.name : bankName;
+        if (n.type === 'asset' && n.isWatchlist) {
+          const q = searchQuery.trim().toLowerCase();
+          const hit = !q || (n.name || '').toLowerCase().includes(q) || (n.ticker || '').toLowerCase().includes(q) || (n.tags || '').toLowerCase().includes(q);
+          if (hit) res.push({ ...n, _bankName: bName });
+        }
+        if (n.children) walk(n.children, bName);
+      });
+    };
+    walk(data?.banks || []);
+    return res;
   }, [data?.banks, showArchived, searchQuery]);
 
   const togglePinNode = (nodeId, e, forcePin = null) => {
@@ -665,7 +701,8 @@ const TreeView = ({
         const hit = (node.name || '').toLowerCase().includes(q) ||
           (node.ticker || '').toLowerCase().includes(q) ||
           (node.isin || '').toLowerCase().includes(q) ||
-          (node.currency || '').toLowerCase().includes(q);
+          (node.currency || '').toLowerCase().includes(q) ||
+          (node.tags || '').toLowerCase().includes(q);
         return hit ? { ...node } : null;
       }
 
@@ -982,6 +1019,7 @@ const TreeView = ({
   const renderNode = (node, depth = 0, parentDenom = null, isGroupedChild = false) => {
     if (node.isArchived && !showArchived) return null;
     const isSelected = !focusedGroupId && selectedNode?.id === node.id;
+    const isMultiSelected = multiSelectedIds.has(node.id);
     const isExpanded = (searchQuery || quickFilter !== 'all') ? true : Boolean(expandedNodes[node.id]);
     const hasChildren = !isGroupedChild && node.children && node.children.length > 0;
     const isEditing = editingNodeId === node.id;
@@ -1018,7 +1056,7 @@ const TreeView = ({
 
             const draggedType = nodeTypes[draggedNodeId];
             let isValidDrop = false;
-            if (draggedType === 'asset' && (node.type === 'bank' || node.type === 'category')) isValidDrop = true;
+            if (draggedType === 'asset' && (node.type === 'bank' || node.type === 'category' || node.type === 'asset')) isValidDrop = true;
             else if (draggedType === 'category' && (node.type === 'bank' || node.type === 'category')) isValidDrop = true;
             else if (draggedType === 'bank' && node.type === 'bank') isValidDrop = true;
 
@@ -1038,7 +1076,23 @@ const TreeView = ({
             e.preventDefault();
             e.stopPropagation();
             setDragOverNodeId(null);
-            if (!isGroupedChild && draggedNodeId && draggedNodeId !== node.id) handleDrop(draggedNodeId, node.id);
+            if (!isGroupedChild && draggedNodeId && draggedNodeId !== node.id) {
+              if (nodeTypes[draggedNodeId] === 'asset' && node.type === 'asset' && setModalObj) {
+                const srcAsset = allAssets.find(a => a.id === draggedNodeId);
+                if (srcAsset) {
+                  setSelectedNode({ ...srcAsset, selectedBooking: null });
+                  setActiveReport(null);
+                  setModalObj({
+                    type: 'addBooking',
+                    assetId: srcAsset.id,
+                    defaultType: 'Umbuchung',
+                    targetAssetId: node.id
+                  });
+                }
+              } else {
+                handleDrop(draggedNodeId, node.id);
+              }
+            }
             setDraggedNodeId(null);
           }}
           onDragEnd={() => {
@@ -1052,25 +1106,36 @@ const TreeView = ({
             e.stopPropagation();
             startRename(node, null);
           }}
-          className={`relative flex items-center justify-between py-2 md:py-1.5 px-2 cursor-pointer rounded-lg md:rounded transition-all duration-150 group 
-            ${isSelected ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-semibold' : 'hover:bg-gray-200/80 dark:hover:bg-slate-800 text-gray-700 dark:text-gray-300'} 
+          className={`relative flex items-center justify-between py-2 md:py-1.5 px-1.5 cursor-pointer rounded-lg md:rounded transition-all duration-150 group 
+            ${isMultiSelected ? 'bg-indigo-100/90 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-200 ring-1 ring-indigo-400 font-semibold' : (isSelected ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-semibold' : 'hover:bg-gray-200/80 dark:hover:bg-slate-800 text-gray-700 dark:text-gray-300')} 
             ${node.isArchived ? 'opacity-50' : ''}
-            ${isDragOver ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/40 border border-blue-400 border-dashed scale-[1.01] z-10 shadow-sm' : ''}
+            ${isDragOver ? (nodeTypes[draggedNodeId] === 'asset' && node.type === 'asset' ? 'ring-2 ring-emerald-500 bg-emerald-50 dark:bg-emerald-900/40 border border-emerald-400 border-dashed z-10' : 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/40 border border-blue-400 border-dashed scale-[1.01] z-10 shadow-sm') : ''}
             ${isBeingDragged ? 'opacity-30 scale-95' : ''}
           `}
-          onClick={() => {
+          onClick={(e) => {
             if (isEditing) return;
+            if ((e.ctrlKey || e.metaKey) && node.type === 'asset') {
+              e.stopPropagation();
+              setMultiSelectedIds(prev => {
+                const next = new Set(prev);
+                if (next.has(node.id)) next.delete(node.id);
+                else next.add(node.id);
+                return next;
+              });
+              return;
+            }
+            if (multiSelectedIds.size > 0) setMultiSelectedIds(new Set());
             setFocusedGroupId(null);
             setSelectedNode({ ...node, selectedBooking: null });
             setActiveReport(null);
           }}
         >
-          <div className="flex items-center gap-1.5 truncate min-w-0 flex-1 pr-2">
+          <div className="flex items-center gap-1 truncate min-w-0 flex-1 pr-1.5">
             {hasChildren ? (
-              <div onClick={(e) => { e.stopPropagation(); toggleExpand(node.id, e); }} className="w-6 h-6 md:w-4 md:h-4 flex items-center justify-center rounded hover:bg-gray-300 dark:hover:bg-slate-700 shrink-0">
-                <Icon name={isExpanded ? 'ChevronDown' : 'ChevronRight'} size={12} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0" />
+              <div onClick={(e) => { e.stopPropagation(); toggleExpand(node.id, e); }} className="w-5 h-5 md:w-3.5 md:h-3.5 flex items-center justify-center rounded hover:bg-gray-300 dark:hover:bg-slate-700 shrink-0">
+                <Icon name={isExpanded ? 'ChevronDown' : 'ChevronRight'} size={11} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0" />
               </div>
-            ) : <span className={`${isGroupedChild ? 'w-2' : 'w-6 md:w-4'} shrink-0`}></span>}
+            ) : <span className="w-1.5 shrink-0"></span>}
 
             <Icon name={iconName} className={`${iconColor} shrink-0`} size={14} />
 
@@ -1097,7 +1162,7 @@ const TreeView = ({
             )}
 
             {!isEditing && node.isPinned && (
-              <Icon name="Bookmark" size={10} className="text-amber-500 shrink-0" title={safeT('labelPinnedQuickAccess', 'Angepinnt')} />
+              <Icon name="Bookmark" size={10} className="text-amber-500 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" title={safeT('labelPinnedQuickAccess', 'Angepinnt')} />
             )}
 
             {!isEditing && isCreditCard && (
@@ -1106,7 +1171,7 @@ const TreeView = ({
               </span>
             )}
 
-            {!isEditing && isForeignCurrency && (
+            {!isEditing && isForeignCurrency && currencyDisplay === 'base' && (
               <span className="px-1 py-0.2 text-[8.5px] font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 rounded shrink-0 pointer-events-none">
                 {node.currency}
               </span>
@@ -1114,11 +1179,11 @@ const TreeView = ({
           </div>
 
           {!isEditing && (
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {renderStatusDot(node)}
 
               <span className={`text-[11px] font-mono text-gray-500 dark:text-gray-400 tabular-nums transition-all ${isTouchDevice ? '' : 'group-hover:hidden'}`}>
-                {DataEngine.formatCurrency ? DataEngine.formatCurrency(displayValue, 'de', displayCurrency) : displayValue}
+                {formatTreeVal(displayValue, displayCurrency)}
               </span>
 
               {isTouchDevice ? (
@@ -1179,7 +1244,7 @@ const TreeView = ({
         </div>
 
         {isExpanded && hasChildren && (
-          <div className="border-l border-gray-200 dark:border-slate-700/60 ml-[14px] md:ml-[11px] pl-3 mt-0.5 space-y-0.5 transition-all">
+          <div className="border-l border-gray-200 dark:border-slate-700/60 ml-[9px] pl-2 mt-0.5 space-y-0.5 transition-all">
             {node.children.map(child => renderNode(child, depth + 1, nodeValue > 0 ? nodeValue : denom, false))}
           </div>
         )}
@@ -1353,6 +1418,20 @@ const TreeView = ({
                   <Icon name={isAnyContainerCollapsed ? 'ChevronDown' : 'ChevronUp'} size={14} />
                 </button>
 
+                {/* Stichtags-Zeitmaschine */}
+                <button
+                  type="button"
+                  onClick={() => setShowDatePicker(prev => !prev)}
+                  className={`p-1 rounded transition-colors cursor-pointer ${
+                    treeKeyDate
+                      ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300'
+                      : 'hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-500 hover:text-slate-800 dark:hover:text-white'
+                  }`}
+                  title={treeKeyDate ? `${safeT('treeKeyDateActive', 'Stichtags-Ansicht aktiv')}: ${treeKeyDate}` : safeT('treeKeyDateTooltip', 'Stichtags-Zeitmaschine (Salden per Datum anzeigen)')}
+                >
+                  <Icon name="Calendar" size={13} />
+                </button>
+
                 {/* Archiv-Toggle */}
                 <button
                   type="button"
@@ -1366,6 +1445,8 @@ const TreeView = ({
                 >
                   <Icon name={showArchived ? 'Archive' : 'Inbox'} size={14} />
                 </button>
+
+                <span className="w-px h-3.5 bg-gray-300 dark:bg-slate-700 mx-0.5" />
 
                 {/* Neue Bank */}
                 <button
@@ -1390,25 +1471,81 @@ const TreeView = ({
           </div>
         </div>
 
+        {/* STICHTAGS-ZEITMASCHINE BAR */}
+        {isWealthMode && (showDatePicker || treeKeyDate) && (
+          <div className="px-2 py-1.5 border-b border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 text-[10px] space-y-1 shrink-0">
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1">
+                <Icon name="Clock" size={10} /> {safeT('treeTimeMachine', 'Stichtag')}
+              </span>
+              <div className="flex items-center gap-1">
+                {[
+                  { l: safeT('labelToday', 'Heute'), v: '' },
+                  { l: '31.12.26', v: '2026-12-31' },
+                  { l: '31.12.25', v: '2025-12-31' }
+                ].map(p => (
+                  <button
+                    key={p.l}
+                    type="button"
+                    onClick={() => setTreeKeyDate(p.v)}
+                    className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${treeKeyDate === p.v ? 'bg-amber-600 text-white' : 'bg-white dark:bg-slate-800 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'}`}
+                  >
+                    {p.l}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                value={treeKeyDate || todayReal}
+                onChange={e => setTreeKeyDate(e.target.value === todayReal ? '' : e.target.value)}
+                className="flex-1 p-1 text-[11px] font-mono bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded outline-none"
+              />
+              {treeKeyDate && (
+                <button type="button" onClick={() => { setTreeKeyDate(''); setShowDatePicker(false); }} className="px-2 py-1 rounded bg-amber-600 text-white font-bold cursor-pointer">
+                  ×
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* SUCHE, GRUPPIERUNG, SORTIERUNG & QUICK-FILTER-CHIPS */}
         <div className="p-2 border-b border-gray-200 dark:border-slate-800 bg-gray-100/50 dark:bg-slate-900/30 shrink-0 space-y-1.5">
-          <div className="relative flex items-center">
-            <span className="absolute left-2.5 text-gray-400 dark:text-gray-500"><Icon name="Search" size={12} /></span>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={safeT('placeholderSearchFilter', 'Suchen (Name, Ticker, ISIN)...')}
-              className="w-full pl-8 pr-7 py-1.5 md:py-1 text-xs bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-md outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 text-gray-700 dark:text-gray-200"
-            />
-            {searchQuery && (
-              <button onClick={() => setSearchQuery('')} className="absolute right-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 cursor-pointer">
-                <Icon name="X" size={11} />
+          <div className="flex items-center gap-1">
+            <div className="relative flex items-center flex-1">
+              <span className="absolute left-2.5 text-gray-400 dark:text-gray-500"><Icon name="Search" size={12} /></span>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={safeT('placeholderTreeFilter', 'Baum filtern (Name, Ticker, #Tag)...')}
+                className="w-full pl-8 pr-6 py-1.5 md:py-1 text-xs bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-md outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 text-gray-700 dark:text-gray-200"
+              />
+              {searchQuery && (
+                <button onClick={() => setSearchQuery('')} className="absolute right-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 cursor-pointer">
+                  <Icon name="X" size={11} />
+                </button>
+              )}
+            </div>
+            {isWealthMode && (
+              <button
+                type="button"
+                onClick={() => setShowTreeControls(prev => !prev)}
+                className={`p-1.5 md:p-1 rounded-md border transition-colors cursor-pointer shrink-0 ${
+                  showTreeControls || groupBy !== 'tree' || sortBy !== 'manual' || quickFilter !== 'all'
+                    ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-300 dark:border-blue-700 text-blue-600 dark:text-blue-400'
+                    : 'bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-500 hover:text-slate-800 dark:hover:text-white'
+                }`}
+                title={safeT('treeToggleFilters', 'Gruppierung, Sortierung & Schnellfilter ein-/ausblenden')}
+              >
+                <Icon name="Filter" size={12} />
               </button>
             )}
           </div>
 
-          {isWealthMode && (
+          {isWealthMode && (showTreeControls || groupBy !== 'tree' || sortBy !== 'manual' || quickFilter !== 'all') && (
             <>
               {/* Gruppierungs-Umschalter + Sortier-Toggle */}
               <div className="flex items-center justify-between gap-1.5 text-[10px]">
@@ -1597,7 +1734,7 @@ const TreeView = ({
                         <div className="flex items-center gap-1 shrink-0">
                           {renderStatusDot(pNode)}
                           <span className={`text-[10px] font-mono text-gray-500 dark:text-gray-400 tabular-nums ${isTouchDevice ? '' : 'group-hover:hidden'}`}>
-                            {DataEngine.formatCurrency ? DataEngine.formatCurrency(dispVal, 'de', dispCur) : dispVal}
+                            {formatTreeVal(dispVal, dispCur)}
                           </span>
                           <button
                             type="button"
@@ -1608,6 +1745,48 @@ const TreeView = ({
                             <Icon name="X" size={12} />
                           </button>
                         </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* VIRTUELLE WATCHLIST (0-EINFLUSS AUFS GESAMTVERMÖGEN) */}
+          {isWealthMode && watchlistNodes.length > 0 && (
+            <div className="mb-2.5 pb-2 border-b border-gray-200 dark:border-slate-800">
+              <div
+                onClick={() => setIsWatchlistOpen(prev => !prev)}
+                className="flex items-center justify-between px-2 py-1 text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 cursor-pointer hover:bg-indigo-50/70 dark:hover:bg-indigo-950/30 rounded-md transition-colors select-none"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Icon name="Activity" size={11} className="text-indigo-500" />
+                  {safeT('propWatchlist', 'Watchlist')}
+                  <span className="px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 font-mono text-[9px]">
+                    {watchlistNodes.length}
+                  </span>
+                </span>
+                <Icon name={isWatchlistOpen ? 'ChevronDown' : 'ChevronRight'} size={11} className="text-indigo-500/80" />
+              </div>
+              {isWatchlistOpen && (
+                <div className="mt-1 space-y-0.5">
+                  {watchlistNodes.map(wNode => {
+                    const isSel = selectedNode?.id === wNode.id;
+                    return (
+                      <div
+                        key={`wl_${wNode.id}`}
+                        onClick={() => { setSelectedNode({ ...wNode, selectedBooking: null }); setActiveReport(null); }}
+                        onContextMenu={(e) => handleContextMenu(e, wNode)}
+                        className={`flex items-center justify-between py-1 px-2 rounded-lg cursor-pointer text-xs transition-colors ${isSel ? 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-200 font-bold' : 'hover:bg-indigo-50/70 dark:hover:bg-slate-800 text-gray-700 dark:text-gray-300'}`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0 pr-1.5">
+                          <Icon name="TrendingUp" size={12} className="text-indigo-500 shrink-0" />
+                          <span className="truncate">{wNode.name}</span>
+                        </div>
+                        <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 shrink-0">
+                          {Number(wNode.price) > 0 ? `${Number(wNode.price).toFixed(2)} ${wNode.currency || baseCurrency}` : (wNode.ticker || '—')}
+                        </span>
                       </div>
                     );
                   })}
@@ -1693,29 +1872,53 @@ const TreeView = ({
           )}
         </div>
 
-        {/* LIVE-TREFFERSUMME IM BAUM-FOOTER */}
+        {/* LIVE-TREFFERSUMME & MULTI-SELECT AD-HOC-SUMME IM BAUM-FOOTER */}
         <div className="px-3 py-2 border-t border-gray-200 dark:border-slate-800 bg-gray-100/90 dark:bg-slate-900/90 flex items-center justify-between gap-2 text-[11px] shrink-0 select-none">
           {isWealthMode ? (
-            <>
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="font-bold text-gray-500 dark:text-gray-400 truncate">
-                  {hasActiveFilter ? safeT('treeFooterMatches', 'Treffer') : safeT('treeFooterSum', 'Summe')} ({visibleAssetsFlat.length})
+            multiSelectedIds.size > 0 ? (() => {
+              const selSum = Array.from(multiSelectedIds).reduce((s, id) => s + (nodeValues[id] || 0), 0);
+              return (
+                <>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-black text-indigo-600 dark:text-indigo-400 truncate">
+                      {safeT('treeSelectedSum', 'Auswahl')} ({multiSelectedIds.size})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMultiSelectedIds(new Set())}
+                      className="text-[10px] font-bold text-rose-500 hover:underline cursor-pointer shrink-0"
+                      title={safeT('btnClearSelection', 'Auswahl aufheben')}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <span className="font-mono font-black text-indigo-700 dark:text-indigo-300 tabular-nums shrink-0">
+                    {formatTreeVal(selSum, baseCurrency)}
+                  </span>
+                </>
+              );
+            })() : (
+              <>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-bold text-gray-500 dark:text-gray-400 truncate" title={safeT('treeMultiSelectHint', 'Tipp: Strg+Klick auf mehrere Assets für Ad-hoc-Zwischensumme')}>
+                    {hasActiveFilter ? safeT('treeFooterMatches', 'Treffer') : (treeKeyDate ? `${treeKeyDate}` : safeT('treeFooterSum', 'Summe'))} ({visibleAssetsFlat.length})
+                  </span>
+                  {hasActiveFilter && (
+                    <button
+                      type="button"
+                      onClick={() => { setSearchQuery(''); setQuickFilter('all'); }}
+                      className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
+                      title={safeT('btnResetFilter', 'Filter zurücksetzen')}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+                <span className="font-mono font-black text-slate-900 dark:text-white tabular-nums shrink-0">
+                  {formatTreeVal(filteredTotalBase, baseCurrency)}
                 </span>
-                {hasActiveFilter && (
-                  <button
-                    type="button"
-                    onClick={() => { setSearchQuery(''); setQuickFilter('all'); }}
-                    className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
-                    title={safeT('btnResetFilter', 'Filter zurücksetzen')}
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-              <span className="font-mono font-black text-slate-900 dark:text-white tabular-nums shrink-0">
-                {DataEngine.formatCurrency ? DataEngine.formatCurrency(filteredTotalBase, 'de', baseCurrency) : filteredTotalBase}
-              </span>
-            </>
+              </>
+            )
           ) : (
             <>
               <span className="font-bold text-gray-500 dark:text-gray-400 truncate">
@@ -1788,6 +1991,21 @@ const TreeView = ({
                 <Icon name="PlusCircle" size={14} />
                 <span>{safeT('flyInNewBooking', 'Neue Buchung erfassen')}</span>
               </button>
+
+              {CASH_ACCOUNT_CLASSES.includes(contextMenu.node.assetClass || 'cash') && (
+                <button
+                  className="w-full text-left px-3 py-2 hover:bg-emerald-50 dark:hover:bg-slate-700 flex items-center gap-2.5 text-emerald-600 dark:text-emerald-400 font-semibold cursor-pointer"
+                  onClick={() => {
+                    setSelectedNode({ ...contextMenu.node, selectedBooking: null });
+                    setActiveReport(null);
+                    setModalObj({ type: 'addBooking', assetId: contextMenu.node.id, defaultType: 'Umbuchung' });
+                    setContextMenu(null);
+                  }}
+                >
+                  <Icon name="Send" size={14} />
+                  <span>{safeT('actionQuickTransfer', 'Umbuchung starten')}</span>
+                </button>
+              )}
 
               {SECURITIES_CLASSES.includes(contextMenu.node.assetClass) && (contextMenu.node.ticker || contextMenu.node.isin) && (
                 <button

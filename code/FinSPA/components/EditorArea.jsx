@@ -1105,7 +1105,7 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
 };
 
 // --- KOMPAKTE QUICK AGENT BAR MIT GLOBALER SUCHE & ALERT-CENTER ---
-const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selectedNode, setSelectedNode, setActiveReport, setViewMode, fCur, onOpenGlobalSearch }) => {
+const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selectedNode, setSelectedNode, setActiveReport, setViewMode, fCur, onOpenGlobalSearch, isPrivacyMode, onTogglePrivacy, onQuickSyncActive }) => {
   const [prompt, setPrompt] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isExpanded, setIsExpanded] = useState(true);
@@ -1133,12 +1133,61 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
   }, [data?.banks]);
 
   const handleExecute = async () => {
-    if (!prompt || !prompt.trim()) return;
+    const raw = (prompt || '').trim();
+    if (!raw) return;
+
+    // Slash-Commands für schnelle App-Aktionen
+    if (raw.startsWith('/')) {
+      const cmd = raw.toLowerCase().split(/\s+/)[0];
+      setPrompt('');
+      if (cmd === '/privacy' || cmd === '/diskret') {
+        if (onTogglePrivacy) onTogglePrivacy();
+        return;
+      }
+      if (cmd === '/tax' || cmd === '/steuern') {
+        if (setViewMode) setViewMode('vermoegen');
+        if (setSelectedNode) setSelectedNode(null);
+        if (setActiveReport) setActiveReport('tax');
+        if (showToast) showToast(safeT(t, 'repTaxTitle', 'Steuer-Report geöffnet'), 'info');
+        return;
+      }
+      if (cmd === '/budget') {
+        if (setViewMode) setViewMode('budget');
+        if (setSelectedNode) setSelectedNode(null);
+        if (setActiveReport) setActiveReport(null);
+        return;
+      }
+      if (cmd === '/live') {
+        if (setViewMode) setViewMode('liveEditor');
+        if (setSelectedNode) setSelectedNode(null);
+        if (setActiveReport) setActiveReport(null);
+        return;
+      }
+      if (cmd === '/ai' || cmd === '/ask') {
+        if (setViewMode) setViewMode('ai');
+        if (setSelectedNode) setSelectedNode(null);
+        if (setActiveReport) setActiveReport(null);
+        return;
+      }
+      if (cmd === '/overview') {
+        if (setViewMode) setViewMode('vermoegen');
+        if (setSelectedNode) setSelectedNode(null);
+        if (setActiveReport) setActiveReport('overview');
+        return;
+      }
+      if (cmd === '/sync') {
+        if (onQuickSyncActive) onQuickSyncActive();
+        return;
+      }
+      if (showToast) showToast(safeT(t, 'msgSlashCommandsHelp', 'Befehle: /sync, /tax, /budget, /live, /ai, /overview, /privacy'), 'info');
+      return;
+    }
+
     setIsLoading(true);
     try {
       if (!FinBundleAgentEngine) throw new Error(safeT(t, 'errAgentEngineMissing', "Agent Engine nicht bereit."));
       const agent = new FinBundleAgentEngine(data, updateTreeData);
-      const res = await agent.processUserPrompt(prompt);
+      const res = await agent.processUserPrompt(raw);
       if (showToast) showToast(res.textResponse, 'success');
       setPrompt('');
     } catch (err) {
@@ -1187,7 +1236,7 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
                   value={prompt}
                   onChange={e => setPrompt(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleExecute()}
-                  placeholder={safeT(t, 'quickAgentPlaceholder', "Befehl: 'Kreditkarte: Migros 75.50, Coop 23, SBB 14'...")}
+                  placeholder={safeT(t, 'quickAgentPlaceholderShort', "Schnellbuchung: Migros 75.50  oder  /tax  /budget  /sync  /privacy")}
                   className="w-full pl-2.5 pr-7 py-1 text-xs bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
                 />
                 {prompt && (
@@ -1219,13 +1268,25 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
+              onClick={onTogglePrivacy}
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                isPrivacyMode
+                  ? 'bg-slate-900 text-amber-400 border-slate-700 shadow-xs'
+                  : 'bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-500 dark:text-gray-300 border-gray-200/80 dark:border-slate-700'
+              }`}
+              title={isPrivacyMode ? safeT(t, 'titlePrivacyOff', 'Diskret-Modus deaktivieren (Strg+Shift+P)') : safeT(t, 'titlePrivacyOn', 'Diskret-Modus: Beträge maskieren (Strg+Shift+P)')}
+            >
+              <Icon name={isPrivacyMode ? "Lock" : "Shield"} size={13} />
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenGlobalSearch}
-              className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-blue-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 text-xs font-bold border border-gray-200/80 dark:border-slate-700 transition-colors cursor-pointer"
+              className="px-2 py-1 rounded-lg bg-gray-100 hover:bg-blue-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 text-xs font-bold border border-gray-200/80 dark:border-slate-700 transition-colors cursor-pointer"
               title={safeT(t, 'titleGlobalSearch', "Globale Suche über alle Assets & Buchungen (Strg + K)")}
             >
               <Icon name="Search" size={12} className="text-blue-500" />
-              <span className="hidden sm:inline">{safeT(t, 'btnSearchShort', 'Suche')}</span>
-              <span className="hidden lg:inline-block text-[9px] font-mono px-1 py-0.2 bg-white dark:bg-slate-900 rounded text-gray-400 border border-gray-200 dark:border-slate-700">
+              <span className="hidden sm:inline-block text-[10px] font-mono px-1 py-0.2 bg-white dark:bg-slate-900 rounded text-gray-500 dark:text-gray-300 border border-gray-200 dark:border-slate-700">
                 Ctrl+K
               </span>
             </button>
@@ -1335,6 +1396,30 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
   // States für das Fly-In (Rechte Seitenleiste) & Globale Suche
   const [isFlyInOpen, setIsFlyInOpen] = useState(false);
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
+  const [isPrivacyMode, setIsPrivacyMode] = useState(() => typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode));
+  const [showQuickAddRow, setShowQuickAddRow] = useState(false);
+  const [quickAdd, setQuickAdd] = useState({ date: new Date().toISOString().split('T')[0], type: '', subCategory: '', amount: '', comment: '' });
+
+  const togglePrivacyMode = () => {
+    setIsPrivacyMode(prev => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        window.__finspaPrivacyMode = next;
+        window.dispatchEvent(new CustomEvent('finspa-privacy-change', { detail: { enabled: next } }));
+      }
+      if (showToast) {
+        showToast(next ? safeT(t, 'msgPrivacyEnabled', 'Diskret-Modus aktiv (Beträge maskiert)') : safeT(t, 'msgPrivacyDisabled', 'Diskret-Modus deaktiviert'), 'info');
+      }
+      return next;
+    });
+  };
+
+  const safeFCur = (val, cur) => {
+    const c = cur || baseCurrency;
+    if (isPrivacyMode) return `•••• ${c}`;
+    if (typeof fCur === 'function') return fCur(val, c);
+    return `${Number(val || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`;
+  };
   const [flyInActivePluginId, setFlyInActivePluginId] = useState(null);
   const [flyInSearch, setFlyInSearch] = useState('');
   const flyInSearchInputRef = useRef(null);
@@ -1399,6 +1484,10 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsGlobalSearchOpen(prev => !prev);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        togglePrivacyMode();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -1538,6 +1627,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
       const nodePrice = safePrice(assetNode.price);
       const currentPriceToUse = latestPrice > 0 ? latestPrice : nodePrice;
+      if (currentPriceToUse > 0) copy.price = currentPriceToUse;
 
       if (totalShares > 0 && currentPriceToUse > 0) {
           const expectedCurrentValue = totalShares * currentPriceToUse;
@@ -1576,14 +1666,19 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
     const sumCurrent = currentBookings.reduce((s, b) => s + Number(b.amount || 0), 0);
     const sumEval = evalBookings.reduce((s, b) => s + Number(b.amount || 0), 0);
+    const priceChanged = Number(evaluated.price) > 0 && Math.abs(Number(selectedNode.price || 0) - Number(evaluated.price)) > 0.0001;
 
-    if (Math.abs(sumCurrent - sumEval) > 0.01 || currentBookings.length !== evalBookings.length) {
+    if (Math.abs(sumCurrent - sumEval) > 0.01 || currentBookings.length !== evalBookings.length || priceChanged) {
+      const nextPrice = Number(evaluated.price) > 0 ? Number(evaluated.price) : selectedNode.price;
       const updateRecursive = (nodes) => (nodes || []).map(n => {
-        if (n.id === selectedNode.id) return { ...n, bookings: evalBookings };
+        if (n.id === selectedNode.id) return { ...n, bookings: evalBookings, price: nextPrice };
         if (n.children) return { ...n, children: updateRecursive(n.children) };
         return n;
       });
       updateTreeData({ banks: updateRecursive(data.banks) });
+      if (priceChanged && setSelectedNode) {
+        setSelectedNode(prev => prev && prev.id === selectedNode.id ? { ...prev, bookings: evalBookings, price: nextPrice } : prev);
+      }
     }
   }, [
     selectedNode?.id,
@@ -1611,7 +1706,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           let updatedNode = { ...targetAsset, price: price, exchangeRate: currentFxRate };
           let bookings = [...(updatedNode.bookings || [])];
           
-          const existingSyncIdx = bookings.findIndex(b => b.date === apiDate && b.type === 'Wertanpassung' && b.subCategory === 'API Kurs-Sync');
+          const syncSubCat = safeT(t, 'catApiPriceSync', 'API Kurs-Sync');
+          const existingSyncIdx = bookings.findIndex(b => b.date === apiDate && b.type === 'Wertanpassung' && (b.subCategory === 'API Kurs-Sync' || b.subCategory === syncSubCat));
           
           const newBooking = {
               id: existingSyncIdx >= 0 ? bookings[existingSyncIdx].id : generateId(),
@@ -3561,110 +3657,182 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           <div className="p-2.5 sm:p-4 lg:p-6 flex flex-col h-full bg-white dark:bg-slate-950 overflow-auto finspa-scrollbar relative">
             {renderFlyInDrawer()}
 
-            {/* KOMPAKTER & MOBIL-OPTIMIERTER ASSET-HEADER FÜR ALLE ASSET-KLASSEN */}
-            <div className="flex flex-col gap-2.5 border-b border-gray-200 dark:border-slate-800 pb-3 mb-2.5">
-              <div className="flex flex-wrap justify-between items-start sm:items-center gap-2">
-                <div className="flex flex-col gap-1.5 min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                    <h2 className="text-base sm:text-2xl font-black flex items-center gap-2 min-w-0">
-                      {!isTreeVisible && (
-                        <button
-                          type="button"
-                          onClick={() => setIsTreeVisible(true)}
-                          className="p-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-blue-50 print-hide shrink-0 cursor-pointer"
-                          title={safeT(t, 'titleShowTree', "Navigationsbaum einblenden")}
-                        >
-                          <Icon name="ChevronRight" size={18} />
-                        </button>
-                      )}
-                      <Icon
-                        name={isCreditCard ? "CreditCard" : (isSecurities ? "TrendingUp" : (adjustedNode.currency === 'USD' ? 'DollarSign' : (adjustedNode.currency === 'EUR' ? 'EuroSign' : 'Wallet')))}
-                        size={20}
-                        className={isCreditCard ? "text-indigo-500 shrink-0" : (isSecurities ? "text-blue-500 shrink-0" : "text-emerald-500 shrink-0")}
-                      />
-                      <span className="truncate">{adjustedNode.name}</span>
-                      {adjustedNode.ticker && (
-                        <span className="text-[10px] font-mono px-2 py-0.5 bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 rounded-md font-bold shrink-0">
-                          {adjustedNode.ticker}
-                        </span>
-                      )}
-                      {adjustedNode.isArchived && (
-                        <span className="bg-yellow-100 text-yellow-800 text-[10px] px-2 py-0.5 rounded shrink-0">
-                          {safeT(t, 'isArchived', 'Archiviert')}
-                        </span>
-                      )}
-                    </h2>
+            {/* KOMPAKTER & MOBIL-OPTIMIERTER ASSET-HEADER MIT VOLLER TITELBREITE & WERTSCHRIFTEN-KPIs */}
+            {(() => {
+              const acLabelMap = {
+                cash: ['acCash', 'Bankkonto'], credit_card: ['acCreditCard', 'Kreditkarte'],
+                stock: ['acStock', 'Aktie'], fund: ['acFund', 'Fonds / ETF'], crypto: ['acCrypto', 'Krypto'],
+                realestate: ['acRealEstate', 'Immobilie'], mortgage: ['acMortgage', 'Hypothek'],
+                pension_cash: ['acPensionCash', 'Pensionskasse'], pension_fund: ['acPensionFund', 'Vorsorge Fonds'],
+                pension_3a_cash: ['acPension3aCash', 'Säule 3a Konto'], pension_3a_fund: ['acPension3aFund', 'Säule 3a Fonds'],
+                managed_fund: ['acManagedFund', 'Verwaltet'], pension_3a_managed: ['acPension3aManaged', '3a Verwaltet']
+              };
+              const acDef = acLabelMap[adjustedNode.assetClass || 'cash'];
+              const localizedClassLabel = acDef ? safeT(t, acDef[0], acDef[1]) : (adjustedNode.assetClass || 'Cash');
 
-                    {/* Desktop Pill Row */}
-                    <div className="hidden sm:flex flex-wrap gap-1.5 sm:gap-2 text-xs items-center">
-                      <span className="bg-gray-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full font-medium">
-                        {safeT(t, 'assetClassLabel', 'Klasse:')}{' '}
-                        <span className="uppercase">
-                          {adjustedNode.assetClass === 'credit_card' ? safeT(t, 'acCreditCard', 'Kreditkarte') : adjustedNode.assetClass}
-                        </span>
-                      </span>
+              // Einstandspreis, Break-Even inkl. Dividenden, Yield-on-Cost & unrealisierter G/V
+              let secKpis = null;
+              if (isSecurities && currentShares > 0) {
+                let buyCost = 0, buySh = 0, totalDivRaw = 0, divLast12M = 0;
+                const cutoff12M = subtractMonthsSafe(new Date(), 12).toISOString().split('T')[0];
+                const sortedB = [...(adjustedNode.bookings || [])].filter(b => !b._isAutoValuation).sort((a, b) => new Date(a.date) - new Date(b.date));
+                sortedB.forEach(b => {
+                  if (b.type === 'Split') {
+                    const ratio = Number(b.splitRatio) || ((Number(b.splitTo) || 1) / (Number(b.splitFrom) || 1)) || 1;
+                    if (ratio > 0) buySh = buySh * ratio;
+                  } else if (['Kauf', 'Einzahlung'].includes(b.type) && Number(b.shares) > 0) {
+                    buySh += Number(b.shares);
+                    buyCost += Number(b.amount || (Number(b.shares) * Number(b.price || 0)));
+                  } else if (['Verkauf', 'Auszahlung'].includes(b.type) && Number(b.shares) > 0 && buySh > 0) {
+                    const avgC = buyCost / buySh;
+                    const sold = Math.min(buySh, Number(b.shares));
+                    buySh -= sold;
+                    buyCost = Math.max(0, buyCost - sold * avgC);
+                  } else if (b.type === 'Dividende') {
+                    totalDivRaw += Number(b.amount || 0);
+                    if (b.date >= cutoff12M) divLast12M += Number(b.amount || 0);
+                  }
+                });
+                const avgEntry = buySh > 0 ? (buyCost / buySh) : 0;
+                const breakEven = buySh > 0 ? Math.max(0, (buyCost - totalDivRaw) / buySh) : 0;
+                const unrealGain = buyCost > 0 ? (rawSum - buyCost) : 0;
+                const unrealPct = buyCost > 0 ? (unrealGain / buyCost) * 100 : null;
+                const annualEstDiv = divLast12M > 0 ? divLast12M : (Number(adjustedNode.forwardYield) > 0 ? rawSum * (Number(adjustedNode.forwardYield) / 100) : 0);
+                const yocPct = buyCost > 0 && annualEstDiv > 0 ? (annualEstDiv / buyCost) * 100 : null;
+                secKpis = { avgEntry, breakEven, unrealGain, unrealPct, yocPct, totalDivRaw };
+              }
 
-                      {isSecurities && (
-                        <span className="bg-gray-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full font-medium tabular-nums">
-                          {currentShares.toLocaleString('de-CH', { minimumFractionDigits: 0, maximumFractionDigits: 4 })} {safeT(t, 'labelPcs', 'Stk.')}
-                        </span>
-                      )}
+              return (
+            <div className="flex flex-col gap-2 border-b border-gray-200 dark:border-slate-800 pb-3 mb-2.5">
+              {/* Zeile 1: Volle Breite für Titel + Ticker + 3-Wege Sparkline-Umschalter */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base sm:text-xl font-black flex items-center gap-2 min-w-0 flex-1">
+                  {!isTreeVisible && (
+                    <button
+                      type="button"
+                      onClick={() => setIsTreeVisible(true)}
+                      className="p-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-blue-50 print-hide shrink-0 cursor-pointer"
+                      title={safeT(t, 'titleShowTree', "Navigationsbaum einblenden")}
+                    >
+                      <Icon name="ChevronRight" size={18} />
+                    </button>
+                  )}
+                  <Icon
+                    name={isCreditCard ? "CreditCard" : (isSecurities ? "TrendingUp" : (adjustedNode.currency === 'USD' ? 'DollarSign' : (adjustedNode.currency === 'EUR' ? 'EuroSign' : 'Wallet')))}
+                    size={19}
+                    className={isCreditCard ? "text-indigo-500 shrink-0" : (isSecurities ? "text-blue-500 shrink-0" : "text-emerald-500 shrink-0")}
+                  />
+                  <span className="truncate" title={adjustedNode.name}>{adjustedNode.name}</span>
+                  {adjustedNode.ticker && (
+                    <span className="text-[10px] font-mono px-2 py-0.5 bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 rounded-md font-bold shrink-0">
+                      {adjustedNode.ticker}
+                    </span>
+                  )}
+                  {adjustedNode.isWatchlist && (
+                    <span className="bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold px-2 py-0.5 rounded shrink-0">
+                      Watchlist
+                    </span>
+                  )}
+                  {adjustedNode.isArchived && (
+                    <span className="bg-yellow-100 text-yellow-800 text-[10px] px-2 py-0.5 rounded shrink-0">
+                      {safeT(t, 'isArchived', 'Archiviert')}
+                    </span>
+                  )}
+                </h2>
 
-                      <span className="bg-blue-50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1.5 tabular-nums">
-                        <span>
-                          {isCreditCard ? safeT(t, 'labelCreditBalance', 'Offener Saldo (Heute):') : safeT(t, 'valueToday', 'Wert (Heute):')}{' '}
-                          {fCur ? fCur(currentVal, baseCurrency) : currentVal}
-                        </span>
-                        {isForeignCurrency && (
-                          <span className="text-[11px] font-normal opacity-75">
-                            ({fCur ? fCur(rawSum, adjustedNode.currency) : rawSum})
-                          </span>
-                        )}
-                      </span>
-
-                      {isCreditCard && (
-                        <div className="flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
-                          <span>{safeT(t, 'propCardLimit', 'Limite')}: {fCur ? fCur(adjustedNode.cardLimit || 5000, adjustedNode.currency || baseCurrency) : `${adjustedNode.cardLimit || 5000} ${adjustedNode.currency || baseCurrency}`}</span>
-                          <span className="opacity-60">•</span>
-                          <span>{safeT(t, 'labelAvailableShort', 'Verfügbar')}: {fCur ? fCur(Math.max(0, (adjustedNode.cardLimit || 5000) - Math.abs(rawSum)), adjustedNode.currency || baseCurrency) : `${Math.max(0, (adjustedNode.cardLimit || 5000) - Math.abs(rawSum)).toFixed(2)} ${adjustedNode.currency || baseCurrency}`}</span>
-                        </div>
-                      )}
-                    </div>
+                {isSecurities && (
+                  <div className="print-hide inline-flex items-center bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[10px] font-bold shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSparklineMode('market')}
+                      className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${sparklineMode === 'market' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                      title={safeT(t, 'titleSparklineMarket', 'Reine Börsenkurs-Performance (ohne Dividenden & Zukäufe)')}
+                    >
+                      {safeT(t, 'sparklineMarketBtn', 'Börse')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSparklineMode('total')}
+                      className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${sparklineMode === 'total' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                      title={safeT(t, 'titleSparklineTotal', 'Absolute Performance inkl. kumulierter Dividenden')}
+                    >
+                      {safeT(t, 'sparklineTotalBtn', 'Absolut (+Div.)')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSparklineMode('both')}
+                      className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${sparklineMode === 'both' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                      title={safeT(t, 'titleSparklineBoth', 'Beide Kurven im Vergleich')}
+                    >
+                      {safeT(t, 'sparklineBothBtn', 'Kombi')}
+                    </button>
                   </div>
-                </div>
+                )}
+              </div>
 
-                {/* Sparklines (Auf Mobilgeräten horizontal scrollbar / kompakt, auf Desktop rechtsbündig) */}
-                <div className="flex flex-col items-end gap-1.5 ml-auto max-w-full">
-                  {isSecurities && (
-                    <div className="print-hide inline-flex items-center bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[10px] font-bold">
-                      <button
-                        type="button"
-                        onClick={() => setSparklineMode('market')}
-                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${sparklineMode === 'market' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
-                        title={safeT(t, 'titleSparklineMarket', 'Reine Börsenkurs-Performance (ohne Dividenden & Zukäufe)')}
-                      >
-                        {safeT(t, 'sparklineMarketBtn', 'Börse (Kurs)')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSparklineMode('total')}
-                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${sparklineMode === 'total' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
-                        title={safeT(t, 'titleSparklineTotal', 'Absolute Performance inkl. kumulierter Dividenden')}
-                      >
-                        {safeT(t, 'sparklineTotalBtn', 'Absolut (+Div.)')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSparklineMode('both')}
-                        className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${sparklineMode === 'both' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
-                        title={safeT(t, 'titleSparklineBoth', 'Beide Kurven im Vergleich (Grün = Absolut +Div., Indigo gestrichelt = Börsenkurs)')}
-                      >
-                        {safeT(t, 'sparklineBothBtn', 'Kombi')}
-                      </button>
+              {/* Zeile 2: Pills & Wertschriften-Kennzahlen links, Sparklines rechts */}
+              <div className="flex flex-wrap justify-between items-center gap-3">
+                <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                  <div className="hidden sm:flex flex-wrap gap-1.5 text-xs items-center">
+                    <span className="bg-gray-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full font-semibold text-slate-700 dark:text-slate-200">
+                      {localizedClassLabel}
+                    </span>
+
+                    {isSecurities && (
+                      <span className="bg-gray-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full font-medium tabular-nums">
+                        {currentShares.toLocaleString('de-CH', { minimumFractionDigits: 0, maximumFractionDigits: 4 })} {safeT(t, 'labelPcs', 'Stk.')}
+                      </span>
+                    )}
+
+                    <span className="bg-blue-50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1.5 tabular-nums">
+                      <span>
+                        {isCreditCard ? safeT(t, 'labelCreditBalance', 'Offener Saldo:') : safeT(t, 'valueToday', 'Wert (Heute):')}{' '}
+                        {safeFCur(currentVal, baseCurrency)}
+                      </span>
+                      {isForeignCurrency && (
+                        <span className="text-[11px] font-normal opacity-75">
+                          ({safeFCur(rawSum, adjustedNode.currency)})
+                        </span>
+                      )}
+                    </span>
+
+                    {isCreditCard && (
+                      <div className="flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
+                        <span>{safeT(t, 'propCardLimit', 'Limite')}: {safeFCur(adjustedNode.cardLimit || 5000, adjustedNode.currency || baseCurrency)}</span>
+                        <span className="opacity-60">•</span>
+                        <span>{safeT(t, 'labelAvailableShort', 'Verfügbar')}: {safeFCur(Math.max(0, (adjustedNode.cardLimit || 5000) - Math.abs(rawSum)), adjustedNode.currency || baseCurrency)}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Wertschriften-Einstandspreis / Break-Even / YoC / G&V Leiste */}
+                  {secKpis && secKpis.avgEntry > 0 && (
+                    <div className="hidden sm:flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300" title={safeT(t, 'titleAvgCost', 'Gewichteter durchschnittlicher Einstandspreis')}>
+                        Ø {safeT(t, 'labelAvgEntry', 'Einstand')}: <strong>{isPrivacyMode ? '••••' : secKpis.avgEntry.toFixed(2)} {adjustedNode.currency}</strong>
+                      </span>
+                      {secKpis.totalDivRaw > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" title={safeT(t, 'titleBreakEven', 'Break-Even-Kurs nach Abzug bisheriger Dividenden')}>
+                          Break-Even: <strong>{isPrivacyMode ? '••••' : secKpis.breakEven.toFixed(2)} {adjustedNode.currency}</strong>
+                        </span>
+                      )}
+                      {secKpis.yocPct !== null && (
+                        <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300" title={safeT(t, 'titleYoC', 'Yield-on-Cost (Dividendenrendite auf Einstandskapital)')}>
+                          YoC: <strong>{secKpis.yocPct.toFixed(2)}%</strong>
+                        </span>
+                      )}
+                      {secKpis.unrealPct !== null && (
+                        <span className={`px-2 py-0.5 rounded-md font-bold ${secKpis.unrealGain >= 0 ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400' : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400'}`}>
+                          {secKpis.unrealGain >= 0 ? '+' : ''}{isPrivacyMode ? '••••' : secKpis.unrealGain.toLocaleString('de-CH', { maximumFractionDigits: 2 })} {adjustedNode.currency} ({secKpis.unrealPct >= 0 ? '+' : ''}{secKpis.unrealPct.toFixed(1)}%)
+                        </span>
+                      )}
                     </div>
                   )}
+                </div>
 
-                  <div className="flex flex-wrap items-end gap-3 sm:gap-5 overflow-visible max-w-full pb-0.5">
+                {/* Sparklines */}
+                <div className="flex flex-col items-end gap-1 ml-auto max-w-full">
+                  <div className="flex flex-wrap items-end gap-3 sm:gap-4 overflow-visible max-w-full pb-0.5">
                     <Sparkline
                       dataSeries={activeSparkSeriesBase}
                       secondarySeries={secondarySparkBase}
@@ -3764,13 +3932,15 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                     <div className="bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/70 rounded-xl p-2">
                       <div className="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400 truncate">{safeT(t, 'valueToday', 'Wert (Heute)')}</div>
                       <div className="text-xs font-black font-mono text-slate-900 dark:text-white truncate mt-0.5 tabular-nums">
-                        {fCur ? fCur(currentVal, baseCurrency) : currentVal}
+                        {safeFCur(currentVal, baseCurrency)}
                       </div>
                     </div>
                   </>
                 )}
               </div>
             </div>
+              );
+            })()}
 
             {isSecurities && (
               <div className="print-hide grid grid-cols-2 sm:flex border-b border-gray-200 dark:border-slate-800 mb-2.5 gap-1 sm:gap-2 shrink-0">
@@ -3806,9 +3976,24 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                   </button>
                 )}
 
-                <button onClick={()=>setModalObj({type:'addBalance', assetId: adjustedNode.id})} className="flex items-center gap-1.5 bg-white border hover:bg-gray-50 px-3 py-1.5 rounded-lg text-xs font-semibold dark:bg-slate-700 dark:border-slate-600 dark:hover:bg-slate-600 transition-colors cursor-pointer">
-                    <Icon name="Calendar" size={13}/> {safeT(t, 'addBalanceBtn', 'Stichtags-Saldo setzen')}
+                <button onClick={()=>setModalObj({type:'addBalance', assetId: adjustedNode.id})} className="flex items-center gap-1.5 bg-white border hover:bg-gray-50 px-2.5 py-1.5 rounded-lg text-xs font-semibold dark:bg-slate-700 dark:border-slate-600 dark:hover:bg-slate-600 transition-colors cursor-pointer" title={safeT(t, 'addBalanceBtn', 'Stichtags-Saldo setzen')}>
+                    <Icon name="Calendar" size={13}/> <span className="hidden md:inline">{safeT(t, 'addBalanceShort', 'Saldo')}</span>
                 </button>
+
+                {(!isSecurities || activeTab === 'transactions') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickAdd({ date: new Date().toISOString().split('T')[0], type: defaultType, subCategory: '', amount: '', comment: '' });
+                      setShowQuickAddRow(prev => !prev);
+                    }}
+                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${showQuickAddRow ? 'bg-amber-100 border-amber-300 text-amber-800 dark:bg-amber-900/40 dark:border-amber-700 dark:text-amber-300' : 'bg-white dark:bg-slate-700 border-gray-200 dark:border-slate-600 text-slate-600 dark:text-slate-200 hover:border-amber-400'}`}
+                    title={safeT(t, 'titleQuickAddRow', 'Schnelle Inline-Buchungszeile ein-/ausblenden')}
+                  >
+                    <Icon name="Zap" size={13} className="text-amber-500" />
+                    <span className="hidden lg:inline">Quick</span>
+                  </button>
+                )}
                 
                 {selectedBookingIds.size > 0 && (
                     <button onClick={() => setModalObj({type:'bulkAction', assetId: adjustedNode.id, selectedIds: Array.from(selectedBookingIds)})} className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-all animate-fade-in cursor-pointer">
@@ -3846,7 +4031,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                               className="flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1.5 rounded-lg text-xs font-semibold dark:bg-indigo-900/30 dark:border-indigo-800 dark:text-indigo-300 transition-colors shadow-xs cursor-pointer"
                               title={safeT(t, 'titleCloudSync', 'Aktuellen Kurs via Alpha Vantage oder EODHD abrufen')}
                           >
-                              <Icon name="Cloud" size={14}/> <span className="hidden md:inline">{safeT(t, 'btnCloudSync', 'Live-Kurs abrufen')}</span>
+                              <Icon name="Cloud" size={14}/> <span className="hidden xl:inline">{safeT(t, 'btnCloudSyncShort', 'Live-Kurs')}</span>
                           </button>
                           
                           <button 
@@ -3901,12 +4086,98 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                               className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 px-2.5 py-1.5 rounded-lg text-xs font-semibold dark:bg-blue-900/30 dark:border-blue-800 dark:text-blue-300 transition-colors shadow-xs cursor-pointer"
                               title={safeT(t, 'titleSyncMarketValues', 'Extrahiert Kurse aus Transaktionen und ergänzt die Kurshistorie.')}
                           >
-                              <Icon name="RefreshCw" size={14}/> <span className="hidden lg:inline">{safeT(t, 'btnSyncMarketValues', 'Lokale Daten synchronisieren')}</span>
+                              <Icon name="RefreshCw" size={14}/> <span className="hidden 2xl:inline">{safeT(t, 'btnSyncShort', 'Sync')}</span>
                           </button>
                       </>
                   )}
                 </div>
               </div>
+
+              {showQuickAddRow && (
+                <div className="print-hide bg-amber-50/70 dark:bg-amber-950/20 border-b border-amber-200 dark:border-amber-800/50 p-2 px-3 flex flex-wrap items-center gap-2 text-xs shrink-0">
+                  <span className="font-black text-[10px] uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                    <Icon name="Zap" size={11} /> Quick-Add
+                  </span>
+                  <input
+                    type="date"
+                    value={quickAdd.date}
+                    onChange={e => setQuickAdd({ ...quickAdd, date: e.target.value })}
+                    className="p-1 px-2 border border-amber-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums"
+                  />
+                  <select
+                    value={quickAdd.type || defaultType}
+                    onChange={e => setQuickAdd({ ...quickAdd, type: e.target.value })}
+                    className="p-1 px-2 border border-amber-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs font-semibold"
+                  >
+                    {(isSecurities ? ['Kauf', 'Verkauf', 'Dividende', 'Gebühr'] : (isCreditCard ? ['Auszahlung', 'Einzahlung', 'Gebühr'] : ['Einzahlung', 'Auszahlung', 'Zinszahlung', 'Gebühr'])).map(opt => (
+                      <option key={opt} value={opt}>{safeT(t, opt, opt)}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder={`${safeT(t, 'amount', 'Betrag')} (${adjustedNode.currency || baseCurrency})`}
+                    value={quickAdd.amount}
+                    onChange={e => setQuickAdd({ ...quickAdd, amount: e.target.value })}
+                    className="w-28 p-1 px-2 border border-amber-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs font-mono tabular-nums"
+                  />
+                  <input
+                    type="text"
+                    placeholder={safeT(t, 'placeholderQuickNote', 'Kategorie / Notiz / #Tag...')}
+                    value={quickAdd.comment}
+                    onChange={e => setQuickAdd({ ...quickAdd, comment: e.target.value })}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && Number(quickAdd.amount) > 0) {
+                        const entry = {
+                          id: generateId(),
+                          date: quickAdd.date || todayStr,
+                          type: quickAdd.type || defaultType,
+                          subCategory: quickAdd.subCategory || (quickAdd.type === 'Dividende' ? 'Ausschüttung' : ''),
+                          amount: Number(quickAdd.amount),
+                          comment: quickAdd.comment || '',
+                          bookingExchangeRate: isForeignCurrency ? (parseRate(adjustedNode.exchangeRate) || 1) : 1,
+                          _timestamp: Date.now()
+                        };
+                        let updatedNode = { ...selectedNode, bookings: [...(selectedNode.bookings || []), entry] };
+                        updatedNode = applyAutoValuation(updatedNode);
+                        const upd = (nodes) => nodes.map(n => n.id === selectedNode.id ? updatedNode : (n.children ? { ...n, children: upd(n.children) } : n));
+                        updateTreeData({ banks: upd(data.banks) });
+                        setSelectedNode(updatedNode);
+                        setQuickAdd({ ...quickAdd, amount: '', comment: '' });
+                        if (showToast) showToast(safeT(t, 'msgBookingSaved', 'Buchung erfasst'), 'success');
+                      }
+                    }}
+                    className="flex-1 min-w-[140px] p-1 px-2 border border-amber-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={!Number(quickAdd.amount)}
+                    onClick={() => {
+                      if (!Number(quickAdd.amount)) return;
+                      const entry = {
+                        id: generateId(),
+                        date: quickAdd.date || todayStr,
+                        type: quickAdd.type || defaultType,
+                        subCategory: quickAdd.subCategory || (quickAdd.type === 'Dividende' ? 'Ausschüttung' : ''),
+                        amount: Number(quickAdd.amount),
+                        comment: quickAdd.comment || '',
+                        bookingExchangeRate: isForeignCurrency ? (parseRate(adjustedNode.exchangeRate) || 1) : 1,
+                        _timestamp: Date.now()
+                      };
+                      let updatedNode = { ...selectedNode, bookings: [...(selectedNode.bookings || []), entry] };
+                      updatedNode = applyAutoValuation(updatedNode);
+                      const upd = (nodes) => nodes.map(n => n.id === selectedNode.id ? updatedNode : (n.children ? { ...n, children: upd(n.children) } : n));
+                      updateTreeData({ banks: upd(data.banks) });
+                      setSelectedNode(updatedNode);
+                      setQuickAdd({ ...quickAdd, amount: '', comment: '' });
+                      if (showToast) showToast(safeT(t, 'msgBookingSaved', 'Buchung erfasst'), 'success');
+                    }}
+                    className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white font-bold text-xs cursor-pointer"
+                  >
+                    + {safeT(t, 'btnSave', 'Speichern')}
+                  </button>
+                </div>
+              )}
 
               {showFilters && (
                 <div className="print-hide bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 p-2.5 flex flex-wrap gap-2.5 items-center text-xs shadow-inner animate-fade-in shrink-0">
@@ -4301,22 +4572,22 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                         <span className="font-bold text-slate-700 dark:text-slate-300 text-[11px] uppercase tracking-wider">{`${monthNames[parseInt(month)-1]} ${year}`}</span>
                                         <div className="flex flex-wrap gap-3 sm:gap-5 text-[11px] tabular-nums">
                                             <span className="text-gray-500">
-                                                <span className="hidden sm:inline">{safeT(t, 'labelStart', 'Start:')} </span>{fCur ? fCur(startBal, adjustedNode.currency) : startBal}
-                                                {isForeignCurrency && <span className="text-[10px] opacity-60 ml-1">(≈ {fCur ? fCur(startBalBase, baseCurrency) : startBalBase})</span>}
+                                                <span className="hidden sm:inline">{safeT(t, 'labelStart', 'Start:')} </span>{safeFCur(startBal, adjustedNode.currency)}
+                                                {isForeignCurrency && <span className="text-[10px] opacity-60 ml-1">(≈ {safeFCur(startBalBase, baseCurrency)})</span>}
                                             </span>
                                             {(!isSecurities || activeTab === 'transactions') && (
                                               <>
-                                                <span className="text-emerald-600 font-medium">
-                                                    <span className="hidden sm:inline">{safeT(t, 'labelIn', 'In:')} </span>+{fCur ? fCur(flowIn, adjustedNode.currency) : flowIn}
+                                                <span className={flowIn > 0 ? 'text-emerald-600 font-medium' : 'text-gray-400 font-normal'}>
+                                                    <span className="hidden sm:inline">{safeT(t, 'labelIn', 'In:')} </span>+{safeFCur(flowIn, adjustedNode.currency)}
                                                 </span>
-                                                <span className="text-rose-600 font-medium">
-                                                    <span className="hidden sm:inline">{safeT(t, 'labelOut', 'Out:')} </span>-{fCur ? fCur(flowOut, adjustedNode.currency) : flowOut}
+                                                <span className={flowOut > 0 ? 'text-rose-600 font-medium' : 'text-gray-400 font-normal'}>
+                                                    <span className="hidden sm:inline">{safeT(t, 'labelOut', 'Out:')} </span>-{safeFCur(flowOut, adjustedNode.currency)}
                                                 </span>
                                               </>
                                             )}
                                             <span className="font-bold text-slate-800 dark:text-slate-200">
-                                                <span className="hidden sm:inline">{safeT(t, 'labelEnd', 'Ende:')} </span>{fCur ? fCur(endBal, adjustedNode.currency) : endBal}
-                                                {isForeignCurrency && <span className="text-[10px] opacity-60 ml-1">(≈ {fCur ? fCur(endBalBase, baseCurrency) : endBalBase})</span>}
+                                                <span className="hidden sm:inline">{safeT(t, 'labelEnd', 'Ende:')} </span>{safeFCur(endBal, adjustedNode.currency)}
+                                                {isForeignCurrency && <span className="text-[10px] opacity-60 ml-1">(≈ {safeFCur(endBalBase, baseCurrency)})</span>}
                                             </span>
                                         </div>
                                     </div>
@@ -4473,7 +4744,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                                     onClick={(e) => { e.stopPropagation(); cancelCommentEditRef.current = false; setTempComment(item.comment || ''); setEditingCommentId(item.id); }}
                                                     title={safeT(t, 'titleClickToEdit', 'Klicken zum Bearbeiten')}
                                                 >
-                                                    {item.comment ? renderSmartTags(item.comment) : <span className="opacity-35 italic inline-flex items-center gap-1"><Icon name="Edit3" size={9}/> {safeT(t, 'labelAddNote', 'Notiz...')}</span>}
+                                                    {item.comment ? renderSmartTags(item.comment) : <span className="opacity-0 group-hover:opacity-60 italic inline-flex items-center gap-1 transition-opacity"><Icon name="Edit3" size={9}/> {safeT(t, 'labelAddNote', 'Notiz...')}</span>}
                                                 </span>
                                             )
                                         )}
@@ -4483,10 +4754,10 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                 <td className={`${pClass} text-right font-bold whitespace-nowrap flex flex-col items-end ${amountColor} tabular-nums text-xs sm:text-sm`}>
                                   {isSecurities && activeTab === 'marketData' ? (
                                     <>
-                                      <span className="tracking-tight">{fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}</span>
+                                      <span className="tracking-tight">{safeFCur(runningTotal, adjustedNode.currency)}</span>
                                       {isForeignCurrency && !isCompactMode && (
                                           <span className="text-[10px] opacity-60 font-medium tracking-wider text-gray-500 tabular-nums">
-                                              ≈ {fCur ? fCur(runningTotalBase, baseCurrency) : runningTotalBase}
+                                              ≈ {safeFCur(runningTotalBase, baseCurrency)}
                                           </span>
                                       )}
                                     </>
@@ -4494,25 +4765,45 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                     <span className="tracking-tight font-mono">{item.splitFrom || 1} : {item.splitTo || 1}</span>
                                   ) : (
                                     <>
-                                      <span className="tracking-tight">{prefix}{fCur ? fCur(displayAmount, adjustedNode.currency) : displayAmount}</span>
+                                      <span className="tracking-tight">{prefix}{safeFCur(displayAmount, adjustedNode.currency)}</span>
                                       {(adjustedNode.currency && adjustedNode.currency !== baseCurrency) && !isCompactMode && (
                                           <span className="text-[10px] opacity-60 font-medium tracking-wider text-gray-500 tabular-nums">
-                                              ≈ {fCur ? fCur(displayAmount * usedRate, baseCurrency) : (displayAmount * usedRate)}
+                                              ≈ {safeFCur(displayAmount * usedRate, baseCurrency)}
                                           </span>
                                       )}
                                     </>
                                   )}
                                 </td>
                                 
-                                <td className={`${pClass} text-center print-hide opacity-60 sm:opacity-0 group-hover:opacity-100 transition-all duration-200`}>
+                                <td className={`${pClass} text-center print-hide opacity-60 sm:opacity-0 group-hover:opacity-100 transition-all duration-200 whitespace-nowrap`}>
                                     {!item._isAutoValuation ? (
-                                      <span 
-                                         className="inline-flex p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 dark:text-gray-500 dark:hover:text-red-400 dark:hover:bg-red-900/30 transition-colors cursor-pointer" 
-                                         onClick={(e) => handleDeleteEntry(item, e)} 
-                                         title={safeT(t, 'btnDelete', 'Löschen')}
-                                      >
-                                         <Icon name="Trash" size={14}/>
-                                      </span>
+                                      <div className="inline-flex items-center gap-0.5">
+                                        {!item._isBal && (
+                                          <span
+                                            className="inline-flex p-1 rounded-md text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:text-gray-500 dark:hover:text-blue-400 dark:hover:bg-blue-900/30 transition-colors cursor-pointer"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              const { id, _timestamp, ...rest } = item;
+                                              setModalObj({
+                                                type: 'addBooking',
+                                                assetId: adjustedNode.id,
+                                                defaultType: item.type,
+                                                prefill: { ...rest, date: todayStr }
+                                              });
+                                            }}
+                                            title={safeT(t, 'btnDuplicateBooking', 'Buchung duplizieren (heutiges Datum)')}
+                                          >
+                                            <Icon name="Copy" size={13}/>
+                                          </span>
+                                        )}
+                                        <span 
+                                           className="inline-flex p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 dark:text-gray-500 dark:hover:text-red-400 dark:hover:bg-red-900/30 transition-colors cursor-pointer" 
+                                           onClick={(e) => handleDeleteEntry(item, e)} 
+                                           title={safeT(t, 'btnDelete', 'Löschen')}
+                                        >
+                                           <Icon name="Trash" size={14}/>
+                                        </span>
+                                      </div>
                                     ) : (
                                       <span className="inline-flex p-1 rounded-md text-gray-300 dark:text-slate-700 cursor-not-allowed" title={safeT(t, 'titleSystemEntry', 'System-Eintrag (wird bei Bereinigung automatisch entfernt)')}>
                                          <Icon name="Lock" size={14}/>
@@ -4536,16 +4827,16 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                         <div className="flex gap-4 sm:gap-6 text-xs tabular-nums">
                             <div className="flex flex-col items-end">
                                 <span className="text-[10px] text-gray-400 uppercase tracking-wider leading-none">{safeT(t, 'labelInflows', 'Eingänge')}</span>
-                                <span className="font-bold text-emerald-600 mt-0.5">+{fCur ? fCur(totalInRaw, adjustedNode.currency) : totalInRaw}</span>
+                                <span className={`font-bold mt-0.5 ${totalInRaw > 0 ? 'text-emerald-600' : 'text-gray-400'}`}>+{safeFCur(totalInRaw, adjustedNode.currency)}</span>
                             </div>
                             <div className="flex flex-col items-end">
                                 <span className="text-[10px] text-gray-400 uppercase tracking-wider leading-none">{safeT(t, 'labelOutflows', 'Ausgänge')}</span>
-                                <span className="font-bold text-rose-600 mt-0.5">-{fCur ? fCur(totalOutRaw, adjustedNode.currency) : totalOutRaw}</span>
+                                <span className={`font-bold mt-0.5 ${totalOutRaw > 0 ? 'text-rose-600' : 'text-gray-400'}`}>-{safeFCur(totalOutRaw, adjustedNode.currency)}</span>
                             </div>
                             <div className="flex flex-col items-end border-l border-gray-200 dark:border-slate-700 pl-4">
                                 <span className="text-[10px] text-gray-400 uppercase tracking-wider leading-none">{safeT(t, 'labelNet', 'Netto')}</span>
                                 <span className={`font-black mt-0.5 ${netFlowVal >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                    {netFlowVal >= 0 ? '+' : ''}{fCur ? fCur(netFlowVal, adjustedNode.currency) : netFlowVal}
+                                    {netFlowVal >= 0 ? '+' : ''}{safeFCur(netFlowVal, adjustedNode.currency)}
                                 </span>
                             </div>
                         </div>
@@ -4590,8 +4881,17 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         setSelectedNode={setSelectedNode}
         setActiveReport={setActiveReport}
         setViewMode={setViewMode}
-        fCur={fCur}
+        fCur={safeFCur}
         onOpenGlobalSearch={() => setIsGlobalSearchOpen(true)}
+        isPrivacyMode={isPrivacyMode}
+        onTogglePrivacy={togglePrivacyMode}
+        onQuickSyncActive={() => {
+          if (selectedNode && selectedNode.type === 'asset' && ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(selectedNode.assetClass)) {
+            syncLivePriceForAsset(applyAutoValuation(selectedNode));
+          } else {
+            navigate('liveEditor', null);
+          }
+        }}
       />
       <GlobalSearchModal
         isOpen={isGlobalSearchOpen}

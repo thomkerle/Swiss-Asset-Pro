@@ -73,6 +73,57 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
     }
   }, [isOpen]);
 
+  const baseCur = data?.settings?.baseCurrency || 'CHF';
+
+  // Auswertung benutzerdefinierter Kurs-Alarme (alertLow / alertHigh) & Fälligkeiten (60 Tage)
+  // WICHTIG: Hook MUSS vor dem Early-Return `if (!isOpen) return null;` stehen!
+  const customAlerts = React.useMemo(() => {
+    if (!isOpen) return [];
+    const alerts = [];
+    const moverById = {};
+    (centerData?.movers || []).forEach(m => { if (m && m.assetId) moverById[m.assetId] = m; });
+    const now = new Date();
+    const walk = (nodes) => {
+      (nodes || []).forEach(n => {
+        if (!n) return;
+        if (n.type === 'asset' && !n.isArchived) {
+          const live = Number(moverById[n.id]?.livePrice || n.price || 0);
+          const low = Number(n.alertLow);
+          const high = Number(n.alertHigh);
+          if (low > 0 && live > 0 && live <= low) {
+            alerts.push({
+              id: `al_low_${n.id}`, assetId: n.id, kind: 'low', name: n.name, ticker: n.ticker || '',
+              msg: `${safeT('alertReachedLow', 'Unter Alarm-Schwelle')}: ${live.toFixed(2)} ≤ ${low.toFixed(2)} ${n.currency || baseCur}`
+            });
+          }
+          if (high > 0 && live > 0 && live >= high) {
+            alerts.push({
+              id: `al_high_${n.id}`, assetId: n.id, kind: 'high', name: n.name, ticker: n.ticker || '',
+              msg: `${safeT('alertReachedHigh', 'Über Alarm-Schwelle')}: ${live.toFixed(2)} ≥ ${high.toFixed(2)} ${n.currency || baseCur}`
+            });
+          }
+          if (n.maturityDate) {
+            const matTime = new Date(n.maturityDate).getTime();
+            if (!isNaN(matTime)) {
+              const diffDays = Math.ceil((matTime - now.getTime()) / (1000 * 60 * 60 * 24));
+              if (diffDays >= -7 && diffDays <= 60) {
+                alerts.push({
+                  id: `al_mat_${n.id}`, assetId: n.id, kind: 'maturity', name: n.name, ticker: '',
+                  msg: diffDays >= 0
+                    ? `${safeT('alertMaturityIn', 'Fälligkeit in')} ${diffDays} ${safeT('treeSyncDaysSuffix', 'Tagen')} (${n.maturityDate})`
+                    : `${safeT('alertMaturityOverdue', 'Fälligkeit überschritten')} (${n.maturityDate})`
+                });
+              }
+            }
+          }
+        }
+        if (n.children) walk(n.children);
+      });
+    };
+    walk(data?.banks || []);
+    return alerts;
+  }, [isOpen, data?.banks, centerData?.movers, baseCur]);
+
   if (!isOpen) return null;
 
   // --- NAHTLOSE HISTORY-NAVIGATION: Exaktes Wiederherstellen des Zustands ---
@@ -155,14 +206,14 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
     }
   };
 
-  const displayedTiles = centerData.movers.filter(m => {
+  const displayedTiles = (centerData?.movers || []).filter(m => {
     if (filterMode === 'ACTION') return m.requiresAction;
     if (filterMode === 'UP') return m.isUp;
     if (filterMode === 'DOWN') return !m.isUp;
     return true;
   });
 
-  const baseCur = data?.settings?.baseCurrency || 'CHF';
+
 
   return (
     <div className="fixed inset-0 z-[120] overflow-hidden">
@@ -271,6 +322,34 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
             {activeTab === 'movers' && (
               <div className="space-y-4">
                 
+                {/* Eigene Kurs-Alarme & Fälligkeiten */}
+                {customAlerts.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                      <Icon name="Bell" size={11} /> {safeT('notifCustomAlertsTitle', 'Eigene Kurs-Alarme & Fälligkeiten')} ({customAlerts.length})
+                    </div>
+                    {customAlerts.map(al => (
+                      <div
+                        key={al.id}
+                        onClick={() => handleSelectAssetById(al.assetId)}
+                        className={`p-2.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-2 text-xs ${
+                          al.kind === 'low'
+                            ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                            : (al.kind === 'high'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                                : 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200')
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold truncate">{al.name} {al.ticker && <span className="font-mono text-[10px] opacity-75">({al.ticker})</span>}</div>
+                          <div className="text-[11px] font-mono">{al.msg}</div>
+                        </div>
+                        <Icon name="ArrowRight" size={12} className="shrink-0 opacity-60" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {/* Filter-Leiste */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1 bg-gray-100 dark:bg-slate-800 p-0.5 rounded-xl text-[10px] font-bold">

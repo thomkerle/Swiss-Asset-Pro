@@ -112,10 +112,11 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
     const [form, setForm] = useState(() => {
         const initRate = modalObj.item?.bookingExchangeRate || (isForeignCurrency ? (targetAssetNode?.exchangeRate || 1) : 1);
         const rNum = parseFloat(String(initRate || 1).replace(',', '.')) || 1;
-        if (modalObj.item) {
-            const it = modalObj.item;
+        if (modalObj.item || modalObj.prefill) {
+            const it = modalObj.item || modalObj.prefill;
             return {
                 ...it,
+                date: modalObj.prefill ? (modalObj.prefill.date || new Date().toISOString().split('T')[0]) : it.date,
                 splitFrom: it.splitFrom ?? 1,
                 splitTo: it.splitTo ?? 2,
                 bookingExchangeRate: initRate,
@@ -123,7 +124,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                 priceBase: it.price !== undefined && it.price !== '' ? (Number(it.price) * rNum).toFixed(4) : '',
                 feesBase: it.fees !== undefined && it.fees !== '' ? (Number(it.fees) * rNum).toFixed(2) : '',
                 taxesBase: it.taxes !== undefined && it.taxes !== '' ? (Number(it.taxes) * rNum).toFixed(2) : '',
-                targetAssetId: it.targetAssetId || ''
+                targetAssetId: modalObj.targetAssetId || it.targetAssetId || ''
             };
         }
         return { 
@@ -152,7 +153,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             splitFrom: 1,
             splitTo: 2,
             bookingExchangeRate: isForeignCurrency ? (targetAssetNode?.exchangeRate || 1) : 1,
-            targetAssetId: '',
+            targetAssetId: modalObj.targetAssetId || '',
             bulkOperation: 'delete',
             ticker: '',
             isin: '',
@@ -398,6 +399,31 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         let newData = {...data};
 
         if (modalObj.type === 'bulkAction') {
+            if (form.bulkOperation === 'exportCsv') {
+                const asset = targetAssetNode;
+                const rows = [...(asset?.bookings || []), ...(asset?.balances || []).map(b => ({ ...b, type: 'SALDO' }))]
+                    .filter(b => modalObj.selectedIds.includes(b.id))
+                    .sort((a, b) => new Date(b.date) - new Date(a.date));
+                const esc = (v) => '"' + String(v ?? '').split('"').join('""') + '"';
+                const header = ['Datum', 'Typ', 'Kategorie', 'Betrag', 'Währung', 'Stücke', 'Kurs', 'FX-Kurs', 'Kommentar'].join(';');
+                const csvLines = [header, ...rows.map(r => [
+                    r.date, r.type, r.subCategory || '', r.amount ?? 0, asset?.currency || baseCurrency,
+                    r.shares ?? '', r.price ?? '', r.bookingExchangeRate ?? 1, r.comment || ''
+                ].map(esc).join(';'))];
+                const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8' });
+                const fname = `${(asset?.name || 'Auswahl').replace(/[^a-zA-Z0-9_-]/g, '_')}_Auswahl.csv`;
+                if (typeof window !== 'undefined' && typeof window.finbundleSaveOrShare === 'function') {
+                    window.finbundleSaveOrShare(blob, fname, 'text/csv');
+                } else {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url; a.download = fname; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+                }
+                if (typeof window !== 'undefined' && window.showToast) window.showToast(`${rows.length} ${safeT(t, 'msgCsvExported', 'Einträge als CSV exportiert')}`, 'success');
+                setModalObj(null);
+                return;
+            }
+
             const updateRecursive = (nodes) => nodes.map(n => {
                 if (n.id === modalObj.assetId) {
                     let copy = {...n};
@@ -408,6 +434,14 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                         if (copy.bookings) copy.bookings = copy.bookings.map(b => modalObj.selectedIds.includes(b.id) ? { ...b, subCategory: form.subCategory } : b);
                     } else if (form.bulkOperation === 'changeComment' && form.comment) {
                         if (copy.bookings) copy.bookings = copy.bookings.map(b => modalObj.selectedIds.includes(b.id) ? { ...b, comment: form.comment } : b);
+                    } else if (form.bulkOperation === 'appendTag' && form.comment) {
+                        const tagClean = form.comment.trim();
+                        if (copy.bookings) copy.bookings = copy.bookings.map(b => {
+                            if (!modalObj.selectedIds.includes(b.id)) return b;
+                            const cur = String(b.comment || '').trim();
+                            if (cur.toLowerCase().includes(tagClean.toLowerCase())) return b;
+                            return { ...b, comment: cur ? `${cur} ${tagClean}` : tagClean };
+                        });
                     } else if (form.bulkOperation === 'changeDate' && form.date) {
                         if (copy.bookings) copy.bookings = copy.bookings.map(b => modalObj.selectedIds.includes(b.id) ? { ...b, date: form.date } : b);
                         if (copy.balances) copy.balances = copy.balances.map(b => modalObj.selectedIds.includes(b.id) ? { ...b, date: form.date } : b);
@@ -712,8 +746,10 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                           >
                               <option value="delete">{safeT(t, 'optBulkDelete', 'Ausgewählte Einträge löschen')}</option>
                               <option value="changeCategory">{safeT(t, 'optBulkCategory', 'Kategorie (Dropdown) ändern')}</option>
-                              <option value="changeComment">{safeT(t, 'optBulkComment', 'Kommentar / Tags in Masse setzen')}</option>
+                              <option value="appendTag">{safeT(t, 'optBulkAppendTag', '#Tag an bestehende Kommentare anhängen')}</option>
+                              <option value="changeComment">{safeT(t, 'optBulkComment', 'Kommentar komplett überschreiben')}</option>
                               <option value="changeDate">{safeT(t, 'optBulkDate', 'Datum für alle ändern')}</option>
+                              <option value="exportCsv">{safeT(t, 'optBulkExportCsv', 'Ausgewählte Buchungen als CSV exportieren')}</option>
                           </select>
                       </div>
 
@@ -727,7 +763,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                           </div>
                       )}
 
-                      {form.bulkOperation === 'changeComment' && (
+                      {(form.bulkOperation === 'changeComment' || form.bulkOperation === 'appendTag') && (
                           <div className="animate-fade-in mt-4">
                               <label className="block font-bold mb-2 text-xs uppercase tracking-wider text-gray-500">{safeT(t, 'labelSetNewComment', 'Neuer Kommentar / Tags')}</label>
                               <input type="text" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-white shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder={safeT(t, 'placeholderTaxExample', `#Steuererklärung${currentYear}`)} value={form.comment || ''} onChange={e => setForm({...form, comment: e.target.value})} />

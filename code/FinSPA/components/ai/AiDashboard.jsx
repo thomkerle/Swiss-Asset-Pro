@@ -92,6 +92,13 @@ const extractCodeFromText = (inputText) => {
 
             if (startIndex !== -1) {
                 code = inputText.substring(startIndex).trim();
+                // Eventuellen abschliessenden Code-Fence entfernen
+                code = code.replace(/\u0060\u0060\u0060\s*$/, '').trim();
+            } else {
+                const openFence = inputText.match(new RegExp("\\u0060\\u0060\\u0060(?:html|xml)?\\s*([\\s\\S]+)$", "i"));
+                if (openFence && openFence[1]) {
+                    code = openFence[1].replace(/\u0060\u0060\u0060\s*$/, '').trim();
+                }
             }
         }
 
@@ -433,10 +440,10 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
         // 3. Aktuelle Google Gemini Modelle (Stand Ende 2026 / 2027-ready)
         if (keys.gemini) {
             [
+                { id: 'gemini-3.8-flash', name: `Gemini 3.8 Flash ${tCloud}` },
                 { id: 'gemini-helium', name: `Gemini Helium ${tCloud}` },
                 { id: 'gemini-4-hydrogen', name: `Gemini 4 Hydrogen ${tCloud}` },
                 { id: 'gemini-4-neon', name: `Gemini 4 Neon ${tCloud}` },
-                { id: 'gemini-3.8-flash', name: `Gemini 3.8 Flash ${tCloud}` },
                 { id: 'gemini-3.5-flash-lite', name: `Gemini 3.5 Flash-Lite ${tCloud}` }
             ].forEach(gm => modelMap.set(gm.id, { ...gm, provider: 'gemini' }));
         }
@@ -500,7 +507,13 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
     const [prompt, setPrompt] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [chatHistory, setChatHistory] = useState(data?.aiContext?.history || []);
-    const [selectedModel, setSelectedModel] = useState(() => availableModels[0]?.id || 'qwen3-coder:30b');
+    const [selectedModel, setSelectedModel] = useState(() => {
+        try {
+            const saved = localStorage.getItem('finbundle_copilot_model');
+            if (saved && availableModels.some(m => m.id === saved)) return saved;
+        } catch (e) {}
+        return availableModels[0]?.id || 'qwen3-coder:30b';
+    });
     const [expandedWidgetIdx, setExpandedWidgetIdx] = useState(null);
 
     useEffect(() => {
@@ -508,6 +521,12 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
             setSelectedModel(availableModels[0].id);
         }
     }, [availableModels, selectedModel]);
+
+    useEffect(() => {
+        try {
+            if (selectedModel) localStorage.setItem('finbundle_copilot_model', selectedModel);
+        } catch (e) {}
+    }, [selectedModel]);
 
     // Sidebar State mit Tabs
     const [showSidebar, setShowSidebar] = useState(false);
@@ -703,10 +722,13 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
             let textContent = '';
             let returnedModel = selectedModel;
 
-            const mappedHistory = newHistory.slice(-4).map(h => ({
-                role: h.role === 'user' ? 'user' : 'assistant',
-                content: sanitizeOutboundText(h.content || h.htmlWidget || h.text || '', data?.banks || [], data?.settings || {})
-            }));
+            const mappedHistory = newHistory
+                .filter(h => !h.isError && (h.role === 'user' || h.htmlWidget))
+                .slice(-4)
+                .map(h => ({
+                    role: h.role === 'user' ? 'user' : 'assistant',
+                    content: sanitizeOutboundText(h.content || h.htmlWidget || h.text || '', data?.banks || [], data?.settings || {})
+                }));
 
             if (isOpenAI(selectedModel)) {
                 const openaiBody = {
@@ -766,24 +788,47 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                     parts: [{ text: h.content }]
                 }));
 
-                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKeys.gemini}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        system_instruction: { parts: [{ text: systemPrompt }] },
-                        contents: geminiMessages,
-                        generationConfig: {
-                            thinkingConfig: { thinkingLevel: geminiThinkingLevel }
-                        }
-                    })
+                const callGemini = async (genCfg) => {
+                    return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKeys.gemini}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            system_instruction: { parts: [{ text: systemPrompt }] },
+                            contents: geminiMessages,
+                            generationConfig: genCfg
+                        })
+                    });
+                };
+
+                // Genug Output-Tokens für Reasoning-Modelle (z.B. Gemini 4 Hydrogen/Helium), damit Thinking + HTML nicht abgeschnitten werden
+                let response = await callGemini({
+                    maxOutputTokens: 65536,
+                    thinkingConfig: { thinkingLevel: geminiThinkingLevel }
                 });
+
+                // Falls ein Modell thinkingLevel oder 65536 nicht akzeptiert (HTTP 400), automatisch mit Basis-Config wiederholen
+                if (response.status === 400) {
+                    response = await callGemini({ maxOutputTokens: 16384 });
+                }
+
                 if (!response.ok) {
                     const errData = await response.json().catch(() => ({}));
                     throw new Error(`Google Gemini API: ${errData.error?.message || response.statusText}`);
                 }
                 const result = await response.json();
-                const parts = result.candidates?.[0]?.content?.parts || [];
-                textContent = parts.filter(p => !p.thought && p.text).map(p => p.text).join('\n') || parts.map(p => p.text || '').join('\n');
+                const candidate = result.candidates?.[0];
+                const finishReason = candidate?.finishReason || result.promptFeedback?.blockReason || '';
+                const parts = candidate?.content?.parts || [];
+                // Nur echte Antwort-Teile (keine internen Reasoning-Gedanken) übernehmen
+                const answerParts = parts.filter(p => !p.thought && typeof p.text === 'string' && p.text.trim());
+                textContent = answerParts.map(p => p.text).join('\n');
+
+                if (!textContent.trim() && finishReason) {
+                    const hint = finishReason === 'MAX_TOKENS'
+                        ? ' (Token-Limit beim internen Reasoning erreicht – bitte Denkaufwand auf LOW setzen oder Gemini 3.8 Flash verwenden.)'
+                        : '';
+                    throw new Error(`Google Gemini API (${selectedModel}): Leere Antwort – Status: ${finishReason}${hint}`);
+                }
                 returnedModel = `${selectedModel} (${geminiThinkingLevel})`;
 
             } else {
@@ -812,6 +857,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                 const fallbackMsg = {
                     role: 'assistant',
                     text: textContent.trim() || safeT(t, 'aiErrorNoHtml', 'Konnte keinen gültigen HTML/JS Code aus der Antwort extrahieren.'),
+                    isError: !textContent.trim(),
                     userPrompt: userMessage.content,
                     modelUsed: returnedModel,
                     timestamp: new Date().toISOString()

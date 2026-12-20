@@ -10,7 +10,8 @@ const {
   generateId = () => Math.random().toString(36).substr(2, 9),
   defaultBookingCategories = {},
   initialData = { settings: { assetClasses: [] } },
-  getAssetRawValueAtDate = () => 0
+  getAssetRawValueAtDate = () => 0,
+  getAssetValueAtDate = () => 0
 } = DataEngine;
 
 const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, updateTreeData, syncExchangeRates, t }) => {
@@ -36,7 +37,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
 
   if (activeReport || !selectedNode) {
       return (
-<div className="print-hide w-80 xl:border-l border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/50 p-3 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar shrink-0 shadow-inner h-full">
+<div className="print-hide w-80 xl:border-l border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/50 p-3 pr-7 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar shrink-0 shadow-inner h-full">
               {safeT('propEditorInactive', 'Eigenschaften inaktiv.')}
           </div>
       );
@@ -644,11 +645,19 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                 </span>
               </label>
 
-              <label className={`col-span-2 flex items-center gap-2 p-1.5 px-2 border rounded-lg cursor-pointer shadow-xs transition-colors ${selectedNode.isPinned ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700' : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-amber-400'}`}>
+              <label className={`flex items-center gap-1.5 p-1.5 px-2 border rounded-lg cursor-pointer shadow-xs transition-colors ${selectedNode.isPinned ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700' : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-amber-400'}`}>
                 <input type="checkbox" checked={selectedNode.isPinned || false} onChange={e => handlePropChange('isPinned', e.target.checked)} className="w-3.5 h-3.5 text-amber-500 rounded focus:ring-amber-500 shrink-0" /> 
-                <span className="text-[11px] font-semibold leading-tight text-gray-900 dark:text-gray-200 flex items-center gap-1.5 truncate">
+                <span className="text-[11px] font-semibold leading-tight text-gray-900 dark:text-gray-200 flex items-center gap-1 truncate">
                     <Icon name="Bookmark" size={11} className="text-amber-500 shrink-0"/>
-                    <span className="truncate">{safeT('propPinQuickAccess', 'Im Menübaum links anpinnen (Schnellzugriff)')}</span>
+                    <span className="truncate">{safeT('propPinShort', 'Anpinnen')}</span>
+                </span>
+              </label>
+
+              <label className={`flex items-center gap-1.5 p-1.5 px-2 border rounded-lg cursor-pointer shadow-xs transition-colors ${selectedNode.isWatchlist ? 'bg-indigo-50/80 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700' : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-indigo-400'}`} title={safeT('propWatchlistTitle', 'Nur beobachten (zählt nicht zum Gesamtvermögen)')}>
+                <input type="checkbox" checked={selectedNode.isWatchlist || false} onChange={e => handlePropChange('isWatchlist', e.target.checked)} className="w-3.5 h-3.5 text-indigo-600 rounded focus:ring-indigo-500 shrink-0" /> 
+                <span className="text-[11px] font-semibold leading-tight text-gray-900 dark:text-gray-200 flex items-center gap-1 truncate">
+                    <Icon name="Activity" size={11} className="text-indigo-500 shrink-0"/>
+                    <span className="truncate">{safeT('propWatchlist', 'Watchlist')}</span>
                 </span>
               </label>
             </div>
@@ -779,48 +788,295 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                      <label className="text-[10px] text-yellow-800 dark:text-yellow-600/80 font-bold mb-0.5 block uppercase leading-tight truncate" title={safeT('propCurrentPrice', 'Aktueller Preis')}>
                          {safeT('propCurrentPrice', 'Aktueller Preis')}
                      </label>
-                     <div className="w-full p-1.5 px-2 border border-yellow-200/60 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-mono shadow-inner select-all tabular-nums truncate">
-                         {actualPrice.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
+                     <div className="w-full p-1.5 px-2 border border-yellow-200/60 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-mono shadow-inner select-all tabular-nums truncate flex items-center justify-between gap-1">
+                         <span className="truncate">{actualPrice.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</span>
+                         <span className="text-[9px] font-bold text-gray-400 shrink-0">{selectedNode.currency || 'CHF'}</span>
                      </div>
                    </div>
                  </div>
               </div>
             )}
             
-            {(selectedNode.assetClass === 'fund' || selectedNode.assetClass === 'stock' || selectedNode.assetClass === 'managed_fund') && (
+            {(selectedNode.assetClass === 'fund' || selectedNode.assetClass === 'stock' || selectedNode.assetClass === 'managed_fund') && (() => {
+              const parsedMonths = new Set(
+                String(selectedNode.payoutMonths || '')
+                  .split(/[^0-9]+/)
+                  .map(x => parseInt(x, 10))
+                  .filter(m => m >= 1 && m <= 12)
+              );
+              const toggleMonth = (m) => {
+                const next = new Set(parsedMonths);
+                if (next.has(m)) next.delete(m); else next.add(m);
+                const sorted = Array.from(next).sort((a, b) => a - b);
+                handlePropChange('payoutMonths', sorted.join(','));
+              };
+              const calcFromHistory12M = () => {
+                const cutoff = new Date();
+                cutoff.setFullYear(cutoff.getFullYear() - 1);
+                const cutoffStr = cutoff.toISOString().split('T')[0];
+                const divs = (selectedNode.bookings || []).filter(b => b.type === 'Dividende' && b.date >= cutoffStr);
+                if (divs.length === 0) {
+                  if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgNoDivHistory12M', 'Keine Dividendenbuchungen in den letzten 12 Monaten gefunden.'), 'warning');
+                  return;
+                }
+                const divSum = divs.reduce((s, b) => s + Number(b.amount || 0), 0);
+                const curValRaw = actualShares > 0 && actualPrice > 0 ? actualShares * actualPrice : Math.abs(getAssetRawValueAtDate(selectedNode, todayStr));
+                const monthsSet = new Set(divs.map(b => parseInt(String(b.date || '').split('-')[1], 10)).filter(m => m >= 1 && m <= 12));
+                const updates = {};
+                if (curValRaw > 0 && divSum > 0) updates.forwardYield = Number(((divSum / curValRaw) * 100).toFixed(2));
+                if (monthsSet.size > 0) updates.payoutMonths = Array.from(monthsSet).sort((a, b) => a - b).join(',');
+                handlePropChange(updates);
+                if (typeof window !== 'undefined' && window.showToast) {
+                  window.showToast(`${safeT('msgDivAutoCalculated', 'Aus 12M-Historie berechnet')}: ${updates.forwardYield ?? '-'}% (${monthsSet.size}M)`, 'success');
+                }
+              };
+              const monthLabels = ['J','F','M','A','M','J','J','A','S','O','N','D'];
+              const taxPresets = [
+                { label: 'CH 35%', val: 35 },
+                { label: 'US 15%', val: 15 },
+                { label: 'US 30%', val: 30 },
+                { label: 'DE 26.4%', val: 26.375 },
+                { label: 'IE 0%', val: 0 }
+              ];
+              return (
               <div className="bg-blue-50 dark:bg-slate-800/50 border border-blue-200 dark:border-slate-600 p-2.5 rounded-xl space-y-2 relative overflow-hidden">
                  <div className="absolute top-0 left-0 w-1 h-full bg-blue-400"></div>
-                 <h4 className="font-bold text-[10px] text-blue-800 dark:text-blue-500 uppercase tracking-wider flex items-center gap-1.5">
-                     <Icon name="Calendar" size={12}/> {safeT('propForwardYield', 'Dividenden Prognose')}
-                 </h4>
+                 <div className="flex items-center justify-between gap-1">
+                   <h4 className="font-bold text-[10px] text-blue-800 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1.5">
+                       <Icon name="Calendar" size={12}/> {safeT('propForwardYield', 'Dividenden Prognose')}
+                   </h4>
+                   <button
+                     type="button"
+                     onClick={calcFromHistory12M}
+                     className="px-1.5 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[9px] font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+                     title={safeT('titleCalcDivFrom12M', 'Rendite & Zahlmonate automatisch aus den Dividenden der letzten 12 Monate berechnen')}
+                   >
+                     <Icon name="Sparkles" size={9} /> 12M Auto
+                   </button>
+                 </div>
                  
-                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
+                 <div className="grid grid-cols-2 gap-2 items-end">
                    <div className="flex flex-col justify-end h-full min-w-0">
                      <label className="text-[10px] text-blue-800 dark:text-blue-400 font-bold mb-0.5 block uppercase leading-tight truncate">
-                         {safeT('propExpectedYield', 'Erw. Rendite (%)')}
+                         {safeT('propExpectedYield', 'Erw. Rendite')}
                      </label>
-                     <input type="number" step="any" placeholder={safeT('placeholderEgYield', 'z.B. 3.5')} className="w-full p-1.5 px-2 border border-blue-300/60 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 shadow-xs text-xs tabular-nums" value={selectedNode.forwardYield ?? ''} onChange={e => handlePropChange('forwardYield', e.target.value)} />
+                     <div className="relative">
+                       <input type="number" step="any" placeholder={safeT('placeholderEgYield', '3.5')} className="w-full p-1.5 pl-2 pr-6 border border-blue-300/60 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 shadow-xs text-xs tabular-nums" value={selectedNode.forwardYield ?? ''} onChange={e => handlePropChange('forwardYield', e.target.value)} />
+                       <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400 pointer-events-none">%</span>
+                     </div>
                    </div>
                    
                    <div className="flex flex-col justify-end h-full min-w-0" title={safeT('titleTaxDeduction', 'Temporärer Steuerabzug am Zahltag (z.B. 35% Verrechnungssteuer, 30% US-Abzug)')}>
                       <label className="text-[10px] text-blue-800 dark:text-blue-400 font-bold mb-0.5 block uppercase leading-tight truncate">
-                          {safeT('propTotalTaxes', 'Steuer-Total (%)')}
+                          {safeT('propTotalTaxes', 'Steuer-Total')}
                       </label>
-                      <input type="number" step="any" placeholder={safeT('placeholderEgTaxes', 'z.B. 35')} className="w-full p-1.5 px-2 border border-blue-300/60 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 shadow-xs text-xs tabular-nums" value={selectedNode.totalTaxes ?? ''} onChange={e => handlePropChange('totalTaxes', e.target.value)} />
+                      <div className="relative">
+                        <input type="number" step="any" placeholder={safeT('placeholderEgTaxes', '35')} className="w-full p-1.5 pl-2 pr-6 border border-blue-300/60 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 shadow-xs text-xs tabular-nums" value={selectedNode.totalTaxes ?? ''} onChange={e => handlePropChange('totalTaxes', e.target.value)} />
+                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400 pointer-events-none">%</span>
+                      </div>
                    </div>
 
-                   <div className="flex flex-col justify-end h-full col-span-2">
-                     <label className="text-[10px] text-blue-800 dark:text-blue-400 font-bold mb-0.5 block uppercase leading-tight truncate">
-                         {safeT('propPayoutMonths', 'Zahlmonate (1-12)')}
-                     </label>
-                     <input type="text" placeholder={safeT('placeholderEgMonths', 'z.B. 3,6,9,12')} className="w-full p-1.5 px-2 border border-blue-300/60 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 shadow-xs text-xs" value={selectedNode.payoutMonths ?? ''} onChange={e => handlePropChange('payoutMonths', e.target.value)} />
+                   {/* Steuer-Presets */}
+                   <div className="col-span-2 flex flex-wrap gap-1">
+                     {taxPresets.map(tp => (
+                       <button
+                         key={tp.label}
+                         type="button"
+                         onClick={() => handlePropChange('totalTaxes', tp.val)}
+                         className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-colors cursor-pointer ${Number(selectedNode.totalTaxes) === tp.val ? 'bg-blue-600 text-white border-blue-600' : 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-slate-700 hover:border-blue-400'}`}
+                       >
+                         {tp.label}
+                       </button>
+                     ))}
+                   </div>
+
+                   {/* 12 Anklickbare Monats-Pills + Schnellwahl */}
+                   <div className="flex flex-col justify-end h-full col-span-2 space-y-1">
+                     <div className="flex items-center justify-between gap-1">
+                       <label className="text-[10px] text-blue-800 dark:text-blue-400 font-bold uppercase leading-tight truncate">
+                           {safeT('propPayoutMonths', 'Zahlmonate')}
+                       </label>
+                       <div className="flex gap-1">
+                         {[
+                           { l: 'Mtl', v: '1,2,3,4,5,6,7,8,9,10,11,12' },
+                           { l: 'Qtl', v: '3,6,9,12' },
+                           { l: 'Hj', v: '6,12' },
+                           { l: 'Jrl', v: '5' }
+                         ].map(pr => (
+                           <button
+                             key={pr.l}
+                             type="button"
+                             onClick={() => handlePropChange('payoutMonths', pr.v)}
+                             className="px-1.5 py-0.2 rounded bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-[9px] font-bold text-blue-600 dark:text-blue-300 hover:bg-blue-100 cursor-pointer"
+                           >
+                             {pr.l}
+                           </button>
+                         ))}
+                       </div>
+                     </div>
+                     <div className="grid grid-cols-6 gap-1">
+                       {monthLabels.map((lbl, idx) => {
+                         const mNum = idx + 1;
+                         const active = parsedMonths.has(mNum);
+                         return (
+                           <button
+                             key={mNum}
+                             type="button"
+                             onClick={() => toggleMonth(mNum)}
+                             className={`py-1 rounded text-[10px] font-bold font-mono transition-colors cursor-pointer border ${
+                               active
+                                 ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                 : 'bg-white dark:bg-slate-900 text-gray-500 dark:text-gray-400 border-blue-200/70 dark:border-slate-700 hover:border-blue-400'
+                             }`}
+                             title={`${safeT('month' + String(mNum).padStart(2, '0'), 'Monat ' + mNum)}`}
+                           >
+                             {mNum}·{lbl}
+                           </button>
+                         );
+                       })}
+                     </div>
                    </div>
                  </div>
                  <div className="text-[9px] text-blue-600/70 dark:text-blue-400/70 leading-tight">
-                    {safeT('descTaxesNotice', 'Eingabe der Gesamtkosten (Quell- + Verrechnungssteuer) zur Netto-Prognose.')}
+                    {safeT('descTaxesNotice', 'Quell- + Verrechnungssteuer zur Netto-Prognose.')}
                  </div>
               </div>
+              );
+            })()}
+
+            {/* KLASSENSPEZIFISCHE ZUSATZFELDER (TER, IBAN, ZINS & FÄLLIGKEIT) */}
+            {['fund', 'managed_fund', 'pension_fund', 'pension_3a_fund', 'pension_3a_managed'].includes(selectedNode.assetClass) && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">TER (p.a.)</label>
+                  <div className="relative">
+                    <input type="number" step="0.01" placeholder="0.22" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.ter ?? ''} onChange={e => handlePropChange('ter', e.target.value)} />
+                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400">%</span>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">{safeT('propTargetWeight', 'Zielgewicht')}</label>
+                  <div className="relative">
+                    <input type="number" step="0.5" min="0" max="100" placeholder="5.0" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.targetWeight ?? ''} onChange={e => handlePropChange('targetWeight', e.target.value)} />
+                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400">%</span>
+                  </div>
+                </div>
+              </div>
             )}
+
+            {['stock', 'crypto'].includes(selectedNode.assetClass) && (
+              <div>
+                <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">{safeT('propTargetWeight', 'Zielgewicht am Portfolio')}</label>
+                <div className="relative">
+                  <input type="number" step="0.5" min="0" max="100" placeholder="5.0" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.targetWeight ?? ''} onChange={e => handlePropChange('targetWeight', e.target.value)} />
+                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400">%</span>
+                </div>
+              </div>
+            )}
+
+            {/* REBALANCING-HINWEIS WENN ZIELGEWICHT GESETZT */}
+            {Number(selectedNode.targetWeight) > 0 && (() => {
+              const allActive = getAllAssets(data?.banks || []).filter(a => !a.isArchived && !a.isWatchlist);
+              const baseCur = data?.settings?.baseCurrency || 'CHF';
+              const totalW = allActive.reduce((s, a) => {
+                const v = getAssetValueAtDate(a, todayStr, allActive, baseCur);
+                return s + (v > 0 ? v : 0);
+              }, 0);
+              const thisW = getAssetValueAtDate(selectedNode, todayStr, allActive, baseCur);
+              const curPct = totalW > 0 ? (thisW / totalW) * 100 : 0;
+              const targetVal = totalW * (Number(selectedNode.targetWeight) / 100);
+              const diffVal = targetVal - thisW;
+              const fx = parseFloat(String(selectedNode.exchangeRate || 1).replace(',', '.')) || 1;
+              const priceInBase = actualPrice * (selectedNode.currency && selectedNode.currency !== baseCur ? fx : 1);
+              const diffShares = priceInBase > 0 ? (diffVal / priceInBase) : null;
+              return (
+                <div className={`p-2 rounded-xl border text-[10px] space-y-0.5 ${Math.abs(curPct - Number(selectedNode.targetWeight)) <= 1 ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800/80 border-gray-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'}`}>
+                  <div className="flex justify-between font-bold">
+                    <span>{safeT('propRebalancing', 'Rebalancing')}: {curPct.toFixed(1)}% / {Number(selectedNode.targetWeight).toFixed(1)}%</span>
+                    <span className={`font-mono ${diffVal >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                      {diffVal >= 0 ? '+' : ''}{diffVal.toLocaleString('de-CH', { maximumFractionDigits: 0 })} {baseCur}
+                    </span>
+                  </div>
+                  {diffShares !== null && Math.abs(diffShares) >= 0.05 && (
+                    <div className="text-[9px] font-mono opacity-80">
+                      ≈ {diffShares >= 0 ? '+' : ''}{diffShares.toFixed(1)} {safeT('labelPcs', 'Stk.')} {diffShares >= 0 ? safeT('rebalBuy', 'zukaufen') : safeT('rebalReduce', 'reduzieren')}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* KURS-ALARME FÜR WERTSCHRIFTEN */}
+            {['fund', 'stock', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(selectedNode.assetClass) && (
+              <div className="bg-amber-50/60 dark:bg-slate-800/50 border border-amber-200 dark:border-slate-700 p-2.5 rounded-xl space-y-1.5 relative overflow-hidden">
+                <div className="absolute top-0 left-0 w-1 h-full bg-amber-400"></div>
+                <h4 className="font-bold text-[10px] text-amber-800 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <Icon name="Bell" size={11} /> {safeT('propPriceAlerts', 'Kurs-Alarme')} ({selectedNode.currency || 'CHF'})
+                </h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">{safeT('propAlertLow', 'Alarm unter')}</label>
+                    <input type="number" step="any" placeholder="min." className="w-full p-1 px-2 border border-amber-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" value={selectedNode.alertLow ?? ''} onChange={e => handlePropChange('alertLow', e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">{safeT('propAlertHigh', 'Alarm über')}</label>
+                    <input type="number" step="any" placeholder="max." className="w-full p-1 px-2 border border-amber-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" value={selectedNode.alertHigh ?? ''} onChange={e => handlePropChange('alertHigh', e.target.value)} />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* IBAN MIT KOPIER-BUTTON FÜR BANKKONTEN */}
+            {['cash', 'pension_cash', 'pension_3a_cash'].includes(selectedNode.assetClass || 'cash') && (
+              <div>
+                <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">IBAN / {safeT('propAccountNo', 'Konto-Nr.')}</label>
+                <div className="relative">
+                  <input type="text" placeholder="CH93 0076 2011 6238 5295 7" className="w-full p-1.5 pl-2 pr-7 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs font-mono uppercase" value={selectedNode.iban || ''} onChange={e => handlePropChange('iban', e.target.value.toUpperCase())} />
+                  {selectedNode.iban && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(selectedNode.iban);
+                        if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgCopied', 'IBAN kopiert'), 'success');
+                      }}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-500 p-0.5 cursor-pointer"
+                      title={safeT('btnCopy', 'Kopieren')}
+                    >
+                      <Icon name="Copy" size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ZINSSATZ & FÄLLIGKEIT FÜR HYPOTHEKEN / FESTGELD / KONTEN */}
+            {['mortgage', 'cash', 'pension_cash', 'pension_3a_cash'].includes(selectedNode.assetClass || 'cash') && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">{safeT('propInterestRate', 'Zinssatz')}</label>
+                  <div className="relative">
+                    <input type="number" step="0.01" placeholder="1.45" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.interestRate ?? ''} onChange={e => handlePropChange('interestRate', e.target.value)} />
+                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400">%</span>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">{safeT('propMaturityDate', 'Fälligkeit')}</label>
+                  <input type="date" className="w-full p-1.5 px-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-[11px] tabular-nums" value={selectedNode.maturityDate || ''} onChange={e => handlePropChange('maturityDate', e.target.value)} />
+                </div>
+              </div>
+            )}
+
+            {/* FREIE ASSET-TAGS (#Monatszahler, #REIT, #Kern) */}
+            <div>
+              <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">{safeT('propAssetTags', 'Asset-Tags (für Filter & Copilot)')}</label>
+              <input
+                type="text"
+                placeholder="#Monatszahler #REIT #Kern"
+                className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs"
+                value={selectedNode.tags || ''}
+                onChange={e => handlePropChange('tags', e.target.value)}
+              />
+            </div>
           </>
       );
   };
@@ -835,7 +1091,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
         .custom-tree-scrollbar::-webkit-scrollbar-thumb:hover { background-color: rgba(107, 114, 128, 0.6); }
       `}</style>
       
-<div className="print-hide w-80 xl:border-l border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/50 p-3 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar shrink-0 shadow-inner h-full">
+<div className="print-hide w-80 xl:border-l border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/50 p-3 pr-7 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar shrink-0 shadow-inner h-full">
         <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-700 pb-2 shrink-0">
             <div className="flex items-center gap-1.5 min-w-0 pr-2">
                 <Icon name={selectedNode.selectedBooking ? "Edit" : "Settings"} size={13} className="text-gray-500 shrink-0" />
