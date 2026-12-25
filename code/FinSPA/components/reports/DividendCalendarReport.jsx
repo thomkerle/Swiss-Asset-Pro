@@ -44,7 +44,7 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
   const currentYear = new Date().getFullYear();
 
   const [activeTab, setActiveTab] = useState('calendar');
-  // RC6 (2027-fähig): Rollierende 12 Monate oder gezieltes Kalenderjahr (z. B. 2026 / 2027 / 2028)
+  // RC8 (2027-fähig): Rollierende 12 Monate oder gezieltes Kalenderjahr (z. B. 2026 / 2027 / 2028)
   const [calendarYearMode, setCalendarYearMode] = useState('rolling');
 
   const yieldAssets = useMemo(() => {

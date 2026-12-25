@@ -92,7 +92,7 @@ class FinBundleWriteEngine {
 
   /**
    * Bucht eine Einzeltransaktion mit Valuta, Kategorie, Buchungstext und automatischer
-   * Umrechnung zwischen App-Basiswährung und Fremdwährung (RC6)
+   * Umrechnung zwischen App-Basiswährung und Fremdwährung (RC8)
    */
   bookTransaction({ bankName, assetIdOrName, amount, type = 'Auszahlung', category = 'Sonstiges', comment = '', date, inputCurrency = null, shares = undefined, price = undefined, exchangeRate = null }) {
     const asset = this.findAssetByNameOrId(assetIdOrName, bankName);
@@ -160,7 +160,7 @@ class FinBundleWriteEngine {
   }
 
   /**
-   * RC6: Verbucht einen Aktiensplit (Alt : Neu) auf einem Wertpapier
+   * RC8: Verbucht einen Aktiensplit (Alt : Neu) auf einem Wertpapier
    */
   bookStockSplit({ bankName, assetIdOrName, splitFrom = 1, splitTo = 2, date, comment = '' }) {
     const asset = this.findAssetByNameOrId(assetIdOrName, bankName);

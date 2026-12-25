@@ -1,4 +1,4 @@
-// ApiSyncEngine.jsx (RC6: Dual-FX-Helper & Corporate Splits Support)
+// ApiSyncEngine.jsx (RC8: Dual-FX-Helper & Corporate Splits Support)
 const getLocalTodayStr = () => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -216,7 +216,7 @@ const ApiSyncEngine = {
         return null;
     },
 
-    // --- RC6: Bidirektionaler FX-Kursabruf (Fremdwährung <-> App-Währung) ---
+    // --- RC8: Bidirektionaler FX-Kursabruf (Fremdwährung <-> App-Währung) ---
     fetchFxRate: async ({ fromCurrency, toCurrency, date = null }) => {
         if (!fromCurrency || !toCurrency || fromCurrency === toCurrency) return 1;
         const todayStr = getLocalTodayStr();
@@ -241,7 +241,7 @@ const ApiSyncEngine = {
         return null;
     },
 
-    // --- RC6: Historische Aktiensplits über EODHD abrufen ---
+    // --- RC8: Historische Aktiensplits über EODHD abrufen ---
     fetchSplits: async ({ ticker, finKeys, fromDate = '2000-01-01' }) => {
         if (!ticker || !finKeys?.eodhd) return [];
         const url = `https://eodhd.com/api/splits/${encodeURIComponent(ticker)}?from=${encodeURIComponent(fromDate)}&api_token=${finKeys.eodhd}&fmt=json`;

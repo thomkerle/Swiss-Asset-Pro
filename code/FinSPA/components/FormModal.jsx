@@ -5,6 +5,8 @@ const getRequire = () => { try { return require; } catch (e) { return () => ({})
 const safeRequire = getRequire();
 
 const Icon = safeRequire('./Icons.jsx') || (({name}) => <span>[{name}]</span>);
+const AssetLogo = safeRequire('./AssetLogo.jsx') || (typeof window !== 'undefined' && window.AssetLogo) || null;
+const LogoService = safeRequire('../api/LogoService.js') || safeRequire('../../api/LogoService.js') || (typeof window !== 'undefined' && window.LogoService) || null;
 const DataEngine = safeRequire('../data/DataEngine.jsx') || {};
 const { 
   generateId = () => Math.random().toString(36).substr(2, 9),
@@ -110,13 +112,21 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
     };
 
     const [form, setForm] = useState(() => {
-        const initRate = modalObj.item?.bookingExchangeRate || (isForeignCurrency ? (targetAssetNode?.exchangeRate || 1) : 1);
+        const initRate = modalObj.item?.bookingExchangeRate || modalObj.prefill?.bookingExchangeRate || (isForeignCurrency ? (targetAssetNode?.exchangeRate || 1) : 1);
         const rNum = parseFloat(String(initRate || 1).replace(',', '.')) || 1;
         if (modalObj.item || modalObj.prefill) {
             const it = modalObj.item || modalObj.prefill;
             return {
                 ...it,
+                type: it.type || initialDefaultType,
                 date: modalObj.prefill ? (modalObj.prefill.date || new Date().toISOString().split('T')[0]) : it.date,
+                subCategory: it.subCategory ?? '',
+                comment: it.comment ?? '',
+                shares: it.shares ?? '',
+                price: it.price ?? '',
+                fees: it.fees ?? '',
+                taxes: it.taxes ?? '',
+                amount: it.amount ?? '',
                 splitFrom: it.splitFrom ?? 1,
                 splitTo: it.splitTo ?? 2,
                 bookingExchangeRate: initRate,
@@ -646,7 +656,26 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         }
 
         if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT(t, 'msgSaveSuccess2', "Erfolgreich gespeichert"), "success");
-        updateTreeData(newData); 
+        updateTreeData(newData);
+        if (LogoService && data?.settings?.showAssetLogos !== false && (modalObj.type === 'addAsset' || modalObj.type === 'addBank')) {
+            const candidateNode = modalObj.type === 'addBank'
+                ? { type: 'bank', name: form.name }
+                : { type: 'asset', name: form.name, assetClass: form.assetClass, ticker: form.ticker, isin: form.isin };
+            if (candidateNode.type === 'bank' || candidateNode.ticker || candidateNode.isin) {
+                LogoService.fetchLogoDataUrl({ node: candidateNode, finKeys: data?.settings?.finApiKeys || {} })
+                    .then(res => {
+                        if (res && res.dataUrl && res.key) {
+                            const nextCache = { ...(newData.logoCache || {}), [res.key]: res.dataUrl };
+                            const ci = LogoService.cleanIsin(candidateNode.isin);
+                            const ct = LogoService.cleanTickerFull(candidateNode.ticker);
+                            if (ci) nextCache[ci] = res.dataUrl;
+                            if (ct) nextCache[ct] = res.dataUrl;
+                            updateTreeData({ logoCache: nextCache });
+                        }
+                    })
+                    .catch(() => {});
+            }
+        }
         setModalObj(null);
     };
 
@@ -720,10 +749,13 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-md border border-gray-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[90vh] animate-fade-in">
           
           <div className="flex justify-between items-center p-4 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 shrink-0">
-            <h3 className="font-bold text-lg flex items-center gap-2">
+            <h3 className="font-bold text-lg flex items-center gap-2 min-w-0">
                 {modalObj.type === 'bulkAction' && <Icon name="Layers" className="text-indigo-500" />}
                 {(modalObj.type === 'addAsset' && form.assetClass === 'credit_card') && <Icon name="CreditCard" className="text-indigo-500" />}
-                {modalTitle}
+                {AssetLogo && targetAssetNode && (modalObj.type.includes('Booking') || modalObj.type.includes('Balance')) && (
+                    <AssetLogo node={targetAssetNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={22} fallbackIcon="Wallet" fallbackColor="text-blue-500" />
+                )}
+                <span className="truncate">{modalTitle}</span>
             </h3>
             <button onClick={() => setModalObj(null)} className="text-gray-400 hover:text-gray-600 dark:hover:text-white transition-colors p-1 rounded-md hover:bg-gray-200 dark:hover:bg-slate-700 cursor-pointer"><Icon name="X" size={20}/></button>
           </div>
@@ -1061,7 +1093,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                           </select>
                       </div>
 
-                      {/* FREMDWÄHRUNG ↔ APP-WÄHRUNG SCHNELLUMSCHALTER (RC6) */}
+                      {/* FREMDWÄHRUNG ↔ APP-WÄHRUNG SCHNELLUMSCHALTER (RC8) */}
                       {isForeignCurrency && form.type !== 'Split' && (
                           <div className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
                               <div className="flex items-center gap-1.5 font-bold text-blue-800 dark:text-blue-300">
@@ -1092,7 +1124,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                           </div>
                       )}
 
-                      {/* AKTIENSPLIT-KONFIGURATION (RC6) */}
+                      {/* AKTIENSPLIT-KONFIGURATION (RC8) */}
                       {isSecurities && form.type === 'Split' && (() => {
                           const sFrom = Math.max(0.0001, parseNum(form.splitFrom) || 1);
                           const sTo = Math.max(0.0001, parseNum(form.splitTo) || 1);

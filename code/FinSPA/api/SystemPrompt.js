@@ -1,6 +1,6 @@
 /**
  * @file SystemPrompt.js
- * @description Exports the language-agnostic 4-language (DE/EN/FR/IT) system prompt for FinBundle Pro AI Copilot (RC6 / 2027-ready).
+ * @description Exports the language-agnostic 4-language (DE/EN/FR/IT) system prompt for FinBundle Pro AI Copilot (RC8 / 2027-ready).
  */
 
 const getSystemPrompt = (schemaInfo, budgetString, extraContext = {}) => {

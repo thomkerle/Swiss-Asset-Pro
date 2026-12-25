@@ -43,7 +43,7 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
   const rangeFrom = safeFrom <= safeTo ? safeFrom : safeTo;
   const rangeTo = safeFrom <= safeTo ? safeTo : safeFrom;
 
-  // 1. Berechnung der Vermögensbrücke & Buchungsflüsse (2027- & RC6-fähig)
+  // 1. Berechnung der Vermögensbrücke & Buchungsflüsse (2027- & RC8-fähig)
   const {
       startVal,
       endVal,

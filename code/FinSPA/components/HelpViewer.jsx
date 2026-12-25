@@ -1,6 +1,6 @@
 /**
  * @file HelpViewer.jsx
- * @description Interaktives FinBundle Pro Benutzerhandbuch (1.0.0 RC6 / 2027-ready):
+ * @description Interaktives FinBundle Pro Benutzerhandbuch (1.0.0 RC8 / 2027-ready):
  * - 9 lokalisierte Vektor-SVG-Diagramme (DE/EN/FR/IT) mit 100% expliziten Hex-Farben (Light & Dark Mode)
  * - Volltextsuche mit Suchfeld, Such-/Reset-Button und Treffer-Highlighting
  * - Badges, Tabellen, Info-/Warnboxen, Inline-Code, Vor-/Zurück-Navigation & Escape-Taste
@@ -312,7 +312,7 @@ const HelpDiagram = ({ diagram, lang, caption, isDark }) => {
                         <circle cx="22" cy="18" r="4" fill="#fca5a5" />
                         <circle cx="36" cy="18" r="4" fill="#fde047" />
                         <circle cx="50" cy="18" r="4" fill="#86efac" />
-                        <text x="68" y="22" fill="#ffffff" fontSize="10" fontWeight="700">FinBundle Pro 1.0.0 RC6</text>
+                        <text x="68" y="22" fill="#ffffff" fontSize="10" fontWeight="700">FinBundle Pro 1.0.0 RC8</text>
                         <rect x="520" y="10" width="142" height="16" rx="8" fill="#ffffff" fillOpacity="0.22" />
                         <text x="591" y="21" textAnchor="middle" fill="#ffffff" fontSize="8.5" fontWeight="700">{L.flyin}</text>
 
@@ -859,7 +859,7 @@ const HelpViewer = ({ setModalObj, lang = 'de', t }) => {
                                 <span className="text-blue-600 dark:text-blue-400 font-bold">FinBundle Pro</span>
                             </h3>
                             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                {helpData.version || '1.0.0 RC6 (2027-ready)'} • {sections.length} {safeT(t, 'helpChaptersCount', ui.chapters)}
+                                {helpData.version || '1.0.0 RC8 (2027-ready)'} • {sections.length} {safeT(t, 'helpChaptersCount', ui.chapters)}
                             </span>
                         </div>
                     </div>

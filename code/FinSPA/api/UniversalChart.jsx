@@ -1,6 +1,6 @@
 /**
  * @file UniversalChart.jsx
- * @description Einheitlicher Wrapper für ECharts, Chart.js und Plotly (RC6).
+ * @description Einheitlicher Wrapper für ECharts, Chart.js und Plotly (RC8).
  * Unterstützt Bar, Line, Pie/Doughnut, Candlestick (OHLC) + gemischte Indikatoren (SMA/EMA/Bollinger),
  * automatische Theme-Synchronisation (Dark Mode) sowie ResizeObserver und PdfToolkit-Exporte.
  */

@@ -1,6 +1,6 @@
 /**
  * @file ExcelExportEngine.jsx
- * @description FinBundle Pro Excel-Export-Engine (RC6 / 2027-ready):
+ * @description FinBundle Pro Excel-Export-Engine (RC8 / 2027-ready):
  * - Dynamische Basiswährung & 4-Sprachen-Locale (DE/EN/FR/IT)
  * - Zeitzonensicheres lokales Datum & kollisionsfreie Excel-Blattnamen
  * - Korrekte Behandlung von credit_card, Split, _isAutoValuation & DataEngine.getInvestedCapitalAtDate
@@ -161,7 +161,7 @@ const ExcelExportEngine = {
     };
 
     // =========================================================================
-    // 1. DATEN-ANALYSE (RC6 + 2027: credit_card, Split, _isAutoValuation, 3a)
+    // 1. DATEN-ANALYSE (RC8 + 2027: credit_card, Split, _isAutoValuation, 3a)
     // =========================================================================
     let portfolioTotal = 0;
     let portfolioInvestedTotal = 0;

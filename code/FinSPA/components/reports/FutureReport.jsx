@@ -51,7 +51,7 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
   const safeFromDate = dateRange?.from || defaultFromDate;
   const reportTodayDate = useMemo(() => parseIsoLocal(reportEndDate), [reportEndDate]);
 
-  // RC6 (2027-fähig): Interaktiver Projektionshorizont (5 / 10 / 15 / 20 Jahre) & optionale Sparrate
+  // RC8 (2027-fähig): Interaktiver Projektionshorizont (5 / 10 / 15 / 20 Jahre) & optionale Sparrate
   const [horizonYears, setHorizonYears] = useState(5);
   const [customSavingsInput, setCustomSavingsInput] = useState('');
 

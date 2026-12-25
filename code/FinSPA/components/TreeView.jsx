@@ -32,6 +32,8 @@ const safeResolveModule = (paths, globalKey, fallback) => {
 
 const DataEngine = safeResolveModule(['./../data/DataEngine.jsx', '../data/DataEngine.jsx'], 'DataEngine', {});
 const ApiSyncEngine = safeResolveModule(['./../api/ApiSyncEngine.jsx', '../api/ApiSyncEngine.jsx', '../../api/ApiSyncEngine.jsx'], 'ApiSyncEngine', { fetchAssetPrice: async () => null });
+const LogoService = safeResolveModule(['./../api/LogoService.js', '../api/LogoService.js', '../../api/LogoService.js'], 'LogoService', null);
+const AssetLogo = safeResolveModule(['./AssetLogo.jsx', './components/AssetLogo.jsx'], 'AssetLogo', null);
 
 const SECURITIES_CLASSES = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund', 'managed_fund', 'pension_3a_managed'];
 const SHARE_SECURITIES_CLASSES = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'];
@@ -210,6 +212,32 @@ const TreeView = ({
   }, [isPrivacyMode]);
   const allAssets = useMemo(() => (typeof DataEngine.getAllAssets === 'function' ? DataEngine.getAllAssets(data?.banks || []) : []), [data?.banks]);
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+  const showLogos = data?.settings?.showAssetLogos !== false;
+  const logoCache = data?.logoCache || {};
+
+  const handleQuickFetchLogo = async (targetNode) => {
+    if (!targetNode || !LogoService || !updateTreeData) return;
+    setContextMenu(null);
+    const toastFn = (msg, type) => { if (typeof window !== 'undefined' && window.showToast) window.showToast(msg, type); };
+    toastFn(`Suche Logo für ${targetNode.name}...`, 'info');
+    try {
+      const res = await LogoService.fetchLogoDataUrl({ node: targetNode, finKeys: data?.settings?.finApiKeys || {} });
+      if (res && res.dataUrl) {
+        const key = res.key || LogoService.getPrimaryLogoKey(targetNode);
+        const nextCache = { ...(data?.logoCache || {}), [key]: res.dataUrl };
+        const cleanI = LogoService.cleanIsin(targetNode.isin);
+        const cleanT = LogoService.cleanTickerFull(targetNode.ticker);
+        if (cleanI) nextCache[cleanI] = res.dataUrl;
+        if (cleanT) nextCache[cleanT] = res.dataUrl;
+        updateTreeData({ logoCache: nextCache });
+        toastFn(`Logo für ${targetNode.name} geladen (${res.provider})`, 'success');
+      } else {
+        toastFn(`Kein Logo für ${targetNode.name} gefunden (im PropertyEditor per Domain/Upload ergänzbar).`, 'warning');
+      }
+    } catch (e) {
+      toastFn(`Logo-Fehler: ${e.message}`, 'error');
+    }
+  };
 
   useEffect(() => {
     const closeMenu = () => setContextMenu(null);
@@ -1137,7 +1165,11 @@ const TreeView = ({
               </div>
             ) : <span className="w-1.5 shrink-0"></span>}
 
-            <Icon name={iconName} className={`${iconColor} shrink-0`} size={14} />
+            {AssetLogo && (node.type === 'bank' || node.type === 'asset') ? (
+              <AssetLogo node={node} logoCache={logoCache} enabled={showLogos} size={16} fallbackIcon={iconName} fallbackColor={iconColor} fallbackIconSize={14} rounded="rounded-[4px]" />
+            ) : (
+              <Icon name={iconName} className={`${iconColor} shrink-0`} size={14} />
+            )}
 
             {isEditing ? (
               <input
@@ -1163,6 +1195,23 @@ const TreeView = ({
 
             {!isEditing && node.isPinned && (
               <Icon name="Bookmark" size={10} className="text-amber-500 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" title={safeT('labelPinnedQuickAccess', 'Angepinnt')} />
+            )}
+
+            {!isEditing && node.type === 'bank' && data?.settings?.tradingAgentEnabled && node.tradingProfile && (
+              <span
+                className={`px-1 py-0.2 text-[8px] font-black uppercase tracking-wider rounded shrink-0 pointer-events-none border ${
+                  node.tradingProfile.instituteType === 'broker'
+                    ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                    : (node.tradingProfile.instituteType === 'pension_readonly' || !node.tradingProfile.tradingAllowed
+                        ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+                        : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60')
+                }`}
+                title={node.tradingProfile.tradingAllowed
+                  ? `Courtage: Min. ${node.tradingProfile.minFee ?? 0} ${node.tradingProfile.feeCurrency || baseCurrency} (${node.tradingProfile.feePercent ?? 0}%)`
+                  : 'Trading Agent: Read-Only'}
+              >
+                {node.tradingProfile.instituteType === 'broker' ? 'Broker' : ((node.tradingProfile.instituteType === 'pension_readonly' || !node.tradingProfile.tradingAllowed) ? 'RO' : 'Bank')}
+              </span>
             )}
 
             {!isEditing && isCreditCard && (
@@ -1358,7 +1407,7 @@ const TreeView = ({
 
   if (viewMode === 'liveEditor') return null;
 
-  const isWealthMode = viewMode === 'vermoegen' || viewMode === 'ai';
+  const isWealthMode = viewMode === 'vermoegen' || viewMode === 'ai' || viewMode === 'tradingAgent';
   const hasActiveFilter = Boolean(searchQuery.trim() || quickFilter !== 'all');
   const sortLabels = {
     manual: safeT('treeSortManual', 'Manuell'),
@@ -1386,7 +1435,7 @@ const TreeView = ({
         {/* HEADER */}
         <div className="p-2.5 px-3 font-bold border-b border-gray-200 dark:border-slate-800 bg-gray-100 dark:bg-slate-900 flex justify-between items-center text-sm shrink-0 gap-1">
           <div className="flex items-center gap-1.5 truncate min-w-0 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-            {viewMode === 'budget' ? safeT('menuBudget', 'Budget') : (viewMode === 'ai' ? safeT('aiCopilotTitle', 'KI Copilot') : safeT('menuWealth', 'Vermögen'))}
+            {viewMode === 'budget' ? safeT('menuBudget', 'Budget') : (viewMode === 'ai' ? safeT('aiCopilotTitle', 'KI Copilot') : (viewMode === 'tradingAgent' ? safeT('menuTradingAgent', 'Trading Agent') : safeT('menuWealth', 'Vermögen')))}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -1721,7 +1770,11 @@ const TreeView = ({
                         title={`${pNode.name}${pNode._bankName ? ` (${pNode._bankName})` : ''} – ${safeT('treeDragPinHint', 'Ziehen zum Umsortieren')}`}
                       >
                         <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-1.5">
-                          <Icon name={iconName} size={13} className={`${iconColor} shrink-0`} />
+                          {AssetLogo ? (
+                            <AssetLogo node={pNode} logoCache={logoCache} enabled={showLogos} size={15} fallbackIcon={iconName} fallbackColor={iconColor} fallbackIconSize={13} rounded="rounded-[4px]" />
+                          ) : (
+                            <Icon name={iconName} size={13} className={`${iconColor} shrink-0`} />
+                          )}
                           <span className="truncate font-medium">
                             <HighlightText text={pNode.name} highlight={searchQuery} />
                           </span>
@@ -1781,7 +1834,11 @@ const TreeView = ({
                         className={`flex items-center justify-between py-1 px-2 rounded-lg cursor-pointer text-xs transition-colors ${isSel ? 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-200 font-bold' : 'hover:bg-indigo-50/70 dark:hover:bg-slate-800 text-gray-700 dark:text-gray-300'}`}
                       >
                         <div className="flex items-center gap-1.5 min-w-0 pr-1.5">
-                          <Icon name="TrendingUp" size={12} className="text-indigo-500 shrink-0" />
+                          {AssetLogo ? (
+                            <AssetLogo node={wNode} logoCache={logoCache} enabled={showLogos} size={15} fallbackIcon="TrendingUp" fallbackColor="text-indigo-500" fallbackIconSize={12} rounded="rounded-[4px]" />
+                          ) : (
+                            <Icon name="TrendingUp" size={12} className="text-indigo-500 shrink-0" />
+                          )}
                           <span className="truncate">{wNode.name}</span>
                         </div>
                         <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 shrink-0">
@@ -2016,13 +2073,30 @@ const TreeView = ({
                   <span>{safeT('btnCloudSync', 'Live-Kurs aktualisieren')}</span>
                 </button>
               )}
+
+              {LogoService && SECURITIES_CLASSES.includes(contextMenu.node.assetClass) && (
+                <button
+                  className="w-full text-left px-3 py-2 hover:bg-blue-50 dark:hover:bg-slate-700 flex items-center gap-2.5 text-blue-600 dark:text-blue-400 font-semibold cursor-pointer"
+                  onClick={() => handleQuickFetchLogo(contextMenu.node)}
+                >
+                  <Icon name="Sparkles" size={14} />
+                  <span>{safeT('actionFetchLogo', 'Firmenlogo suchen')}</span>
+                </button>
+              )}
             </>
           )}
 
           {contextMenu.node.type === 'bank' && (
-            <button className="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-slate-700 flex items-center gap-2.5 cursor-pointer" onClick={() => { setModalObj({ type: 'addCategory', parentId: contextMenu.node.id }); setContextMenu(null); }}>
-              <Icon name="FolderPlus" size={14} className="text-blue-500" /> {safeT('addCategory', 'Kategorie hinzufügen')}
-            </button>
+            <>
+              <button className="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-slate-700 flex items-center gap-2.5 cursor-pointer" onClick={() => { setModalObj({ type: 'addCategory', parentId: contextMenu.node.id }); setContextMenu(null); }}>
+                <Icon name="FolderPlus" size={14} className="text-blue-500" /> {safeT('addCategory', 'Kategorie hinzufügen')}
+              </button>
+              {LogoService && (
+                <button className="w-full text-left px-3 py-2 hover:bg-blue-50 dark:hover:bg-slate-700 flex items-center gap-2.5 text-blue-600 dark:text-blue-400 font-semibold cursor-pointer" onClick={() => handleQuickFetchLogo(contextMenu.node)}>
+                  <Icon name="Sparkles" size={14} /> {safeT('actionFetchBankLogo', 'Instituts-Logo suchen')}
+                </button>
+              )}
+            </>
           )}
           {contextMenu.node.type === 'category' && (
             <>

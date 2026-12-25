@@ -9,6 +9,8 @@ const Icon = safeRequire('../components/Icons.jsx') || (({name}) => <span>[{name
 const UniversalChart = safeRequire('./../api/UniversalChart.jsx') || safeRequire('../api/UniversalChart.jsx') || (() => <div>UniversalChart Modul nicht gefunden</div>);
 const ApiSyncEngine = safeRequire('.././api/ApiSyncEngine.jsx') || { fetchAssetPrice: async () => null, fetchHybrid: async () => null, fetchFundamentals: async () => null };
 const DataEngine = safeRequire('../data/DataEngine.jsx') || {};
+const LogoService = safeRequire('../api/LogoService.js') || safeRequire('./../api/LogoService.js') || (typeof window !== 'undefined' && window.LogoService) || null;
+const AssetLogo = safeRequire('./AssetLogo.jsx') || safeRequire('../components/AssetLogo.jsx') || (typeof window !== 'undefined' && window.AssetLogo) || null;
 
 const { 
     getAllAssets = () => [], 
@@ -265,6 +267,8 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
     const [activeTab, setActiveTab] = useState(editorCache.activeTab); 
     const [selectedAssets, setSelectedAssets] = useState(editorCache.selectedAssets);
     const [isSyncing, setIsSyncing] = useState(false);
+    const [isSyncingLogos, setIsSyncingLogos] = useState(false);
+    const [logoSyncProgress, setLogoSyncProgress] = useState('');
     
     const [searchTerm, setSearchTerm] = useState(editorCache.searchTerm);
     const [onlyValidTickers, setOnlyValidTickers] = useState(editorCache.onlyValidTickers);
@@ -532,6 +536,34 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
         setLiveMetrics(newMetrics);
         setIsFetchingMetrics(false);
         showToast(safeT(t, 'toastLiveMetricsUpdated', 'Live-Marktdaten aktualisiert.'), 'success');
+    };
+
+    const handleBulkLogoSync = async () => {
+        if (!LogoService || !updateTreeData) return;
+        const targets = selectedAssets.size > 0
+            ? filteredAssets.filter(a => selectedAssets.has(a.id))
+            : [...filteredAssets, ...(data?.banks || []).filter(b => !b.isArchived)];
+        if (targets.length === 0) return;
+        setIsSyncingLogos(true);
+        setLogoSyncProgress(`0/${targets.length}`);
+        try {
+            const res = await LogoService.batchFetchLogos({
+                nodes: targets,
+                existingCache: data?.logoCache || {},
+                finKeys,
+                force: false,
+                onProgress: ({ current, total, name }) => setLogoSyncProgress(`${current}/${total} ${name}`)
+            });
+            updateTreeData({ logoCache: res.updatedCache });
+            if (showToast) {
+                showToast(`Logos: ${res.foundCount} neu geladen, ${res.skippedCount} bereits gecacht, ${res.failedCount} nicht gefunden.`, res.foundCount > 0 ? 'success' : 'info');
+            }
+        } catch (err) {
+            if (showToast) showToast('Logo-Batch-Sync Fehler: ' + err.message, 'error');
+        } finally {
+            setIsSyncingLogos(false);
+            setLogoSyncProgress('');
+        }
     };
 
     const handleBulkSync = async () => {
@@ -924,11 +956,24 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
                             <button 
                                 onClick={fetchLiveMetrics} 
                                 disabled={isFetchingMetrics || selectedAssets.size === 0 || !hasKeys}
-                                className="flex items-center gap-2 text-xs bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 hover:bg-gray-100 dark:hover:bg-slate-700 px-3 py-1.5 rounded-lg transition-colors"
+                                className="flex items-center gap-2 text-xs bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 hover:bg-gray-100 dark:hover:bg-slate-700 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
                             >
                                 {isFetchingMetrics ? <Icon name="Loader" className="animate-spin" size={14}/> : <Icon name="Activity" size={14}/>}
                                 {safeT(t, 'btnLoadLiveMetrics', 'Marktdaten (Live) laden')}
                             </button>
+
+                            {LogoService && (
+                                <button
+                                    type="button"
+                                    onClick={handleBulkLogoSync}
+                                    disabled={isSyncingLogos || filteredAssets.length === 0}
+                                    className="flex items-center gap-1.5 text-xs bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                    title="Lädt fehlende Firmen- & Banklogos (Elbstream / EODHD / Logo.dev) in den lokalen Offline-Cache"
+                                >
+                                    <Icon name={isSyncingLogos ? 'Loader' : 'Sparkles'} className={isSyncingLogos ? 'animate-spin' : ''} size={13} />
+                                    <span>{isSyncingLogos ? `Logos ${logoSyncProgress}` : (selectedAssets.size > 0 ? 'Logos (Markierte)' : 'Alle Logos laden')}</span>
+                                </button>
+                            )}
                         </div>
                         <button 
                             onClick={handleBulkSync} 
@@ -969,6 +1014,11 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
                                                     <input type="checkbox" checked={isSelected} onChange={() => toggleAssetSelection(asset.id)} className="w-4 h-4 text-indigo-600 rounded cursor-pointer" />
                                                 </td>
                                                 <td className="p-3">
+                                                    <div className="flex items-center gap-2.5">
+                                                        {AssetLogo && (
+                                                            <AssetLogo node={asset} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={26} showMonogram={true} rounded="rounded-lg" />
+                                                        )}
+                                                        <div className="min-w-0">
                                                     <div className="font-bold text-slate-800 dark:text-slate-200">{asset.name}</div>
                                                     <div className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold flex flex-wrap items-center gap-1.5 mt-0.5">
                                                         <span>{(() => {
@@ -979,6 +1029,8 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
                                                         <span className="bg-gray-100 dark:bg-slate-800 px-1 py-0.5 rounded">{asset.currency}</span>
                                                         {Number(asset.ter) > 0 && <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1 py-0.5 rounded font-mono">TER {asset.ter}%</span>}
                                                         {Number(asset.targetWeight) > 0 && <span className="bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 px-1 py-0.5 rounded font-mono">Ziel {asset.targetWeight}%</span>}
+                                                    </div>
+                                                        </div>
                                                     </div>
                                                 </td>
                                                 <td className="p-3 flex items-center gap-2">

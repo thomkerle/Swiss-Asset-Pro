@@ -106,11 +106,12 @@ const BankSparklines = ({ data, t }) => {
   const banks = data?.banks || [];
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
   const [fxData, setFxData] = React.useState(null);
-  const [fxCurrency, setFxCurrency] = React.useState('EUR');
+  const [fxCurrency, setFxCurrency] = React.useState(() => (baseCurrency === 'EUR' ? 'USD' : 'EUR'));
+  const [isRefreshingFx, setIsRefreshingFx] = React.useState(false);
   const [tick, setTick] = React.useState(0);
 
   React.useEffect(() => {
-    const timer = setInterval(() => setTick(prev => prev + 1), 15 * 60 * 1000); 
+    const timer = setInterval(() => setTick(prev => prev + 1), 15 * 60 * 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -124,7 +125,7 @@ const BankSparklines = ({ data, t }) => {
     const startMonth = today.getMonth() - 5;
     const sixMonthsAgo = new Date(startYear, startMonth, 1);
     const startStr = `${sixMonthsAgo.getFullYear()}-${String(sixMonthsAgo.getMonth() + 1).padStart(2, '0')}-01`;
-    const endStr = today.toISOString().split('T')[0];
+    const endStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     let d = typeof generateMonthEnds === 'function' ? generateMonthEnds(startStr, endStr) : [startStr, endStr];
     if (d[d.length - 1] !== endStr) d.push(endStr);
     return d;
@@ -138,50 +139,96 @@ const BankSparklines = ({ data, t }) => {
   }, [dates, allAssets, tick]);
 
   React.useEffect(() => {
-     if (!allAssets.length) return;
+     if (!allAssets.length) {
+       setFxCurrency(baseCurrency === 'EUR' ? 'USD' : 'EUR');
+       return;
+     }
      const currencies = allAssets.map(a => a.currency).filter(c => c && c !== baseCurrency);
      const counts = currencies.reduce((acc, c) => { acc[c] = (acc[c]||0)+1; return acc; }, {});
      const mostCommon = Object.keys(counts).sort((a,b) => counts[b] - counts[a])[0];
-     if (mostCommon) setFxCurrency(mostCommon);
+     setFxCurrency(mostCommon || (baseCurrency === 'EUR' ? 'USD' : 'EUR'));
   }, [allAssets, baseCurrency]);
 
+  const startStr = dates[0];
+  const endStr = dates[dates.length - 1];
+  const fallbackRate = data?.settings?.exchangeRates?.[fxCurrency] || 1;
+
+  // Lädt beim App-Start & Projektwechsel immer den aktuellen Live-FX-Kurs (/v1/latest) + 6M-Verlauf
   React.useEffect(() => {
-    if (!allAssets.length || !fxCurrency || fxCurrency === baseCurrency) return;
-    const startStr = dates[0];
-    const endStr = dates[dates.length - 1];
+    if (!fxCurrency || fxCurrency === baseCurrency || !startStr || !endStr) return;
+    let cancelled = false;
 
-    const fetchHistory = async () => {
-      let resData = null;
+    const fetchWithFallback = async (path) => {
+      const hosts = ['https://api.frankfurter.dev/v1/', 'https://api.frankfurter.app/'];
+      for (const host of hosts) {
+        try {
+          const res = await fetch(`${host}${path}`, { cache: 'no-store' });
+          if (res.ok) return await res.json();
+        } catch (e) {}
+      }
+      return null;
+    };
+
+    const fetchHistoryAndLatest = async () => {
+      setIsRefreshingFx(true);
       try {
-          const res = await fetch(`https://api.frankfurter.dev/v1/${startStr}..${endStr}?base=${fxCurrency}&symbols=${baseCurrency}`);
-          if (res.ok) resData = await res.json();
-      } catch(e) {}
+        const [histData, latestData] = await Promise.all([
+          fetchWithFallback(`${startStr}..${endStr}?base=${encodeURIComponent(fxCurrency)}&symbols=${encodeURIComponent(baseCurrency)}`),
+          fetchWithFallback(`latest?base=${encodeURIComponent(fxCurrency)}&symbols=${encodeURIComponent(baseCurrency)}`)
+        ]);
+        if (cancelled) return;
 
-      if (resData && resData.rates) {
-          const history = dates.map(d => {
-              let rate = null;
-              let checkDate = new Date(d);
-              for(let i=0; i<10; i++) { 
-                  const dStr = checkDate.toISOString().split('T')[0];
-                  if (resData.rates[dStr]) { rate = resData.rates[dStr][baseCurrency]; break; }
-                  checkDate.setDate(checkDate.getDate() - 1);
+        const liveRate = Number(latestData?.rates?.[baseCurrency] || 0);
+        if (histData && histData.rates) {
+          const history = dates.map((d, idx) => {
+            if (idx === dates.length - 1 && liveRate > 0) return liveRate;
+            let rate = null;
+            let checkDate = new Date(d);
+            for (let i = 0; i < 10; i++) {
+              const dStr = checkDate.toISOString().split('T')[0];
+              if (histData.rates[dStr] && histData.rates[dStr][baseCurrency]) {
+                rate = Number(histData.rates[dStr][baseCurrency]);
+                break;
               }
-              return rate || (data?.settings?.exchangeRates?.[fxCurrency] || 1);
+              checkDate.setDate(checkDate.getDate() - 1);
+            }
+            return rate || (liveRate > 0 ? liveRate : fallbackRate);
           });
           setFxData(history);
+        } else if (liveRate > 0) {
+          setFxData(dates.map(() => liveRate));
+        }
+      } finally {
+        if (!cancelled) setIsRefreshingFx(false);
       }
     };
-    fetchHistory();
-  }, [fxCurrency, baseCurrency, dates, data, allAssets.length, tick]);
 
-  if (!banks.length || !allAssets.length || typeof getAllAssets !== 'function') return null;
-  const finalFxHistory = fxData || dates.map(() => data?.settings?.exchangeRates?.[fxCurrency] || 1);
+    fetchHistoryAndLatest();
+    return () => { cancelled = true; };
+  }, [fxCurrency, baseCurrency, startStr, endStr, fallbackRate, tick]);
+
+  const finalFxHistory = fxData || dates.map(() => fallbackRate);
+  const hasWealth = banks.length > 0 && allAssets.length > 0 && typeof getAllAssets === 'function';
 
   return (
-    <div className="hidden xl:flex items-center gap-4 px-3 py-1.5 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-2 relative z-10" style={{ WebkitAppRegion: 'no-drag' }}>
-      <MiniSparkline id="total-wealth" label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={(val) => `${val.toLocaleString('de-CH', { maximumFractionDigits: 0 })} ${baseCurrency}`} t={t} />
-      <div className="w-px h-5 bg-slate-800"></div>
-      <MiniSparkline id="fx-rate" label={`${fxCurrency}/${baseCurrency}`} history={finalFxHistory} dates={dates} formatValue={(val) => val.toFixed(4)} t={t} />
+    <div className="hidden xl:flex items-center gap-3.5 px-3 py-1.5 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-2 relative z-10" style={{ WebkitAppRegion: 'no-drag' }}>
+      {hasWealth && (
+        <>
+          <MiniSparkline id="total-wealth" label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={(val) => `${val.toLocaleString('de-CH', { maximumFractionDigits: 0 })} ${baseCurrency}`} t={t} />
+          <div className="w-px h-5 bg-slate-800"></div>
+        </>
+      )}
+      <div className="flex items-center gap-1.5">
+        <MiniSparkline id="fx-rate" label={`${fxCurrency}/${baseCurrency}`} history={finalFxHistory} dates={dates} formatValue={(val) => val.toFixed(4)} t={t} />
+        <button
+          type="button"
+          onClick={() => setTick(prev => prev + 1)}
+          className="p-1 rounded-full text-slate-400 hover:text-sky-400 hover:bg-slate-800/80 transition-colors cursor-pointer"
+          title={safeT(t, 'titleRefreshFxNow', 'Wechselkurs jetzt live aktualisieren')}
+        >
+          <Icon name="RefreshCw" size={10} className={isRefreshingFx ? 'animate-spin text-sky-400' : ''} />
+        </button>
+      </div>
     </div>
   );
 };
@@ -389,6 +436,9 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
               <>
                 <hr className="border-slate-100 dark:border-slate-800 my-1"/>
                 <MenuSubItem label={safeT(t, 'menuAiAssistant', 'KI-Assistent (Copilot)')} iconName="Cpu" onClick={() => { setViewMode('ai'); setActiveReport(null); setSelectedNode(null); }} rightText={viewMode === 'ai' ? '✓' : ''} />
+                {data?.settings?.tradingAgentEnabled && (
+                  <MenuSubItem label={safeT(t, 'menuTradingAgent', 'Trading Agent (KI)')} iconName="TrendingUp" onClick={() => { setViewMode('tradingAgent'); setActiveReport(null); setSelectedNode(null); }} rightText={viewMode === 'tradingAgent' ? '✓' : ''} />
+                )}
               </>
             )}
           </MenuItem>

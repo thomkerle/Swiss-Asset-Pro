@@ -5,6 +5,8 @@ const getRequire = () => { try { return require; } catch (e) { return () => ({})
 const safeRequire = getRequire();
 
 const DataEngine = safeRequire('../data/DataEngine.jsx') || (typeof window !== 'undefined' && window.__FinSPAModules && window.__FinSPAModules['data/DataEngine.jsx']?.exports) || {};
+const LogoService = safeRequire('../api/LogoService.js') || safeRequire('../../api/LogoService.js') || (typeof window !== 'undefined' && window.LogoService) || null;
+const AssetLogo = safeRequire('./AssetLogo.jsx') || (typeof window !== 'undefined' && window.AssetLogo) || null;
 const { 
   getAllAssets = () => [], 
   generateId = () => Math.random().toString(36).substr(2, 9),
@@ -17,6 +19,150 @@ const {
 const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, updateTreeData, syncExchangeRates, t }) => {
   const [transferTargetId, setTransferTargetId] = React.useState('');
   const [lastEditedCur, setLastEditedCur] = React.useState('asset'); // 'asset' | 'base'
+  const [logoQuery, setLogoQuery] = React.useState('');
+  const [isFetchingLogo, setIsFetchingLogo] = React.useState(false);
+  const logoUploadRef = React.useRef(null);
+
+  React.useEffect(() => {
+      setLogoQuery(selectedNode?.logoDomain || selectedNode?.isin || selectedNode?.ticker || '');
+  }, [selectedNode?.id]);
+
+  const renderLogoManagerCard = (targetNode, onPatchNode) => {
+      if (!AssetLogo || !LogoService) return null;
+      const logoCache = data?.logoCache || {};
+      const resolved = LogoService.resolveLogoFromCache(targetNode, logoCache);
+      const isBankNode = targetNode.type === 'bank';
+
+      const handleSearchLogo = async () => {
+          setIsFetchingLogo(true);
+          try {
+              const res = await LogoService.fetchLogoDataUrl({
+                  node: targetNode,
+                  finKeys: data?.settings?.finApiKeys || {},
+                  customQuery: logoQuery
+              });
+              if (res && res.dataUrl) {
+                  const cacheKey = res.key || LogoService.getPrimaryLogoKey(targetNode);
+                  const nextCache = { ...logoCache, [cacheKey]: res.dataUrl };
+                  const cleanI = LogoService.cleanIsin(targetNode.isin);
+                  const cleanT = LogoService.cleanTickerFull(targetNode.ticker);
+                  if (cleanI) nextCache[cleanI] = res.dataUrl;
+                  if (cleanT) nextCache[cleanT] = res.dataUrl;
+                  updateTreeData({ logoCache: nextCache });
+                  onPatchNode({ logoKey: cacheKey, logoDataUrl: undefined, logoDomain: logoQuery.includes('.') ? logoQuery.trim() : (targetNode.logoDomain || undefined) });
+                  if (typeof window !== 'undefined' && window.showToast) {
+                      window.showToast(`Logo geladen (${res.provider})`, 'success');
+                  }
+              } else {
+                  if (typeof window !== 'undefined' && window.showToast) {
+                      window.showToast('Kein Logo gefunden. Tipp: ISIN, Ticker oder Website-Domain (z.B. ubs.com) eingeben oder PNG/SVG hochladen.', 'warning');
+                  }
+              }
+          } catch (err) {
+              if (typeof window !== 'undefined' && window.showToast) window.showToast('Logo-Suche fehlgeschlagen: ' + err.message, 'error');
+          } finally {
+              setIsFetchingLogo(false);
+          }
+      };
+
+      const handleUploadLogo = async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const dataUrl = await LogoService.fileToLogoDataUrl(file, 64);
+          if (e.target) e.target.value = '';
+          if (!dataUrl) {
+              if (typeof window !== 'undefined' && window.showToast) window.showToast('Bild konnte nicht verarbeitet werden.', 'error');
+              return;
+          }
+          const cacheKey = LogoService.getPrimaryLogoKey(targetNode);
+          if (cacheKey && !isBankNode) {
+              const nextCache = { ...logoCache, [cacheKey]: dataUrl };
+              updateTreeData({ logoCache: nextCache });
+              onPatchNode({ logoKey: cacheKey, logoDataUrl: dataUrl });
+          } else {
+              onPatchNode({ logoDataUrl: dataUrl });
+          }
+          if (typeof window !== 'undefined' && window.showToast) window.showToast('Logo lokal gespeichert (64×64 PNG).', 'success');
+      };
+
+      const handleRemoveLogo = () => {
+          const nextCache = { ...logoCache };
+          if (resolved?.key && nextCache[resolved.key]) delete nextCache[resolved.key];
+          const cleanI = LogoService.cleanIsin(targetNode.isin);
+          const cleanT = LogoService.cleanTickerFull(targetNode.ticker);
+          if (cleanI) delete nextCache[cleanI];
+          if (cleanT) delete nextCache[cleanT];
+          updateTreeData({ logoCache: nextCache });
+          onPatchNode({ logoDataUrl: undefined, logoKey: undefined });
+          if (typeof window !== 'undefined' && window.showToast) window.showToast('Logo entfernt.', 'info');
+      };
+
+      return (
+          <div className="bg-slate-100/80 dark:bg-slate-800/60 border border-gray-200 dark:border-slate-700 p-2.5 rounded-xl space-y-2 shadow-xs">
+              <input ref={logoUploadRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={handleUploadLogo} />
+              <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                      <AssetLogo
+                          node={targetNode}
+                          logoCache={logoCache}
+                          size={34}
+                          fallbackIcon={isBankNode ? 'Shield' : 'TrendingUp'}
+                          fallbackColor={isBankNode ? 'text-slate-500' : 'text-blue-500'}
+                          showMonogram={!resolved}
+                          rounded="rounded-lg"
+                      />
+                      <div className="min-w-0">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">
+                              {isBankNode ? safeT('propBankLogoTitle', 'Instituts-Logo') : safeT('propCompanyLogoTitle', 'Firmenlogo')}
+                          </div>
+                          <div className="text-[9px] text-gray-500 dark:text-gray-400 truncate">
+                              {resolved ? 'Offline gecacht (64×64 PNG)' : 'Kein Logo hinterlegt'}
+                          </div>
+                      </div>
+                  </div>
+                  {resolved && (
+                      <button
+                          type="button"
+                          onClick={handleRemoveLogo}
+                          className="p-1 rounded-md text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer shrink-0"
+                          title={safeT('btnRemoveLogo', 'Logo entfernen')}
+                      >
+                          <Icon name="Trash" size={12} />
+                      </button>
+                  )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                  <input
+                      type="text"
+                      value={logoQuery}
+                      onChange={e => setLogoQuery(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && handleSearchLogo()}
+                      placeholder={isBankNode ? 'Domain (z.B. ubs.com)' : 'ISIN, Ticker oder Domain'}
+                      className="flex-1 min-w-0 p-1 px-2 text-[11px] font-mono border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none"
+                  />
+                  <button
+                      type="button"
+                      disabled={isFetchingLogo}
+                      onClick={handleSearchLogo}
+                      className="px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                      title="Logo online suchen (Elbstream / EODHD / Logo.dev / Domain)"
+                  >
+                      <Icon name={isFetchingLogo ? 'Loader' : 'Search'} size={10} className={isFetchingLogo ? 'animate-spin' : ''} />
+                      <span>{isFetchingLogo ? '...' : 'Suchen'}</span>
+                  </button>
+                  <button
+                      type="button"
+                      onClick={() => logoUploadRef.current?.click()}
+                      className="p-1.5 rounded-md bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 hover:border-blue-400 text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
+                      title="Eigenes Logo (PNG/SVG/WebP) hochladen"
+                  >
+                      <Icon name="Upload" size={11} />
+                  </button>
+              </div>
+          </div>
+      );
+  };
   
   React.useEffect(() => {
       setTransferTargetId('');
@@ -484,6 +630,284 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
         );
       }
 
+      // 2b. BANK / INSTITUT ANSICHT (inkl. Trading Agent Gebührenprofil)
+      if (selectedNode.type === 'bank') {
+        const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+        const isAgentEnabled = Boolean(data?.settings?.tradingAgentEnabled);
+        const handleBankPropChange = (keyOrObj, val) => {
+          const changes = typeof keyOrObj === 'object' ? keyOrObj : { [keyOrObj]: val };
+          const updateRecursive = (nodes) => (nodes || []).map(n => {
+            if (n.id === selectedNode.id) return { ...n, ...changes };
+            if (n.children) return { ...n, children: updateRecursive(n.children) };
+            return n;
+          });
+          updateTreeData({ banks: updateRecursive(data.banks) });
+          setSelectedNode(prev => ({ ...prev, ...changes }));
+        };
+
+        const tp = selectedNode.tradingProfile || {
+          instituteType: 'bank',
+          tradingAllowed: true,
+          feeCurrency: baseCurrency,
+          minFee: 45,
+          feePercent: 0.40,
+          maxFee: 250,
+          stampDutyCH: true,
+          fxSpreadPercent: 1.25,
+          minOrderVolume: 4500,
+          notes: ''
+        };
+
+        const updateTp = (patch) => {
+          const next = { ...tp, ...patch };
+          if (patch.instituteType === 'pension_readonly') next.tradingAllowed = false;
+          handleBankPropChange('tradingProfile', next);
+        };
+
+        const applyPreset = (presetKind) => {
+          if (presetKind === 'ch_bank') {
+            handleBankPropChange('tradingProfile', {
+              instituteType: 'bank',
+              tradingAllowed: true,
+              feeCurrency: baseCurrency,
+              minFee: 45,
+              feePercent: 0.40,
+              maxFee: 250,
+              stampDutyCH: true,
+              fxSpreadPercent: 1.25,
+              minOrderVolume: 4500,
+              notes: 'CH Hausbank (hohe Mindestcourtage)'
+            });
+          } else if (presetKind === 'broker') {
+            handleBankPropChange('tradingProfile', {
+              instituteType: 'broker',
+              tradingAllowed: true,
+              feeCurrency: baseCurrency,
+              minFee: 2,
+              feePercent: 0.10,
+              maxFee: 10,
+              stampDutyCH: false,
+              fxSpreadPercent: 0.25,
+              minOrderVolume: 500,
+              notes: 'Online-Broker (günstige Courtage)'
+            });
+          } else {
+            handleBankPropChange('tradingProfile', {
+              instituteType: 'pension_readonly',
+              tradingAllowed: false,
+              feeCurrency: baseCurrency,
+              minFee: 0,
+              feePercent: 0,
+              maxFee: 0,
+              stampDutyCH: false,
+              fxSpreadPercent: 0,
+              minOrderVolume: 0,
+              notes: 'Vorsorge / Gebunden (kein aktives Trading)'
+            });
+          }
+        };
+
+        const calcSampleFee = (vol) => {
+          if (!tp.tradingAllowed || tp.instituteType === 'pension_readonly') return 0;
+          let brk = Math.max(Number(tp.minFee || 0), vol * (Number(tp.feePercent || 0) / 100));
+          if (Number(tp.maxFee || 0) > 0) brk = Math.min(Number(tp.maxFee), brk);
+          const stamp = tp.stampDutyCH ? vol * 0.0015 : 0;
+          return Number((brk + stamp).toFixed(2));
+        };
+
+        return (
+          <>
+            <div>
+              <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">
+                {safeT('propBankName', 'Institut / Bankname')}
+              </label>
+              <input
+                className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-semibold"
+                value={selectedNode.name || ''}
+                onChange={e => handleBankPropChange('name', e.target.value)}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center gap-2 p-1.5 px-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg cursor-pointer shadow-xs">
+                <input type="checkbox" checked={selectedNode.isArchived || false} onChange={e => handleBankPropChange('isArchived', e.target.checked)} className="w-3.5 h-3.5 text-blue-600 rounded" />
+                <span className="text-[11px] font-medium text-gray-900 dark:text-gray-200 truncate">{safeT('isArchived', 'Archiviert')}</span>
+              </label>
+              <label className="flex items-center gap-2 p-1.5 px-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg cursor-pointer shadow-xs">
+                <input type="checkbox" checked={selectedNode.isPinned || false} onChange={e => handleBankPropChange('isPinned', e.target.checked)} className="w-3.5 h-3.5 text-amber-500 rounded" />
+                <span className="text-[11px] font-medium text-gray-900 dark:text-gray-200 truncate">{safeT('propPinShort', 'Anpinnen')}</span>
+              </label>
+            </div>
+
+            {renderLogoManagerCard(selectedNode, handleBankPropChange)}
+
+            {/* TRADING AGENT GEBÜHREN- & HANDELSPROFIL */}
+            <div className="bg-emerald-50/60 dark:bg-slate-800/60 border border-emerald-200 dark:border-slate-700 p-2.5 rounded-xl space-y-2.5 relative overflow-hidden shadow-xs">
+              <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500"></div>
+              <div className="flex items-center justify-between gap-1">
+                <h4 className="font-bold text-[10px] text-emerald-900 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <Icon name="TrendingUp" size={12} /> {safeT('propTradingProfileTitle', 'Trading Agent: Gebührenprofil')}
+                </h4>
+                {!isAgentEnabled && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-gray-400">
+                    Inaktiv
+                  </span>
+                )}
+              </div>
+
+              {!isAgentEnabled && (
+                <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
+                  {safeT('propTradingAgentDisabledHint', 'Tipp: Aktiviere den Trading Agent unter Einstellungen → KI-Assistent. Du kannst das Gebührenprofil bereits jetzt vorab pflegen.')}
+                </p>
+              )}
+
+              {/* Schnell-Presets */}
+              <div className="grid grid-cols-3 gap-1">
+                <button
+                  type="button"
+                  onClick={() => applyPreset('ch_bank')}
+                  className="py-1 px-1.5 rounded-md text-[9px] font-bold bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-pointer truncate"
+                  title="Typische CH-Hausbank: Min. 45 CHF, 0.40%, Stempelsteuer, 1.25% FX"
+                >
+                  CH Bank (45+)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset('broker')}
+                  className="py-1 px-1.5 rounded-md text-[9px] font-bold bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 cursor-pointer truncate"
+                  title="Online-Broker: Min. 2 CHF, 0.10%, Max. 10 CHF, 0.25% FX"
+                >
+                  Broker (1–10)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset('readonly')}
+                  className="py-1 px-1.5 rounded-md text-[9px] font-bold bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 cursor-pointer truncate"
+                  title="Vorsorge / 3a / Read-Only: Kein Handel durch Agent"
+                >
+                  Read-Only
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-0.5">
+                  {safeT('propInstituteType', 'Institutstyp')}
+                </label>
+                <select
+                  value={tp.instituteType || 'bank'}
+                  onChange={e => updateTp({ instituteType: e.target.value, tradingAllowed: e.target.value !== 'pension_readonly' })}
+                  className="w-full p-1.5 border border-emerald-200 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-semibold"
+                >
+                  <option value="bank">Hausbank (höhere Courtage)</option>
+                  <option value="broker">Online- / Neo-Broker (tiefe Courtage)</option>
+                  <option value="pension_readonly">Vorsorge / Gebunden (Read-Only)</option>
+                </select>
+              </div>
+
+              <label className="flex items-center gap-2 p-1.5 px-2 bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-slate-700 rounded-lg cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(tp.tradingAllowed && tp.instituteType !== 'pension_readonly')}
+                  disabled={tp.instituteType === 'pension_readonly'}
+                  onChange={e => updateTp({ tradingAllowed: e.target.checked })}
+                  className="w-3.5 h-3.5 accent-emerald-600 rounded"
+                />
+                <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                  {safeT('propTradingAllowed', 'Handelsideen für dieses Institut erlauben')}
+                </span>
+              </label>
+
+              {tp.tradingAllowed && tp.instituteType !== 'pension_readonly' && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">Min. Courtage ({tp.feeCurrency || baseCurrency})</label>
+                      <input type="number" step="0.5" min="0" value={tp.minFee ?? ''} onChange={e => updateTp({ minFee: Number(e.target.value) })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" />
+                    </div>
+                    <div>
+                      <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">Courtage (%)</label>
+                      <input type="number" step="0.05" min="0" value={tp.feePercent ?? ''} onChange={e => updateTp({ feePercent: Number(e.target.value) })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" />
+                    </div>
+                    <div>
+                      <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">Max. Courtage (0=∞)</label>
+                      <input type="number" step="1" min="0" value={tp.maxFee ?? ''} onChange={e => updateTp({ maxFee: Number(e.target.value) })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" />
+                    </div>
+                    <div>
+                      <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">FX-Wechselgebühr (%)</label>
+                      <input type="number" step="0.05" min="0" value={tp.fxSpreadPercent ?? ''} onChange={e => updateTp({ fxSpreadPercent: Number(e.target.value) })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 items-end">
+                    <div>
+                      <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">Min. Ordervolumen</label>
+                      <input type="number" step="100" min="0" value={tp.minOrderVolume ?? ''} onChange={e => updateTp({ minOrderVolume: Number(e.target.value) })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" />
+                    </div>
+                    <label className="flex items-center gap-1.5 p-1.5 px-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 rounded-md cursor-pointer h-[30px]">
+                      <input type="checkbox" checked={Boolean(tp.stampDutyCH)} onChange={e => updateTp({ stampDutyCH: e.target.checked })} className="w-3.5 h-3.5 accent-emerald-600 rounded" />
+                      <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 truncate">CH Stempelsteuer</span>
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">Notiz für Trading Agent</label>
+                    <input type="text" placeholder="z.B. Nur ETF-Sparpläne oder grössere Orders" value={tp.notes || ''} onChange={e => updateTp({ notes: e.target.value })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs" />
+                  </div>
+
+                  {/* Live-Beispielrechnung */}
+                  <div className="p-2 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-emerald-200/70 dark:border-slate-700 text-[10px] font-mono space-y-0.5">
+                    <div className="font-sans font-bold text-gray-500 uppercase text-[9px] mb-1">Beispielkosten (Auslandstitel, ohne FX)</div>
+                    {[1000, 5000, 10000].map(v => {
+                      const f = calcSampleFee(v);
+                      const pct = ((f / v) * 100).toFixed(2);
+                      return (
+                        <div key={v} className="flex justify-between">
+                          <span className="text-gray-500">{v.toLocaleString('de-CH')} {baseCurrency}:</span>
+                          <span className={`font-bold ${Number(pct) > 1.25 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                            {f.toFixed(2)} ({pct}%)
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </>
+        );
+      }
+
+      // 2c. KATEGORIE ANSICHT
+      if (selectedNode.type === 'category') {
+        const handleCatPropChange = (key, val) => {
+          const updateRecursive = (nodes) => (nodes || []).map(n => {
+            if (n.id === selectedNode.id) return { ...n, [key]: val };
+            if (n.children) return { ...n, children: updateRecursive(n.children) };
+            return n;
+          });
+          updateTreeData({ banks: updateRecursive(data.banks) });
+          setSelectedNode(prev => ({ ...prev, [key]: val }));
+        };
+        return (
+          <>
+            <div>
+              <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('propName', 'Kategoriename')}</label>
+              <input className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-semibold" value={selectedNode.name || ''} onChange={e => handleCatPropChange('name', e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center gap-2 p-1.5 px-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg cursor-pointer shadow-xs">
+                <input type="checkbox" checked={selectedNode.isArchived || false} onChange={e => handleCatPropChange('isArchived', e.target.checked)} className="w-3.5 h-3.5 text-blue-600 rounded" />
+                <span className="text-[11px] font-medium text-gray-900 dark:text-gray-200 truncate">{safeT('isArchived', 'Archiviert')}</span>
+              </label>
+              <label className="flex items-center gap-2 p-1.5 px-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg cursor-pointer shadow-xs">
+                <input type="checkbox" checked={selectedNode.isPinned || false} onChange={e => handleCatPropChange('isPinned', e.target.checked)} className="w-3.5 h-3.5 text-amber-500 rounded" />
+                <span className="text-[11px] font-medium text-gray-900 dark:text-gray-200 truncate">{safeT('propPinShort', 'Anpinnen')}</span>
+              </label>
+            </div>
+          </>
+        );
+      }
+
       // 3. ASSET ANSICHT
       const handlePropChange = (keyOrObj, val) => {
           const changes = typeof keyOrObj === 'object' ? keyOrObj : { [keyOrObj]: val };
@@ -756,16 +1180,19 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
             )}
 
             {['fund', 'stock', 'crypto', 'pension_fund', 'pension_3a_fund', 'managed_fund', 'pension_3a_managed'].includes(selectedNode.assetClass) && (
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                      <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('ticker', 'Ticker (API)')}</label>
-                      <input className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs focus:ring-2 focus:ring-blue-500 outline-none transition-shadow text-xs uppercase" placeholder={safeT('placeholderEgTicker', 'z.B. AAPL.US')} value={selectedNode.ticker || ''} onChange={e => handlePropChange('ticker', e.target.value.toUpperCase())} />
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                        <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('ticker', 'Ticker (API)')}</label>
+                        <input className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs focus:ring-2 focus:ring-blue-500 outline-none transition-shadow text-xs uppercase" placeholder={safeT('placeholderEgTicker', 'z.B. AAPL.US')} value={selectedNode.ticker || ''} onChange={e => handlePropChange('ticker', e.target.value.toUpperCase())} />
+                    </div>
+                    <div>
+                        <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('isin', 'ISIN (Optional)')}</label>
+                        <input className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs focus:ring-2 focus:ring-blue-500 outline-none transition-shadow text-xs uppercase" placeholder={safeT('placeholderEgIsin', 'z.B. CH0038863350')} value={selectedNode.isin || ''} onChange={e => handlePropChange('isin', e.target.value.toUpperCase())} />
+                    </div>
                   </div>
-                  <div>
-                      <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('isin', 'ISIN (Optional)')}</label>
-                      <input className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs focus:ring-2 focus:ring-blue-500 outline-none transition-shadow text-xs uppercase" placeholder={safeT('placeholderEgIsin', 'z.B. CH0038863350')} value={selectedNode.isin || ''} onChange={e => handlePropChange('isin', e.target.value.toUpperCase())} />
-                  </div>
-                </div>
+                  {renderLogoManagerCard(selectedNode, handlePropChange)}
+                </>
             )}
 
             {(selectedNode.assetClass === 'fund' || selectedNode.assetClass === 'stock' || selectedNode.assetClass === 'crypto' || selectedNode.assetClass === 'pension_fund' || selectedNode.assetClass === 'pension_3a_fund') && (
@@ -1066,6 +1493,124 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
               </div>
             )}
 
+            {/* PK- / VORSORGE-AUSWEISDATEN (PENSION PROFILE — DIREKT IN INNERER DATENHALTUNG) */}
+            {['pension_cash', 'pension_fund', 'pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed'].includes(selectedNode.assetClass || '') && (() => {
+              const pp = selectedNode.pensionProfile || {};
+              const hasAnyPkData = Object.keys(pp).some(k => !['updatedAt', 'currency'].includes(k) && pp[k] !== null && pp[k] !== undefined && pp[k] !== '');
+              const updatePkField = (field, rawVal) => {
+                const numericFields = [
+                  'totalCapital', 'mandatoryBvgCapital', 'extraMandatoryCapital', 'additionalAccountsCapital',
+                  'maxBuyInPotential', 'wefWithdrawalAmount', 'projectedCapitalAtRetirement',
+                  'projectedAnnualPension', 'projectedMonthlyPension', 'conversionRatePct',
+                  'interestRatePct', 'retirementAge', 'annualEmployeeContribution',
+                  'annualEmployerContribution', 'insuredSalary'
+                ];
+                let parsedVal = rawVal;
+                if (numericFields.includes(field)) {
+                  parsedVal = rawVal === '' ? null : Number(String(rawVal).replace(',', '.'));
+                  if (parsedVal !== null && !isFinite(parsedVal)) parsedVal = null;
+                }
+                const nextProfile = {
+                  ...pp,
+                  currency: pp.currency || selectedNode.currency || data?.settings?.baseCurrency || 'CHF',
+                  [field]: parsedVal,
+                  updatedAt: new Date().toISOString()
+                };
+                if (field === 'projectedAnnualPension' && parsedVal !== null) {
+                  nextProfile.projectedMonthlyPension = Number((parsedVal / 12).toFixed(2));
+                } else if (field === 'projectedMonthlyPension' && parsedVal !== null) {
+                  nextProfile.projectedAnnualPension = Number((parsedVal * 12).toFixed(2));
+                }
+                handlePropChange('pensionProfile', nextProfile);
+              };
+
+              return (
+                <details open={hasAnyPkData} className="bg-teal-50/60 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800/60 rounded-xl p-2.5 space-y-2 relative overflow-hidden">
+                  <summary className="cursor-pointer list-none flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-teal-800 dark:text-teal-300 select-none">
+                    <span className="flex items-center gap-1.5">
+                      <Icon name="ShieldCheck" size={12} className="text-teal-600 dark:text-teal-400" />
+                      {safeT('propPensionProfileTitle', 'PK- / Vorsorge-Ausweisdaten')}
+                    </span>
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-900/50 text-teal-700 dark:text-teal-300">
+                      {pp.asOfDate || safeT('propPensionProfileEmpty', 'Optional')}
+                    </span>
+                  </summary>
+
+                  <div className="pt-1.5 space-y-2">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <div>
+                        <label className="block text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-0.5 truncate">{safeT('pkAsOfDate', 'Ausweis-Stichtag')}</label>
+                        <input
+                          type="date"
+                          className="w-full p-1 px-1.5 border border-teal-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-[11px] font-mono tabular-nums"
+                          value={pp.asOfDate || ''}
+                          onChange={e => updatePkField('asOfDate', e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-0.5 truncate">{safeT('pdfPlanTypeLabel', 'Plan-Typ')}</label>
+                        <select
+                          className="w-full p-1 px-1.5 border border-teal-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-[11px]"
+                          value={pp.planType || 'obligatory_extra'}
+                          onChange={e => updatePkField('planType', e.target.value)}
+                        >
+                          <option value="obligatory_extra">{safeT('pkPlanObligExtra', 'Oblig. + Überoblig.')}</option>
+                          <option value="bvg_only">{safeT('pkPlanBvgOnly', 'Nur BVG-Oblig.')}</option>
+                          <option value="1e_plan">{safeT('pkPlan1e', '1e-Kaderplan')}</option>
+                          <option value="vested_benefits">{safeT('pkPlanVested', 'Freizügigkeit')}</option>
+                          <option value="pillar_3a">{safeT('pkPlan3a', 'Säule 3a')}</option>
+                          <option value="pillar_3b">{safeT('pkPlan3b', 'Säule 3b')}</option>
+                          <option value="mixed">{safeT('pkPlanMixed', 'Gemischt')}</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { f: 'totalCapital', l: safeT('pkTotalCapital', 'Altersguthaben') },
+                        { f: 'mandatoryBvgCapital', l: safeT('pkMandatoryBvg', 'BVG-Obligatorium') },
+                        { f: 'extraMandatoryCapital', l: safeT('pkExtraMandatory', 'Überobligatorium') },
+                        { f: 'additionalAccountsCapital', l: safeT('pkAdditionalPots', 'Zusatz / 1e-Plan') },
+                        { f: 'maxBuyInPotential', l: safeT('pkMaxBuyIn', 'Max. Einkauf') },
+                        { f: 'wefWithdrawalAmount', l: safeT('pkWefWithdrawal', 'WEF-Vorbezug') },
+                        { f: 'projectedCapitalAtRetirement', l: safeT('pkProjCapital', 'Proj. Kapital') },
+                        { f: 'projectedAnnualPension', l: safeT('pkProjAnnualPension', 'Proj. Jahresrente') },
+                        { f: 'projectedMonthlyPension', l: safeT('pkProjMonthlyPension', 'Proj. Monatsrente') },
+                        { f: 'conversionRatePct', l: safeT('pkConversionRate', 'Umwandlungssatz %') },
+                        { f: 'annualEmployeeContribution', l: safeT('pkContribEmployee', 'Beitrag AN / J.') },
+                        { f: 'annualEmployerContribution', l: safeT('pkContribEmployer', 'Beitrag AG / J.') },
+                        { f: 'insuredSalary', l: safeT('pkInsuredSalary', 'Vers. Lohn') },
+                        { f: 'retirementAge', l: safeT('pkRetirementAge', 'Rentenalter') }
+                      ].map(item => (
+                        <div key={item.f}>
+                          <label className="block text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-0.5 truncate" title={item.l}>{item.l}</label>
+                          <input
+                            type="number"
+                            step="any"
+                            placeholder="–"
+                            className="w-full p-1 px-1.5 border border-teal-200/80 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-[11px] font-mono tabular-nums"
+                            value={pp[item.f] ?? ''}
+                            onChange={e => updatePkField(item.f, e.target.value)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <div>
+                      <label className="block text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-0.5 truncate">{safeT('pdfInstituteStructureLabel', 'Instituts-Struktur / Notiz')}</label>
+                      <textarea
+                        rows={2}
+                        className="w-full p-1.5 border border-teal-200/80 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-[11px]"
+                        placeholder={safeT('pkNotesPlaceholder', 'z.B. Oblig. als Teilmenge, Projektionszins 2%')}
+                        value={pp.extractionNotes || ''}
+                        onChange={e => updatePkField('extractionNotes', e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </details>
+              );
+            })()}
+
             {/* FREIE ASSET-TAGS (#Monatszahler, #REIT, #Kern) */}
             <div>
               <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">{safeT('propAssetTags', 'Asset-Tags (für Filter & Copilot)')}</label>
@@ -1098,6 +1643,8 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                 <h3 className="font-bold text-gray-900 dark:text-white uppercase tracking-wider text-[11px] truncate">
                     {selectedNode.budgetType ? safeT('budgetDetails', 'Budget Details') : 
                      selectedNode.selectedBooking ? (selectedNode.selectedBooking._isBal ? safeT('editBalance', 'Saldo bearbeiten') : safeT('editBooking', 'Buchung bearbeiten')) : 
+                     selectedNode.type === 'bank' ? safeT('propBankTitle', 'Institut & Gebühren') : 
+                     selectedNode.type === 'category' ? safeT('category', 'Kategorie') : 
                      safeT('propEditorTitle', 'Eigenschaften')}
                 </h3>
             </div>

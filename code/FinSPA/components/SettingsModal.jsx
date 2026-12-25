@@ -17,10 +17,21 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
         if (!initial.employmentStatus) initial.employmentStatus = 'employed';
         if (initial.annualNetIncome === undefined) initial.annualNetIncome = '';
         if (initial.pillar3aMaxLimit === undefined) initial.pillar3aMaxLimit = '';
+        if (!initial.reportStartMode) initial.reportStartMode = 'prev_year_start';
+        if (initial.reportStartDate === undefined) initial.reportStartDate = '';
 
         if (!initial.bookingCategories) initial.bookingCategories = defaultBookingCategories;
         
         if (initial.aiEnabled === undefined) initial.aiEnabled = true;
+        if (initial.tradingAgentEnabled === undefined) initial.tradingAgentEnabled = false;
+        if (!initial.tradingAgentDefaults) {
+            initial.tradingAgentDefaults = {
+                mandate: 'optimize',
+                riskProfile: 'balanced',
+                maxFeeDragPct: 1.25,
+                estvGuard: true
+            };
+        }
         
         if (!initial.aiApiKeys) {
             initial.aiApiKeys = {
@@ -33,9 +44,13 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
         if (!initial.finApiKeys) {
             initial.finApiKeys = {
                 alphavantage: '',
-                eodhd: ''
+                eodhd: '',
+                logodev: ''
             };
+        } else if (initial.finApiKeys.logodev === undefined) {
+            initial.finApiKeys.logodev = '';
         }
+        if (initial.showAssetLogos === undefined) initial.showAssetLogos = true;
 
         if (!initial.aiModels) {
             initial.aiModels = [
@@ -477,6 +492,109 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                 </div>
                             </label>
 
+                            {/* FinBundle Trading Agent Opt-In */}
+                            <div className={`p-4 rounded-xl border transition-all space-y-3 ${localSettings.tradingAgentEnabled ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800' : 'bg-gray-50 dark:bg-slate-800/50 border-gray-200 dark:border-slate-700'}`}>
+                                <label className="flex items-start gap-3 cursor-pointer">
+                                    <input 
+                                        type="checkbox" 
+                                        checked={Boolean(localSettings.tradingAgentEnabled)} 
+                                        disabled={!localSettings.aiEnabled}
+                                        onChange={(e) => setLocalSettings({...localSettings, tradingAgentEnabled: e.target.checked})}
+                                        className="w-5 h-5 mt-0.5 accent-emerald-600 cursor-pointer"
+                                    />
+                                    <div className="flex-1">
+                                        <div className="font-bold text-sm flex items-center gap-2 flex-wrap">
+                                            <span>{safeT('settingsTradingAgentEnable', 'FinBundle Trading Agent aktivieren (Cloud-KI)')}</span>
+                                            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300">
+                                                Opt-In
+                                            </span>
+                                        </div>
+                                        <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                                            {safeT('settingsTradingAgentDesc', 'Schaltet das Trading-Agent-Modul (Ansichten → Trading Agent) sowie die Instituts-Gebührenprofile im PropertyEditor frei. Analysiert Depot, Watchlist und EODHD-Marktdaten unter Berücksichtigung von Courtage (Hausbank vs. Broker).')}
+                                        </div>
+                                    </div>
+                                </label>
+
+                                {localSettings.tradingAgentEnabled && (
+                                    <div className="space-y-3 pt-2 border-t border-emerald-200/70 dark:border-emerald-800/50">
+                                        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/70 text-[11px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                                            <Icon name="AlertTriangle" size={14} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                            <span>
+                                                <strong>{safeT('settingsTradingAgentWarnTitle', 'KI-Warnhinweis:')}</strong> {safeT('settingsTradingAgentWarnText', 'Alle Vorschläge des Trading Agents sind KI-generiert, stellen keine Anlage-, Steuer- oder Rechtsberatung dar und bilden nicht zwingend eine optimale Lösung. Gebührenprofile werden direkt am Bank-Institut im PropertyEditor gepflegt.')}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex flex-wrap gap-2 text-[11px]">
+                                            {(() => {
+                                                const hasCloud = Boolean(localSettings.aiApiKeys?.gemini || localSettings.aiApiKeys?.openai || localSettings.aiApiKeys?.anthropic);
+                                                const hasEodhd = Boolean(localSettings.finApiKeys?.eodhd);
+                                                return (
+                                                    <>
+                                                        <span className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 ${hasCloud ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'}`}>
+                                                            <Icon name={hasCloud ? 'CheckCircle' : 'AlertTriangle'} size={12} />
+                                                            {hasCloud ? 'Cloud-KI Key bereit' : 'Mind. 1 Cloud-KI Key unten erforderlich'}
+                                                        </span>
+                                                        <span className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 ${hasEodhd ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'}`}>
+                                                            <Icon name={hasEodhd ? 'CheckCircle' : 'Info'} size={12} />
+                                                            {hasEodhd ? 'EODHD Marktdaten bereit' : 'EODHD Key optional (Tab Allgemein)'}
+                                                        </span>
+                                                    </>
+                                                );
+                                            })()}
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                                            <div>
+                                                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Standard-Mandat</label>
+                                                <select
+                                                    value={localSettings.tradingAgentDefaults?.mandate || 'optimize'}
+                                                    onChange={e => setLocalSettings({
+                                                        ...localSettings,
+                                                        tradingAgentDefaults: { ...(localSettings.tradingAgentDefaults || {}), mandate: e.target.value }
+                                                    })}
+                                                    className="w-full p-2 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs"
+                                                >
+                                                    <option value="optimize">Portfolio optimieren</option>
+                                                    <option value="watchlist_entry">Watchlist & Neueinstiege</option>
+                                                    <option value="dividends">Dividenden-Ausbau</option>
+                                                    <option value="max_return">Maximaler Gewinn</option>
+                                                    <option value="defensive">Kapitalschutz</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Max. Gebühren-Drag (%)</label>
+                                                <input
+                                                    type="number"
+                                                    step="0.25"
+                                                    min="0.1"
+                                                    max="5"
+                                                    value={localSettings.tradingAgentDefaults?.maxFeeDragPct ?? 1.25}
+                                                    onChange={e => setLocalSettings({
+                                                        ...localSettings,
+                                                        tradingAgentDefaults: { ...(localSettings.tradingAgentDefaults || {}), maxFeeDragPct: Number(e.target.value) }
+                                                    })}
+                                                    className="w-full p-2 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono"
+                                                />
+                                            </div>
+                                            <div className="flex items-end">
+                                                <label className="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 w-full cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={localSettings.tradingAgentDefaults?.estvGuard !== false}
+                                                        onChange={e => setLocalSettings({
+                                                            ...localSettings,
+                                                            tradingAgentDefaults: { ...(localSettings.tradingAgentDefaults || {}), estvGuard: e.target.checked }
+                                                        })}
+                                                        className="accent-amber-600"
+                                                    />
+                                                    <span className="text-[11px] font-semibold truncate">ESTV 6M-Wächter</span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
                             <div className={`transition-opacity duration-300 ${localSettings.aiEnabled ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
                                 
                                 <h4 className="font-bold mb-3 text-xs text-gray-400 uppercase tracking-wider">{safeT('labelAvailableModels', 'Lokale Modelle (Ollama)')}</h4>
@@ -593,6 +711,36 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                         {safeT('settingsChartEngineDesc', 'Bestimmt, welche Engine standardmäßig zur Visualisierung der Finanzdaten genutzt wird.')}
                                     </p>
                                 </div>
+
+                                <div className="flex flex-col gap-2 mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+                                    <label className="text-sm font-bold text-gray-700 dark:text-slate-300 flex items-center gap-1.5">
+                                        <Icon name="Calendar" size={14} className="text-blue-500" />
+                                        {safeT('settingsReportStartTitle', 'Standard-Startzeitpunkt für Reports')}
+                                    </label>
+                                    <select
+                                        value={localSettings.reportStartMode || 'prev_year_start'}
+                                        onChange={(e) => setLocalSettings({ ...localSettings, reportStartMode: e.target.value })}
+                                        className="p-2.5 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none"
+                                    >
+                                        <option value="prev_year_start">{safeT('reportStartPrevYear', 'Vorjahr (01.01. Vorjahr)')}</option>
+                                        <option value="current_year_start">{safeT('reportStartCurrentYear', 'Laufendes Jahr (01.01. YTD)')}</option>
+                                        <option value="last_12m">{safeT('reportStartLast12M', 'Letzte 12 Monate')}</option>
+                                        <option value="last_3y">{safeT('reportStartLast3Y', 'Letzte 3 Jahre')}</option>
+                                        <option value="last_5y">{safeT('reportStartLast5Y', 'Letzte 5 Jahre')}</option>
+                                        <option value="custom_date">{safeT('reportStartCustom', 'Benutzerdefiniertes Startdatum')}</option>
+                                    </select>
+                                    {localSettings.reportStartMode === 'custom_date' && (
+                                        <input
+                                            type="date"
+                                            value={localSettings.reportStartDate || `${new Date().getFullYear() - 1}-01-01`}
+                                            onChange={(e) => setLocalSettings({ ...localSettings, reportStartDate: e.target.value })}
+                                            className="p-2.5 text-sm font-mono rounded-xl border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                    )}
+                                    <p className="text-xs text-gray-400">
+                                        {safeT('settingsReportStartDesc', 'Legt den standardmässigen Beginn im Report-Header beim Öffnen der App oder eines Projekts fest.')}
+                                    </p>
+                                </div>
                             </div>
 
                             <div className="border-t border-gray-200 dark:border-slate-700 pt-6">
@@ -626,6 +774,55 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                             className="w-full max-w-lg p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                                         />
                                         <p className="text-[10px] text-gray-400 mt-1">{safeT('descAlphaVantageApiKey', 'Erlaubt den Abruf von Aktienkursen via alphavantage.co (Max 25 Aufrufe/Tag im Free-Tier).')}</p>
+                                    </div>
+
+                                    {/* Firmen- & Banklogos (Offline-Cache) */}
+                                    <div className="bg-slate-50 dark:bg-slate-800/50 p-4 border border-gray-200 dark:border-slate-700 rounded-xl space-y-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <label className="flex items-center gap-2.5 cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={localSettings.showAssetLogos !== false}
+                                                    onChange={e => setLocalSettings({ ...localSettings, showAssetLogos: e.target.checked })}
+                                                    className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                                                />
+                                                <span className="text-sm font-bold text-gray-700 dark:text-gray-200">
+                                                    {safeT('settingsShowAssetLogos', 'Firmen- & Banklogos anzeigen (Offline-Cache)')}
+                                                </span>
+                                            </label>
+                                            <div className="flex items-center gap-2 text-[11px]">
+                                                <span className="px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-mono font-bold">
+                                                    {Object.keys(data?.logoCache || {}).length} {safeT('labelLogosCached', 'Logos gecacht')}
+                                                </span>
+                                                {Object.keys(data?.logoCache || {}).length > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            updateTreeData({ logoCache: {} });
+                                                            if (showToast) showToast(safeT('msgLogoCacheCleared', 'Logo-Cache geleert.'), 'info');
+                                                        }}
+                                                        className="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 font-bold cursor-pointer"
+                                                    >
+                                                        {safeT('btnClearCache', 'Cache leeren')}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
+                                                {safeT('keyLogoDevApiKey', 'Logo.dev Publishable Key (Optional)')}
+                                            </label>
+                                            <input 
+                                                type="password" 
+                                                value={localSettings.finApiKeys?.logodev || ''}
+                                                onChange={e => updateFinApiKey('logodev', e.target.value)}
+                                                placeholder="pk_..." 
+                                                className="w-full max-w-lg p-2 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-xs outline-none focus:ring-2 focus:ring-indigo-500"
+                                            />
+                                            <p className="text-[10px] text-gray-400 mt-1">
+                                                {safeT('descLogoDevApiKey', 'Aktien-, ETF- & Krypto-Logos werden automatisch via Elbstream Logo API (ohne Key) & EODHD geladen und lokal als 64×64 PNG gecacht. Ein kostenloser Logo.dev-Key erweitert optional die Trefferquote für Banken & Nischenwerte.')}
+                                            </p>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

@@ -1,6 +1,6 @@
 /**
  * @file AiDashboard.jsx
- * @description FinBundle Pro KI Copilot Dashboard (RC6 / 2027-ready):
+ * @description FinBundle Pro KI Copilot Dashboard (RC8 / 2027-ready):
  * - Aktuelle Cloud-KI-Modelle (Gemini Helium / 4 / 3.8, OpenAI GPT-6, Anthropic Claude 5.5) + Live-Discovery (Ollama & Cloud-APIs)
  * - HTTP-400-Schutz für Reasoning-Modelle (Gemini thinkingLevel ohne temperature; GPT-6 & Claude 5.5 ohne temperature)
  * - Volle Integration des neuen 4-Sprachen-SystemPrompts (DE/EN/FR/IT, 2027 Säule 3a, Erwerbsstatus, ID-Privacy-Shield)
@@ -442,6 +442,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
             [
                 { id: 'gemini-3.8-flash', name: `Gemini 3.8 Flash ${tCloud}` },
                 { id: 'gemini-helium', name: `Gemini Helium ${tCloud}` },
+                { id: 'gemini-4-argon', name: `Gemini 4 Argon ${tCloud}` },
                 { id: 'gemini-4-hydrogen', name: `Gemini 4 Hydrogen ${tCloud}` },
                 { id: 'gemini-4-neon', name: `Gemini 4 Neon ${tCloud}` },
                 { id: 'gemini-3.5-flash-lite', name: `Gemini 3.5 Flash-Lite ${tCloud}` }
@@ -738,7 +739,13 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                         ...mappedHistory
                     ]
                 };
-                if (supportsTemperature(selectedModel)) openaiBody.temperature = aiTemperature;
+                if (supportsTemperature(selectedModel)) {
+                    openaiBody.temperature = aiTemperature;
+                    openaiBody.max_tokens = 16384;
+                } else {
+                    // GPT-5.6 / GPT-6 / o-Serie lehnt max_tokens & temperature mit HTTP 400 ab -> max_completion_tokens verwenden
+                    openaiBody.max_completion_tokens = 16384;
+                }
 
                 const response = await fetch('https://api.openai.com/v1/chat/completions', {
                     method: 'POST',
@@ -753,7 +760,15 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                     throw new Error(`OpenAI API: ${errData.error?.message || response.statusText}`);
                 }
                 const result = await response.json();
-                textContent = result.choices?.[0]?.message?.content || '';
+                const rawChoiceContent = result.choices?.[0]?.message?.content;
+                if (Array.isArray(rawChoiceContent)) {
+                    textContent = rawChoiceContent
+                        .filter(p => p && (p.type === 'text' || typeof p.text === 'string'))
+                        .map(p => p.text || '')
+                        .join('\n');
+                } else {
+                    textContent = rawChoiceContent || '';
+                }
                 returnedModel = result.model || selectedModel;
 
             } else if (isClaude(selectedModel)) {
@@ -761,7 +776,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                     model: selectedModel,
                     system: systemPrompt,
                     messages: mappedHistory,
-                    max_tokens: 8192
+                    max_tokens: 16384
                 };
                 if (supportsTemperature(selectedModel)) claudeBody.temperature = aiTemperature;
 
@@ -780,56 +795,160 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                     throw new Error(`Anthropic API: ${errData.error?.message || response.statusText}`);
                 }
                 const result = await response.json();
-                textContent = result.content?.[0]?.text || '';
+                // Claude 5.5 / Fable 5.2 liefert bei aktivem Thinking zuerst 'thinking'-Blöcke -> alle 'text'-Blöcke einsammeln
+                const claudeTextBlocks = Array.isArray(result.content)
+                    ? result.content.filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text)
+                    : [];
+                textContent = claudeTextBlocks.join('\n');
 
             } else if (isGemini(selectedModel)) {
-                const geminiMessages = mappedHistory.map(h => ({
+                const baseGeminiMessages = mappedHistory.map(h => ({
                     role: h.role === 'user' ? 'user' : 'model',
                     parts: [{ text: h.content }]
                 }));
 
-                const callGemini = async (genCfg) => {
-                    return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKeys.gemini}`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
+                const executeGeminiCall = async (modelId, msgs, level, extraGenCfg = {}) => {
+                    const postOnce = async (genCfg, continuationToken = null) => {
+                        const body = {
                             system_instruction: { parts: [{ text: systemPrompt }] },
-                            contents: geminiMessages,
+                            contents: msgs,
                             generationConfig: genCfg
-                        })
-                    });
+                        };
+                        if (continuationToken) {
+                            body.continuationToken = continuationToken;
+                        }
+                        return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKeys.gemini}`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(body)
+                        });
+                    };
+
+                    // Direkte non-streaming REST-Calls auf Gemini 4 erlauben max. 32'768 Output-Tokens pro Request (65'536 liefert HTTP 400!)
+                    let activeCfg = {
+                        maxOutputTokens: 32768,
+                        thinkingConfig: { thinkingLevel: level },
+                        ...extraGenCfg
+                    };
+
+                    let response = await postOnce(activeCfg);
+
+                    // Falls optionale Sampling-Parameter (z.B. seed/topP) ein HTTP 400 erzeugen, sauber ohne sie wiederholen
+                    if (response.status === 400 && Object.keys(extraGenCfg).length > 0) {
+                        activeCfg = {
+                            maxOutputTokens: 32768,
+                            thinkingConfig: { thinkingLevel: level }
+                        };
+                        response = await postOnce(activeCfg);
+                    }
+
+                    // Falls ein Modell thinkingConfig oder 32768 ablehnt, mit Basis-Config wiederholen
+                    if (response.status === 400) {
+                        activeCfg = { maxOutputTokens: 16384 };
+                        response = await postOnce(activeCfg);
+                    }
+
+                    if (!response.ok) {
+                        const errData = await response.json().catch(() => ({}));
+                        throw new Error(`Google Gemini API (${modelId}): ${errData.error?.message || response.statusText}`);
+                    }
+
+                    let result = await response.json();
+                    let candidate = result.candidates?.[0];
+                    let finishReason = candidate?.finishReason || result.promptFeedback?.blockReason || '';
+                    const collectedParts = [];
+
+                    const collectAnswerParts = (cand) => {
+                        const pts = cand?.content?.parts || [];
+                        pts.filter(p => !p.thought && typeof p.text === 'string' && p.text.trim())
+                           .forEach(p => collectedParts.push(p.text));
+                    };
+                    collectAnswerParts(candidate);
+
+                    // Gemini 4 Long-Decode CONTINUATION-Hops automatisch einsammeln (max. 3 Hops)
+                    let contToken = candidate?.continuationToken || candidate?.continuation_token || result.continuationToken || result.continuation_token || null;
+                    let hops = 0;
+                    while (finishReason === 'CONTINUATION' && contToken && hops < 3) {
+                        hops++;
+                        const nextResp = await postOnce(activeCfg, contToken);
+                        if (!nextResp.ok) break;
+                        result = await nextResp.json();
+                        candidate = result.candidates?.[0];
+                        finishReason = candidate?.finishReason || result.promptFeedback?.blockReason || '';
+                        collectAnswerParts(candidate);
+                        contToken = candidate?.continuationToken || candidate?.continuation_token || result.continuationToken || result.continuation_token || null;
+                    }
+
+                    return {
+                        text: collectedParts.join('\n'),
+                        finishReason,
+                        usedLevel: activeCfg.thinkingConfig?.thinkingLevel || level
+                    };
                 };
 
-                // Genug Output-Tokens für Reasoning-Modelle (z.B. Gemini 4 Hydrogen/Helium), damit Thinking + HTML nicht abgeschnitten werden
-                let response = await callGemini({
-                    maxOutputTokens: 65536,
-                    thinkingConfig: { thinkingLevel: geminiThinkingLevel }
-                });
+                // 1. Regulärer Aufruf auf gewähltem Modell
+                let attempt = await executeGeminiCall(selectedModel, baseGeminiMessages, geminiThinkingLevel);
+                let finalModelLabel = `${selectedModel} (${attempt.usedLevel})`;
 
-                // Falls ein Modell thinkingLevel oder 65536 nicht akzeptiert (HTTP 400), automatisch mit Basis-Config wiederholen
-                if (response.status === 400) {
-                    response = await callGemini({ maxOutputTokens: 16384 });
+                // 2. Automatische Recovery bei RECITATION / MAX_TOKENS / leerer Antwort (häufig bei Gemini 4 Neon & Boilerplate-HTML)
+                const isRetryableEmpty = !attempt.text.trim() && ['RECITATION', 'MAX_TOKENS', 'OTHER', 'MALFORMED_RESPONSE', 'STOP', ''].includes(attempt.finishReason);
+                if (isRetryableEmpty) {
+                    const retryLevel = attempt.finishReason === 'MAX_TOKENS'
+                        ? 'LOW'
+                        : (geminiThinkingLevel === 'HIGH' ? 'MEDIUM' : 'LOW');
+                    const reqNonce = `fb_${Date.now().toString(36)}_${Math.floor(Math.random() * 10000)}`;
+                    const antiRecitationSuffix = [
+                        '',
+                        `[Originality Directive ${reqNonce}]:`,
+                        'Schreibe den gesamten HTML-, CSS- und JavaScript-Code vollständig frisch, kompakt und eigenständig.',
+                        'Verwende eigene Funktions- und Variablennamen und kopiere keine Standard-Boilerplate-Vorlagen oder Beispiel-Snippets wörtlich.'
+                    ].join('\n');
+
+                    const retryMessages = baseGeminiMessages.map((m, idx) =>
+                        idx === baseGeminiMessages.length - 1
+                            ? { ...m, parts: [{ text: `${m.parts[0].text}\n${antiRecitationSuffix}` }] }
+                            : m
+                    );
+
+                    const randomSeed = Math.floor(Math.random() * 2147483640) + 1;
+                    const retryAttempt = await executeGeminiCall(selectedModel, retryMessages, retryLevel, {
+                        seed: randomSeed,
+                        topP: 0.95
+                    });
+
+                    if (retryAttempt.text.trim()) {
+                        attempt = retryAttempt;
+                        finalModelLabel = `${selectedModel} (${retryAttempt.usedLevel}, Retry)`;
+                    } else if (selectedModel !== 'gemini-3.8-flash') {
+                        // 3. Transparenter Smart-Fallback auf gemini-3.8-flash, falls Gemini 4 weiterhin durch RECITATION blockiert wird
+                        const prevReason = retryAttempt.finishReason || attempt.finishReason || 'EMPTY';
+                        const fbLevel = geminiThinkingLevel === 'HIGH' ? 'MEDIUM' : geminiThinkingLevel;
+                        const fallbackAttempt = await executeGeminiCall('gemini-3.8-flash', retryMessages, fbLevel);
+                        if (fallbackAttempt.text.trim()) {
+                            attempt = fallbackAttempt;
+                            finalModelLabel = `gemini-3.8-flash (Fallback ← ${selectedModel}: ${prevReason})`;
+                            const toastFn = showToast || (typeof window !== 'undefined' && window.showToast);
+                            if (toastFn) {
+                                toastFn(`${selectedModel} (${prevReason}) – automatisch via gemini-3.8-flash abgeschlossen.`, 'info');
+                            }
+                        } else {
+                            attempt = retryAttempt;
+                        }
+                    } else {
+                        attempt = retryAttempt;
+                    }
                 }
 
-                if (!response.ok) {
-                    const errData = await response.json().catch(() => ({}));
-                    throw new Error(`Google Gemini API: ${errData.error?.message || response.statusText}`);
+                textContent = attempt.text;
+                if (!textContent.trim() && attempt.finishReason) {
+                    const hint = attempt.finishReason === 'MAX_TOKENS'
+                        ? ' (Token-Limit beim internen Reasoning erreicht – bitte Denkaufwand auf Gering/LOW setzen oder Gemini 3.8 Flash verwenden.)'
+                        : (attempt.finishReason === 'RECITATION'
+                            ? ' (Google Recitation-/Urheberrechtsfilter hat Standard-HTML-Boilerplate blockiert – bitte Prompt leicht umformulieren oder Gemini 3.8 Flash wählen.)'
+                            : '');
+                    throw new Error(`Google Gemini API (${selectedModel}): Leere Antwort – Status: ${attempt.finishReason}${hint}`);
                 }
-                const result = await response.json();
-                const candidate = result.candidates?.[0];
-                const finishReason = candidate?.finishReason || result.promptFeedback?.blockReason || '';
-                const parts = candidate?.content?.parts || [];
-                // Nur echte Antwort-Teile (keine internen Reasoning-Gedanken) übernehmen
-                const answerParts = parts.filter(p => !p.thought && typeof p.text === 'string' && p.text.trim());
-                textContent = answerParts.map(p => p.text).join('\n');
-
-                if (!textContent.trim() && finishReason) {
-                    const hint = finishReason === 'MAX_TOKENS'
-                        ? ' (Token-Limit beim internen Reasoning erreicht – bitte Denkaufwand auf LOW setzen oder Gemini 3.8 Flash verwenden.)'
-                        : '';
-                    throw new Error(`Google Gemini API (${selectedModel}): Leere Antwort – Status: ${finishReason}${hint}`);
-                }
-                returnedModel = `${selectedModel} (${geminiThinkingLevel})`;
+                returnedModel = finalModelLabel;
 
             } else {
                 const response = await fetch('http://localhost:11434/api/chat', {

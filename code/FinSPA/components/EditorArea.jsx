@@ -44,6 +44,7 @@ const safeRequire = (modPath, fallback = null) => {
 };
 
 const Icon = safeRequire('./Icons.jsx') || (({name}) => <span>[{name}]</span>);
+const AssetLogo = safeRequire('./AssetLogo.jsx') || (typeof window !== 'undefined' && window.AssetLogo) || null;
 
 const DataEngine = safeRequire('../data/DataEngine.jsx') || {};
 const { 
@@ -114,6 +115,34 @@ const resolveAiDashboard = () => {
   return null;
 };
 const TopLevelAiDashboard = resolveAiDashboard();
+
+const resolveTradingAgentDashboard = () => {
+  const candidates = ['./ai/TradingAgentDashboard.jsx', '../components/ai/TradingAgentDashboard.jsx', 'components/ai/TradingAgentDashboard.jsx', 'ai/TradingAgentDashboard.jsx'];
+  for (const path of candidates) {
+    const mod = safeRequire(path);
+    if (typeof mod === 'function') return mod;
+  }
+  if (typeof window !== 'undefined') {
+    if (typeof window.TradingAgentDashboard === 'function') return window.TradingAgentDashboard;
+    if (window.__FinSPAModules) {
+      const keys = Object.keys(window.__FinSPAModules);
+      const foundKey = keys.find(k => k.toLowerCase().includes('tradingagentdashboard'));
+      if (foundKey) {
+        if (typeof window.require === 'function') {
+          try {
+            const mod = window.require(foundKey);
+            if (mod && typeof (mod.default || mod) === 'function') return mod.default || mod;
+          } catch (e) {}
+        }
+        const m = window.__FinSPAModules[foundKey];
+        const exp = m?.exports?.default || m?.exports || m;
+        if (typeof exp === 'function') return exp;
+      }
+    }
+  }
+  return null;
+};
+const TopLevelTradingAgentDashboard = resolveTradingAgentDashboard();
 const ReportHeader = safeRequire('./ReportHeader.jsx') || (() => null);
 const NotificationCenterDrawer = safeRequire('./NotificationCenterDrawer.jsx') || safeRequire('../components/NotificationCenterDrawer.jsx');
 const ActivityNotificationEngine = safeRequire('../../api/ActivityNotificationEngine.js') || safeRequire('../api/ActivityNotificationEngine.js');
@@ -920,7 +949,11 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
                   >
                     <div className="min-w-0 pr-3">
                       <div className="flex items-center gap-2">
-                        <Icon name={asset.assetClass === 'realestate' ? 'Home' : (asset.assetClass === 'credit_card' ? 'CreditCard' : (['stock', 'fund', 'crypto'].includes(asset.assetClass) ? 'TrendingUp' : 'Wallet'))} size={13} className="text-blue-500 shrink-0" />
+                        {AssetLogo ? (
+                          <AssetLogo node={asset} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={18} fallbackIcon={asset.assetClass === 'realestate' ? 'Home' : (asset.assetClass === 'credit_card' ? 'CreditCard' : (['stock', 'fund', 'crypto'].includes(asset.assetClass) ? 'TrendingUp' : 'Wallet'))} fallbackColor="text-blue-500" fallbackIconSize={13} />
+                        ) : (
+                          <Icon name={asset.assetClass === 'realestate' ? 'Home' : (asset.assetClass === 'credit_card' ? 'CreditCard' : (['stock', 'fund', 'crypto'].includes(asset.assetClass) ? 'TrendingUp' : 'Wallet'))} size={13} className="text-blue-500 shrink-0" />
+                        )}
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400">{asset.name}</span>
                         {asset.ticker && <span className="text-[10px] font-mono px-1.5 py-0.2 bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 rounded font-bold">{asset.ticker}</span>}
                         {asset.isin && <span className="text-[10px] font-mono text-gray-400 hidden sm:inline">{asset.isin}</span>}
@@ -1169,6 +1202,16 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
         if (setActiveReport) setActiveReport(null);
         return;
       }
+      if (cmd === '/agent' || cmd === '/trade') {
+        if (!data?.settings?.tradingAgentEnabled) {
+          if (showToast) showToast(safeT(t, 'msgEnableTradingAgentFirst', 'Bitte den Trading Agent zuerst unter Einstellungen → KI-Assistent aktivieren.'), 'warning');
+          return;
+        }
+        if (setViewMode) setViewMode('tradingAgent');
+        if (setSelectedNode) setSelectedNode(null);
+        if (setActiveReport) setActiveReport(null);
+        return;
+      }
       if (cmd === '/overview') {
         if (setViewMode) setViewMode('vermoegen');
         if (setSelectedNode) setSelectedNode(null);
@@ -1367,9 +1410,9 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
   });
   const [selectedBookingIds, setSelectedBookingIds] = useState(new Set());
   const [activeTab, setActiveTab] = useState('transactions');
-  // RC6: Sparkline-Modus für Aktien/Fonds ('market' = Börse, 'total' = Absolut inkl. Dividenden, 'both' = Vergleich)
+  // RC8: Sparkline-Modus für Aktien/Fonds ('market' = Börse, 'total' = Absolut inkl. Dividenden, 'both' = Vergleich)
   const [sparklineMode, setSparklineMode] = useState('total');
-  // RC6: Aktiver Grafik-Tab in der Bank-/Kategorie-Übersicht
+  // RC8: Aktiver Grafik-Tab in der Bank-/Kategorie-Übersicht
   const [bankChartTab, setBankChartTab] = useState('categories');
 
   const [filterQuery, setFilterQuery] = useState('');
@@ -2280,9 +2323,13 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                   }`}
                                 >
                                   <div className="flex items-center gap-2 min-w-0 pr-2">
-                                    <div className="p-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 group-hover:text-blue-500 transition-colors shrink-0">
-                                      <Icon name={asset.assetClass === 'realestate' ? 'Home' : (asset.assetClass === 'credit_card' ? 'CreditCard' : (['stock', 'fund', 'crypto'].includes(asset.assetClass) ? 'TrendingUp' : 'Wallet'))} size={12} />
-                                    </div>
+                                    {AssetLogo ? (
+                                      <AssetLogo node={asset} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={22} fallbackIcon={asset.assetClass === 'realestate' ? 'Home' : (asset.assetClass === 'credit_card' ? 'CreditCard' : (['stock', 'fund', 'crypto'].includes(asset.assetClass) ? 'TrendingUp' : 'Wallet'))} fallbackColor="text-blue-500" fallbackIconSize={13} />
+                                    ) : (
+                                      <div className="p-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 group-hover:text-blue-500 transition-colors shrink-0">
+                                        <Icon name={asset.assetClass === 'realestate' ? 'Home' : (asset.assetClass === 'credit_card' ? 'CreditCard' : (['stock', 'fund', 'crypto'].includes(asset.assetClass) ? 'TrendingUp' : 'Wallet'))} size={12} />
+                                      </div>
+                                    )}
                                     <div className="min-w-0">
                                       <div className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                                         {asset.name}
@@ -2677,7 +2724,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
     }
 
     // 2. VIEW-MODE: PLUGINS ANZEIGEN & DRUCKEN
-    if (viewMode === 'plugin' || (viewMode !== 'ai' && viewMode !== 'datensicht' && viewMode !== 'liveEditor' && viewMode !== 'managePlugins' && data?.plugins && data.plugins.some(p => p.id === activeReport))) {
+    if (viewMode === 'plugin' || (viewMode !== 'ai' && viewMode !== 'tradingAgent' && viewMode !== 'datensicht' && viewMode !== 'liveEditor' && viewMode !== 'managePlugins' && data?.plugins && data.plugins.some(p => p.id === activeReport))) {
       const activePlugin = (data?.plugins || []).find(p => p.id === activeReport) || (data?.plugins || [])[0];
       if (!activePlugin) return null;
 
@@ -2809,6 +2856,23 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         return <ResolvedAiDashboard data={data} fCur={fCur} t={t} setModalObj={setModalObj} updateTreeData={updateTreeData} />;
     }
 
+    if (viewMode === 'tradingAgent' || activeReport === 'tradingAgent') {
+        const ResolvedTradingAgent = TopLevelTradingAgentDashboard || resolveTradingAgentDashboard() || (() => <div className="p-6 text-center">TradingAgentDashboard.jsx fehlt im Ordner components/ai/</div>);
+        return (
+            <ResolvedTradingAgent
+                data={data}
+                fCur={safeFCur}
+                t={t}
+                setModalObj={setModalObj}
+                setSelectedNode={setSelectedNode}
+                setActiveReport={setActiveReport}
+                setViewMode={setViewMode}
+                updateTreeData={updateTreeData}
+                showToast={showToast}
+            />
+        );
+    }
+
     if (viewMode === 'liveEditor') {
         return (
             <ApiLiveEditorDashboard 
@@ -2880,15 +2944,106 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               setIsTreeVisible={setIsTreeVisible}
               t={t}
           >
-              <div className="flex items-center gap-2 bg-white/60 dark:bg-slate-900/60 backdrop-blur-md border border-gray-200 dark:border-slate-700 px-3 py-1.5 rounded-xl text-xs shadow-xs transition-all hover:shadow-sm">
-                  <Icon name="Calendar" className="text-blue-500" size={14}/>
-                  <span className="text-gray-600 dark:text-gray-300 font-semibold hidden sm:inline">{safeT(t, 'dateRangeTitle', 'Zeitraum:')}</span>
-                  <div className="flex items-center gap-1.5">
-                      <input type="date" value={dateRange?.from || ''} onChange={e=>setDateRange({...dateRange, from: e.target.value})} className="bg-transparent border-b border-transparent hover:border-blue-300 focus:border-blue-500 outline-none text-gray-700 dark:text-gray-200 transition-colors font-mono tabular-nums cursor-pointer" />
-                      <span className="text-gray-400 font-bold">-</span>
-                      <input type="date" value={dateRange?.to || ''} onChange={e=>setDateRange({...dateRange, to: e.target.value})} className="bg-transparent border-b border-transparent hover:border-blue-300 focus:border-blue-500 outline-none text-gray-700 dark:text-gray-200 transition-colors font-mono tabular-nums cursor-pointer" />
-                  </div>
-              </div>
+              {(() => {
+                  const fmtIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                  const parseIso = (s) => {
+                      const p = String(s || '').split('-').map(Number);
+                      return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date();
+                  };
+                  const shiftByYears = (deltaYears) => {
+                      const today = new Date();
+                      const fromD = parseIso(dateRange?.from || `${today.getFullYear() - 1}-01-01`);
+                      const toD = parseIso(dateRange?.to || fmtIso(today));
+                      const nextFrom = new Date(fromD.getFullYear() + deltaYears, fromD.getMonth(), Math.min(fromD.getDate(), new Date(fromD.getFullYear() + deltaYears, fromD.getMonth() + 1, 0).getDate()));
+                      const nextTo = new Date(toD.getFullYear() + deltaYears, toD.getMonth(), Math.min(toD.getDate(), new Date(toD.getFullYear() + deltaYears, toD.getMonth() + 1, 0).getDate()));
+                      setDateRange({ from: fmtIso(nextFrom), to: fmtIso(nextTo) });
+                  };
+                  const applySpanYears = (years) => {
+                      const today = new Date();
+                      const toStr = fmtIso(today);
+                      if (years === 'max') {
+                          let earliest = `${today.getFullYear() - 5}-01-01`;
+                          allAssets.forEach(a => {
+                              (a.balances || []).forEach(b => { if (b.date && b.date < earliest) earliest = b.date; });
+                              (a.bookings || []).forEach(b => { if (!b._isAutoValuation && b.date && b.date < earliest) earliest = b.date; });
+                          });
+                          setDateRange({ from: earliest, to: toStr });
+                          return;
+                      }
+                      const fromD = new Date(today.getFullYear() - years, today.getMonth(), today.getDate());
+                      setDateRange({ from: fmtIso(fromD), to: toStr });
+                  };
+                  const resetToSettingsStart = () => {
+                      const today = new Date();
+                      const toStr = fmtIso(today);
+                      const mode = data?.settings?.reportStartMode || 'prev_year_start';
+                      let fromStr = `${today.getFullYear() - 1}-01-01`;
+                      if (mode === 'current_year_start') fromStr = `${today.getFullYear()}-01-01`;
+                      else if (mode === 'last_12m') fromStr = fmtIso(new Date(today.getFullYear() - 1, today.getMonth(), today.getDate()));
+                      else if (mode === 'last_3y') fromStr = fmtIso(new Date(today.getFullYear() - 3, today.getMonth(), today.getDate()));
+                      else if (mode === 'last_5y') fromStr = fmtIso(new Date(today.getFullYear() - 5, today.getMonth(), today.getDate()));
+                      else if (mode === 'custom_date' && data?.settings?.reportStartDate) fromStr = data.settings.reportStartDate;
+                      setDateRange({ from: fromStr, to: toStr });
+                  };
+
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-gray-200 dark:border-slate-700 px-2.5 py-1.5 rounded-xl text-xs shadow-xs transition-all hover:shadow-sm">
+                        <button
+                            type="button"
+                            onClick={() => shiftByYears(-1)}
+                            className="p-1 rounded-lg hover:bg-blue-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-blue-600 transition-colors cursor-pointer"
+                            title={safeT(t, 'titleShiftYearPrev', 'Zeitraum 1 Jahr zurück (‹)')}
+                        >
+                            <Icon name="ChevronLeft" size={14} />
+                        </button>
+
+                        <Icon name="Calendar" className="text-blue-500 hidden sm:inline" size={13}/>
+                        <span className="text-gray-600 dark:text-gray-300 font-semibold hidden md:inline">{safeT(t, 'dateRangeTitle', 'Zeitraum:')}</span>
+
+                        <div className="flex items-center gap-1">
+                            <input type="date" value={dateRange?.from || ''} onChange={e=>setDateRange({...dateRange, from: e.target.value})} className="bg-transparent border-b border-transparent hover:border-blue-300 focus:border-blue-500 outline-none text-gray-700 dark:text-gray-200 transition-colors font-mono tabular-nums cursor-pointer text-[11px] sm:text-xs" />
+                            <span className="text-gray-400 font-bold">–</span>
+                            <input type="date" value={dateRange?.to || ''} onChange={e=>setDateRange({...dateRange, to: e.target.value})} className="bg-transparent border-b border-transparent hover:border-blue-300 focus:border-blue-500 outline-none text-gray-700 dark:text-gray-200 transition-colors font-mono tabular-nums cursor-pointer text-[11px] sm:text-xs" />
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => shiftByYears(1)}
+                            className="p-1 rounded-lg hover:bg-blue-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-blue-600 transition-colors cursor-pointer"
+                            title={safeT(t, 'titleShiftYearNext', 'Zeitraum 1 Jahr vorwärts (›)')}
+                        >
+                            <Icon name="ChevronRight" size={14} />
+                        </button>
+
+                        <div className="hidden lg:flex items-center gap-0.5 pl-1.5 ml-1 border-l border-gray-200 dark:border-slate-700">
+                            {[
+                              { id: 1, label: safeT(t, 'rangeSpan1Y', '1J') },
+                              { id: 2, label: safeT(t, 'rangeSpan2Y', '2J') },
+                              { id: 3, label: safeT(t, 'rangeSpan3Y', '3J') },
+                              { id: 5, label: safeT(t, 'rangeSpan5Y', '5J') },
+                              { id: 'max', label: safeT(t, 'rangeSpanMax', 'Max') }
+                            ].map(sp => (
+                              <button
+                                  key={sp.id}
+                                  type="button"
+                                  onClick={() => applySpanYears(sp.id)}
+                                  className="px-1.5 py-0.5 rounded-md text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-slate-800 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                              >
+                                  {sp.label}
+                              </button>
+                            ))}
+                            <button
+                                type="button"
+                                onClick={resetToSettingsStart}
+                                className="p-1 rounded-md text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                title={safeT(t, 'titleResetReportRange', 'Auf Standard-Startzeitpunkt aus Einstellungen zurücksetzen')}
+                            >
+                                <Icon name="RotateCcw" size={11} />
+                            </button>
+                        </div>
+                    </div>
+                  );
+              })()}
           </ReportHeader>
 
           <div className="report-content-wrapper">
@@ -2957,6 +3112,10 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
             items.push({
               id: node.id,
               name: node.name,
+              ticker: node.ticker,
+              isin: node.isin,
+              logoDataUrl: node.logoDataUrl,
+              logoKey: node.logoKey,
               category: currentCategory,
               subCategory: subCategoryName,
               assetClass: subCatKey,
@@ -3101,7 +3260,11 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               <div>
                 <h2 className="text-xl sm:text-2xl font-black flex items-center gap-2.5">
                   {!isTreeVisible && <Icon name="ChevronRight" size={20} className="cursor-pointer text-gray-400 print-hide" onClick={() => setIsTreeVisible(true)} />}
-                  <Icon name={headerIcon} size={20} className={isBank ? "text-slate-500" : "text-yellow-500"} />
+                  {AssetLogo && isBank ? (
+                    <AssetLogo node={selectedNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={28} fallbackIcon={headerIcon} fallbackColor="text-slate-500" fallbackIconSize={20} rounded="rounded-lg" />
+                  ) : (
+                    <Icon name={headerIcon} size={20} className={isBank ? "text-slate-500" : "text-yellow-500"} />
+                  )}
                   {selectedNode.name}
                 </h2>
                 <p className="text-gray-500 text-xs mt-0.5">{headerSubtitle}</p>
@@ -3125,7 +3288,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               </div>
             </div>
 
-            {/* RC6: BANK-KPI-ÜBERSICHT */}
+            {/* RC8: BANK-KPI-ÜBERSICHT */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-4">
               <div className="bg-gray-50 dark:bg-slate-900/60 border border-gray-200/80 dark:border-slate-800 rounded-xl p-3">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
@@ -3202,8 +3365,12 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                             }}
                             className="bg-white dark:bg-slate-900 p-2.5 px-3 rounded-lg border border-gray-100 dark:border-slate-800 flex justify-between items-center hover:shadow-xs hover:border-blue-400 cursor-pointer transition-all"
                           >
-                            <div>
-                              <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">{asset.name}</div>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {AssetLogo && (
+                                <AssetLogo node={asset} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={24} fallbackIcon={['stock', 'fund', 'crypto'].includes(asset.assetClass) ? 'TrendingUp' : 'Wallet'} fallbackColor="text-blue-500" fallbackIconSize={14} />
+                              )}
+                              <div className="min-w-0">
+                              <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate">{asset.name}</div>
                               <div className="text-[10px] text-gray-400 mt-0.5 flex items-center gap-1.5">
                                 <span className="uppercase font-semibold tracking-wider px-1.5 py-0.2 bg-gray-100 dark:bg-slate-800 rounded text-[9px]">{asset.subCategory}</span>
                                 {asset.passiveYtd > 0 && (
@@ -3211,6 +3378,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                     +{fCur ? fCur(asset.passiveYtd, baseCurrency) : asset.passiveYtd} {safeT(t, 'labelDivShort', 'Ertrag')}
                                   </span>
                                 )}
+                              </div>
                               </div>
                             </div>
                             <div className="text-right">
@@ -3225,7 +3393,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 })}
               </div>
 
-              {/* RC6: ERWEITERTE GRAFIK-SEKTION (Multi-Tab Allokation, Wertverlauf, Top-Positionen, Subkategorien) */}
+              {/* RC8: ERWEITERTE GRAFIK-SEKTION (Multi-Tab Allokation, Wertverlauf, Top-Positionen, Subkategorien) */}
               <div className="space-y-4 print:col-span-1 print:break-inside-avoid">
                 <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs p-4 flex flex-col">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -3717,11 +3885,24 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                       <Icon name="ChevronRight" size={18} />
                     </button>
                   )}
-                  <Icon
-                    name={isCreditCard ? "CreditCard" : (isSecurities ? "TrendingUp" : (adjustedNode.currency === 'USD' ? 'DollarSign' : (adjustedNode.currency === 'EUR' ? 'EuroSign' : 'Wallet')))}
-                    size={19}
-                    className={isCreditCard ? "text-indigo-500 shrink-0" : (isSecurities ? "text-blue-500 shrink-0" : "text-emerald-500 shrink-0")}
-                  />
+                  {AssetLogo ? (
+                    <AssetLogo
+                      node={adjustedNode}
+                      logoCache={data?.logoCache}
+                      enabled={data?.settings?.showAssetLogos !== false}
+                      size={28}
+                      fallbackIcon={isCreditCard ? "CreditCard" : (isSecurities ? "TrendingUp" : (adjustedNode.currency === 'USD' ? 'DollarSign' : (adjustedNode.currency === 'EUR' ? 'EuroSign' : 'Wallet')))}
+                      fallbackColor={isCreditCard ? "text-indigo-500" : (isSecurities ? "text-blue-500" : "text-emerald-500")}
+                      fallbackIconSize={19}
+                      rounded="rounded-lg"
+                    />
+                  ) : (
+                    <Icon
+                      name={isCreditCard ? "CreditCard" : (isSecurities ? "TrendingUp" : (adjustedNode.currency === 'USD' ? 'DollarSign' : (adjustedNode.currency === 'EUR' ? 'EuroSign' : 'Wallet')))}
+                      size={19}
+                      className={isCreditCard ? "text-indigo-500 shrink-0" : (isSecurities ? "text-blue-500 shrink-0" : "text-emerald-500 shrink-0")}
+                    />
+                  )}
                   <span className="truncate" title={adjustedNode.name}>{adjustedNode.name}</span>
                   {adjustedNode.ticker && (
                     <span className="text-[10px] font-mono px-2 py-0.5 bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 rounded-md font-bold shrink-0">

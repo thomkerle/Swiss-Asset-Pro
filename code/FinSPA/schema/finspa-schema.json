@@ -2,24 +2,47 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "FinSPA Projekt Schema",
   "type": "object",
-  "required": ["version", "settings", "banks", "budget"],
+  "required": [
+    "version",
+    "settings",
+    "banks",
+    "budget"
+  ],
   "properties": {
-    "version": { "type": "string" },
+    "version": {
+      "type": "string"
+    },
     "settings": {
       "type": "object",
-      "required": ["bookingCategories", "assetClasses"],
+      "required": [
+        "bookingCategories",
+        "assetClasses"
+      ],
       "properties": {
-        "baseCurrency": { "type": "string" },
-        "aiEnabled": { "type": "boolean" },
+        "baseCurrency": {
+          "type": "string"
+        },
+        "aiEnabled": {
+          "type": "boolean"
+        },
         "aiModels": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "name"],
+            "required": [
+              "id",
+              "name"
+            ],
             "properties": {
-              "id": { "type": "string" },
-              "name": { "type": "string" },
-              "icon": { "type": "string" }
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "icon": {
+                "type": "string"
+              }
             }
           }
         },
@@ -27,53 +50,125 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "name"],
+            "required": [
+              "id",
+              "name"
+            ],
             "properties": {
-              "id": { "type": "string" },
-              "name": { "type": "string" },
-              "description": { "type": "string" }
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
             }
           }
         },
-        "bookingCategories": { "type": "object" }
+        "bookingCategories": {
+          "type": "object"
+        },
+        "reportStartMode": {
+          "type": "string"
+        },
+        "reportStartDate": {
+          "type": "string"
+        }
       }
     },
     "banks": {
       "type": "array",
-      "items": { "$ref": "#/$defs/node" }
+      "items": {
+        "$ref": "#/$defs/node"
+      }
     },
-    "budget": { "type": "object" },
-    "goals": { "type": "object" },
-    "scenarios": { "type": "array" },
-    "aiContext": { "type": "object" }
+    "budget": {
+      "type": "object"
+    },
+    "goals": {
+      "type": "object"
+    },
+    "scenarios": {
+      "type": "array"
+    },
+    "aiContext": {
+      "type": "object"
+    }
   },
   "$defs": {
     "node": {
       "type": "object",
-      "required": ["id", "name", "type"],
+      "required": [
+        "id",
+        "name",
+        "type"
+      ],
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "type": { 
-          "enum": ["banks", "bank", "container", "category", "asset"] 
+        "id": {
+          "type": "string"
         },
-        "assetClass": { "type": "string" },
-        "isLiquid": { "type": "boolean" },
-        "currency": { "type": "string" },
-        "exchangeRate": { "type": ["string", "number"] },
-        "price": { "type": ["string", "number"] },
-        "shares": { "type": ["string", "number"] },
-        "children": { 
-          "type": "array", 
-          "items": { "$ref": "#/$defs/node" } 
+        "name": {
+          "type": "string"
         },
-        "balances": { 
-          "type": "array", 
-          "items": { "type": "object" } 
+        "type": {
+          "enum": [
+            "banks",
+            "bank",
+            "container",
+            "category",
+            "asset"
+          ]
         },
-        "bookings": { 
-          "type": "array", 
-          "items": { "type": "object" } 
+        "assetClass": {
+          "type": "string"
+        },
+        "isLiquid": {
+          "type": "boolean"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "exchangeRate": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "price": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "shares": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "balances": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "bookings": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "pensionProfile": {
+          "type": "object",
+          "description": "Zero-PII pension certificate metrics (2nd pillar / 3a / 3b)"
         }
       }
     }

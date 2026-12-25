@@ -52,7 +52,7 @@ const ensureDefaultAssetClasses = (loadedData) => {
 };
 
 const initialData = {
-  version: "Version 1.0.0 RC6", 
+  version: "Version 1.0.0 RC8", 
   lastModified: new Date().toISOString(), 
   settings: { 
       baseCurrency: 'CHF', 
@@ -520,7 +520,7 @@ const generateMonthEnds = (startStr, endStr) => {
     return dates;
 };
 
-// RC6: Liefert sowohl Börsenkurs- als auch Gesamtperformance-Reihen (inkl. kumulierter Dividenden)
+// RC8: Liefert sowohl Börsenkurs- als auch Gesamtperformance-Reihen (inkl. kumulierter Dividenden)
 const getAssetPerformanceSeries = (asset, dates = [], allAssets = [], baseCurrency = 'CHF') => {
     const marketRaw = [];
     const marketBase = [];

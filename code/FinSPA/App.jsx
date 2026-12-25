@@ -290,7 +290,7 @@ const AboutDialog = ({ setModalObj, t }) => {
                             <div>
                                 <h2 className="text-2xl font-black tracking-tight text-slate-800 dark:text-white">FinBundle <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-emerald-400">Pro</span></h2>
                                 <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-900/30 py-0.5 px-3 rounded-full inline-block mt-2 border border-emerald-100 dark:border-emerald-800/50 shadow-xs">
-                                    Version 1.0.0 RC6
+                                    Version 1.0.0 RC8
                                 </p>
                             </div>
                             <p className="text-xs text-gray-600 dark:text-gray-300 px-3 leading-relaxed">
@@ -369,7 +369,7 @@ const AboutDialog = ({ setModalObj, t }) => {
     );
 };
 
-// --- 2027-FÄHIGE PROJEKT-MIGRATION & DATEN-INTEGRITÄT (RC6) ---
+// --- 2027-FÄHIGE PROJEKT-MIGRATION & DATEN-INTEGRITÄT (RC8) ---
 const migrateProjectData = (raw) => {
   if (!raw || typeof raw !== 'object') return raw;
   let migrated = typeof ensureDefaultAssetClasses === 'function' ? ensureDefaultAssetClasses(raw) : { ...raw };
@@ -377,12 +377,15 @@ const migrateProjectData = (raw) => {
     ...migrated,
     banks: Array.isArray(migrated.banks) ? migrated.banks : [],
     scenarios: Array.isArray(migrated.scenarios) ? migrated.scenarios : [],
+    tradingAgentLog: Array.isArray(migrated.tradingAgentLog) ? migrated.tradingAgentLog : [],
     budget: {
       incomeSources: migrated.budget?.incomeSources || [],
       expenses: migrated.budget?.expenses || [],
       subscriptions: migrated.budget?.subscriptions || []
     },
     settings: {
+      tradingAgentEnabled: false,
+      tradingAgentWatchlist: [],
       ...(migrated.settings || {}),
       bookingCategories: {
         ...(defaultBookingCategories || {}),
@@ -392,6 +395,26 @@ const migrateProjectData = (raw) => {
     }
   };
   return migrated;
+};
+
+const computeDefaultDateRange = (settings = {}) => {
+  const today = new Date();
+  const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const to = fmt(today);
+  const mode = settings?.reportStartMode || 'prev_year_start';
+  let from = `${today.getFullYear() - 1}-01-01`;
+  if (mode === 'current_year_start') {
+    from = `${today.getFullYear()}-01-01`;
+  } else if (mode === 'last_12m') {
+    from = fmt(new Date(today.getFullYear() - 1, today.getMonth(), today.getDate()));
+  } else if (mode === 'last_3y') {
+    from = fmt(new Date(today.getFullYear() - 3, today.getMonth(), today.getDate()));
+  } else if (mode === 'last_5y') {
+    from = fmt(new Date(today.getFullYear() - 5, today.getMonth(), today.getDate()));
+  } else if (mode === 'custom_date' && settings?.reportStartDate && /^\d{4}-\d{2}-\d{2}$/.test(settings.reportStartDate)) {
+    from = settings.reportStartDate;
+  }
+  return { from, to };
 };
 
 const App = () => {
@@ -459,11 +482,184 @@ const App = () => {
   
   const [lastAutoSave, setLastAutoSave] = useState(new Date());
 
-  const [dateRange, setDateRange] = useState({ 
-    from: `${new Date().getFullYear() - 1}-01-01`, 
-    to: new Date().toISOString().split('T')[0] 
-  });
+  const [dateRange, setDateRange] = useState(() => computeDefaultDateRange(data?.settings));
   const [modalObj, setModalObj] = useState(null);
+
+  // Synchronisiert dateRange automatisch, sobald Standard-Startzeitpunkt in den Settings geändert oder ein Projekt geladen wird
+  const reportStartSig = `${data?.settings?.reportStartMode || 'prev_year_start'}|${data?.settings?.reportStartDate || ''}`;
+  useEffect(() => {
+    setDateRange(computeDefaultDateRange(data?.settings));
+  }, [reportStartSig]);
+
+  // --- API HEALTH CHECK BEIM APP- & PROJEKTSTART ---
+  const [apiHealth, setApiHealth] = useState({ checking: false, checkedAt: null, items: [] });
+  const [isApiStatusOpen, setIsApiStatusOpen] = useState(false);
+
+  const apiHealthSig = [
+    data?.settings?.finApiKeys?.eodhd || '',
+    data?.settings?.finApiKeys?.alphavantage || '',
+    data?.settings?.aiApiKeys?.gemini || '',
+    data?.settings?.aiApiKeys?.openai || '',
+    data?.settings?.aiApiKeys?.anthropic || '',
+    data?.settings?.aiEnabled !== false ? '1' : '0'
+  ].join('|');
+
+  const runApiHealthCheck = async (customSettings = null, forceFresh = false) => {
+    const s = customSettings || data?.settings || {};
+    const finKeys = s.finApiKeys || {};
+    const aiKeys = s.aiApiKeys || {};
+    const base = s.baseCurrency || 'CHF';
+    const fxTestFrom = base === 'EUR' ? 'USD' : 'EUR';
+
+    setApiHealth(prev => ({ ...prev, checking: true }));
+
+    const fetchWithTimeout = async (url, options = {}, timeoutMs = 4500) => {
+      const controller = new AbortController();
+      const tId = setTimeout(() => controller.abort(), timeoutMs);
+      const t0 = Date.now();
+      try {
+        const res = await fetch(url, { ...options, signal: controller.signal });
+        return { res, ms: Date.now() - t0 };
+      } finally {
+        clearTimeout(tId);
+      }
+    };
+
+    const checks = [];
+
+    // 1. Frankfurter FX API (immer aktiv für Wechselkurse)
+    checks.push((async () => {
+      try {
+        const { res, ms } = await fetchWithTimeout(`https://api.frankfurter.dev/v1/latest?base=${fxTestFrom}&symbols=${base}`);
+        if (res.ok) return { id: 'frankfurter', name: 'Frankfurter FX', status: 'ok', ms, detail: 'OK' };
+        const fb = await fetchWithTimeout(`https://api.frankfurter.app/latest?base=${fxTestFrom}&symbols=${base}`);
+        if (fb.res.ok) return { id: 'frankfurter', name: 'Frankfurter FX', status: 'ok', ms: fb.ms, detail: 'Fallback (.app)' };
+        return { id: 'frankfurter', name: 'Frankfurter FX', status: 'error', ms, detail: `HTTP ${res.status}` };
+      } catch (e) {
+        return { id: 'frankfurter', name: 'Frankfurter FX', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : (e.message || 'Offline') };
+      }
+    })());
+
+    // 2. EODHD (kostenfreier /api/user Endpoint — verbraucht 0 Kurs-Quota!)
+    if (finKeys.eodhd) {
+      checks.push((async () => {
+        try {
+          const { res, ms } = await fetchWithTimeout(`https://eodhd.com/api/user?api_token=${encodeURIComponent(finKeys.eodhd)}&fmt=json`);
+          if (res.ok) {
+            const j = await res.json().catch(() => ({}));
+            const left = (j.dailyRateLimit && j.apiRequests !== undefined) ? ` (${j.apiRequests}/${j.dailyRateLimit})` : '';
+            return { id: 'eodhd', name: 'EODHD', status: 'ok', ms, detail: `OK${left}` };
+          }
+          return { id: 'eodhd', name: 'EODHD', status: 'error', ms, detail: res.status === 401 || res.status === 403 ? 'Key ungültig' : `HTTP ${res.status}` };
+        } catch (e) {
+          return { id: 'eodhd', name: 'EODHD', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Nicht erreichbar' };
+        }
+      })());
+    }
+
+    // 3. Alpha Vantage (mit 30-Min Cache zum Schutz des 25/Tag Free-Tier Limits)
+    if (finKeys.alphavantage) {
+      checks.push((async () => {
+        const cacheKey = 'finbundle_av_health_' + String(finKeys.alphavantage).slice(-6);
+        if (!forceFresh && typeof localStorage !== 'undefined') {
+          try {
+            const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+            if (cached && (Date.now() - cached.ts < 30 * 60 * 1000)) return cached.result;
+          } catch (e) {}
+        }
+        try {
+          const { res, ms } = await fetchWithTimeout(`https://www.alphavantage.co/query?function=SYMBOL_SEARCH&keywords=MSFT&apikey=${encodeURIComponent(finKeys.alphavantage)}`);
+          if (!res.ok) return { id: 'alphavantage', name: 'Alpha Vantage', status: 'error', ms, detail: `HTTP ${res.status}` };
+          const j = await res.json().catch(() => ({}));
+          let result;
+          if (j.Note || j.Information) {
+            result = { id: 'alphavantage', name: 'Alpha Vantage', status: 'warn', ms, detail: 'Rate-Limit erreicht' };
+          } else if (j['Error Message']) {
+            result = { id: 'alphavantage', name: 'Alpha Vantage', status: 'error', ms, detail: 'API-Fehler' };
+          } else {
+            result = { id: 'alphavantage', name: 'Alpha Vantage', status: 'ok', ms, detail: 'OK' };
+          }
+          try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), result })); } catch (e) {}
+          return result;
+        } catch (e) {
+          return { id: 'alphavantage', name: 'Alpha Vantage', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Nicht erreichbar' };
+        }
+      })());
+    }
+
+    // 4. Google Gemini (kostenfreier /models Metadata-Endpoint)
+    if (aiKeys.gemini) {
+      checks.push((async () => {
+        try {
+          const { res, ms } = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(aiKeys.gemini)}`);
+          if (res.ok) return { id: 'gemini', name: 'Google Gemini', status: 'ok', ms, detail: 'OK' };
+          return { id: 'gemini', name: 'Google Gemini', status: 'error', ms, detail: res.status === 400 || res.status === 403 ? 'Key ungültig' : `HTTP ${res.status}` };
+        } catch (e) {
+          return { id: 'gemini', name: 'Google Gemini', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Nicht erreichbar' };
+        }
+      })());
+    }
+
+    // 5. OpenAI (kostenfreier /v1/models Metadata-Endpoint)
+    if (aiKeys.openai) {
+      checks.push((async () => {
+        try {
+          const { res, ms } = await fetchWithTimeout('https://api.openai.com/v1/models', {
+            headers: { Authorization: `Bearer ${aiKeys.openai}` }
+          });
+          if (res.ok) return { id: 'openai', name: 'OpenAI', status: 'ok', ms, detail: 'OK' };
+          return { id: 'openai', name: 'OpenAI', status: 'error', ms, detail: res.status === 401 ? 'Key ungültig' : `HTTP ${res.status}` };
+        } catch (e) {
+          return { id: 'openai', name: 'OpenAI', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Nicht erreichbar' };
+        }
+      })());
+    }
+
+    // 6. Anthropic Claude (kostenfreier /v1/models Metadata-Endpoint)
+    if (aiKeys.anthropic) {
+      checks.push((async () => {
+        try {
+          const { res, ms } = await fetchWithTimeout('https://api.anthropic.com/v1/models', {
+            headers: {
+              'x-api-key': aiKeys.anthropic,
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true'
+            }
+          });
+          if (res.ok) return { id: 'anthropic', name: 'Anthropic Claude', status: 'ok', ms, detail: 'OK' };
+          return { id: 'anthropic', name: 'Anthropic Claude', status: 'error', ms, detail: res.status === 401 ? 'Key ungültig' : `HTTP ${res.status}` };
+        } catch (e) {
+          return { id: 'anthropic', name: 'Anthropic Claude', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Nicht erreichbar' };
+        }
+      })());
+    }
+
+    // 7. Lokales Ollama (nur wenn KI aktiviert; optional falls Cloud-Keys vorhanden)
+    if (s.aiEnabled !== false) {
+      const hasCloudAi = Boolean(aiKeys.gemini || aiKeys.openai || aiKeys.anthropic);
+      checks.push((async () => {
+        try {
+          const { res, ms } = await fetchWithTimeout('http://localhost:11434/api/tags', {}, 2200);
+          if (res.ok) {
+            const j = await res.json().catch(() => ({}));
+            const cnt = Array.isArray(j.models) ? j.models.length : 0;
+            return { id: 'ollama', name: 'Ollama (Lokal)', status: 'ok', ms, detail: `${cnt} Modell(e)`, optional: true };
+          }
+          return { id: 'ollama', name: 'Ollama (Lokal)', status: hasCloudAi ? 'info' : 'warn', ms, detail: `HTTP ${res.status}`, optional: hasCloudAi };
+        } catch (e) {
+          return { id: 'ollama', name: 'Ollama (Lokal)', status: hasCloudAi ? 'info' : 'warn', ms: null, detail: 'Offline', optional: hasCloudAi };
+        }
+      })());
+    }
+
+    const results = await Promise.all(checks);
+    setApiHealth({ checking: false, checkedAt: new Date(), items: results });
+  };
+
+  useEffect(() => {
+    const tId = setTimeout(() => { runApiHealthCheck(data?.settings, false); }, 500);
+    return () => clearTimeout(tId);
+  }, [apiHealthSig]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -766,7 +962,7 @@ const App = () => {
       if (window.confirm(t('msgNewProjectWarning') || 'Achtung: Alle nicht gespeicherten Änderungen gehen verloren. Neues Projekt starten?')) {
           setFileHandle(null);
           setData({
-              version: "Version 1.0.0 RC6", lastModified: new Date().toISOString(), settings: data.settings, 
+              version: "Version 1.0.0 RC8", lastModified: new Date().toISOString(), settings: data.settings, 
               banks: [], budget: { incomeSources: [], expenses: [], subscriptions: [] },
               goals: { fire: { target: 0, year: new Date().getFullYear() + 15 } }, scenarios: []          
           });
@@ -813,7 +1009,7 @@ const App = () => {
                             };
                             imported.budget = safeBudget;
                             setFileHandle(handle); 
-                            setData(migrateProjectData(imported));
+                            const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
                             if (imported.settings?.language) setLang(imported.settings.language);
                             showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
                         }
@@ -834,7 +1030,7 @@ const App = () => {
               };
               imported.budget = safeBudget;
               setFileHandle(handle); 
-              setData(migrateProjectData(imported));
+              const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
               if (imported.settings?.language) setLang(imported.settings.language);
               showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
             }
@@ -878,7 +1074,7 @@ const App = () => {
                             };
                             imported.budget = safeBudget;
                             setFileHandle(null);
-                            setData(migrateProjectData(imported));
+                            const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
                             if (imported.settings?.language) setLang(imported.settings.language);
                             showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
                         } else {
@@ -901,7 +1097,7 @@ const App = () => {
               };
               imported.budget = safeBudget;
               setFileHandle(null);
-              setData(migrateProjectData(imported));
+              const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
               if (imported.settings?.language) setLang(imported.settings.language);
               showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
             } else {
@@ -1177,7 +1373,7 @@ const App = () => {
       }
 
       if (modalObj.type === 'pdfImport') {
-          return <PdfScanner setModalObj={setModalObj} data={data} updateTreeData={updateTreeData} selectedNode={selectedNode} setSelectedNode={handleSelectNode} fCur={fCur} t={t} />;
+          return <PdfScanner setModalObj={setModalObj} data={data} updateTreeData={updateTreeData} selectedNode={selectedNode} setSelectedNode={handleSelectNode} fCur={fCur} showToast={showToast} t={t} />;
       }
 
       if (modalObj.type === 'csvImport') {
@@ -1439,7 +1635,8 @@ const App = () => {
                   { id: 'budget', rep: null, label: safeT('viewBudget', 'Budgetverwaltung'), icon: 'DollarSign' },
                   { id: 'liveEditor', rep: null, label: safeT('viewLiveEditor', 'API LiveEditor'), icon: 'Cloud' },
                   { id: 'datensicht', rep: null, label: safeT('viewData', 'Datensicht'), icon: 'Code' },
-                  ...(data?.settings?.aiEnabled !== false ? [{ id: 'ai', rep: null, label: safeT('menuAiAssistant', 'KI-Assistent (Copilot)'), icon: 'Cpu' }] : [])
+                  ...(data?.settings?.aiEnabled !== false ? [{ id: 'ai', rep: null, label: safeT('menuAiAssistant', 'KI-Assistent (Copilot)'), icon: 'Cpu' }] : []),
+                  ...(data?.settings?.aiEnabled !== false && data?.settings?.tradingAgentEnabled ? [{ id: 'tradingAgent', rep: null, label: safeT('menuTradingAgent', 'Trading Agent (KI)'), icon: 'TrendingUp' }] : [])
                 ].map(item => (
                   <button
                     key={item.id}
@@ -1722,7 +1919,7 @@ const App = () => {
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
               {safeT('labelAutoSave', 'Auto-Save')}: {lastModTime}
             </span>
-            <span>v1.0.0 RC6</span>
+            <span>v1.0.0 RC8</span>
           </div>
         </div>
       </div>
@@ -2042,7 +2239,7 @@ const App = () => {
         </div>
 
         {/* PropertyEditor: Auf Desktop rechts angedockt, auf Android als zentrierter kompakter Pill-Button + Slide-Over-Sheet (verdeckt niemals die Netto-Summe rechts!) */}
-        {!activeReport && selectedNode && viewMode !== 'liveEditor' && (
+        {!activeReport && selectedNode && viewMode !== 'liveEditor' && viewMode !== 'tradingAgent' && viewMode !== 'ai' && (
           isMobile ? (
             <>
               <button
@@ -2121,10 +2318,104 @@ const App = () => {
                 </span>
             </div>
 
-            <div className="hidden lg:flex items-center gap-4 opacity-80">
+            <div className="hidden lg:flex items-center gap-4 opacity-90 relative">
                 <span className="flex items-center gap-1" title={t('titleBankCatCount') || "Anzahl Banken / Hauptkategorien"}><Icon name="Shield" size={10} /> {banksCount}</span>
                 <span className="flex items-center gap-1" title={t('titleAssetCount') || "Anzahl verwalteter Assets"}><Icon name="PieChart" size={10} /> {allAssetsCount} {safeT('assets', 'Assets')}</span>
                 <span className="flex items-center gap-1" title={t('titleBaseCurrency') || "Basiswährung der Anwendung"}><Icon name="Globe" size={10} /> {baseCur}</span>
+
+                {(() => {
+                  const relevantItems = apiHealth.items.filter(it => !it.optional);
+                  const errorItems = relevantItems.filter(it => it.status === 'error');
+                  const warnItems = relevantItems.filter(it => it.status === 'warn');
+                  const okCount = relevantItems.filter(it => it.status === 'ok').length;
+                  const totalCount = relevantItems.length;
+                  const pillCls = apiHealth.checking
+                    ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
+                    : (errorItems.length > 0
+                        ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+                        : (warnItems.length > 0
+                            ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                            : 'bg-emerald-100/80 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'));
+
+                  const summaryLabel = apiHealth.checking
+                    ? safeT('apiStatusChecking', 'APIs prüfen...')
+                    : (errorItems.length > 0
+                        ? `${safeT('apiStatusIssue', 'API-Problem')}: ${errorItems.map(i => i.name).join(', ')}`
+                        : (warnItems.length > 0
+                            ? `${safeT('apiStatusWarn', 'API-Hinweis')}: ${warnItems.map(i => i.name).join(', ')}`
+                            : `${safeT('apiStatusAllOk', 'APIs OK')} (${okCount}/${totalCount})`));
+
+                  return (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setIsApiStatusOpen(prev => !prev)}
+                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-bold transition-colors cursor-pointer ${pillCls}`}
+                        title={safeT('apiStatusTooltip', 'API-Verbindungsstatus anzeigen & erneut prüfen')}
+                      >
+                        <Icon
+                          name={apiHealth.checking ? 'Loader' : (errorItems.length > 0 ? 'AlertTriangle' : (warnItems.length > 0 ? 'AlertCircle' : 'CheckCircle'))}
+                          size={10}
+                          className={apiHealth.checking ? 'animate-spin' : ''}
+                        />
+                        <span className="max-w-[220px] truncate">{summaryLabel}</span>
+                      </button>
+
+                      {isApiStatusOpen && (
+                        <div className="absolute bottom-7 left-1/2 -translate-x-1/2 w-80 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl shadow-2xl p-3 z-[220] text-slate-800 dark:text-slate-100">
+                          <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-2 mb-2">
+                            <span className="text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5">
+                              <Icon name="Activity" size={12} className="text-blue-500" />
+                              {safeT('apiStatusPanelTitle', 'API-Systemstatus')}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => runApiHealthCheck(data?.settings, true)}
+                                disabled={apiHealth.checking}
+                                className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                              >
+                                <Icon name="RefreshCw" size={10} className={apiHealth.checking ? 'animate-spin' : ''} />
+                                {safeT('btnRefresh', 'Prüfen')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setIsApiStatusOpen(false)}
+                                className="text-gray-400 hover:text-gray-700 dark:hover:text-white p-0.5 cursor-pointer"
+                              >
+                                <Icon name="X" size={12} />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                            {apiHealth.items.map(it => (
+                              <div key={it.id} className="flex items-center justify-between gap-2 text-[11px] py-1 px-2 rounded-lg bg-gray-50 dark:bg-slate-800/70">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className={`w-2 h-2 rounded-full shrink-0 ${
+                                    it.status === 'ok' ? 'bg-emerald-500' : (it.status === 'warn' ? 'bg-amber-500' : (it.status === 'info' ? 'bg-slate-400' : 'bg-rose-500'))
+                                  }`} />
+                                  <span className="font-bold truncate">{it.name}</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 font-mono text-[10px] shrink-0">
+                                  <span className={it.status === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : (it.status === 'error' ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-amber-600 dark:text-amber-400')}>
+                                    {it.detail}
+                                  </span>
+                                  {it.ms !== null && <span className="text-gray-400">{it.ms}ms</span>}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          {apiHealth.checkedAt && (
+                            <div className="mt-2 pt-1.5 border-t border-gray-100 dark:border-slate-800 text-[10px] text-gray-400 flex justify-between">
+                              <span>{safeT('apiStatusLastCheck', 'Letzte Prüfung')}:</span>
+                              <span className="font-mono">{apiHealth.checkedAt.toLocaleTimeString(lang === 'de' ? 'de-CH' : 'en-US')}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
             </div>
 
             <div className="flex items-center gap-4 md:gap-6">
@@ -2142,7 +2433,7 @@ const App = () => {
                         </strong>
                     </span>
                 )}
-                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC6</span>
+                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC8</span>
             </div>
         </div>
       )}
