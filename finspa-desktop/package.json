@@ -47,7 +47,14 @@
       "icon": "FinSPA_Logo_Modern.ico"
     },
     "mac": {
-      "target": "dmg",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
       "icon": "FinSPA_Logo_Modern.icns",
       "category": "public.app-category.finance"
     }
