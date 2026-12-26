@@ -1,4 +1,4 @@
-name: Build FinSPA Mac App
+name: Build FinSPA (Mac Universal, Windows & Linux)
 
 on:
   push:
@@ -7,9 +7,35 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: macos-latest
+    name: Build (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: Mac-Universal
+            build_cmd: npx electron-builder --mac --universal --publish never
+            artifact_name: FinSPA-Mac-Universal
+            artifact_path: finspa-desktop/dist/*.dmg
+          - os: windows-latest
+            platform: Windows
+            build_cmd: npx electron-builder --win --publish never
+            artifact_name: FinSPA-Windows
+            artifact_path: finspa-desktop/dist/*.exe
+          - os: ubuntu-latest
+            platform: Linux
+            build_cmd: npx electron-builder --linux --publish never
+            artifact_name: FinSPA-Linux
+            artifact_path: |
+              finspa-desktop/dist/*.AppImage
+              finspa-desktop/dist/*.deb
+
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Code auschecken
@@ -24,15 +50,15 @@ jobs:
         working-directory: ./finspa-desktop
         run: npm ci
 
-      - name: DMG für Mac bauen
+      - name: App bauen (${{ matrix.platform }})
         working-directory: ./finspa-desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npm run build:mac -- --publish never
+        run: ${{ matrix.build_cmd }}
 
-      - name: Fertige DMG hochladen
+      - name: Fertigen Installer hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: FinSPA-Mac
-          path: finspa-desktop/dist/*.dmg
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_path }}
           if-no-files-found: error
