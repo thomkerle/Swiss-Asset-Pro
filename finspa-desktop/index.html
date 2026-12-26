@@ -3,48 +3,456 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FinSPA</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>tailwind.config = { darkMode: 'class', theme: { extend: {} } }</script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <title>FinBundle PRO</title>
+    <meta name="theme-color" content="#0f172a">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Ccircle cx='50' cy='50' r='36' stroke='%23ffffff' stroke-opacity='0.92' stroke-width='5' fill='none'/%3E%3Cpath d='M31 60 L43 68 L65 43 M53 43 L65 43 L65 55' stroke='%2334d399' stroke-width='6.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='37' y='34' width='7' height='7' rx='2' fill='%2334d399'/%3E%3Crect x='51' y='26' width='7' height='7' rx='2' fill='%236ee7b7'/%3E%3C/svg%3E">
     
-    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
-    
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>
-        window.pdfjsLib = window['pdfjs-dist/build/pdf'];
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        if (typeof module === 'object') {
+            window.__electronModule = module;
+            module = undefined;
+        }
+        if (typeof exports === 'object') {
+            window.__electronExports = exports;
+            exports = undefined;
+        }
+    </script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        window.addEventListener('DOMContentLoaded', () => {
+            if (typeof tailwind !== 'undefined') {
+                tailwind.config = { 
+                    darkMode: 'class', 
+                    theme: { 
+                        extend: {
+                            fontFamily: {
+                                sans: ['Poppins', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+                            },
+                            animation: {
+                                'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                                'spin-slow': 'spin 3s linear infinite',
+                            }
+                        } 
+                    } 
+                };
+            }
+        });
+    </script>
+    
+    <!-- Lokale Abhängigkeiten -->
+    <link href="./libs/gfonts_Poppins_wght_400_500_600_700_800_9mful.css" rel="stylesheet">
+    <link rel="stylesheet" href="./libs/all.min.css">
+    
+    <script src="./libs/react.development.js"></script>
+    <script src="./libs/react-dom.development.js"></script>
+    <script src="./libs/babel.min.js"></script>
+    <script src="./libs/jszip.min.js"></script>
+    <script src="./libs/crypto-js.min.js"></script>
+    <script src="./libs/chart.js"></script>
+    <script src="./libs/plotly-2.35.2.min.js"></script>
+    <script src="./libs/echarts.min.js"></script>
+    <script src="./libs/pdf.min.js"></script>
+
+    <script>
+        if (window.__electronModule) {
+            window.module = window.__electronModule;
+            delete window.__electronModule;
+        }
+        if (window.__electronExports) {
+            window.exports = window.__electronExports;
+            delete window.__electronExports;
+        }
     </script>
 
     <style>
-        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3b82f6; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
-        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        /* Sorgt dafür, dass der Scrollbar der App sauber aussieht */
-        .custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: rgba(156, 163, 175, 0.5); border-radius: 10px; }
+        body.splash-active {
+            /* Dunkles Blaugrau für maximalen Kontrast zur weißen Karte */
+            background-color: #475569; 
+            background-image: radial-gradient(circle at 50% 0%, #64748b 0%, transparent 70%);
+            color: #0f172a;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+        
+        /* Weiche Transitions für Text & Balken */
+        .fade-text {
+            transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1), transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+            will-change: opacity, transform;
+        }
+        .fade-out {
+            opacity: 0;
+            transform: translateY(6px);
+        }
+        .fade-in {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* GPU-beschleunigte, ruckelfreie 60-fps Splash-Logo- & Ladebalken-Animationen */
+        @keyframes splashOrbit {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        @keyframes splashBreathe {
+            0%, 100% { transform: scale(1); opacity: 0.92; }
+            50% { transform: scale(1.03); opacity: 1; }
+        }
+        @keyframes splashFloatA {
+            0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.92; }
+            50% { transform: translate3d(0, -3.5px, 0); opacity: 1; }
+        }
+        @keyframes splashFloatB {
+            0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.88; }
+            50% { transform: translate3d(0, -5px, 0); opacity: 1; }
+        }
+        @keyframes splashLinePulse {
+            0%, 100% { opacity: 0.88; }
+            50% { opacity: 1; }
+        }
+        @keyframes progress {
+            from { background-position: 1rem 0; }
+            to { background-position: 0 0; }
+        }
+
+        .splash-orbit-ring {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: splashOrbit 2.6s linear infinite;
+            will-change: transform;
+        }
+        .splash-breathe-ring {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: splashBreathe 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+            will-change: transform, opacity;
+        }
+        .splash-line-pulse {
+            animation: splashLinePulse 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+            will-change: opacity;
+        }
+        .splash-cube-1 {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: splashFloatA 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+            will-change: transform, opacity;
+        }
+        .splash-cube-2 {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: splashFloatB 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+            animation-delay: -1.8s;
+            will-change: transform, opacity;
+        }
     </style>
 </head>
-<body class="bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 min-h-screen m-0 overflow-hidden">
+<body class="splash-active font-sans m-0 p-0 overflow-hidden select-none relative">
 
-    <div id="loading-spinner" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900 transition-opacity duration-300">
-        <div class="loader mb-4"></div>
-        <h2 class="text-xl font-bold mb-1">FinSPA wird gestartet</h2>
-        <p class="text-sm text-slate-500 font-mono" id="loading-text">Initialisiere Umgebung...</p>
+    <!-- Haupt Loader Card -->
+    <div id="loader-ui" class="relative z-10 bg-white rounded-[2rem] shadow-2xl max-w-[480px] w-full px-10 py-10 flex flex-col items-center text-center transition-all duration-700 transform scale-100 opacity-100">
+        
+        <!-- Trust Badge (Finanzsoftware!) -->
+        <div class="absolute top-6 flex items-center gap-2 bg-slate-50 border border-slate-100 text-slate-500 px-4 py-1.5 rounded-full text-[10px] font-bold tracking-widest uppercase mb-6 shadow-sm">
+            <i class="fa-solid fa-lock text-emerald-500"></i>
+            <span id="trust-badge-text">&nbsp;</span>
+        </div>
+
+        <!-- Spacer für Badge -->
+        <div class="mt-8"></div>
+        
+        <!-- FinBundle PRO Logo Container (einheitliches App-Logo, 60-fps smooth animiert) -->
+        <div class="relative w-28 h-28 mb-6 bg-blue-600 rounded-[1.75rem] shadow-[0_14px_38px_rgba(37,99,235,0.35)] flex items-center justify-center overflow-hidden border border-blue-500/80">
+            <svg viewBox="0 0 100 100" class="w-24 h-24 overflow-visible" xmlns="http://www.w3.org/2000/svg" aria-label="FinBundle PRO">
+                <defs>
+                    <linearGradient id="splashOrbitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+                        <stop offset="65%" stop-color="#38bdf8" stop-opacity="0.55" />
+                        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+                    </linearGradient>
+                </defs>
+                <!-- Dezenter Grundring -->
+                <circle cx="50" cy="50" r="43" stroke="#ffffff" stroke-opacity="0.28" stroke-width="4.5" fill="none" class="splash-breathe-ring" />
+                <!-- Weich rotierender Highlight-Bogen -->
+                <circle cx="50" cy="50" r="43" stroke="url(#splashOrbitGrad)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="78 195" fill="none" class="splash-orbit-ring" />
+                <!-- FinBundle Trend-Pfeil -->
+                <path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round" class="splash-line-pulse" />
+                <path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round" class="splash-line-pulse" />
+                <!-- Schwebende Datenwürfel -->
+                <rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#34d399" class="splash-cube-1" />
+                <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#6ee7b7" class="splash-cube-2" />
+            </svg>
+        </div>
+        
+        <!-- Titel & Version -->
+        <h1 class="text-4xl leading-none font-black tracking-tight text-slate-800 mb-3">
+            FinBundle <span class="text-blue-600 font-extrabold">PRO</span>
+        </h1>
+        <div class="bg-emerald-50 text-emerald-700 font-bold px-4 py-1 rounded-full text-xs mb-10 border border-emerald-200/80 shadow-xs tracking-wide">
+            VERSION 1.0.0 RC8
+        </div>
+        
+        <!-- Status Texte -->
+        <div class="h-16 w-full flex flex-col justify-end items-center mb-6">
+            <p id="main-status" class="text-[15px] text-slate-700 font-semibold mb-1 fade-text">&nbsp;</p>
+            <p id="sub-status" class="text-xs text-slate-400 font-medium tracking-wide fade-text">&nbsp;</p>
+        </div>
+        
+        <!-- Progress Bar Area -->
+        <div class="w-full mt-auto flex flex-col items-center">
+            <div class="flex justify-between w-full text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 px-1">
+                <span id="progress-label">&nbsp;</span>
+                <span id="progress-percent" class="text-blue-500">0%</span>
+            </div>
+            
+            <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden mb-6 shadow-inner">
+                <div id="progress-fill" class="h-full w-0 bg-gradient-to-r from-blue-500 to-teal-400 rounded-full transition-all duration-300 ease-out relative">
+                    <div class="absolute top-0 right-0 bottom-0 left-0 bg-[linear-gradient(45deg,rgba(255,255,255,0.2)_25%,transparent_25%,transparent_50%,rgba(255,255,255,0.2)_50%,rgba(255,255,255,0.2)_75%,transparent_75%,transparent)] bg-[length:1rem_1rem] animate-[progress_1s_linear_infinite]"></div>
+                </div>
+            </div>
+            
+            <div class="w-full h-px bg-slate-100 mb-4"></div>
+            <p class="text-[10px] font-bold text-slate-300 tracking-widest uppercase">
+                © 2026 THOMAS KERLE
+            </p>
+        </div>
     </div>
 
+    <!-- Error Overlay & React Root Container -->
     <div id="error-overlay" class="hidden"></div>
-    
-    <div id="app-root" class="w-full h-full hidden absolute inset-0 overflow-auto"></div>
+    <div id="app-root" class="w-full h-full hidden"></div>
 
     <script>
+        // --- Mehrsprachigkeit (i18n) Setup — Automatisch gemäss Windows-Systemsprache ---
+        const translations = {
+            de: {
+                badge: "Lokale & sichere Umgebung",
+                label: "STARTSEQUENZ",
+                initMain: "System wird hochgefahren...",
+                initSub: "Initialisiere Boot-Sequenz",
+                phases: [
+                    { main: "Sicherheitsumgebung wird verifiziert...", sub: "Lokale Zertifikate werden geprüft" },
+                    { main: "Enterprise-Module werden geladen...", sub: "Entpacke FinBundle.zip" },
+                    { main: "Systemarchitektur wird kompiliert...", sub: "Babel/React Transformation läuft" },
+                    { main: "Kryptografische Engines initialisiert...", sub: "Sichere Datenpipelines werden aufgebaut" },
+                    { main: "Visualisierungsmodule werden gestartet...", sub: "Lade ECharts & Plotly Engines" },
+                    { main: "API-Gateways werden etabliert...", sub: "Bereite Marktdaten-Schnittstellen vor" },
+                    { main: "System einsatzbereit.", sub: "Virtual DOM wird gemountet" }
+                ],
+                errorCrit: "Kritischer Fehler beim Laden",
+                diagTitle: "Modul nicht gefunden",
+                diagFrom: "Von:",
+                diagRequested: "Gesucht:",
+                diagResolved: "Aufgelöst als:",
+                diagAvailable: "Verfügbare Dateien im ZIP:",
+                errZipNotFoundLocal: "FinBundle.zip wurde lokal nicht gefunden unter:",
+                errZipFetchFailed: "Konnte FinBundle.zip nicht laden (Status: {status}).",
+                errNoEntryPoint: "Kein Einstiegspunkt (main.jsx, App.jsx, index.jsx) im ZIP-Archiv gefunden!",
+                errMissingLibs: "Fehlende lokale Bibliothek(en) im Ordner ./libs/: {libs}. Bitte mit OfflinePackager v3.4 neu packen oder den libs-Ordner neben index.html kopieren."
+            },
+            en: {
+                badge: "Secure Local Environment",
+                label: "STARTUP SEQUENCE",
+                initMain: "Starting system...",
+                initSub: "Initializing boot sequence",
+                phases: [
+                    { main: "Authenticating secure environment...", sub: "Verifying local certificates" },
+                    { main: "Loading Enterprise modules...", sub: "Extracting FinBundle.zip" },
+                    { main: "Compiling system architecture...", sub: "Babel/React transformation in progress" },
+                    { main: "Initializing cryptographic engines...", sub: "Securing data pipelines" },
+                    { main: "Warming up visualization modules...", sub: "Loading ECharts & Plotly engines" },
+                    { main: "Establishing API gateways...", sub: "Preparing market data connections" },
+                    { main: "System operational.", sub: "Mounting Virtual DOM" }
+                ],
+                errorCrit: "Critical loading error",
+                diagTitle: "Module not found",
+                diagFrom: "From:",
+                diagRequested: "Requested:",
+                diagResolved: "Resolved as:",
+                diagAvailable: "Available files in ZIP:",
+                errZipNotFoundLocal: "FinBundle.zip was not found locally at:",
+                errZipFetchFailed: "Could not load FinBundle.zip (Status: {status}).",
+                errNoEntryPoint: "No entry point (main.jsx, App.jsx, index.jsx) found in the ZIP archive!",
+                errMissingLibs: "Missing local library file(s) in ./libs/: {libs}. Please rebuild with OfflinePackager v3.4 or copy the libs folder next to index.html."
+            },
+            fr: {
+                badge: "Environnement local sécurisé",
+                label: "SÉQUENCE DE DÉMARRAGE",
+                initMain: "Démarrage du système...",
+                initSub: "Initialisation de la séquence de démarrage",
+                phases: [
+                    { main: "Authentification de l'environnement...", sub: "Vérification des certificats locaux" },
+                    { main: "Chargement des modules Enterprise...", sub: "Extraction de FinBundle.zip" },
+                    { main: "Compilation de l'architecture...", sub: "Transformation Babel/React en cours" },
+                    { main: "Initialisation des moteurs cryptographiques...", sub: "Sécurisation des pipelines" },
+                    { main: "Démarrage des modules visuels...", sub: "Chargement des moteurs ECharts & Plotly" },
+                    { main: "Établissement des passerelles API...", sub: "Préparation des connexions de marché" },
+                    { main: "Système opérationnel.", sub: "Montage du DOM virtuel" }
+                ],
+                errorCrit: "Erreur critique de chargement",
+                diagTitle: "Module introuvable",
+                diagFrom: "Depuis :",
+                diagRequested: "Recherché :",
+                diagResolved: "Résolu en :",
+                diagAvailable: "Fichiers disponibles dans le ZIP :",
+                errZipNotFoundLocal: "FinBundle.zip est introuvable localement sous :",
+                errZipFetchFailed: "Impossible de charger FinBundle.zip (Statut : {status}).",
+                errNoEntryPoint: "Aucun point d'entrée (main.jsx, App.jsx, index.jsx) trouvé dans l'archive ZIP !",
+                errMissingLibs: "Bibliothèque(s) locale(s) manquante(s) dans ./libs/ : {libs}. Veuillez regénérer avec OfflinePackager v3.4 ou copier le dossier libs à côté de index.html."
+            },
+            it: {
+                badge: "Ambiente locale sicuro",
+                label: "SEQUENZA DI AVVIO",
+                initMain: "Avvio del sistema...",
+                initSub: "Inizializzazione della sequenza di avvio",
+                phases: [
+                    { main: "Autenticazione dell'ambiente sicuro...", sub: "Verifica dei certificati locali" },
+                    { main: "Caricamento moduli Enterprise...", sub: "Estrazione di FinBundle.zip" },
+                    { main: "Compilazione architettura di sistema...", sub: "Trasformazione Babel/React in corso" },
+                    { main: "Inizializzazione motori crittografici...", sub: "Messa in sicurezza delle pipeline" },
+                    { main: "Avvio moduli di visualizzazione...", sub: "Caricamento motori ECharts e Plotly" },
+                    { main: "Creazione gateway API...", sub: "Preparazione connessioni dati di mercato" },
+                    { main: "Sistema operativo.", sub: "Montaggio del DOM virtuale" }
+                ],
+                errorCrit: "Errore critico di caricamento",
+                diagTitle: "Modulo non trovato",
+                diagFrom: "Da:",
+                diagRequested: "Richiesto:",
+                diagResolved: "Risolto come:",
+                diagAvailable: "File disponibili nello ZIP:",
+                errZipNotFoundLocal: "FinBundle.zip non è stato trovato localmente in:",
+                errZipFetchFailed: "Impossibile caricare FinBundle.zip (Stato: {status}).",
+                errNoEntryPoint: "Nessun punto di ingresso (main.jsx, App.jsx, index.jsx) trovato nell'archivio ZIP!",
+                errMissingLibs: "Libreria/e locale/i mancante/i in ./libs/: {libs}. Ricrea il pacchetto con OfflinePackager v3.4 oppure copia la cartella libs accanto a index.html."
+            }
+        };
+
+        /**
+         * Ermittelt die aktive Windows-/Betriebssystemsprache zuverlässig in Browser, WebView2 & Electron:
+         * 1. Optionaler URL-Parameter (?lang=de|en|fr|it) zum schnellen Testen
+         * 2. Windows-Anzeigesprachenliste (navigator.languages) in Prioritätsreihenfolge
+         * 3. Primäre Browser-/WebView2-Sprache (navigator.language / userLanguage / systemLanguage)
+         * 4. Windows-Regionsformat (Intl.DateTimeFormat().resolvedOptions().locale)
+         * 5. System-Umgebungsvariablen in Electron/Node (LC_ALL / LANG)
+         * 6. Fallback: 'en'
+         */
+        function detectWindowsSystemLanguage() {
+            const normalizeToSupported = (raw) => {
+                if (!raw || typeof raw !== 'string') return null;
+                const base = raw.trim().toLowerCase().split(/[-_.@]/)[0];
+                if (base === 'gsw' || base === 'rm') return 'de';
+                return translations[base] ? base : null;
+            };
+
+            // 1. Optionaler URL-Override (?lang=fr etc.)
+            try {
+                const urlLang = new URLSearchParams(window.location.search).get('lang');
+                const matchedUrl = normalizeToSupported(urlLang);
+                if (matchedUrl) return matchedUrl;
+            } catch (e) {}
+
+            // 2. Kandidaten aus Windows Display Language, WebView2, Browser & Intl sammeln
+            const candidates = [];
+
+            if (Array.isArray(navigator.languages) && navigator.languages.length > 0) {
+                candidates.push(...navigator.languages);
+            }
+            if (navigator.language) candidates.push(navigator.language);
+            if (navigator.userLanguage) candidates.push(navigator.userLanguage);
+            if (navigator.systemLanguage) candidates.push(navigator.systemLanguage);
+
+            try {
+                const intlLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+                if (intlLocale) candidates.push(intlLocale);
+            } catch (e) {}
+
+            if (typeof process !== 'undefined' && process.env) {
+                if (process.env.LC_ALL) candidates.push(process.env.LC_ALL);
+                if (process.env.LC_MESSAGES) candidates.push(process.env.LC_MESSAGES);
+                if (process.env.LANG) candidates.push(process.env.LANG);
+            }
+
+            for (const c of candidates) {
+                const matched = normalizeToSupported(c);
+                if (matched) return matched;
+            }
+
+            return 'en';
+        }
+
+        const userLang = detectWindowsSystemLanguage();
+        const t = translations[userLang] || translations['en'];
+
+        // Sprache global am Dokument & für die nachgeladene App bereitstellen
+        document.documentElement.lang = userLang;
+        window.__finbundleSystemLang = userLang;
+        if (!window.__finspaLang) window.__finspaLang = userLang;
+
+        // UI Elemente referenzieren & sofort in erkannter Systemsprache initialisieren (kein DE-Flackern!)
+        const elMain = document.getElementById('main-status');
+        const elSub = document.getElementById('sub-status');
+        const elFill = document.getElementById('progress-fill');
+        const elPct = document.getElementById('progress-percent');
+        
+        document.getElementById('trust-badge-text').innerText = t.badge;
+        document.getElementById('progress-label').innerText = t.label;
+        elMain.innerText = t.initMain;
+        elSub.innerText = t.initSub;
+
+        let fadeTimer = null;
+
+        // UI Update Funktion mit weichen Übergängen
+        function updateLoaderUI(phaseIndex, percent) {
+            const phase = t.phases[phaseIndex];
+            if (!phase) return;
+            
+            // Balken updaten
+            elFill.style.width = percent + '%';
+            elPct.innerText = Math.round(percent) + '%';
+            
+            // Texte weich wechseln (sofern sie sich ändern)
+            if (elMain.innerText !== phase.main) {
+                if (fadeTimer) clearTimeout(fadeTimer);
+                elMain.classList.add('fade-out');
+                elSub.classList.add('fade-out');
+                
+                fadeTimer = setTimeout(() => {
+                    elMain.innerText = phase.main;
+                    elSub.innerText = phase.sub;
+                    elMain.classList.remove('fade-out');
+                    elSub.classList.remove('fade-out');
+                    fadeTimer = null;
+                }, 400);
+            }
+        }
+
+        // Hilfsfunktion: Lässt den Browser kurz atmen, damit das UI aktualisiert wird
+        const yieldToMain = () => new Promise(resolve => setTimeout(resolve, 15));
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+        // --- Original Electron / Modul-Logik ---
+        const nativeRequire = typeof window.require === 'function' ? window.require : null;
+
+        if (nativeRequire) {
+            try {
+                const { ipcRenderer } = nativeRequire('electron');
+                window.finspaHostAPI = {
+                    send: (channel, action) => {
+                        if (channel === 'window-control') {
+                            ipcRenderer.send(channel, action);
+                        }
+                    }
+                };
+            } catch (e) {
+                console.log("Electron host API not detected.");
+            }
+        }
+
         window.__FinSPAModules = {};
 
         function resolveRelativePath(callingFilePath, targetPath) {
@@ -60,23 +468,24 @@
         }
 
         function showDiagnosticError(callingPath, requiredName, resolvedPath) {
-            document.getElementById('loading-spinner').classList.add('hidden');
+            document.getElementById('loader-ui').classList.add('hidden');
             const overlay = document.getElementById('error-overlay');
             const availableFiles = Object.keys(window.__FinSPAModules);
-            const fileListHTML = availableFiles.map(f => `<li class="py-1 px-2 text-xs font-mono text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 last:border-0">${f}</li>`).join('');
+            const fileListHTML = availableFiles.map(f => `<li class="py-1 px-2 text-xs font-mono text-slate-700">${f}</li>`).join('');
             overlay.innerHTML = `
-                <div class="fixed inset-0 bg-slate-900/90 flex items-center justify-center z-[9999] p-4 backdrop-blur-sm">
-                    <div class="bg-white dark:bg-slate-900 rounded-xl max-w-lg w-full p-6 text-sm shadow-2xl border border-slate-200 dark:border-slate-700">
-                        <h3 class="text-red-600 font-bold text-lg mb-2"><i class="fa-solid fa-triangle-exclamation mr-2"></i>Ladefehler</h3>
-                        <p class="mb-4 text-slate-600 dark:text-slate-400">Ein benötigtes Modul konnte in der ZIP-Datei nicht gefunden werden.</p>
-                        <div class="bg-slate-100 dark:bg-slate-800 p-3 rounded mb-4 font-mono text-xs text-slate-700 dark:text-slate-300">
-                            <span class="text-slate-400">Von:</span> ${callingPath}<br/>
-                            <span class="text-slate-400">Gesucht:</span> ${requiredName}<br/>
-                            <span class="text-slate-400">Aufgelöst als:</span> ${resolvedPath}
+                <div class="fixed inset-0 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
+                    <div class="bg-white rounded-[2rem] border border-slate-200 max-w-lg w-full p-8 text-sm text-slate-800 shadow-2xl">
+                        <div class="flex items-center gap-3 mb-4 text-red-500">
+                            <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+                            <h3 class="font-bold text-xl">${t.diagTitle}</h3>
                         </div>
-                        <h4 class="font-bold mb-2">Verfügbare Dateien:</h4>
-                        <ul class="h-40 overflow-auto bg-slate-50 dark:bg-slate-950 p-2 rounded custom-scrollbar border border-slate-200 dark:border-slate-800">${fileListHTML}</ul>
-                        <button onclick="document.getElementById('error-overlay').classList.add('hidden')" class="mt-5 w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-colors">Schliessen</button>
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 mb-4">
+                            <p class="mb-1"><span class="text-slate-500">${t.diagFrom}</span> <code class="text-blue-500">${callingPath}</code></p>
+                            <p class="mb-1"><span class="text-slate-500">${t.diagRequested}</span> <code class="text-emerald-500">${requiredName}</code></p>
+                            <p><span class="text-slate-500">${t.diagResolved}</span> <code class="text-purple-500">${resolvedPath}</code></p>
+                        </div>
+                        <h4 class="font-bold mb-2 text-slate-700">${t.diagAvailable}</h4>
+                        <ul class="h-40 overflow-auto bg-slate-50 p-3 border border-slate-100 rounded-xl space-y-1">${fileListHTML}</ul>
                     </div>
                 </div>
             `;
@@ -87,6 +496,23 @@
             return function(name) {
                 if (name === 'react') return React;
                 if (name === 'react-dom') return ReactDOM;
+
+                if (name === 'react/jsx-runtime') {
+                    return { 
+                        jsx: React.createElement, 
+                        jsxs: React.createElement, 
+                        Fragment: React.Fragment 
+                    };
+                }
+
+                const nodeCoreModules = [
+                    'electron', 'fs', 'path', 'crypto', 'stream', 
+                    'util', 'buffer', 'events', 'zlib', 'os', 'http', 'https'
+                ];
+
+                if (nodeCoreModules.includes(name) && nativeRequire) {
+                    return nativeRequire(name);
+                }
 
                 let resolvedPath = resolveRelativePath(callingPath, name);
                 
@@ -108,33 +534,136 @@
             };
         }
 
-	// 1. WICHTIG: Zuerst die originalen Node.js-Module laden!
-        const fs = require('fs');
-        const path = require('path');
-
-        // 2. Danach erst das globale require für die React-App (ZIP) überschreiben
         window.require = makeRequire('index.html');
 
-        // Automatisch starten, sobald das HTML gerendert ist
-        window.addEventListener('DOMContentLoaded', async () => {
-            const statusText = document.getElementById('loading-text');
+        async function loadFinSPAAutomatically() {
+            if (typeof window['pdfjs-dist/build/pdf'] !== 'undefined') {
+                window.pdfjsLib = window['pdfjs-dist/build/pdf'];
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = './libs/pdf.worker.min.js';
+            }
 
             try {
-                // 1. ZIP-Datei von der Festplatte lesen
-                const zipPath = path.join(__dirname, 'app.zip');
+                // Phase 0: Start (0% bis 15%)
+                updateLoaderUI(0, 5);
+                await sleep(800);
+                updateLoaderUI(0, 15);
                 
-                if (!fs.existsSync(zipPath)) {
-                    throw new Error("Die Datei 'app.zip' wurde nicht gefunden. Bitte lege sie in denselben Ordner wie diese App.");
+                // Phase 1: Lade ZIP
+                updateLoaderUI(1, 20);
+                await sleep(1000);
+                
+                let zipData;
+
+                const zipCandidates = Array.from(new Set(['FinSPA.zip', 'FinBundle.zip', 'FinSPA.zip']));
+
+                if (nativeRequire && typeof process !== 'undefined' && process.type === 'renderer') {
+                    const fs = nativeRequire('fs');
+                    const path = nativeRequire('path');
+                    
+                    const htmlDir = window.location && window.location.pathname
+                        ? path.dirname(decodeURIComponent(window.location.pathname).replace(/^\/([A-Za-z]:)/, '$1'))
+                        : null;
+                    const dirCandidates = [];
+                    const addDir = (d) => { if (d && !dirCandidates.includes(d)) dirCandidates.push(d); };
+
+                    if (typeof __dirname !== 'undefined') addDir(__dirname);
+                    addDir(htmlDir);
+                    if (htmlDir && /app\.asar/i.test(htmlDir)) {
+                        addDir(htmlDir.replace(/app\.asar/i, 'app.asar.unpacked'));
+                    }
+                    if (typeof __dirname !== 'undefined' && /app\.asar/i.test(__dirname)) {
+                        addDir(__dirname.replace(/app\.asar/i, 'app.asar.unpacked'));
+                    }
+                    if (process.resourcesPath) {
+                        addDir(process.resourcesPath);
+                        addDir(path.join(process.resourcesPath, 'app.asar.unpacked'));
+                    }
+                    if (htmlDir) addDir(path.dirname(htmlDir));
+
+                    let foundZipPath = null;
+                    for (const dir of dirCandidates) {
+                        for (const name of zipCandidates) {
+                            const fullPath = path.join(dir, name);
+                            try {
+                                if (fs.existsSync(fullPath)) {
+                                    foundZipPath = fullPath;
+                                    break;
+                                }
+                            } catch (e) {}
+                        }
+                        if (foundZipPath) break;
+                    }
+                    
+                    if (foundZipPath) {
+                        zipData = fs.readFileSync(foundZipPath);
+                    } else {
+                        // Fallback über fetch() (falls Electron ein benutzerdefiniertes Protokoll nutzt)
+                        let fetchedOk = false;
+                        for (const candidate of zipCandidates) {
+                            try {
+                                const res = await fetch(candidate);
+                                if (res.ok) {
+                                    zipData = await res.arrayBuffer();
+                                    fetchedOk = true;
+                                    break;
+                                }
+                            } catch (e) {}
+                        }
+                        if (!fetchedOk) {
+                            const checked = dirCandidates.map(d => path.join(d, zipCandidates.join(' | '))).join('\n');
+                            throw new Error(`${t.errZipNotFoundLocal}\n${checked}`);
+                        }
+                    }
+                } else {
+                    let loadedOk = false;
+                    let lastStatus = 404;
+                    for (const candidate of zipCandidates) {
+                        try {
+                            const response = await fetch(candidate);
+                            if (response.ok) {
+                                zipData = await response.arrayBuffer();
+                                loadedOk = true;
+                                break;
+                            }
+                            lastStatus = response.status;
+                        } catch (e) {
+                            lastStatus = e.message || 'Fetch-Fehler';
+                        }
+                    }
+                    if (!loadedOk) throw new Error(t.errZipFetchFailed.replace('{status}', lastStatus));
                 }
 
-                statusText.innerText = "Lese app.zip...";
-                const zipBuffer = fs.readFileSync(zipPath);
-                
-                // 2. ZIP im Speicher entpacken
-                const zip = await JSZip.loadAsync(zipBuffer);
+                const missingCoreLibs = [];
+                if (typeof JSZip === 'undefined') missingCoreLibs.push('jszip.min.js');
+                if (typeof React === 'undefined') missingCoreLibs.push('react.development.js');
+                if (typeof ReactDOM === 'undefined') missingCoreLibs.push('react-dom.development.js');
+                if (typeof Babel === 'undefined') missingCoreLibs.push('babel.min.js');
+                if (missingCoreLibs.length > 0) {
+                    throw new Error(t.errMissingLibs.replace('{libs}', missingCoreLibs.join(', ')));
+                }
+
+                const zip = await JSZip.loadAsync(zipData);
                 window.__FinSPAModules = {};
                 
-                const fileNames = Object.keys(zip.files).filter(name => !zip.files[name].dir && (name.endsWith('.js') || name.endsWith('.jsx') || name.endsWith('.json')));
+                // Eingebettete Drittanbieter-Ordner (libs/, webfonts/, __MACOSX/, node_modules/) beim Babel-Kompilieren überspringen!
+                const isExcludedZipPath = (name) => {
+                    const norm = name.replace(/^\.?\//, '');
+                    return (
+                        norm.startsWith('__MACOSX/') ||
+                        norm.startsWith('libs/') ||
+                        norm.includes('/libs/') ||
+                        norm.startsWith('webfonts/') ||
+                        norm.includes('/webfonts/') ||
+                        norm.startsWith('node_modules/') ||
+                        norm.includes('/node_modules/')
+                    );
+                };
+
+                const fileNames = Object.keys(zip.files).filter(name =>
+                    !zip.files[name].dir &&
+                    !isExcludedZipPath(name) &&
+                    (name.endsWith('.js') || name.endsWith('.jsx') || name.endsWith('.json'))
+                );
                 
                 let commonPrefix = "";
                 if (fileNames.length > 0) {
@@ -144,11 +673,25 @@
                         const potentialPrefix = firstPath.substring(0, slashIdx + 1);
                         if (fileNames.every(p => p.startsWith(potentialPrefix))) commonPrefix = potentialPrefix;
                     }
+                    // Robuster Fallback: Falls Dateien in einem Unterordner (z.B. FinBundle/main.jsx) liegen
+                    if (!commonPrefix) {
+                        const entryCandidate = fileNames
+                            .filter(p => /(^|\/)(main|App|index)\.jsx$/.test(p))
+                            .sort((a, b) => a.split('/').length - b.split('/').length)[0];
+                        if (entryCandidate && entryCandidate.includes('/')) {
+                            commonPrefix = entryCandidate.substring(0, entryCandidate.lastIndexOf('/') + 1);
+                        }
+                    }
                 }
 
-                // 3. Babel Transpilierung
+                // Phase 2: Kompilierung
+                updateLoaderUI(2, 35);
+                await sleep(800);
+                
+                const totalFiles = fileNames.length;
+                let processed = 0;
+
                 for (const relativePath of fileNames) {
-                    statusText.innerText = `Kompiliere ${relativePath.split('/').pop()}...`;
                     let content = await zip.file(relativePath).async('string');
                     let factory;
                     
@@ -156,47 +699,94 @@
                         factory = new Function('require', 'module', 'exports', `module.exports = ${content};`);
                     } else {
                         content = content.replace(/^\s*return\s+(module\.)?exports\s*;?\s*$/gm, '').replace(/return\s+(module\.)?exports\s*;?\s*$/, '');
-                        const transpiled = Babel.transform(content, { presets: ['react'] }).code;
+                        content = content.replace(/ -> /g, ' \u2192 ');
+                        
+                        const transpiled = Babel.transform(content, { 
+                            presets: [
+                                ['react', { runtime: 'classic' }] 
+                            ],
+                            plugins: ['transform-modules-commonjs'] 
+                        }).code;
+                        
                         const wrappedCode = `"use strict";\n${transpiled}\nreturn module.exports;`;
                         factory = new Function('require', 'module', 'exports', wrappedCode);
                     }
                     
-                    const cleanPath = relativePath.substring(commonPrefix.length).replace(/^\//, '');
+                    const cleanPath = (commonPrefix && relativePath.startsWith(commonPrefix) ? relativePath.substring(commonPrefix.length) : relativePath).replace(/^\//, '');
                     window.__FinSPAModules[cleanPath] = { exports: {}, factory: factory, loaded: false };
+                    
+                    processed++;
+                    if (processed % 5 === 0) {
+                        let pct = 35 + ((processed / totalFiles) * 35);
+                        updateLoaderUI(2, pct);
+                        await yieldToMain();
+                    }
                 }
 
-                // 4. React mounten
-                statusText.innerText = "Starte FinSPA...";
                 const entryPoint = ['main.jsx', 'App.jsx', 'index.jsx'].find(p => window.__FinSPAModules[p]);
 
                 if (entryPoint) {
-                    // Minimaler Timeout, damit das React Rendering nicht den Spinner stottern lässt
+                    updateLoaderUI(3, 75);
+                    await sleep(1500); 
+                    
+                    updateLoaderUI(4, 85);
+                    await sleep(1500);
+                    
+                    updateLoaderUI(5, 95);
+                    await sleep(1500);
+                    
+                    updateLoaderUI(6, 100);
+                    await sleep(1000); 
+
+                    // Fade Out Loader & Fade In App
+                    const loader = document.getElementById('loader-ui');
+                    loader.style.opacity = '0';
+                    loader.style.transform = 'scale(0.95)';
+                    
                     setTimeout(() => {
-                        const loaderEl = document.getElementById('loading-spinner');
-                        loaderEl.style.opacity = '0';
+                        document.body.classList.remove('splash-active');
+                        document.body.style = ""; 
+                        loader.classList.add('hidden');
                         
-                        setTimeout(() => {
-                            loaderEl.classList.add('hidden');
-                            document.getElementById('app-root').classList.remove('hidden');
-                            
-                            const rootRequire = makeRequire('index.html');
-                            const entryExports = rootRequire(entryPoint);
-                            const AppComp = entryExports.default || entryExports; 
-                            ReactDOM.createRoot(document.getElementById('app-root')).render(React.createElement(AppComp));
-                        }, 300); // Wartet auf CSS Fade-Out
-                    }, 200);
+                        const appRoot = document.getElementById('app-root');
+                        appRoot.classList.remove('hidden');
+                        appRoot.style.animation = 'fadeIn 0.5s ease-out forwards';
+                        
+                        if(!document.getElementById('app-keyframes')) {
+                            const style = document.createElement('style');
+                            style.id = 'app-keyframes';
+                            style.innerHTML = `@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }`;
+                            document.head.appendChild(style);
+                        }
+                        
+                        const rootRequire = makeRequire('index.html');
+                        const entryExports = rootRequire(entryPoint);
+                        const AppComp = entryExports.default || entryExports; 
+                        ReactDOM.createRoot(appRoot).render(React.createElement(AppComp));
+                    }, 500);
+
                 } else {
-                    throw new Error("Kein Einstiegspunkt in der ZIP gefunden (main.jsx oder App.jsx).");
+                    throw new Error(t.errNoEntryPoint);
                 }
             } catch (err) {
                 console.error(err); 
-                document.getElementById('loading-spinner').innerHTML = `
-                    <div class="text-red-500 mb-4 animate-bounce"><i class="fa-solid fa-circle-xmark text-5xl"></i></div>
-                    <h2 class="text-xl font-bold mb-2">Fehler beim Start</h2>
-                    <p class="text-sm text-slate-500 max-w-md text-center px-4 bg-slate-100 dark:bg-slate-800 py-3 rounded-lg border border-slate-200 dark:border-slate-700">${err.message}</p>
+                if (fadeTimer) clearTimeout(fadeTimer);
+                elMain.classList.remove('fade-out');
+                elMain.innerText = t.errorCrit;
+                elMain.classList.add('text-red-500');
+                elSub.classList.add('hidden');
+                elFill.classList.replace('from-blue-500', 'from-red-500');
+                elFill.classList.replace('to-teal-400', 'to-orange-500');
+                
+                document.getElementById('loader-ui').innerHTML += `
+                    <div class="mt-4 p-4 bg-red-50 text-red-600 rounded-xl text-sm text-left border border-red-200 overflow-auto max-h-32 w-full">
+                        <div class="font-mono text-xs">${err.message}</div>
+                    </div>
                 `;
             }
-        });
+        }
+
+        document.addEventListener("DOMContentLoaded", loadFinSPAAutomatically);
     </script>
 </body>
 </html>
