@@ -2,7 +2,7 @@
   "name": "finspa-desktop",
   "version": "1.0.0-RC8",
   "description": "FinBundle Pro – Desktop-App für Portfolio-, Dividenden- und Vorsorgeanalyse",
-  "author": "Thomas Kerle",
+  "author": "Thomas Kerle <thomkerle@gmail.com>",
   "license": "ISC",
   "homepage": "https://github.com/thomkerle/Swiss-Asset-Pro",
   "repository": {
@@ -14,7 +14,8 @@
   "scripts": {
     "start": "electron .",
     "build:win": "electron-builder --win",
-    "build:mac": "electron-builder --mac"
+    "build:mac": "electron-builder --mac",
+    "build:linux": "electron-builder --linux"
   },
   "build": {
     "appId": "com.finspa.app",
@@ -27,6 +28,7 @@
       "main.js",
       "FinBundle.zip",
       "FinSPA_Logo_Modern.ico",
+      "FinSPA_Logo_Modern.png",
       "libs/**/*",
       "webfonts/**/*"
     ],
@@ -57,6 +59,15 @@
       ],
       "icon": "FinSPA_Logo_Modern.icns",
       "category": "public.app-category.finance"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "FinSPA_Logo_Modern.png",
+      "category": "Finance",
+      "executableName": "finbundle"
     }
   },
   "devDependencies": {
