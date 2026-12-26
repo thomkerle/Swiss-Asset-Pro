@@ -1,0 +1,1692 @@
+/**
+ * @file AiDashboard.jsx
+ * @description FinBundle Pro KI Copilot Dashboard (RC8 / 2027-ready):
+ * - Aktuelle Cloud-KI-Modelle (Gemini Helium / 4 / 3.8, OpenAI GPT-6, Anthropic Claude 5.5) + Live-Discovery (Ollama & Cloud-APIs)
+ * - HTTP-400-Schutz für Reasoning-Modelle (Gemini thinkingLevel ohne temperature; GPT-6 & Claude 5.5 ohne temperature)
+ * - Volle Integration des neuen 4-Sprachen-SystemPrompts (DE/EN/FR/IT, 2027 Säule 3a, Erwerbsstatus, ID-Privacy-Shield)
+ * - Live Darkmode-Synchronisation per postMessage (FINSPA_SET_THEME) ohne Iframe-Reload
+ * - Integrierte Hybrid-Spracheingabe (SpeechToTextButton), Widget-Vollbild-Modus, Regenerieren & Plugin-Speicherung
+ */
+
+const React = require('react');
+const { useState, useEffect, useRef, useCallback, useMemo } = React;
+
+const safeRequire = (modPath, fallback = null) => {
+    try {
+        if (typeof require === 'function') {
+            const res = require(modPath);
+            if (res !== undefined && res !== null && !(typeof res === 'object' && Object.keys(res).length === 0)) {
+                return res.default || res;
+            }
+        }
+    } catch (e) {}
+    if (typeof window !== 'undefined') {
+        if (typeof window.require === 'function') {
+            try {
+                const res = window.require(modPath);
+                if (res !== undefined && res !== null && !(typeof res === 'object' && Object.keys(res).length === 0)) {
+                    return res.default || res;
+                }
+            } catch (e) {}
+        }
+        if (window.__FinSPAModules) {
+            const cleanTarget = String(modPath || '').replace(/^(\.\/|\.\.\/)+/, '');
+            const fileName = cleanTarget.split('/').pop();
+            const keys = Object.keys(window.__FinSPAModules);
+            const exactKey = keys.find(k => k === cleanTarget || k.endsWith('/' + cleanTarget));
+            const matchKey = exactKey || keys.find(k => k.endsWith('/' + fileName) || k === fileName);
+            if (matchKey) {
+                if (typeof window.require === 'function') {
+                    try {
+                        const mod = window.require(matchKey);
+                        if (mod) return mod.default || mod;
+                    } catch (e) {}
+                }
+                const m = window.__FinSPAModules[matchKey];
+                if (m) {
+                    const exp = m.exports?.default || m.exports || m;
+                    if (exp && !(typeof exp === 'object' && Object.keys(exp).length === 0)) return exp;
+                }
+            }
+        }
+    }
+    return fallback;
+};
+
+const rawIcon = safeRequire('../Icons.jsx') || safeRequire('./Icons.jsx');
+const Icon = (typeof rawIcon === 'function' ? rawIcon : null) || (({ name, className, size }) => <span className={className} style={{ fontSize: size }}>[{name}]</span>);
+const SpeechToTextButton = safeRequire('./SpeechToTextButton.jsx') || safeRequire('../ai/SpeechToTextButton.jsx');
+const DataEngine = safeRequire('../../data/DataEngine.jsx') || safeRequire('../data/DataEngine.jsx') || (typeof window !== 'undefined' && window.__FinSPAModules?.['data/DataEngine.jsx']?.exports) || {};
+const finspaSchema = safeRequire('../../schema/finspa-schema.json') || safeRequire('../schema/finspa-schema.json') || {};
+const finSpaApiMod = safeRequire('../../api/FinSpaApiInject.js') || safeRequire('../api/FinSpaApiInject.js') || {};
+const getFinSpaApiScript = typeof finSpaApiMod.getFinSpaApiScript === 'function'
+    ? finSpaApiMod.getFinSpaApiScript
+    : (typeof finSpaApiMod === 'function' ? finSpaApiMod : () => '');
+const systemPromptMod = safeRequire('../../api/SystemPrompt.js') || safeRequire('../api/SystemPrompt.js') || {};
+const getSystemPrompt = typeof systemPromptMod.getSystemPrompt === 'function'
+    ? systemPromptMod.getSystemPrompt
+    : (typeof systemPromptMod === 'function' ? systemPromptMod : () => '');
+
+const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
+
+const getLocalTodayStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const extractCodeFromText = (inputText) => {
+    if (!inputText) return null;
+    try {
+        const regex = new RegExp("\\u0060\\u0060\\u0060(?:html|xml)?\\s*([\\s\\S]*?)\\s*\\u0060\\u0060\\u0060", "i");
+        const match = inputText.match(regex);
+        let code = null;
+
+        if (match && match[1]) {
+            code = match[1].trim();
+        } else {
+            const doctypeIndex = inputText.toUpperCase().indexOf('<!DOCTYPE');
+            const htmlIndex = inputText.toLowerCase().indexOf('<html');
+            let startIndex = -1;
+            if (doctypeIndex !== -1) startIndex = doctypeIndex;
+            else if (htmlIndex !== -1) startIndex = htmlIndex;
+
+            if (startIndex !== -1) {
+                code = inputText.substring(startIndex).trim();
+                // Eventuellen abschliessenden Code-Fence entfernen
+                code = code.replace(/\u0060\u0060\u0060\s*$/, '').trim();
+            } else {
+                const openFence = inputText.match(new RegExp("\\u0060\\u0060\\u0060(?:html|xml)?\\s*([\\s\\S]+)$", "i"));
+                if (openFence && openFence[1]) {
+                    code = openFence[1].replace(/\u0060\u0060\u0060\s*$/, '').trim();
+                }
+            }
+        }
+
+        if (code) {
+            const endIndex = code.toLowerCase().lastIndexOf('</html>');
+            if (endIndex !== -1) {
+                code = code.substring(0, endIndex + 7);
+            }
+            code = code.replace(/^<modus_.*?>/i, '').replace(/<\/modus_.*?>$/i, '').trim();
+
+            if (!code.toLowerCase().includes('<html')) {
+                // Nur als HTML-Widget verpacken, wenn es wirklich HTML-Markup enthält
+                if (!/<[a-z][\s\S]*>/i.test(code)) return null;
+                code = `<!DOCTYPE html><html><head><meta charset="UTF-8"><script src="https://cdn.tailwindcss.com"><\/script><script>tailwind.config = { darkMode: 'class' };<\/script></head><body class="p-6 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100">${code}</body></html>`;
+            }
+            return code;
+        }
+        return null;
+    } catch (e) {
+        console.error('[AiDashboard] Fehler beim Extrahieren des Codes:', e);
+        return null;
+    }
+};
+
+const formatTokenCount = (num) => {
+    if (num >= 1000) return (num / 1000).toFixed(1) + 'k';
+    return String(num);
+};
+
+// ============================================================================
+// FINSPA PRIVACY SHIELD (ID-BASIERTE ANONYMISIERUNG FÜR KI-REQUESTS)
+// Bankinstitute, Kategorien, Budget-Posten & Szenarien werden ausschliesslich
+// über ihre IDs an die KI übermittelt; keine PII verlassen das Gerät.
+// ============================================================================
+const buildSanitizedTreeStructure = (banks) => {
+    const collectSubtreeAssets = (node) => {
+        let list = [];
+        if (!node || node.isArchived) return list;
+        if (node.type === 'asset') list.push(node);
+        (node.children || []).forEach(ch => {
+            list = list.concat(collectSubtreeAssets(ch));
+        });
+        return list;
+    };
+
+    const mapNode = (node, pathArr = []) => {
+        if (!node || node.isArchived) return null;
+        const safeId = node.id || 'unknown_id';
+        const safeLabel = node.type === 'bank'
+            ? `Bank [ID: ${safeId}]`
+            : (node.type === 'category'
+                ? `Kategorie [ID: ${safeId}]`
+                : `Asset [ID: ${safeId}]`);
+
+        const currentPath = [...pathArr, safeLabel];
+        const directAssets = (node.children || []).filter(c => c.type === 'asset' && !c.isArchived);
+        const subtreeAssets = collectSubtreeAssets(node);
+        const childCategories = (node.children || [])
+            .filter(c => c.type === 'category' && !c.isArchived)
+            .map(c => mapNode(c, currentPath))
+            .filter(Boolean);
+
+        const assetClassesPresent = Array.from(new Set(subtreeAssets.map(a => a.assetClass || 'cash')));
+        const currenciesPresent = Array.from(new Set(subtreeAssets.map(a => a.currency || 'CHF')));
+
+        return {
+            id: safeId,
+            name: safeLabel,
+            type: node.type,
+            path: currentPath.join(' ➔ '),
+            directAssetCount: directAssets.length,
+            totalSubtreeAssetCount: subtreeAssets.length,
+            assetClassesPresent,
+            currenciesPresent,
+            categories: childCategories
+        };
+    };
+    return (banks || []).map(b => mapNode(b, [])).filter(Boolean);
+};
+
+const buildSanitizedBudget = (budget) => {
+    if (!budget || typeof budget !== 'object') return {};
+    return {
+        incomeSources: (budget.incomeSources || []).map((item, idx) => ({
+            id: item.id || `inc_${idx + 1}`,
+            name: `Einnahme [ID: ${item.id || ('inc_' + (idx + 1))}]`,
+            amount: Number(item.amount || 0),
+            frequency: item.frequency || 'monthly'
+        })),
+        expenses: (budget.expenses || []).map((item, idx) => ({
+            id: item.id || `exp_${idx + 1}`,
+            name: `Ausgabe [ID: ${item.id || ('exp_' + (idx + 1))}]`,
+            amount: Number(item.amount || 0),
+            frequency: item.frequency || 'monthly',
+            ruleCategory: item.ruleCategory || 'needs'
+        })),
+        subscriptions: (budget.subscriptions || []).map((item, idx) => ({
+            id: item.id || `sub_${idx + 1}`,
+            name: `Abo [ID: ${item.id || ('sub_' + (idx + 1))}]`,
+            amount: Number(item.amount || 0),
+            frequency: item.frequency || 'monthly',
+            ruleCategory: item.ruleCategory || 'wants'
+        }))
+    };
+};
+
+const buildSanitizedScenarios = (scenarios) => {
+    if (!Array.isArray(scenarios)) return [];
+    return scenarios.map((sc, idx) => ({
+        id: sc.id || `scen_${idx + 1}`,
+        name: `Szenario [ID: ${sc.id || ('scen_' + (idx + 1))}]`,
+        date: sc.date || '',
+        impact: Number(sc.impact || 0)
+    }));
+};
+
+const sanitizeOutboundText = (rawText, banks = [], settings = {}) => {
+    if (!rawText || typeof rawText !== 'string') return '';
+    let cleaned = rawText;
+
+    // 1. IBAN, E-Mail & Schweizer AHV-Nummern maskieren
+    cleaned = cleaned.replace(/\b[A-Z]{2}\d{2}[\sA-Z0-9]{11,30}\b/gi, '[IBAN_REDACTED]');
+    cleaned = cleaned.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[EMAIL_REDACTED]');
+    cleaned = cleaned.replace(/\b756\.\d{4}\.\d{4}\.\d{2}\b/g, '[AHV_REDACTED]');
+
+    // 2. Sichere, RegExp-freie Ersetzung für Benutzer-, Bank-, Kategorie- und Asset-Namen
+    const replaceIgnoreCase = (sourceText, searchStr, replaceWith) => {
+        const src = String(sourceText || '');
+        const needle = String(searchStr || '').trim();
+        if (!src || needle.length < 2) return src;
+        const lowerSrc = src.toLowerCase();
+        const lowerNeedle = needle.toLowerCase();
+        let res = '';
+        let lastIdx = 0;
+        let idx = lowerSrc.indexOf(lowerNeedle, lastIdx);
+        while (idx !== -1) {
+            res += src.slice(lastIdx, idx) + replaceWith;
+            lastIdx = idx + needle.length;
+            idx = lowerSrc.indexOf(lowerNeedle, lastIdx);
+        }
+        res += src.slice(lastIdx);
+        return res;
+    };
+
+    const userName = settings?.ownerName || settings?.userName;
+    if (userName && String(userName).trim().length > 2) {
+        cleaned = replaceIgnoreCase(cleaned, userName, '[USER_REDACTED]');
+    }
+
+    const replaceNodesRecursive = (nodes) => {
+        (nodes || []).forEach(n => {
+            if (n && n.name && String(n.name).trim().length >= 2) {
+                if (n.type === 'bank') cleaned = replaceIgnoreCase(cleaned, n.name, `Bank [ID: ${n.id}]`);
+                else if (n.type === 'category') cleaned = replaceIgnoreCase(cleaned, n.name, `Kategorie [ID: ${n.id}]`);
+                else if (n.type === 'asset') cleaned = replaceIgnoreCase(cleaned, n.name, `Asset [ID: ${n.id}]`);
+            }
+            if (n && n.children) replaceNodesRecursive(n.children);
+        });
+    };
+    replaceNodesRecursive(banks);
+    return cleaned;
+};
+
+const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) => {
+    // Strikte Unterscheidung lokaler Ollama-Modelle (z.B. gpt-oss:20b, qwen3-coder:30b) vs. Cloud-APIs
+    const isOllamaLocal = (id) => String(id || '').includes(':') || String(id || '').toLowerCase().startsWith('gpt-oss');
+    const isOpenAI = (id) => !isOllamaLocal(id) && /^(gpt-[4-9]|o[1-9]|chatgpt-)/i.test(String(id || ''));
+    const isGemini = (id) => !isOllamaLocal(id) && /^gemini-/i.test(String(id || ''));
+    const isClaude = (id) => !isOllamaLocal(id) && /^claude-/i.test(String(id || ''));
+    const isCloudModelFn = (id) => isOpenAI(id) || isGemini(id) || isClaude(id);
+
+    // Neue Reasoning-Modelle lehnen temperature ab (HTTP 400)
+    const supportsTemperature = (id) => {
+        if (!isCloudModelFn(id)) return true; // Lokales Ollama unterstützt temperature
+        if (isGemini(id)) return false; // Gemini nutzt thinkingLevel
+        if (isOpenAI(id)) return /^gpt-4/i.test(String(id || '')); // GPT-5/6/o-Serie lehnt temperature ab
+        if (isClaude(id)) return /claude-3/i.test(String(id || '')); // Claude 5.x lehnt temperature ab
+        return false;
+    };
+
+    // --- DARK MODE ERKENNUNG & LIVE-SYNC OHNE IFRAME-RELOAD ---
+    const [isDarkMode, setIsDarkMode] = useState(() => {
+        if (typeof document === 'undefined') return false;
+        return document.documentElement.classList.contains('dark');
+    });
+
+    const chatContainerRef = useRef(null);
+    const endOfMessagesRef = useRef(null);
+    const textareaRef = useRef(null);
+
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        const syncDark = () => setIsDarkMode(document.documentElement.classList.contains('dark'));
+        syncDark();
+        const observer = new MutationObserver(syncDark);
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+        if (!chatContainerRef.current) return;
+        const iframes = chatContainerRef.current.querySelectorAll('iframe');
+        iframes.forEach(ifr => {
+            try {
+                ifr.contentWindow?.postMessage({ type: 'FINSPA_SET_THEME', isDark: isDarkMode }, '*');
+            } catch (e) {}
+        });
+    }, [isDarkMode]);
+
+    // --- DYNAMISCHE OLLAMA & CLOUD MODELL-ABFRAGE ---
+    const [liveOllamaModels, setLiveOllamaModels] = useState([]);
+    const [liveCloudModels, setLiveCloudModels] = useState([]);
+    const [ollamaStatus, setOllamaStatus] = useState('idle'); // 'idle' | 'loading' | 'online' | 'offline'
+
+    const fetchAllAvailableModels = useCallback(async (includeCloud = false) => {
+        setOllamaStatus('loading');
+        try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 3000);
+            const res = await fetch('http://localhost:11434/api/tags', { signal: controller.signal });
+            clearTimeout(timeoutId);
+            if (!res.ok) throw new Error('Ollama HTTP ' + res.status);
+            const json = await res.json();
+            const list = Array.isArray(json?.models) ? json.models : [];
+            const mapped = list.map(m => {
+                const rawName = m.name || m.model;
+                const paramSize = m.details?.parameter_size ? ` (${m.details.parameter_size})` : '';
+                return { id: rawName, name: `${rawName}${paramSize}` };
+            });
+            setLiveOllamaModels(mapped);
+            setOllamaStatus('online');
+        } catch (err) {
+            setOllamaStatus('offline');
+        }
+
+        if (!includeCloud) return;
+
+        const keys = data?.settings?.aiApiKeys || {};
+        const tCloud = safeT(t, 'suffixCloud', '(Cloud)');
+        const discovered = [];
+
+        if (keys.gemini) {
+            try {
+                const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${keys.gemini}`);
+                if (r.ok) {
+                    const j = await r.json();
+                    (j.models || [])
+                        .filter(m => m.supportedGenerationMethods?.includes('generateContent'))
+                        .map(m => ({ id: m.name.replace('models/', ''), display: m.displayName }))
+                        .filter(m => /^gemini-(3|4|helium|5)/i.test(m.id) && !/(tts|live|image|embedding|audio|robotics|aqa)/i.test(m.id))
+                        .slice(0, 12)
+                        .forEach(m => discovered.push({ id: m.id, name: `${m.display || m.id} ${tCloud}`, provider: 'gemini' }));
+                }
+            } catch (e) {}
+        }
+
+        if (keys.openai) {
+            try {
+                const r = await fetch('https://api.openai.com/v1/models', {
+                    headers: { Authorization: `Bearer ${keys.openai}` }
+                });
+                if (r.ok) {
+                    const j = await r.json();
+                    (j.data || [])
+                        .map(m => m.id)
+                        .filter(id => /^gpt-(5\.6|6|7)/i.test(id) && !/(audio|realtime|transcribe|image|tts|whisper|embedding|live)/i.test(id))
+                        .sort()
+                        .reverse()
+                        .slice(0, 8)
+                        .forEach(id => discovered.push({ id, name: `${id} ${tCloud}`, provider: 'openai' }));
+                }
+            } catch (e) {}
+        }
+
+        if (keys.anthropic) {
+            try {
+                const r = await fetch('https://api.anthropic.com/v1/models', {
+                    headers: {
+                        'x-api-key': keys.anthropic,
+                        'anthropic-version': '2023-06-01',
+                        'anthropic-dangerous-direct-browser-access': 'true'
+                    }
+                });
+                if (r.ok) {
+                    const j = await r.json();
+                    (j.data || [])
+                        .slice(0, 8)
+                        .forEach(m => discovered.push({ id: m.id, name: `${m.display_name || m.id} ${tCloud}`, provider: 'anthropic' }));
+                }
+            } catch (e) {}
+        }
+
+        if (discovered.length > 0) {
+            setLiveCloudModels(discovered);
+            const toastFn = showToast || (typeof window !== 'undefined' && window.showToast);
+            if (toastFn) toastFn(`${discovered.length} ${safeT(t, 'msgModelsRefreshed', 'aktuelle Cloud-Modelle live geladen.')}`, 'info');
+        }
+    }, [data?.settings?.aiApiKeys, showToast, t]);
+
+    useEffect(() => {
+        fetchAllAvailableModels(false);
+    }, [fetchAllAvailableModels]);
+
+    const availableModels = useMemo(() => {
+        const tLocal = safeT(t, 'suffixLocal', '(Lokal)');
+        const tCloud = safeT(t, 'suffixCloud', '(Cloud)');
+        const modelMap = new Map();
+
+        // 1. Live gefundene lokale Ollama-Modelle priorisieren
+        liveOllamaModels.forEach(m => {
+            modelMap.set(m.id, {
+                id: m.id,
+                name: m.name.includes(tLocal) ? m.name : `${m.name} ${tLocal}`,
+                provider: 'ollama'
+            });
+        });
+
+        // 2. Konfigurierte lokale Modelle aus data.settings.aiModels ergänzen
+        const configuredLocal = (data?.settings?.aiModels && data.settings.aiModels.length > 0)
+            ? data.settings.aiModels
+            : (liveOllamaModels.length === 0 ? [
+                { id: 'qwen3-coder:30b', name: 'Qwen 3 Coder (30B)' },
+                { id: 'gpt-oss:20b', name: 'GPT-OSS (20B)' },
+                { id: 'qwen2.5-coder:14b', name: 'Qwen 2.5 Coder (14B)' }
+            ] : []);
+
+        configuredLocal.forEach(m => {
+            if (!modelMap.has(m.id)) {
+                modelMap.set(m.id, {
+                    id: m.id,
+                    name: m.name.includes(tLocal) ? m.name : `${m.name} ${tLocal}`,
+                    provider: 'ollama'
+                });
+            }
+        });
+
+        const keys = data?.settings?.aiApiKeys || {};
+
+        // 3. Aktuelle Google Gemini Modelle (Stand Ende 2026 / 2027-ready)
+        if (keys.gemini) {
+            [
+                { id: 'gemini-3.8-flash', name: `Gemini 3.8 Flash ${tCloud}` },
+                { id: 'gemini-helium', name: `Gemini Helium ${tCloud}` },
+                { id: 'gemini-4-argon', name: `Gemini 4 Argon ${tCloud}` },
+                { id: 'gemini-4-hydrogen', name: `Gemini 4 Hydrogen ${tCloud}` },
+                { id: 'gemini-4-neon', name: `Gemini 4 Neon ${tCloud}` },
+                { id: 'gemini-3.5-flash-lite', name: `Gemini 3.5 Flash-Lite ${tCloud}` }
+            ].forEach(gm => modelMap.set(gm.id, { ...gm, provider: 'gemini' }));
+        }
+
+        // 4. Aktuelle OpenAI GPT-6 Modelle
+        if (keys.openai) {
+            [
+                { id: 'gpt-6.2-sol', name: `GPT-6.2 Sol ${tCloud}` },
+                { id: 'gpt-6.1-terra', name: `GPT-6.1 Terra ${tCloud}` },
+                { id: 'gpt-6-luna', name: `GPT-6 Luna ${tCloud}` },
+                { id: 'gpt-6.3-astra', name: `GPT-6.3 Astra ${tCloud}` }
+            ].forEach(om => modelMap.set(om.id, { ...om, provider: 'openai' }));
+        }
+
+        // 5. Aktuelle Anthropic Claude 5.5 / Fable 5.2 Modelle
+        if (keys.anthropic) {
+            [
+                { id: 'claude-sonnet-5-5', name: `Claude Sonnet 5.5 ${tCloud}` },
+                { id: 'claude-haiku-5-5', name: `Claude Haiku 5.5 ${tCloud}` },
+                { id: 'claude-opus-5-5', name: `Claude Opus 5.5 ${tCloud}` },
+                { id: 'claude-fable-5-2', name: `Claude Fable 5.2 ${tCloud}` }
+            ].forEach(cm => modelMap.set(cm.id, { ...cm, provider: 'anthropic' }));
+        }
+
+        // 6. Live über Provider-API entdeckte Modelle ergänzen
+        liveCloudModels.forEach(lm => {
+            if (!modelMap.has(lm.id)) modelMap.set(lm.id, lm);
+        });
+
+        return Array.from(modelMap.values());
+    }, [liveOllamaModels, liveCloudModels, data?.settings?.aiModels, data?.settings?.aiApiKeys, t]);
+
+    const PROMPT_LIBRARY = useMemo(() => [
+        {
+            category: safeT(t, 'aiCatPortfolio', 'Portfolio & Assets'),
+            icon: 'PieChart',
+            prompts: [
+                { title: safeT(t, 'aiLibP1Title', 'Vorsorge & Rentenanalyse (2027)'), text: safeT(t, 'aiLibP1Text', 'Erstelle eine Auswertung, die mein liquides Vermögen der gebundenen Säule 3a (inkl. aktuellem Jahreslimit) und Pensionskasse gegenüberstellt und eine Rentenschätzung visualisiert.') },
+                { title: safeT(t, 'aiLibP2Title', 'Dividenden-Cluster & Zahltage'), text: safeT(t, 'aiLibP2Text', 'Zeige mir eine Übersicht der Top-Dividendenzahler gruppiert nach Zahlungsintervallen und Währungen inkl. 12-Monats-Kalender.') },
+                { title: safeT(t, 'aiLibP3Title', 'Vermögenskonzentration & Klumpenrisiko'), text: safeT(t, 'aiLibP3Text', 'Analysiere Klumpenrisiken nach Banken, Kategorien und Anlageklassen mit einer interaktiven Risikomatrix.') }
+            ]
+        },
+        {
+            category: safeT(t, 'aiCatBudget', 'Budget & Cashflow'),
+            icon: 'TrendingDown',
+            prompts: [
+                { title: safeT(t, 'aiLibP4Title', 'Monatlicher Sparpuffer & Kreditkarten'), text: safeT(t, 'aiLibP4Text', 'Berechne meinen monatlichen freien Cashflow, zeige Fixkosten vs. Einnahmen sowie die aktuelle Kreditkartenauslastung.') },
+                { title: safeT(t, 'aiLibP5Title', 'Historische Sparquote & Buchungskategorien'), text: safeT(t, 'aiLibP5Text', 'Analysiere meine Sparquote über die letzten 12 Monate und schlüssle die Ausgaben nach Buchungskategorien auf.') }
+            ]
+        },
+        {
+            category: safeT(t, 'aiCatFire', 'FIRE & Zukunftsplanung'),
+            icon: 'Target',
+            prompts: [
+                { title: safeT(t, 'aiLibP6Title', 'Projizierte liquide Vermögensentwicklung'), text: safeT(t, 'aiLibP6Text', 'Erstelle einen Zukunfts-Report, der mein liquides Vermögen über 10 Jahre mit einer 4% und 7% Renditekurve extrapoliert.') },
+                { title: safeT(t, 'aiLibP7Title', 'FIRE-Zielerreichung mit Szenarien'), text: safeT(t, 'aiLibP7Text', 'Berechne anhand meines Sparverhaltens das voraussichtliche Erreichen der finanziellen Freiheit unter Berücksichtigung geplanter Szenarien.') }
+            ]
+        }
+    ], [t]);
+
+    const [prompt, setPrompt] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+    const [chatHistory, setChatHistory] = useState(data?.aiContext?.history || []);
+    const [selectedModel, setSelectedModel] = useState(() => {
+        try {
+            const saved = localStorage.getItem('finbundle_copilot_model');
+            if (saved && availableModels.some(m => m.id === saved)) return saved;
+        } catch (e) {}
+        return availableModels[0]?.id || 'qwen3-coder:30b';
+    });
+    const [expandedWidgetIdx, setExpandedWidgetIdx] = useState(null);
+
+    useEffect(() => {
+        if (availableModels.length > 0 && !availableModels.some(m => m.id === selectedModel)) {
+            setSelectedModel(availableModels[0].id);
+        }
+    }, [availableModels, selectedModel]);
+
+    useEffect(() => {
+        try {
+            if (selectedModel) localStorage.setItem('finbundle_copilot_model', selectedModel);
+        } catch (e) {}
+    }, [selectedModel]);
+
+    // Sidebar State mit Tabs
+    const [showSidebar, setShowSidebar] = useState(false);
+    const [sidebarTab, setSidebarTab] = useState('prompts'); // 'prompts' | 'settings'
+    const [aiTemperature, setAiTemperature] = useState(0.1);
+    const [aiContextWindow, setAiContextWindow] = useState(16384);
+    const [geminiThinkingLevel, setGeminiThinkingLevel] = useState('MEDIUM'); // 'LOW' | 'MEDIUM' | 'HIGH'
+
+    // Modal State: Plugin Speichern
+    const [pluginModal, setPluginModal] = useState(null);
+    const [pluginTitle, setPluginTitle] = useState('');
+    const [pluginCategory, setPluginCategory] = useState(() => safeT(t, 'aiPluginCatPension', 'Vorsorge'));
+
+    const scrollToBottom = useCallback(() => {
+        if (endOfMessagesRef.current) {
+            endOfMessagesRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        }
+    }, []);
+
+    useEffect(() => {
+        if (chatHistory.length === 0 && !isLoading) return;
+        scrollToBottom();
+        const timer = setTimeout(scrollToBottom, 280);
+        return () => clearTimeout(timer);
+    }, [chatHistory.length, isLoading, scrollToBottom]);
+
+    useEffect(() => {
+        if (textareaRef.current) {
+            textareaRef.current.style.height = 'auto';
+            textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
+        }
+    }, [prompt]);
+
+    const [confirmClear, setConfirmClear] = useState(false);
+
+    useEffect(() => {
+        if (!confirmClear) return;
+        const timer = setTimeout(() => setConfirmClear(false), 3500);
+        return () => clearTimeout(timer);
+    }, [confirmClear]);
+
+    const handleClearChat = useCallback(() => {
+        if (chatHistory.length === 0 && !isLoading) return;
+        if (!confirmClear) {
+            setConfirmClear(true);
+            return;
+        }
+
+        setConfirmClear(false);
+        setIsLoading(false);
+        setPrompt('');
+        setExpandedWidgetIdx(null);
+
+        try {
+            if (chatContainerRef.current) {
+                chatContainerRef.current.querySelectorAll('iframe').forEach(ifr => {
+                    try { ifr.srcdoc = ''; } catch (e) {}
+                });
+            }
+        } catch (e) {}
+
+        requestAnimationFrame(() => {
+            setChatHistory([]);
+            setTimeout(() => {
+                if (typeof updateTreeData === 'function') {
+                    const currentAiContext = (data && typeof data.aiContext === 'object') ? data.aiContext : {};
+                    updateTreeData({
+                        aiContext: {
+                            ...currentAiContext,
+                            history: [],
+                            apiMessages: []
+                        }
+                    });
+                }
+            }, 60);
+        });
+    }, [chatHistory.length, isLoading, confirmClear, updateTreeData, data]);
+
+    const handlePromptSelect = (predefinedText) => {
+        setPrompt(predefinedText);
+        setShowSidebar(false);
+        if (textareaRef.current) textareaRef.current.focus();
+    };
+
+    const copyToClipboard = (text) => {
+        navigator.clipboard?.writeText(text).catch(err => console.error('Fehler beim Kopieren:', err));
+        const toastFn = showToast || (typeof window !== 'undefined' && window.showToast);
+        if (toastFn) toastFn(safeT(t, 'msgCopied', 'In die Zwischenablage kopiert'), 'info');
+    };
+
+    const existingCategories = useMemo(() => {
+        const cats = new Set([
+            safeT(t, 'aiPluginCatPension', 'Vorsorge'),
+            safeT(t, 'aiPluginCatWealth', 'Vermögen'),
+            safeT(t, 'aiPluginCatPerformance', 'Performance'),
+            safeT(t, 'aiPluginCatTaxes', 'Steuern'),
+            safeT(t, 'aiPluginCatCashflow', 'Cashflow'),
+            safeT(t, 'aiPluginCatBudget', 'Budget')
+        ]);
+        (data?.plugins || []).forEach(p => { if (p.category) cats.add(p.category); });
+        return Array.from(cats);
+    }, [data?.plugins, t]);
+
+    const handleOpenSavePlugin = (htmlCode, lastUserPrompt = '') => {
+        let suggestedTitle = safeT(t, 'aiNewReportDefaultTitle', 'Neuer Report');
+        if (lastUserPrompt) {
+            const clean = lastUserPrompt.replace(/^(erstelle|zeige|berechne|mache)\s+(mir\s+)?(einen\s+|eine\s+|das\s+)?/i, '').trim();
+            suggestedTitle = clean.charAt(0).toUpperCase() + clean.slice(1);
+            if (suggestedTitle.length > 35) suggestedTitle = suggestedTitle.substring(0, 32) + '...';
+        }
+
+        let suggestedCat = safeT(t, 'aiPluginCatWealth', 'Vermögen');
+        const lower = (lastUserPrompt || '').toLowerCase();
+        if (lower.includes('vorsorge') || lower.includes('3a') || lower.includes('rente') || lower.includes('pension')) suggestedCat = safeT(t, 'aiPluginCatPension', 'Vorsorge');
+        else if (lower.includes('steuer')) suggestedCat = safeT(t, 'aiPluginCatTaxes', 'Steuern');
+        else if (lower.includes('dividende') || lower.includes('rendite') || lower.includes('performance')) suggestedCat = safeT(t, 'aiPluginCatPerformance', 'Performance');
+        else if (lower.includes('budget') || lower.includes('sparen') || lower.includes('ausgabe')) suggestedCat = safeT(t, 'aiPluginCatBudget', 'Budget');
+        else if (lower.includes('cashflow') || lower.includes('fluss')) suggestedCat = safeT(t, 'aiPluginCatCashflow', 'Cashflow');
+
+        setPluginTitle(suggestedTitle);
+        setPluginCategory(suggestedCat);
+        setPluginModal({ code: htmlCode });
+    };
+
+    const handleConfirmSavePlugin = () => {
+        if (!pluginTitle.trim()) {
+            const toastFn = showToast || (typeof window !== 'undefined' && window.showToast);
+            if (toastFn) toastFn(safeT(t, 'msgPluginNameRequired', 'Bitte geben Sie einen Namen für das Plugin ein.'), 'warning');
+            return;
+        }
+
+        const newPlugin = {
+            id: 'plug_' + Math.random().toString(36).substr(2, 9),
+            title: pluginTitle.trim(),
+            category: pluginCategory.trim() || safeT(t, 'catGeneral', 'Allgemein'),
+            code: pluginModal.code,
+            createdAt: new Date().toISOString()
+        };
+
+        const updatedPlugins = [...(data?.plugins || []), newPlugin];
+        if (updateTreeData) updateTreeData({ plugins: updatedPlugins });
+
+        const toastFn = showToast || (typeof window !== 'undefined' && window.showToast);
+        if (toastFn) {
+            toastFn(
+                safeT(t, 'aiPluginSavedToast', 'Plugin "{title}" im Menü unter "{category}" gespeichert!')
+                    .replace('{title}', newPlugin.title)
+                    .replace('{category}', newPlugin.category),
+                'success'
+            );
+        }
+
+        setPluginModal(null);
+    };
+
+    const executePrompt = async (promptText) => {
+        const trimmed = String(promptText || '').trim();
+        if (!trimmed || isLoading) return;
+
+        const userMessage = { role: 'user', content: trimmed, timestamp: new Date().toISOString() };
+        const newHistory = [...chatHistory, userMessage];
+        setChatHistory(newHistory);
+        setPrompt('');
+        setIsLoading(true);
+
+        if (textareaRef.current) textareaRef.current.style.height = '52px';
+
+        const budgetString = JSON.stringify(buildSanitizedBudget(data?.budget), null, 2);
+        const schemaInfo = JSON.stringify(finspaSchema, null, 2);
+        const todayDate = getLocalTodayStr();
+
+        // Vollständiger, anonymisierter Metadaten-Kontext für den neuen 4-Sprachen-SystemPrompt (2027-ready)
+        const extraContext = {
+            baseCurrency: data?.settings?.baseCurrency || 'CHF',
+            language: (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de',
+            todayDate,
+            currentYear: new Date().getFullYear(),
+            employmentStatus: data?.settings?.employmentStatus || 'employed',
+            annualNetIncome: data?.settings?.annualNetIncome || 0,
+            assetClasses: data?.settings?.assetClasses || DataEngine.initialData?.settings?.assetClasses || [],
+            bookingCategories: data?.settings?.bookingCategories || DataEngine.defaultBookingCategories || {},
+            treeStructure: buildSanitizedTreeStructure(data?.banks || []),
+            goalsAndScenarios: {
+                goals: data?.goals || {},
+                scenarios: buildSanitizedScenarios(data?.scenarios)
+            }
+        };
+
+        const systemPrompt = getSystemPrompt(schemaInfo, budgetString, extraContext);
+        const apiKeys = data?.settings?.aiApiKeys || {};
+
+        try {
+            let textContent = '';
+            let returnedModel = selectedModel;
+
+            const mappedHistory = newHistory
+                .filter(h => !h.isError && (h.role === 'user' || h.htmlWidget))
+                .slice(-4)
+                .map(h => ({
+                    role: h.role === 'user' ? 'user' : 'assistant',
+                    content: sanitizeOutboundText(h.content || h.htmlWidget || h.text || '', data?.banks || [], data?.settings || {})
+                }));
+
+            if (isOpenAI(selectedModel)) {
+                const openaiBody = {
+                    model: selectedModel,
+                    messages: [
+                        { role: 'system', content: systemPrompt },
+                        ...mappedHistory
+                    ]
+                };
+                if (supportsTemperature(selectedModel)) {
+                    openaiBody.temperature = aiTemperature;
+                    openaiBody.max_tokens = 16384;
+                } else {
+                    // GPT-5.6 / GPT-6 / o-Serie lehnt max_tokens & temperature mit HTTP 400 ab -> max_completion_tokens verwenden
+                    openaiBody.max_completion_tokens = 16384;
+                }
+
+                const response = await fetch('https://api.openai.com/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${apiKeys.openai}`
+                    },
+                    body: JSON.stringify(openaiBody)
+                });
+                if (!response.ok) {
+                    const errData = await response.json().catch(() => ({}));
+                    throw new Error(`OpenAI API: ${errData.error?.message || response.statusText}`);
+                }
+                const result = await response.json();
+                const rawChoiceContent = result.choices?.[0]?.message?.content;
+                if (Array.isArray(rawChoiceContent)) {
+                    textContent = rawChoiceContent
+                        .filter(p => p && (p.type === 'text' || typeof p.text === 'string'))
+                        .map(p => p.text || '')
+                        .join('\n');
+                } else {
+                    textContent = rawChoiceContent || '';
+                }
+                returnedModel = result.model || selectedModel;
+
+            } else if (isClaude(selectedModel)) {
+                const claudeBody = {
+                    model: selectedModel,
+                    system: systemPrompt,
+                    messages: mappedHistory,
+                    max_tokens: 16384
+                };
+                if (supportsTemperature(selectedModel)) claudeBody.temperature = aiTemperature;
+
+                const response = await fetch('https://api.anthropic.com/v1/messages', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-api-key': apiKeys.anthropic,
+                        'anthropic-version': '2023-06-01',
+                        'anthropic-dangerous-direct-browser-access': 'true'
+                    },
+                    body: JSON.stringify(claudeBody)
+                });
+                if (!response.ok) {
+                    const errData = await response.json().catch(() => ({}));
+                    throw new Error(`Anthropic API: ${errData.error?.message || response.statusText}`);
+                }
+                const result = await response.json();
+                // Claude 5.5 / Fable 5.2 liefert bei aktivem Thinking zuerst 'thinking'-Blöcke -> alle 'text'-Blöcke einsammeln
+                const claudeTextBlocks = Array.isArray(result.content)
+                    ? result.content.filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text)
+                    : [];
+                textContent = claudeTextBlocks.join('\n');
+
+            } else if (isGemini(selectedModel)) {
+                const baseGeminiMessages = mappedHistory.map(h => ({
+                    role: h.role === 'user' ? 'user' : 'model',
+                    parts: [{ text: h.content }]
+                }));
+
+                const executeGeminiCall = async (modelId, msgs, level, extraGenCfg = {}) => {
+                    const postOnce = async (genCfg, continuationToken = null) => {
+                        const body = {
+                            system_instruction: { parts: [{ text: systemPrompt }] },
+                            contents: msgs,
+                            generationConfig: genCfg
+                        };
+                        if (continuationToken) {
+                            body.continuationToken = continuationToken;
+                        }
+                        return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKeys.gemini}`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(body)
+                        });
+                    };
+
+                    // Direkte non-streaming REST-Calls auf Gemini 4 erlauben max. 32'768 Output-Tokens pro Request (65'536 liefert HTTP 400!)
+                    let activeCfg = {
+                        maxOutputTokens: 32768,
+                        thinkingConfig: { thinkingLevel: level },
+                        ...extraGenCfg
+                    };
+
+                    let response = await postOnce(activeCfg);
+
+                    // Falls optionale Sampling-Parameter (z.B. seed/topP) ein HTTP 400 erzeugen, sauber ohne sie wiederholen
+                    if (response.status === 400 && Object.keys(extraGenCfg).length > 0) {
+                        activeCfg = {
+                            maxOutputTokens: 32768,
+                            thinkingConfig: { thinkingLevel: level }
+                        };
+                        response = await postOnce(activeCfg);
+                    }
+
+                    // Falls ein Modell thinkingConfig oder 32768 ablehnt, mit Basis-Config wiederholen
+                    if (response.status === 400) {
+                        activeCfg = { maxOutputTokens: 16384 };
+                        response = await postOnce(activeCfg);
+                    }
+
+                    if (!response.ok) {
+                        const errData = await response.json().catch(() => ({}));
+                        throw new Error(`Google Gemini API (${modelId}): ${errData.error?.message || response.statusText}`);
+                    }
+
+                    let result = await response.json();
+                    let candidate = result.candidates?.[0];
+                    let finishReason = candidate?.finishReason || result.promptFeedback?.blockReason || '';
+                    const collectedParts = [];
+
+                    const collectAnswerParts = (cand) => {
+                        const pts = cand?.content?.parts || [];
+                        pts.filter(p => !p.thought && typeof p.text === 'string' && p.text.trim())
+                           .forEach(p => collectedParts.push(p.text));
+                    };
+                    collectAnswerParts(candidate);
+
+                    // Gemini 4 Long-Decode CONTINUATION-Hops automatisch einsammeln (max. 3 Hops)
+                    let contToken = candidate?.continuationToken || candidate?.continuation_token || result.continuationToken || result.continuation_token || null;
+                    let hops = 0;
+                    while (finishReason === 'CONTINUATION' && contToken && hops < 3) {
+                        hops++;
+                        const nextResp = await postOnce(activeCfg, contToken);
+                        if (!nextResp.ok) break;
+                        result = await nextResp.json();
+                        candidate = result.candidates?.[0];
+                        finishReason = candidate?.finishReason || result.promptFeedback?.blockReason || '';
+                        collectAnswerParts(candidate);
+                        contToken = candidate?.continuationToken || candidate?.continuation_token || result.continuationToken || result.continuation_token || null;
+                    }
+
+                    return {
+                        text: collectedParts.join('\n'),
+                        finishReason,
+                        usedLevel: activeCfg.thinkingConfig?.thinkingLevel || level
+                    };
+                };
+
+                // 1. Regulärer Aufruf auf gewähltem Modell
+                let attempt = await executeGeminiCall(selectedModel, baseGeminiMessages, geminiThinkingLevel);
+                let finalModelLabel = `${selectedModel} (${attempt.usedLevel})`;
+
+                // 2. Automatische Recovery bei RECITATION / MAX_TOKENS / leerer Antwort (häufig bei Gemini 4 Neon & Boilerplate-HTML)
+                const isRetryableEmpty = !attempt.text.trim() && ['RECITATION', 'MAX_TOKENS', 'OTHER', 'MALFORMED_RESPONSE', 'STOP', ''].includes(attempt.finishReason);
+                if (isRetryableEmpty) {
+                    const retryLevel = attempt.finishReason === 'MAX_TOKENS'
+                        ? 'LOW'
+                        : (geminiThinkingLevel === 'HIGH' ? 'MEDIUM' : 'LOW');
+                    const reqNonce = `fb_${Date.now().toString(36)}_${Math.floor(Math.random() * 10000)}`;
+                    const antiRecitationSuffix = [
+                        '',
+                        `[Originality Directive ${reqNonce}]:`,
+                        'Schreibe den gesamten HTML-, CSS- und JavaScript-Code vollständig frisch, kompakt und eigenständig.',
+                        'Verwende eigene Funktions- und Variablennamen und kopiere keine Standard-Boilerplate-Vorlagen oder Beispiel-Snippets wörtlich.'
+                    ].join('\n');
+
+                    const retryMessages = baseGeminiMessages.map((m, idx) =>
+                        idx === baseGeminiMessages.length - 1
+                            ? { ...m, parts: [{ text: `${m.parts[0].text}\n${antiRecitationSuffix}` }] }
+                            : m
+                    );
+
+                    const randomSeed = Math.floor(Math.random() * 2147483640) + 1;
+                    const retryAttempt = await executeGeminiCall(selectedModel, retryMessages, retryLevel, {
+                        seed: randomSeed,
+                        topP: 0.95
+                    });
+
+                    if (retryAttempt.text.trim()) {
+                        attempt = retryAttempt;
+                        finalModelLabel = `${selectedModel} (${retryAttempt.usedLevel}, Retry)`;
+                    } else if (selectedModel !== 'gemini-3.8-flash') {
+                        // 3. Transparenter Smart-Fallback auf gemini-3.8-flash, falls Gemini 4 weiterhin durch RECITATION blockiert wird
+                        const prevReason = retryAttempt.finishReason || attempt.finishReason || 'EMPTY';
+                        const fbLevel = geminiThinkingLevel === 'HIGH' ? 'MEDIUM' : geminiThinkingLevel;
+                        const fallbackAttempt = await executeGeminiCall('gemini-3.8-flash', retryMessages, fbLevel);
+                        if (fallbackAttempt.text.trim()) {
+                            attempt = fallbackAttempt;
+                            finalModelLabel = `gemini-3.8-flash (Fallback ← ${selectedModel}: ${prevReason})`;
+                            const toastFn = showToast || (typeof window !== 'undefined' && window.showToast);
+                            if (toastFn) {
+                                toastFn(`${selectedModel} (${prevReason}) – automatisch via gemini-3.8-flash abgeschlossen.`, 'info');
+                            }
+                        } else {
+                            attempt = retryAttempt;
+                        }
+                    } else {
+                        attempt = retryAttempt;
+                    }
+                }
+
+                textContent = attempt.text;
+                if (!textContent.trim() && attempt.finishReason) {
+                    const hint = attempt.finishReason === 'MAX_TOKENS'
+                        ? ' (Token-Limit beim internen Reasoning erreicht – bitte Denkaufwand auf Gering/LOW setzen oder Gemini 3.8 Flash verwenden.)'
+                        : (attempt.finishReason === 'RECITATION'
+                            ? ' (Google Recitation-/Urheberrechtsfilter hat Standard-HTML-Boilerplate blockiert – bitte Prompt leicht umformulieren oder Gemini 3.8 Flash wählen.)'
+                            : '');
+                    throw new Error(`Google Gemini API (${selectedModel}): Leere Antwort – Status: ${attempt.finishReason}${hint}`);
+                }
+                returnedModel = finalModelLabel;
+
+            } else {
+                const response = await fetch('http://localhost:11434/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: selectedModel,
+                        messages: [
+                            { role: 'system', content: systemPrompt },
+                            ...mappedHistory
+                        ],
+                        stream: false,
+                        options: { temperature: aiTemperature, num_ctx: aiContextWindow }
+                    })
+                });
+                if (!response.ok) throw new Error(`Ollama Error: ${response.status}`);
+                const result = await response.json();
+                textContent = result.message?.content || '';
+                returnedModel = result.model || selectedModel;
+            }
+
+            const cleanCode = extractCodeFromText(textContent);
+
+            if (!cleanCode) {
+                const fallbackMsg = {
+                    role: 'assistant',
+                    text: textContent.trim() || safeT(t, 'aiErrorNoHtml', 'Konnte keinen gültigen HTML/JS Code aus der Antwort extrahieren.'),
+                    isError: !textContent.trim(),
+                    userPrompt: userMessage.content,
+                    modelUsed: returnedModel,
+                    timestamp: new Date().toISOString()
+                };
+                const finalHistory = [...newHistory, fallbackMsg];
+                setChatHistory(finalHistory);
+                if (updateTreeData) updateTreeData({ aiContext: { history: finalHistory } });
+                return;
+            }
+
+            const finalMessage = {
+                role: 'assistant',
+                htmlWidget: cleanCode,
+                userPrompt: userMessage.content,
+                timestamp: new Date().toISOString(),
+                modelUsed: returnedModel
+            };
+
+            const finalHistory = [...newHistory, finalMessage];
+            setChatHistory(finalHistory);
+            if (updateTreeData) updateTreeData({ aiContext: { history: finalHistory } });
+
+        } catch (error) {
+            const isCloud = isCloudModelFn(selectedModel);
+            const errorPrefix = isCloud ? '' : safeT(t, 'aiErrorConnection', 'Verbindungsfehler zur lokalen KI (Ollama): ');
+            setChatHistory([...newHistory, {
+                role: 'assistant',
+                text: `${errorPrefix}${error.message}`.trim(),
+                isError: true,
+                userPrompt: userMessage.content,
+                timestamp: new Date().toISOString()
+            }]);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleAskAI = () => executePrompt(prompt);
+
+    const renderIframeWidget = (htmlContent, lastPrompt = '', msgIdx = 0) => {
+        const activeLang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+        const isExpanded = expandedWidgetIdx === msgIdx;
+
+        const injectedScripts = `
+        <style>
+            html, body {
+                margin: 0;
+                padding: 12px;
+                box-sizing: border-box;
+                max-width: 100vw;
+                overflow-x: hidden;
+                font-family: system-ui, -apple-system, sans-serif;
+            }
+            * { box-sizing: inherit; }
+            canvas {
+                max-width: 100% !important;
+                max-height: 400px !important;
+                height: auto !important;
+            }
+        </style>
+        <script src="https://cdn.tailwindcss.com"><\/script>
+        <script>
+            if (window.tailwind) {
+                window.tailwind.config = { darkMode: 'class' };
+            }
+        <\/script>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"><\/script>
+        <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"><\/script>
+        <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"><\/script>
+        <script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"><\/script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
+        <script>
+            window.__finspaLang = "${activeLang}";
+            window.PdfToolkit = window.parent.PdfToolkit || window.PdfToolkit;
+            window.PdfExportEngine = window.parent.PdfToolkit || window.parent.PdfExportEngine || window.PdfExportEngine;
+
+            if (window.Chart) {
+                window.Chart.defaults.animation = false;
+                window.Chart.defaults.responsiveAnimationDuration = 0;
+            }
+            if (window.echarts) {
+                const originalInit = window.echarts.init;
+                window.echarts.init = function() {
+                    const chart = originalInit.apply(this, arguments);
+                    const originalSetOption = chart.setOption;
+                    chart.setOption = function(option) {
+                        if (option) option.animation = false;
+                        return originalSetOption.apply(this, arguments);
+                    };
+                    return chart;
+                };
+            }
+        <\/script>
+        ${getFinSpaApiScript(activeLang)}
+        <script>
+            window.finspaData = ${JSON.stringify(data).replace(/</g, '\\u003c')};
+            // Minimaler Fallback nur falls eine ältere FinSpaApiInject.js geladen ist
+            if (window.FinSPA_API && typeof window.FinSPA_API.getPinnedAssets !== 'function') {
+                window.FinSPA_API.getPinnedAssets = function(customData) {
+                    return this.getAllAssets(customData).filter(function(a) { return Boolean(a.isPinned); });
+                };
+            }
+        <\/script>
+        `;
+
+        let finalHtml = htmlContent;
+        if (isDarkMode && /<html[^>]*>/i.test(finalHtml)) {
+            finalHtml = finalHtml.replace(/<html([^>]*)>/i, (match, attrs) => {
+                if (/class\s*=\s*["'][^"']*["']/i.test(attrs)) {
+                    return `<html${attrs.replace(/class\s*=\s*["']([^"']*)["']/i, 'class="$1 dark"')}>`;
+                }
+                return `<html class="dark"${attrs}>`;
+            });
+        }
+
+        if (finalHtml.includes('</head>')) {
+            finalHtml = finalHtml.replace('</head>', injectedScripts + '\n</head>');
+        } else {
+            finalHtml = injectedScripts + finalHtml;
+        }
+
+        return (
+            <div className={`flex flex-col mt-3 w-full animate-fade-in-up ${isExpanded ? 'fixed inset-3 sm:inset-5 z-[220] mt-0' : ''}`}>
+                <div className={`rounded-2xl overflow-hidden border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl transition-all flex flex-col ${isExpanded ? 'h-full' : ''}`}>
+                    <div className="bg-gradient-to-b from-gray-100 to-gray-200 dark:from-slate-800 dark:to-slate-900 border-b border-gray-200 dark:border-slate-700 px-4 py-2.5 flex flex-wrap justify-between items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2">
+                            <div className="flex gap-1.5 opacity-70">
+                                <div className="w-3 h-3 rounded-full bg-[#ff5f56] border border-[#e0443e]"></div>
+                                <div className="w-3 h-3 rounded-full bg-[#ffbd2e] border border-[#dea123]"></div>
+                                <div className="w-3 h-3 rounded-full bg-[#27c93f] border border-[#1aab29]"></div>
+                            </div>
+                            <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400 ml-2 tracking-wider uppercase">
+                                {safeT(t, 'aiWidgetTitle', 'FinBundle AI Widget')}
+                            </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 sm:gap-2">
+                            <button
+                                type="button"
+                                onClick={() => handleOpenSavePlugin(htmlContent, lastPrompt)}
+                                className="flex items-center gap-1.5 px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm cursor-pointer"
+                                title={safeT(t, 'aiSaveAsPluginTooltip', 'Diesen Report dauerhaft im Menü unter Plugins speichern')}
+                            >
+                                <Icon name="FolderPlus" size={13} className="text-white" />
+                                <span className="hidden sm:inline">{safeT(t, 'aiSaveAsPluginBtn', 'Als Plugin speichern')}</span>
+                            </button>
+
+                            {lastPrompt && (
+                                <button
+                                    type="button"
+                                    disabled={isLoading}
+                                    onClick={() => executePrompt(lastPrompt)}
+                                    className="p-1.5 rounded-lg text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+                                    title={safeT(t, 'aiRegeneratePrompt', 'Antwort neu generieren')}
+                                >
+                                    <Icon name="Sparkles" size={14} />
+                                </button>
+                            )}
+
+                            <button
+                                type="button"
+                                className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                title={safeT(t, 'aiWidgetReload', 'Widget neu laden')}
+                                onClick={(e) => {
+                                    const iframe = e.currentTarget.closest('.rounded-2xl')?.querySelector('iframe');
+                                    if (iframe) iframe.srcdoc = iframe.srcdoc;
+                                }}
+                            >
+                                <Icon name="RefreshCw" size={14} />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setExpandedWidgetIdx(isExpanded ? null : msgIdx)}
+                                className="p-1.5 rounded-lg text-gray-500 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                title={isExpanded ? safeT(t, 'aiCollapseWidget', 'Vollbild schliessen') : safeT(t, 'aiExpandWidget', 'Vollbild')}
+                            >
+                                <Icon name={isExpanded ? 'X' : 'ArrowUpRight'} size={14} />
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className={`relative bg-white dark:bg-slate-950 ${isExpanded ? 'flex-1' : ''}`}>
+                        <iframe
+                            srcDoc={finalHtml}
+                            sandbox="allow-scripts allow-same-origin allow-downloads allow-forms allow-modals"
+                            className="w-full bg-transparent"
+                            style={{ minHeight: isExpanded ? '100%' : '500px', height: isExpanded ? '100%' : '520px', border: 'none' }}
+                            title={safeT(t, 'aiIframeTitle', 'AI Generated Widget')}
+                        />
+                    </div>
+                </div>
+
+                {!isExpanded && (
+                    <details className="mt-3 text-sm text-gray-500 dark:text-slate-400 group/code">
+                        <summary className="cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors list-none flex items-center gap-2 font-medium bg-gray-50 dark:bg-slate-900/50 w-max px-3.5 py-1.5 rounded-xl border border-transparent hover:border-gray-200 dark:hover:border-slate-800 text-xs">
+                            <Icon name="Code" size={14} /> {safeT(t, 'aiViewCode', 'Code anzeigen')}
+                            <Icon name="ChevronDown" size={13} className="ml-1 group-open/code:rotate-180 transition-transform" />
+                        </summary>
+                        <div className="mt-2.5 relative animate-fade-in-up">
+                            <button
+                                type="button"
+                                onClick={() => copyToClipboard(htmlContent)}
+                                className="absolute top-3 right-3 p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors border border-slate-600 shadow-md z-10 cursor-pointer"
+                                title={safeT(t, 'aiCopyCode', 'Code kopieren')}
+                            >
+                                <Icon name="Copy" size={15} />
+                            </button>
+                            <pre className="p-4 bg-[#0d1117] text-[#c9d1d9] rounded-2xl overflow-x-auto whitespace-pre-wrap border border-slate-800 shadow-inner text-xs font-mono leading-relaxed custom-scrollbar max-h-[380px]">
+                                {htmlContent}
+                            </pre>
+                        </div>
+                    </details>
+                )}
+            </div>
+        );
+    };
+
+    const isCurrentModelGemini = isGemini(selectedModel);
+    const currentSupportsTemp = supportsTemperature(selectedModel);
+
+    // --- RECHTES FLYOUT: PROMPTS & KI-EINSTELLUNGEN ---
+    const renderSidebar = () => (
+        <div className={`fixed inset-y-0 right-0 w-96 max-w-full bg-white dark:bg-slate-900 border-l border-gray-200 dark:border-slate-800 shadow-2xl transform transition-transform duration-300 ease-in-out z-50 flex flex-col ${showSidebar ? 'translate-x-0' : 'translate-x-full'}`}>
+            <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-slate-800 flex justify-between items-center bg-gray-50 dark:bg-slate-900/50 shrink-0">
+                <h2 className="font-bold text-base sm:text-lg flex items-center gap-2 text-slate-800 dark:text-white">
+                    <Icon name={sidebarTab === 'prompts' ? 'Bookmark' : 'Settings'} className="text-blue-500" size={18} />
+                    {sidebarTab === 'prompts' ? safeT(t, 'aiPromptLibrary', 'Prompt Bibliothek') : safeT(t, 'aiAdvancedSettings', 'KI Einstellungen')}
+                </h2>
+                <button onClick={() => setShowSidebar(false)} className="p-2 text-gray-400 hover:text-gray-700 dark:hover:text-white rounded-lg hover:bg-gray-200 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+                    <Icon name="X" size={18} />
+                </button>
+            </div>
+
+            <div className="flex border-b border-gray-200 dark:border-slate-800 bg-gray-100/70 dark:bg-slate-950/60 p-1.5 shrink-0">
+                <button
+                    type="button"
+                    onClick={() => setSidebarTab('prompts')}
+                    className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${sidebarTab === 'prompts' ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-gray-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
+                >
+                    <Icon name="Bookmark" size={13} />
+                    <span>{safeT(t, 'aiTabPrompts', 'Prompts')}</span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setSidebarTab('settings')}
+                    className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${sidebarTab === 'settings' ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-gray-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
+                >
+                    <Icon name="Settings" size={13} />
+                    <span>
+                        {safeT(t, 'fileSettings', 'Einstellungen')} ({isCurrentModelGemini ? geminiThinkingLevel : (currentSupportsTemp ? aiTemperature : 'Auto')})
+                    </span>
+                </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 pb-24 space-y-6 custom-scrollbar">
+                {sidebarTab === 'prompts' && (
+                    <div className="space-y-6">
+                        {PROMPT_LIBRARY.map((category, idx) => (
+                            <div key={idx}>
+                                <h3 className="text-xs font-black uppercase tracking-wider text-gray-400 mb-2.5 flex items-center gap-2">
+                                    <Icon name={category.icon} size={13} /> {category.category}
+                                </h3>
+                                <div className="space-y-2">
+                                    {category.prompts.map((p, pIdx) => (
+                                        <div
+                                            key={pIdx}
+                                            onClick={() => handlePromptSelect(p.text)}
+                                            className="p-3 rounded-xl border border-gray-100 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md bg-white dark:bg-slate-950 cursor-pointer transition-all group"
+                                        >
+                                            <div className="font-bold text-sm text-slate-700 dark:text-slate-200 mb-1 group-hover:text-blue-600 dark:group-hover:text-blue-400">{p.title}</div>
+                                            <div className="text-xs text-gray-500 dark:text-slate-400 line-clamp-2">{p.text}</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {sidebarTab === 'settings' && (
+                    <div className="space-y-5 animate-fade-in-up">
+                        <div className="bg-gray-50 dark:bg-slate-950 p-4 rounded-2xl border border-gray-200 dark:border-slate-800 space-y-2.5">
+                            <div className="flex justify-between items-center">
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                                    <span className={`w-2 h-2 rounded-full ${ollamaStatus === 'online' ? 'bg-emerald-500' : (ollamaStatus === 'loading' ? 'bg-amber-400 animate-ping' : 'bg-rose-500')}`}></span>
+                                    {safeT(t, 'aiModelDiscoveryTitle', 'Modelle live abfragen')}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => fetchAllAvailableModels(true)}
+                                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 flex items-center gap-1 cursor-pointer"
+                                >
+                                    <Icon name="RefreshCw" size={11} className={ollamaStatus === 'loading' ? 'animate-spin' : ''} />
+                                    <span>{safeT(t, 'btnRefresh', 'Abfragen')}</span>
+                                </button>
+                            </div>
+                            <p className="text-[11px] text-gray-500 dark:text-slate-400 leading-relaxed">
+                                {ollamaStatus === 'online'
+                                    ? safeT(t, 'aiOllamaModelsFound', '{count} lokale Ollama-Modell(e) online + aktuelle Cloud-APIs (2026/2027).').replace('{count}', liveOllamaModels.length)
+                                    : safeT(t, 'aiOllamaOfflineNotice', 'Ollama lokal nicht erreichbar. Hinterlegte Standard- & Cloud-Modelle sind aktiv.')}
+                            </p>
+                        </div>
+
+                        {isCurrentModelGemini ? (
+                            <div className="bg-gray-50 dark:bg-slate-950 p-4 rounded-2xl border border-gray-200 dark:border-slate-800 space-y-3">
+                                <div className="flex justify-between items-center">
+                                    <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                                        <Icon name="Sparkles" size={13} className="text-indigo-500" />
+                                        {safeT(t, 'aiThinkingEffort', 'Gemini Denkaufwand')}
+                                    </span>
+                                    <span className="font-mono text-xs font-black bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded">
+                                        {geminiThinkingLevel}
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-3 gap-1.5 pt-1">
+                                    {[
+                                        { id: 'LOW', label: safeT(t, 'aiThinkingLow', 'Gering') },
+                                        { id: 'MEDIUM', label: safeT(t, 'aiThinkingMedium', 'Mittel') },
+                                        { id: 'HIGH', label: safeT(t, 'aiThinkingHigh', 'Hoch') }
+                                    ].map(lvl => (
+                                        <button
+                                            key={lvl.id}
+                                            type="button"
+                                            onClick={() => setGeminiThinkingLevel(lvl.id)}
+                                            className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                                                geminiThinkingLevel === lvl.id
+                                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-indigo-400'
+                                            }`}
+                                        >
+                                            {lvl.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <p className="text-[11px] text-gray-500 dark:text-slate-400 leading-relaxed">
+                                    {safeT(t, 'aiThinkingDesc', 'Steuert thinkingLevel für Gemini Helium / 4 / 3.8 ohne Legacy-Temperaturparameter.')}
+                                </p>
+                            </div>
+                        ) : currentSupportsTemp ? (
+                            <div className="bg-gray-50 dark:bg-slate-950 p-4 rounded-2xl border border-gray-200 dark:border-slate-800 space-y-3">
+                                <div className="flex justify-between items-center">
+                                    <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                                        <Icon name="Zap" size={13} className="text-amber-500" />
+                                        {safeT(t, 'aiTemp', 'Modell-Temperatur')}
+                                    </span>
+                                    <span className="font-mono text-xs font-black bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded">
+                                        {aiTemperature.toFixed(1)}
+                                    </span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min="0.0"
+                                    max="1.0"
+                                    step="0.05"
+                                    value={aiTemperature}
+                                    onChange={(e) => setAiTemperature(parseFloat(e.target.value))}
+                                    className="w-full accent-blue-600 cursor-pointer h-2 bg-gray-200 dark:bg-slate-800 rounded-lg"
+                                />
+                                <div className="flex justify-between text-[10px] text-gray-400 font-mono">
+                                    <span>{safeT(t, 'aiTempFactual', '0.0 (Code)')}</span>
+                                    <span>{safeT(t, 'aiTempBalanced', '0.5')}</span>
+                                    <span>{safeT(t, 'aiTempCreative', '1.0 (Kreativ)')}</span>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="bg-gray-50 dark:bg-slate-950 p-4 rounded-2xl border border-gray-200 dark:border-slate-800 text-xs text-gray-500 dark:text-slate-400">
+                                <div className="font-bold text-slate-700 dark:text-slate-200 mb-1 flex items-center gap-1.5">
+                                    <Icon name="Sparkles" size={13} className="text-indigo-500" />
+                                    {safeT(t, 'aiAdaptiveReasoningTitle', 'Adaptives Reasoning aktiv')}
+                                </div>
+                                {safeT(t, 'aiAdaptiveReasoningDesc', 'GPT-6 und Claude 5.5 steuern die Präzision intern ohne Temperatur-Parameter.')}
+                            </div>
+                        )}
+
+                        {!isCloudModelFn(selectedModel) && (
+                            <div className="bg-gray-50 dark:bg-slate-950 p-4 rounded-2xl border border-gray-200 dark:border-slate-800 space-y-2.5">
+                                <label className="flex justify-between text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                                    <span>{safeT(t, 'aiContext', 'Kontextfenster')}</span>
+                                    <span className="font-mono text-xs font-black text-slate-600 dark:text-slate-400">{formatTokenCount(aiContextWindow)}</span>
+                                </label>
+                                <select
+                                    value={aiContextWindow}
+                                    onChange={(e) => setAiContextWindow(parseInt(e.target.value, 10))}
+                                    className="w-full p-2.5 text-xs rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none font-semibold cursor-pointer"
+                                >
+                                    <option value={8192}>{safeT(t, 'aiCtxOpt8k', "8K Tokens")}</option>
+                                    <option value={16384}>{safeT(t, 'aiCtxOpt16k', "16K Tokens (Empfohlen)")}</option>
+                                    <option value={32768}>{safeT(t, 'aiCtxOpt32k', "32K Tokens")}</option>
+                                    <option value={65536}>{safeT(t, 'aiCtxOpt64k', "64K Tokens")}</option>
+                                </select>
+                            </div>
+                        )}
+
+                        <div className="p-4 rounded-2xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/30 text-xs text-blue-900 dark:text-blue-300 space-y-1.5">
+                            <div className="font-bold flex items-center gap-1.5">
+                                <Icon name="Shield" size={14} className="text-emerald-600 dark:text-emerald-400" />
+                                {safeT(t, 'aiPrivacyShieldActive', 'Privacy-Shield aktiv')}
+                            </div>
+                            <div className="text-[11px] text-blue-800/80 dark:text-blue-400/80 leading-relaxed">
+                                {isCloudModelFn(selectedModel)
+                                    ? safeT(t, 'aiModelInfoCloud', 'Nur anonymisierte IDs und Schemas werden an die Cloud gesendet. Echte Namen & Werte werden erst lokal im Browser via FinSPA_API aufgelöst.')
+                                    : safeT(t, 'aiModelInfoLocal', 'Vollständig lokale Ausführung über Ollama. Keine Daten verlassen dieses Gerät.')}
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+
+    return (
+        <div className="h-full bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 flex flex-col relative transition-colors duration-300 overflow-hidden font-sans">
+            {showSidebar && (
+                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 transition-opacity" onClick={() => setShowSidebar(false)} />
+            )}
+
+            {renderSidebar()}
+
+            <header className="shrink-0 px-4 sm:px-6 py-3 border-b border-gray-200 dark:border-slate-800 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl z-20 flex flex-wrap justify-between items-center gap-3 shadow-xs relative">
+                <div className="flex items-center gap-3">
+                    <div className="p-2 bg-gradient-to-br from-[#2548C3] to-blue-600 rounded-xl shadow-md text-white flex items-center justify-center">
+                        <Icon name="Cpu" size={18} />
+                    </div>
+                    <div>
+                        <h1 className="text-base sm:text-xl font-black bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-600 dark:from-white dark:to-slate-400 tracking-tight">
+                            FinBundle <span className="text-blue-600 dark:text-blue-400">Copilot</span>
+                        </h1>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                            {safeT(t, 'aiCopilotSubtitle', '4-Sprachen Widget- & Report-Generator')}
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center bg-gray-100 dark:bg-slate-900 rounded-xl p-1 border border-gray-200 dark:border-slate-800">
+                        <span
+                            className={`ml-2 w-2 h-2 rounded-full shrink-0 ${ollamaStatus === 'online' ? 'bg-emerald-500' : (ollamaStatus === 'loading' ? 'bg-amber-400 animate-ping' : 'bg-slate-400')}`}
+                            title={ollamaStatus === 'online' ? safeT(t, 'aiOllamaOnlineTooltip', 'Ollama online ({count} Modelle)').replace('{count}', liveOllamaModels.length) : safeT(t, 'aiOllamaStatusTooltip', 'Ollama Status')}
+                        />
+                        <select
+                            value={selectedModel}
+                            onChange={e => setSelectedModel(e.target.value)}
+                            className="text-xs py-1 px-2 bg-transparent text-gray-700 dark:text-slate-300 outline-none font-semibold cursor-pointer max-w-[190px] sm:max-w-[240px]"
+                        >
+                            {availableModels.map(m => (
+                                <option key={m.id} value={m.id} className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+                                    {m.name}
+                                </option>
+                            ))}
+                        </select>
+                        <button
+                            type="button"
+                            onClick={() => fetchAllAvailableModels(true)}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            title={safeT(t, 'aiRefreshModelsTooltip', 'Lokale Ollama- & aktuelle Cloud-Modelle live abfragen')}
+                        >
+                            <Icon name="RefreshCw" size={12} className={ollamaStatus === 'loading' ? 'animate-spin text-blue-500' : ''} />
+                        </button>
+                    </div>
+
+                    {isCurrentModelGemini && (
+                        <div className="flex items-center bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 rounded-xl p-0.5 gap-0.5" title={safeT(t, 'aiThinkingEffort', 'Gemini Denkaufwand')}>
+                            {[
+                                { id: 'LOW', label: safeT(t, 'aiThinkingLow', 'Gering') },
+                                { id: 'MEDIUM', label: safeT(t, 'aiThinkingMedium', 'Mittel') },
+                                { id: 'HIGH', label: safeT(t, 'aiThinkingHigh', 'Hoch') }
+                            ].map(lvl => (
+                                <button
+                                    key={lvl.id}
+                                    type="button"
+                                    onClick={() => setGeminiThinkingLevel(lvl.id)}
+                                    className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                        geminiThinkingLevel === lvl.id
+                                            ? 'bg-indigo-600 text-white shadow-xs'
+                                            : 'text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40'
+                                    }`}
+                                >
+                                    {lvl.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    <button
+                        type="button"
+                        onClick={handleClearChat}
+                        disabled={chatHistory.length === 0 && !isLoading}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                            confirmClear
+                                ? 'bg-red-600 hover:bg-red-700 text-white border-red-600 shadow-md animate-pulse'
+                                : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400'
+                        }`}
+                    >
+                        <Icon name={confirmClear ? 'Trash' : 'PlusCircle'} size={14} />
+                        <span className="hidden sm:inline">
+                            {confirmClear ? safeT(t, 'aiConfirmClearBtn', 'Wirklich leeren?') : safeT(t, 'aiNewChat', 'Neuer Chat')}
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => { setSidebarTab('prompts'); setShowSidebar(true); }}
+                        className="p-2 rounded-xl text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all cursor-pointer"
+                        title={safeT(t, 'aiPromptSettingsTooltip', 'Prompt-Bibliothek & KI-Einstellungen')}
+                    >
+                        <Icon name="Bookmark" size={17} />
+                    </button>
+                </div>
+            </header>
+
+            <main ref={chatContainerRef} className="flex-1 overflow-y-auto custom-scrollbar flex flex-col relative bg-gray-50/50 dark:bg-slate-950">
+                <div className="flex-1 p-4 md:p-8 space-y-6 w-full max-w-6xl mx-auto">
+                    {chatHistory.length === 0 && (
+                        <div className="flex flex-col items-center justify-center h-full mt-8 md:mt-16 animate-fade-in-up px-4">
+                            <div className="inline-flex justify-center items-center w-16 h-16 rounded-2xl bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 mb-5 shadow-lg">
+                                <Icon name="Sparkles" size={32} />
+                            </div>
+                            <h2 className="text-2xl sm:text-3xl font-black mb-2.5 text-slate-800 dark:text-slate-100 text-center">
+                                {safeT(t, 'aiHeroQuestion', 'Was möchtest du heute analysieren?')}
+                            </h2>
+                            <p className="text-slate-500 dark:text-slate-400 mb-7 text-center max-w-lg text-sm">
+                                {safeT(t, 'aiHeroDesc', 'Stelle eine Finanzfrage oder wähle eine Vorlage. Der Copilot generiert 4-sprachige Widgets im Light- & Darkmode über die lokale FinSPA_API.')}
+                            </p>
+
+                            <div className="flex flex-wrap justify-center gap-2.5 max-w-2xl">
+                                {PROMPT_LIBRARY[0].prompts.slice(0, 2).map((p, i) => (
+                                    <button
+                                        key={i}
+                                        type="button"
+                                        onClick={() => handlePromptSelect(p.text)}
+                                        className="px-4 py-2 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-full text-xs font-semibold hover:border-blue-500 hover:shadow-md transition-all text-slate-700 dark:text-slate-300 cursor-pointer"
+                                    >
+                                        {p.title}
+                                    </button>
+                                ))}
+                                <button
+                                    type="button"
+                                    onClick={() => { setSidebarTab('prompts'); setShowSidebar(true); }}
+                                    className="px-4 py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800/50 rounded-full text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-100 transition-all flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Icon name="Menu" size={13} /> {safeT(t, 'aiShowAllPrompts', 'Alle Prompts')}
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {chatHistory.map((msg, idx) => (
+                        <div key={idx} className={`flex w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'} animate-fade-in-up`}>
+                            {msg.role === 'user' ? (
+                                <div className="max-w-[85%] md:max-w-[70%] px-5 py-3.5 rounded-3xl rounded-tr-sm text-sm sm:text-[15px] leading-relaxed bg-gray-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 shadow-xs border border-gray-200/60 dark:border-slate-700/60">
+                                    {msg.content}
+                                </div>
+                            ) : (
+                                <div className="w-full max-w-5xl flex gap-3 md:gap-4">
+                                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#2548C3] to-blue-600 flex items-center justify-center text-white shrink-0 shadow-md mt-1">
+                                        <Icon name="Cpu" size={18} />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-2 mb-1.5 ml-1">
+                                            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">FinBundle Copilot</span>
+                                            {msg.modelUsed && (
+                                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-200 dark:bg-slate-800 text-gray-500 dark:text-gray-400 font-mono">
+                                                    {msg.modelUsed}
+                                                </span>
+                                            )}
+                                        </div>
+                                        {msg.text && (
+                                            <div className={`p-4 rounded-2xl rounded-tl-sm text-sm border shadow-xs whitespace-pre-wrap ${msg.isError ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-slate-800'}`}>
+                                                {msg.text}
+                                            </div>
+                                        )}
+                                        {msg.htmlWidget && renderIframeWidget(msg.htmlWidget, msg.userPrompt, idx)}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    ))}
+
+                    {isLoading && (
+                        <div className="w-full max-w-5xl flex gap-3 md:gap-4 animate-fade-in-up">
+                            <div className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white shrink-0 animate-pulse mt-1">
+                                <Icon name="Cpu" size={18} />
+                            </div>
+                            <div className="flex items-center gap-3 px-5 py-3.5 rounded-3xl rounded-tl-sm bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 shadow-xs">
+                                <Icon name="Loader" size={15} className="animate-spin text-blue-500" />
+                                <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                                    {safeT(t, 'aiIsTyping', 'Copilot generiert Analyse & 4-Sprachen-Widget...')}
+                                </span>
+                            </div>
+                        </div>
+                    )}
+                    <div ref={endOfMessagesRef} className="h-6 w-full shrink-0"></div>
+                </div>
+            </main>
+
+            <footer className="shrink-0 p-3 sm:p-4 md:px-8 bg-white dark:bg-slate-950 border-t border-gray-200 dark:border-slate-800 relative z-20">
+                <div className="max-w-4xl mx-auto relative flex items-center gap-2">
+                    {SpeechToTextButton && (
+                        <SpeechToTextButton
+                            compact={true}
+                            lang={(typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de'}
+                            isProcessing={isLoading}
+                            data={data}
+                            updateTreeData={updateTreeData}
+                            showToast={showToast}
+                            t={t}
+                            onTranscript={(spoken) => {
+                                setPrompt(prev => (prev ? `${prev} ${spoken}` : spoken));
+                                textareaRef.current?.focus();
+                            }}
+                        />
+                    )}
+                    <div className="relative flex-1">
+                        <textarea
+                            ref={textareaRef}
+                            className="w-full pl-5 pr-14 py-3.5 border border-gray-300 dark:border-slate-700 rounded-[26px] resize-none bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-950 focus:border-blue-600 outline-none text-sm sm:text-[15px] min-h-[50px] max-h-[180px] transition-all text-slate-800 dark:text-slate-200 custom-scrollbar"
+                            placeholder={safeT(t, 'aiInputPlaceholder', 'Beschreibe die gewünschte Auswertung...')}
+                            value={prompt}
+                            onChange={e => setPrompt(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleAskAI(); } }}
+                            rows={1}
+                        />
+                        <button
+                            type="button"
+                            onClick={handleAskAI}
+                            disabled={isLoading || !prompt.trim()}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-slate-800 text-white rounded-full flex items-center justify-center transition-all shadow-md cursor-pointer"
+                            title={safeT(t, 'aiSendTooltip', 'Senden (Enter)')}
+                        >
+                            <Icon name="Send" size={16} />
+                        </button>
+                    </div>
+                </div>
+            </footer>
+
+            {/* MODAL: ALS PLUGIN SPEICHERN */}
+            {pluginModal && (
+                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[250] p-4">
+                    <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-md border border-gray-200 dark:border-slate-700 overflow-hidden">
+                        <div className="p-5 border-b border-gray-100 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/40 flex justify-between items-center">
+                            <h3 className="font-bold text-lg text-slate-900 dark:text-white flex items-center gap-2">
+                                <Icon name="FolderPlus" className="text-blue-500" />
+                                {safeT(t, 'aiModalSavePluginTitle', 'Report als Plugin speichern')}
+                            </h3>
+                            <button onClick={() => setPluginModal(null)} className="text-gray-400 hover:text-slate-800 dark:hover:text-white cursor-pointer">
+                                <Icon name="X" size={18} />
+                            </button>
+                        </div>
+
+                        <div className="p-6 space-y-4">
+                            <div>
+                                <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">
+                                    {safeT(t, 'colReportName', 'Name des Reports (im Menü)')}
+                                </label>
+                                <input
+                                    type="text"
+                                    value={pluginTitle}
+                                    onChange={e => setPluginTitle(e.target.value)}
+                                    onKeyDown={e => { if (e.key === 'Enter') handleConfirmSavePlugin(); if (e.key === 'Escape') setPluginModal(null); }}
+                                    placeholder={safeT(t, 'aiPluginTitlePlaceholder', 'z.B. Vorsorge & Rentenanalyse')}
+                                    className="w-full p-3 border border-gray-300 dark:border-slate-700 rounded-xl bg-gray-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
+                                    autoFocus
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">
+                                    {safeT(t, 'aiPluginCategoryLabel', 'Menü-Kategorie (z.B. Vorsorge, Vermögen)')}
+                                </label>
+                                <div className="space-y-2">
+                                    <input
+                                        type="text"
+                                        value={pluginCategory}
+                                        onChange={e => setPluginCategory(e.target.value)}
+                                        placeholder={safeT(t, 'aiPluginCategoryPlaceholder', 'Kategorie eingeben...')}
+                                        className="w-full p-3 border border-gray-300 dark:border-slate-700 rounded-xl bg-gray-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
+                                    />
+                                    <div className="flex flex-wrap gap-1.5 pt-1">
+                                        {existingCategories.map((c, i) => (
+                                            <button
+                                                key={i}
+                                                type="button"
+                                                onClick={() => setPluginCategory(c)}
+                                                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${pluginCategory === c ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700'}`}
+                                            >
+                                                {c}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="p-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/40 flex justify-end gap-3">
+                            <button onClick={() => setPluginModal(null)} className="px-4 py-2 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-200 rounded-xl text-xs font-bold cursor-pointer">
+                                {safeT(t, 'btnCancel', 'Abbrechen')}
+                            </button>
+                            <button onClick={handleConfirmSavePlugin} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer">
+                                {safeT(t, 'aiSaveAsPluginBtn', 'Als Plugin speichern')}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+if (typeof window !== 'undefined') {
+    window.AiDashboard = AiDashboard;
+}
+module.exports = AiDashboard;
