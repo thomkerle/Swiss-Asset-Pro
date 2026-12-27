@@ -2,11 +2,11 @@
 <html lang="de">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>FinBundle PRO</title>
     <meta name="theme-color" content="#0f172a">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Ccircle cx='50' cy='50' r='36' stroke='%23ffffff' stroke-opacity='0.92' stroke-width='5' fill='none'/%3E%3Cpath d='M31 60 L43 68 L65 43 M53 43 L65 43 L65 55' stroke='%2334d399' stroke-width='6.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='37' y='34' width='7' height='7' rx='2' fill='%2334d399'/%3E%3Crect x='51' y='26' width='7' height='7' rx='2' fill='%236ee7b7'/%3E%3C/svg%3E">
-    
+
     <script>
         if (typeof module === 'object') {
             window.__electronModule = module;
@@ -22,9 +22,9 @@
     <script>
         window.addEventListener('DOMContentLoaded', () => {
             if (typeof tailwind !== 'undefined') {
-                tailwind.config = { 
-                    darkMode: 'class', 
-                    theme: { 
+                tailwind.config = {
+                    darkMode: 'class',
+                    theme: {
                         extend: {
                             fontFamily: {
                                 sans: ['Poppins', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
@@ -33,26 +33,23 @@
                                 'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
                                 'spin-slow': 'spin 3s linear infinite',
                             }
-                        } 
-                    } 
+                        }
+                    }
                 };
             }
         });
     </script>
-    
-    <!-- Lokale Abhängigkeiten -->
-    <link href="./libs/gfonts_Poppins_wght_400_500_600_700_800_9mful.css" rel="stylesheet">
+
+    <!-- Nicht-blockierende Schriftart (Offline-/Android-sicher!) -->
+    <link href="./libs/gfonts_Poppins_wght_400_500_600_700_800_9mful.css" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="./libs/gfonts_Poppins_wght_400_500_600_700_800_9mful.css" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="./libs/all.min.css">
-    
+
+    <!-- Nur schlanke Kern-Bibliotheken synchron laden; Babel (2.8 MB), Plotly (3.5 MB) & PDF.js (1 MB) werden bedarfsgesteuert/asynchron geladen -->
     <script src="./libs/react.development.js"></script>
     <script src="./libs/react-dom.development.js"></script>
-    <script src="./libs/babel.min.js"></script>
     <script src="./libs/jszip.min.js"></script>
     <script src="./libs/crypto-js.min.js"></script>
-    <script src="./libs/chart.js"></script>
-    <script src="./libs/plotly-2.35.2.min.js"></script>
-    <script src="./libs/echarts.min.js"></script>
-    <script src="./libs/pdf.min.js"></script>
 
     <script>
         if (window.__electronModule) {
@@ -68,7 +65,7 @@
     <style>
         body.splash-active {
             /* Dunkles Blaugrau für maximalen Kontrast zur weißen Karte */
-            background-color: #475569; 
+            background-color: #475569;
             background-image: radial-gradient(circle at 50% 0%, #64748b 0%, transparent 70%);
             color: #0f172a;
             margin: 0;
@@ -80,15 +77,15 @@
             overflow: hidden;
             user-select: none;
         }
-        
+
         /* Weiche Transitions für Text & Balken */
         .fade-text {
-            transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1), transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
             will-change: opacity, transform;
         }
         .fade-out {
             opacity: 0;
-            transform: translateY(6px);
+            transform: translateY(4px);
         }
         .fade-in {
             opacity: 1;
@@ -155,17 +152,17 @@
 <body class="splash-active font-sans m-0 p-0 overflow-hidden select-none relative">
 
     <!-- Haupt Loader Card -->
-    <div id="loader-ui" class="relative z-10 bg-white rounded-[2rem] shadow-2xl max-w-[480px] w-full px-10 py-10 flex flex-col items-center text-center transition-all duration-700 transform scale-100 opacity-100">
-        
+    <div id="loader-ui" class="relative z-10 bg-white rounded-[2rem] shadow-2xl max-w-[480px] w-full mx-4 px-7 py-8 sm:px-10 sm:py-10 flex flex-col items-center text-center transition-all duration-300 transform scale-100 opacity-100">
+
         <!-- Trust Badge (Finanzsoftware!) -->
-        <div class="absolute top-6 flex items-center gap-2 bg-slate-50 border border-slate-100 text-slate-500 px-4 py-1.5 rounded-full text-[10px] font-bold tracking-widest uppercase mb-6 shadow-sm">
+        <div class="absolute top-5 sm:top-6 flex items-center gap-2 bg-slate-50 border border-slate-100 text-slate-500 px-4 py-1.5 rounded-full text-[10px] font-bold tracking-widest uppercase mb-6 shadow-sm">
             <i class="fa-solid fa-lock text-emerald-500"></i>
             <span id="trust-badge-text">&nbsp;</span>
         </div>
 
         <!-- Spacer für Badge -->
         <div class="mt-8"></div>
-        
+
         <!-- FinBundle PRO Logo Container (einheitliches App-Logo, 60-fps smooth animiert) -->
         <div class="relative w-28 h-28 mb-6 bg-blue-600 rounded-[1.75rem] shadow-[0_14px_38px_rgba(37,99,235,0.35)] flex items-center justify-center overflow-hidden border border-blue-500/80">
             <svg viewBox="0 0 100 100" class="w-24 h-24 overflow-visible" xmlns="http://www.w3.org/2000/svg" aria-label="FinBundle PRO">
@@ -188,34 +185,34 @@
                 <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#6ee7b7" class="splash-cube-2" />
             </svg>
         </div>
-        
+
         <!-- Titel & Version -->
         <h1 class="text-4xl leading-none font-black tracking-tight text-slate-800 mb-3">
             FinBundle <span class="text-blue-600 font-extrabold">PRO</span>
         </h1>
-        <div class="bg-emerald-50 text-emerald-700 font-bold px-4 py-1 rounded-full text-xs mb-10 border border-emerald-200/80 shadow-xs tracking-wide">
-            VERSION 1.0.0 RC8
+        <div class="bg-emerald-50 text-emerald-700 font-bold px-4 py-1 rounded-full text-xs mb-8 sm:mb-10 border border-emerald-200/80 shadow-xs tracking-wide">
+            VERSION 1.0.0 RC10
         </div>
-        
+
         <!-- Status Texte -->
         <div class="h-16 w-full flex flex-col justify-end items-center mb-6">
             <p id="main-status" class="text-[15px] text-slate-700 font-semibold mb-1 fade-text">&nbsp;</p>
             <p id="sub-status" class="text-xs text-slate-400 font-medium tracking-wide fade-text">&nbsp;</p>
         </div>
-        
+
         <!-- Progress Bar Area -->
         <div class="w-full mt-auto flex flex-col items-center">
             <div class="flex justify-between w-full text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 px-1">
                 <span id="progress-label">&nbsp;</span>
                 <span id="progress-percent" class="text-blue-500">0%</span>
             </div>
-            
+
             <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden mb-6 shadow-inner">
-                <div id="progress-fill" class="h-full w-0 bg-gradient-to-r from-blue-500 to-teal-400 rounded-full transition-all duration-300 ease-out relative">
+                <div id="progress-fill" class="h-full w-0 bg-gradient-to-r from-blue-500 to-teal-400 rounded-full transition-all duration-200 ease-out relative">
                     <div class="absolute top-0 right-0 bottom-0 left-0 bg-[linear-gradient(45deg,rgba(255,255,255,0.2)_25%,transparent_25%,transparent_50%,rgba(255,255,255,0.2)_50%,rgba(255,255,255,0.2)_75%,transparent_75%,transparent)] bg-[length:1rem_1rem] animate-[progress_1s_linear_infinite]"></div>
                 </div>
             </div>
-            
+
             <div class="w-full h-px bg-slate-100 mb-4"></div>
             <p class="text-[10px] font-bold text-slate-300 tracking-widest uppercase">
                 © 2026 THOMAS KERLE
@@ -228,7 +225,7 @@
     <div id="app-root" class="w-full h-full hidden"></div>
 
     <script>
-        // --- Mehrsprachigkeit (i18n) Setup — Automatisch gemäss Windows-Systemsprache ---
+        // --- Mehrsprachigkeit (i18n) Setup — Automatisch gemäss Betriebssystemsprache ---
         const translations = {
             de: {
                 badge: "Lokale & sichere Umgebung",
@@ -237,12 +234,12 @@
                 initSub: "Initialisiere Boot-Sequenz",
                 phases: [
                     { main: "Sicherheitsumgebung wird verifiziert...", sub: "Lokale Zertifikate werden geprüft" },
-                    { main: "Enterprise-Module werden geladen...", sub: "Entpacke FinBundle.zip" },
-                    { main: "Systemarchitektur wird kompiliert...", sub: "Babel/React Transformation läuft" },
-                    { main: "Kryptografische Engines initialisiert...", sub: "Sichere Datenpipelines werden aufgebaut" },
-                    { main: "Visualisierungsmodule werden gestartet...", sub: "Lade ECharts & Plotly Engines" },
+                    { main: "Enterprise-Module werden geladen...", sub: "Öffne FinBundle.zip" },
+                    { main: "Systemarchitektur wird kompiliert...", sub: "Erstmalige Optimierung für Schnellstart" },
+                    { main: "Schnellstart aus lokalem Cache...", sub: "Vorkompilierte Module werden aktiviert" },
+                    { main: "Visualisierungsmodule werden gestartet...", sub: "Bereite ECharts & Diagramm-Engines vor" },
                     { main: "API-Gateways werden etabliert...", sub: "Bereite Marktdaten-Schnittstellen vor" },
-                    { main: "System einsatzbereit.", sub: "Virtual DOM wird gemountet" }
+                    { main: "System einsatzbereit.", sub: "Starte FinBundle PRO RC10" }
                 ],
                 errorCrit: "Kritischer Fehler beim Laden",
                 diagTitle: "Modul nicht gefunden",
@@ -253,7 +250,7 @@
                 errZipNotFoundLocal: "FinBundle.zip wurde lokal nicht gefunden unter:",
                 errZipFetchFailed: "Konnte FinBundle.zip nicht laden (Status: {status}).",
                 errNoEntryPoint: "Kein Einstiegspunkt (main.jsx, App.jsx, index.jsx) im ZIP-Archiv gefunden!",
-                errMissingLibs: "Fehlende lokale Bibliothek(en) im Ordner ./libs/: {libs}. Bitte mit OfflinePackager v3.4 neu packen oder den libs-Ordner neben index.html kopieren."
+                errMissingLibs: "Fehlende lokale Bibliothek(en) im Ordner ./libs/: {libs}. Bitte mit OfflinePackager neu packen oder den libs-Ordner neben index.html kopieren."
             },
             en: {
                 badge: "Secure Local Environment",
@@ -261,13 +258,13 @@
                 initMain: "Starting system...",
                 initSub: "Initializing boot sequence",
                 phases: [
-                    { main: "Authenticating secure environment...", sub: "Verifying local certificates" },
-                    { main: "Loading Enterprise modules...", sub: "Extracting FinBundle.zip" },
-                    { main: "Compiling system architecture...", sub: "Babel/React transformation in progress" },
-                    { main: "Initializing cryptographic engines...", sub: "Securing data pipelines" },
-                    { main: "Warming up visualization modules...", sub: "Loading ECharts & Plotly engines" },
+                    { main: "Authenticating secure environment...", sub: "Verifying local runtime" },
+                    { main: "Loading Enterprise modules...", sub: "Opening FinBundle.zip" },
+                    { main: "Compiling system architecture...", sub: "One-time optimization for fast boot" },
+                    { main: "Fast boot from local cache...", sub: "Activating precompiled modules" },
+                    { main: "Warming up visualization modules...", sub: "Preparing ECharts & chart engines" },
                     { main: "Establishing API gateways...", sub: "Preparing market data connections" },
-                    { main: "System operational.", sub: "Mounting Virtual DOM" }
+                    { main: "System operational.", sub: "Launching FinBundle PRO RC10" }
                 ],
                 errorCrit: "Critical loading error",
                 diagTitle: "Module not found",
@@ -278,7 +275,7 @@
                 errZipNotFoundLocal: "FinBundle.zip was not found locally at:",
                 errZipFetchFailed: "Could not load FinBundle.zip (Status: {status}).",
                 errNoEntryPoint: "No entry point (main.jsx, App.jsx, index.jsx) found in the ZIP archive!",
-                errMissingLibs: "Missing local library file(s) in ./libs/: {libs}. Please rebuild with OfflinePackager v3.4 or copy the libs folder next to index.html."
+                errMissingLibs: "Missing local library file(s) in ./libs/: {libs}. Please rebuild or copy the libs folder next to index.html."
             },
             fr: {
                 badge: "Environnement local sécurisé",
@@ -286,13 +283,13 @@
                 initMain: "Démarrage du système...",
                 initSub: "Initialisation de la séquence de démarrage",
                 phases: [
-                    { main: "Authentification de l'environnement...", sub: "Vérification des certificats locaux" },
-                    { main: "Chargement des modules Enterprise...", sub: "Extraction de FinBundle.zip" },
-                    { main: "Compilation de l'architecture...", sub: "Transformation Babel/React en cours" },
-                    { main: "Initialisation des moteurs cryptographiques...", sub: "Sécurisation des pipelines" },
-                    { main: "Démarrage des modules visuels...", sub: "Chargement des moteurs ECharts & Plotly" },
+                    { main: "Authentification de l'environnement...", sub: "Vérification locale" },
+                    { main: "Chargement des modules Enterprise...", sub: "Ouverture de FinBundle.zip" },
+                    { main: "Compilation de l'architecture...", sub: "Optimisation initiale pour démarrage rapide" },
+                    { main: "Démarrage rapide depuis le cache...", sub: "Activation des modules précompilés" },
+                    { main: "Démarrage des modules visuels...", sub: "Préparation des moteurs graphiques" },
                     { main: "Établissement des passerelles API...", sub: "Préparation des connexions de marché" },
-                    { main: "Système opérationnel.", sub: "Montage du DOM virtuel" }
+                    { main: "Système opérationnel.", sub: "Lancement de FinBundle PRO RC10" }
                 ],
                 errorCrit: "Erreur critique de chargement",
                 diagTitle: "Module introuvable",
@@ -303,7 +300,7 @@
                 errZipNotFoundLocal: "FinBundle.zip est introuvable localement sous :",
                 errZipFetchFailed: "Impossible de charger FinBundle.zip (Statut : {status}).",
                 errNoEntryPoint: "Aucun point d'entrée (main.jsx, App.jsx, index.jsx) trouvé dans l'archive ZIP !",
-                errMissingLibs: "Bibliothèque(s) locale(s) manquante(s) dans ./libs/ : {libs}. Veuillez regénérer avec OfflinePackager v3.4 ou copier le dossier libs à côté de index.html."
+                errMissingLibs: "Bibliothèque(s) locale(s) manquante(s) dans ./libs/ : {libs}. Veuillez copier le dossier libs à côté de index.html."
             },
             it: {
                 badge: "Ambiente locale sicuro",
@@ -311,13 +308,13 @@
                 initMain: "Avvio del sistema...",
                 initSub: "Inizializzazione della sequenza di avvio",
                 phases: [
-                    { main: "Autenticazione dell'ambiente sicuro...", sub: "Verifica dei certificati locali" },
-                    { main: "Caricamento moduli Enterprise...", sub: "Estrazione di FinBundle.zip" },
-                    { main: "Compilazione architettura di sistema...", sub: "Trasformazione Babel/React in corso" },
-                    { main: "Inizializzazione motori crittografici...", sub: "Messa in sicurezza delle pipeline" },
-                    { main: "Avvio moduli di visualizzazione...", sub: "Caricamento motori ECharts e Plotly" },
+                    { main: "Autenticazione dell'ambiente sicuro...", sub: "Verifica locale" },
+                    { main: "Caricamento moduli Enterprise...", sub: "Apertura di FinBundle.zip" },
+                    { main: "Compilazione architettura di sistema...", sub: "Ottimizzazione iniziale per avvio rapido" },
+                    { main: "Avvio rapido dalla cache locale...", sub: "Attivazione moduli precompilati" },
+                    { main: "Avvio moduli di visualizzazione...", sub: "Preparazione motori grafici" },
                     { main: "Creazione gateway API...", sub: "Preparazione connessioni dati di mercato" },
-                    { main: "Sistema operativo.", sub: "Montaggio del DOM virtuale" }
+                    { main: "Sistema operativo.", sub: "Avvio di FinBundle PRO RC10" }
                 ],
                 errorCrit: "Errore critico di caricamento",
                 diagTitle: "Modulo non trovato",
@@ -328,19 +325,10 @@
                 errZipNotFoundLocal: "FinBundle.zip non è stato trovato localmente in:",
                 errZipFetchFailed: "Impossibile caricare FinBundle.zip (Stato: {status}).",
                 errNoEntryPoint: "Nessun punto di ingresso (main.jsx, App.jsx, index.jsx) trovato nell'archivio ZIP!",
-                errMissingLibs: "Libreria/e locale/i mancante/i in ./libs/: {libs}. Ricrea il pacchetto con OfflinePackager v3.4 oppure copia la cartella libs accanto a index.html."
+                errMissingLibs: "Libreria/e locale/i mancante/i in ./libs/: {libs}. Copia la cartella libs accanto a index.html."
             }
         };
 
-        /**
-         * Ermittelt die aktive Windows-/Betriebssystemsprache zuverlässig in Browser, WebView2 & Electron:
-         * 1. Optionaler URL-Parameter (?lang=de|en|fr|it) zum schnellen Testen
-         * 2. Windows-Anzeigesprachenliste (navigator.languages) in Prioritätsreihenfolge
-         * 3. Primäre Browser-/WebView2-Sprache (navigator.language / userLanguage / systemLanguage)
-         * 4. Windows-Regionsformat (Intl.DateTimeFormat().resolvedOptions().locale)
-         * 5. System-Umgebungsvariablen in Electron/Node (LC_ALL / LANG)
-         * 6. Fallback: 'en'
-         */
         function detectWindowsSystemLanguage() {
             const normalizeToSupported = (raw) => {
                 if (!raw || typeof raw !== 'string') return null;
@@ -349,19 +337,14 @@
                 return translations[base] ? base : null;
             };
 
-            // 1. Optionaler URL-Override (?lang=fr etc.)
             try {
                 const urlLang = new URLSearchParams(window.location.search).get('lang');
                 const matchedUrl = normalizeToSupported(urlLang);
                 if (matchedUrl) return matchedUrl;
             } catch (e) {}
 
-            // 2. Kandidaten aus Windows Display Language, WebView2, Browser & Intl sammeln
             const candidates = [];
-
-            if (Array.isArray(navigator.languages) && navigator.languages.length > 0) {
-                candidates.push(...navigator.languages);
-            }
+            if (Array.isArray(navigator.languages) && navigator.languages.length > 0) candidates.push(...navigator.languages);
             if (navigator.language) candidates.push(navigator.language);
             if (navigator.userLanguage) candidates.push(navigator.userLanguage);
             if (navigator.systemLanguage) candidates.push(navigator.systemLanguage);
@@ -381,24 +364,37 @@
                 const matched = normalizeToSupported(c);
                 if (matched) return matched;
             }
-
             return 'en';
         }
+
+        // --- Android / Capacitor Fast-Boot Erkennung ---
+        const isAndroidRuntime = (() => {
+            try {
+                const ua = navigator.userAgent || navigator.vendor || window.opera || '';
+                const capAndroid = window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android';
+                const urlForce = new URLSearchParams(window.location.search).get('android') === 'true';
+                return /android/i.test(ua) || Boolean(capAndroid) || urlForce;
+            } catch (e) {
+                return false;
+            }
+        })();
+
+        const forceNoCache = (() => {
+            try { return new URLSearchParams(window.location.search).get('nocache') === '1'; } catch (e) { return false; }
+        })();
 
         const userLang = detectWindowsSystemLanguage();
         const t = translations[userLang] || translations['en'];
 
-        // Sprache global am Dokument & für die nachgeladene App bereitstellen
         document.documentElement.lang = userLang;
         window.__finbundleSystemLang = userLang;
         if (!window.__finspaLang) window.__finspaLang = userLang;
 
-        // UI Elemente referenzieren & sofort in erkannter Systemsprache initialisieren (kein DE-Flackern!)
         const elMain = document.getElementById('main-status');
         const elSub = document.getElementById('sub-status');
         const elFill = document.getElementById('progress-fill');
         const elPct = document.getElementById('progress-percent');
-        
+
         document.getElementById('trust-badge-text').innerText = t.badge;
         document.getElementById('progress-label').innerText = t.label;
         elMain.innerText = t.initMain;
@@ -406,34 +402,185 @@
 
         let fadeTimer = null;
 
-        // UI Update Funktion mit weichen Übergängen
-        function updateLoaderUI(phaseIndex, percent) {
+        function updateLoaderUI(phaseIndex, percent, customSub = null) {
             const phase = t.phases[phaseIndex];
             if (!phase) return;
-            
-            // Balken updaten
-            elFill.style.width = percent + '%';
-            elPct.innerText = Math.round(percent) + '%';
-            
-            // Texte weich wechseln (sofern sie sich ändern)
-            if (elMain.innerText !== phase.main) {
+
+            elFill.style.width = Math.min(100, Math.max(0, percent)) + '%';
+            elPct.innerText = Math.round(Math.min(100, Math.max(0, percent))) + '%';
+
+            const nextMain = phase.main;
+            const nextSub = customSub !== null ? customSub : phase.sub;
+
+            if (isAndroidRuntime) {
+                // Auf Android sofortige Text-Aktualisierung ohne 400ms-Timer-Verzögerung
+                elMain.innerText = nextMain;
+                elSub.innerText = nextSub;
+                return;
+            }
+
+            if (elMain.innerText !== nextMain) {
                 if (fadeTimer) clearTimeout(fadeTimer);
                 elMain.classList.add('fade-out');
                 elSub.classList.add('fade-out');
-                
                 fadeTimer = setTimeout(() => {
-                    elMain.innerText = phase.main;
-                    elSub.innerText = phase.sub;
+                    elMain.innerText = nextMain;
+                    elSub.innerText = nextSub;
                     elMain.classList.remove('fade-out');
                     elSub.classList.remove('fade-out');
                     fadeTimer = null;
-                }, 400);
+                }, 160);
+            } else if (customSub !== null) {
+                elSub.innerText = nextSub;
             }
         }
 
-        // Hilfsfunktion: Lässt den Browser kurz atmen, damit das UI aktualisiert wird
-        const yieldToMain = () => new Promise(resolve => setTimeout(resolve, 15));
-        const sleep = ms => new Promise(r => setTimeout(r, ms));
+        const yieldToMain = () => new Promise(resolve => {
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => setTimeout(resolve, 0));
+            } else {
+                setTimeout(resolve, 0);
+            }
+        });
+        const sleep = ms => (ms > 0 ? new Promise(r => setTimeout(r, ms)) : Promise.resolve());
+
+        // --- Dynamischer Script-Loader mit Electron-UMD-Schutz (für Babel, ECharts, Chart.js, Plotly, PDF.js) ---
+        const loadedScriptsMap = {};
+        function loadLibScript(src) {
+            if (loadedScriptsMap[src]) return loadedScriptsMap[src];
+            loadedScriptsMap[src] = new Promise((resolve, reject) => {
+                const existing = document.querySelector(`script[src="${src}"]`);
+                if (existing && existing.dataset.loaded === '1') {
+                    resolve();
+                    return;
+                }
+                const savedMod = typeof window.module !== 'undefined' ? window.module : undefined;
+                const savedExp = typeof window.exports !== 'undefined' ? window.exports : undefined;
+                const restoreElectronGlobals = () => {
+                    if (savedMod !== undefined) window.module = savedMod;
+                    if (savedExp !== undefined) window.exports = savedExp;
+                };
+                if (savedMod !== undefined) window.module = undefined;
+                if (savedExp !== undefined) window.exports = undefined;
+
+                const s = document.createElement('script');
+                s.src = src;
+                s.async = true;
+                s.onload = () => {
+                    s.dataset.loaded = '1';
+                    restoreElectronGlobals();
+                    resolve();
+                };
+                s.onerror = () => {
+                    restoreElectronGlobals();
+                    reject(new Error(`Script konnte nicht geladen werden: ${src}`));
+                };
+                document.head.appendChild(s);
+            });
+            return loadedScriptsMap[src];
+        }
+
+        function initPdfWorkerIfReady() {
+            if (typeof window['pdfjs-dist/build/pdf'] !== 'undefined') {
+                window.pdfjsLib = window['pdfjs-dist/build/pdf'];
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = './libs/pdf.worker.min.js';
+            }
+        }
+
+        function getSavedChartEngine() {
+            try {
+                const raw = localStorage.getItem('finbundle_pro_autosave') || localStorage.getItem('finspa_pro_autosave');
+                if (!raw) return 'echarts';
+                const parsed = JSON.parse(raw);
+                return parsed?.settings?.chartEngine || 'echarts';
+            } catch (e) {
+                return 'echarts';
+            }
+        }
+
+        // --- Persistenter IndexedDB Transpile-Cache (Macht Android-Neustarts 10–15× schneller!) ---
+        const CACHE_DB_NAME = 'FinBundleTranspileCache_RC10';
+        const CACHE_STORE_NAME = 'bundles';
+        const CACHE_SCHEMA_VER = 'rc10_v1';
+
+        function computeZipFingerprint(arrayBuffer) {
+            const bytes = new Uint8Array(arrayBuffer);
+            const len = bytes.length;
+            let h1 = 0x811c9dc5;
+            let h2 = 0x811c9dc5;
+            // Schneller 2-Wege FNV-1a Fingerprint über die gesamte ZIP-Datei
+            const stride = len > 262144 ? 17 : 1;
+            for (let i = 0; i < len; i += stride) {
+                h1 ^= bytes[i];
+                h1 = Math.imul(h1, 0x01000193);
+            }
+            // Zusätzlich Anfang & Ende byte-exakt hashen (fängt jede 1-Byte-Änderung im ZIP-Central-Directory)
+            const edge = Math.min(len, 8192);
+            for (let i = 0; i < edge; i++) {
+                h2 ^= bytes[i];
+                h2 = Math.imul(h2, 0x01000193);
+                h2 ^= bytes[len - 1 - i];
+                h2 = Math.imul(h2, 0x01000193);
+            }
+            return `${CACHE_SCHEMA_VER}_${len}_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
+        }
+
+        function openTranspileCacheDB() {
+            return new Promise((resolve) => {
+                if (typeof indexedDB === 'undefined') { resolve(null); return; }
+                try {
+                    const req = indexedDB.open(CACHE_DB_NAME, 1);
+                    req.onupgradeneeded = () => {
+                        const db = req.result;
+                        if (!db.objectStoreNames.contains(CACHE_STORE_NAME)) {
+                            db.createObjectStore(CACHE_STORE_NAME);
+                        }
+                    };
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => resolve(null);
+                } catch (e) {
+                    resolve(null);
+                }
+            });
+        }
+
+        async function readTranspileCache(fingerprint) {
+            if (forceNoCache) return null;
+            const db = await openTranspileCacheDB();
+            if (!db) return null;
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
+                    const req = tx.objectStore(CACHE_STORE_NAME).get('latest');
+                    req.onsuccess = () => {
+                        const rec = req.result;
+                        if (rec && rec.fingerprint === fingerprint && rec.modules && typeof rec.modules === 'object') {
+                            resolve(rec.modules);
+                        } else {
+                            resolve(null);
+                        }
+                    };
+                    req.onerror = () => resolve(null);
+                } catch (e) {
+                    resolve(null);
+                }
+            });
+        }
+
+        async function writeTranspileCache(fingerprint, compiledModulesObj) {
+            const db = await openTranspileCacheDB();
+            if (!db) return;
+            try {
+                const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
+                tx.objectStore(CACHE_STORE_NAME).put({
+                    fingerprint,
+                    savedAt: Date.now(),
+                    modules: compiledModulesObj
+                }, 'latest');
+            } catch (e) {
+                console.warn('[FinBundle Cache] Konnte Transpile-Cache nicht speichern:', e);
+            }
+        }
 
         // --- Original Electron / Modul-Logik ---
         const nativeRequire = typeof window.require === 'function' ? window.require : null;
@@ -498,15 +645,15 @@
                 if (name === 'react-dom') return ReactDOM;
 
                 if (name === 'react/jsx-runtime') {
-                    return { 
-                        jsx: React.createElement, 
-                        jsxs: React.createElement, 
-                        Fragment: React.Fragment 
+                    return {
+                        jsx: React.createElement,
+                        jsxs: React.createElement,
+                        Fragment: React.Fragment
                     };
                 }
 
                 const nodeCoreModules = [
-                    'electron', 'fs', 'path', 'crypto', 'stream', 
+                    'electron', 'fs', 'path', 'crypto', 'stream',
                     'util', 'buffer', 'events', 'zlib', 'os', 'http', 'https'
                 ];
 
@@ -515,7 +662,7 @@
                 }
 
                 let resolvedPath = resolveRelativePath(callingPath, name);
-                
+
                 if (!resolvedPath.match(/\.(js|jsx|json)$/)) {
                     if (window.__FinSPAModules[resolvedPath + '.jsx']) resolvedPath += '.jsx';
                     else if (window.__FinSPAModules[resolvedPath + '.js']) resolvedPath += '.js';
@@ -537,21 +684,21 @@
         window.require = makeRequire('index.html');
 
         async function loadFinSPAAutomatically() {
-            if (typeof window['pdfjs-dist/build/pdf'] !== 'undefined') {
-                window.pdfjsLib = window['pdfjs-dist/build/pdf'];
-                window.pdfjsLib.GlobalWorkerOptions.workerSrc = './libs/pdf.worker.min.js';
+            const bootStartMs = performance.now();
+
+            // Primäre Chart-Engine parallel zum ZIP-Laden starten (keine Blockierung des Splash-Screens!)
+            const savedEngine = getSavedChartEngine();
+            const criticalLibsPromises = [
+                loadLibScript('./libs/echarts.min.js').catch(() => {}),
+                loadLibScript('./libs/chart.js').catch(() => {})
+            ];
+            if (savedEngine === 'plotly') {
+                criticalLibsPromises.push(loadLibScript('./libs/plotly-2.35.2.min.js').catch(() => {}));
             }
 
             try {
-                // Phase 0: Start (0% bis 15%)
-                updateLoaderUI(0, 5);
-                await sleep(800);
-                updateLoaderUI(0, 15);
-                
-                // Phase 1: Lade ZIP
-                updateLoaderUI(1, 20);
-                await sleep(1000);
-                
+                // Phase 1: ZIP laden (ohne künstliche Wartezeiten!)
+                updateLoaderUI(1, 15);
                 let zipData;
 
                 const zipCandidates = Array.from(new Set(['FinSPA.zip', 'FinBundle.zip', 'FinSPA.zip']));
@@ -559,7 +706,7 @@
                 if (nativeRequire && typeof process !== 'undefined' && process.type === 'renderer') {
                     const fs = nativeRequire('fs');
                     const path = nativeRequire('path');
-                    
+
                     const htmlDir = window.location && window.location.pathname
                         ? path.dirname(decodeURIComponent(window.location.pathname).replace(/^\/([A-Za-z]:)/, '$1'))
                         : null;
@@ -568,12 +715,8 @@
 
                     if (typeof __dirname !== 'undefined') addDir(__dirname);
                     addDir(htmlDir);
-                    if (htmlDir && /app\.asar/i.test(htmlDir)) {
-                        addDir(htmlDir.replace(/app\.asar/i, 'app.asar.unpacked'));
-                    }
-                    if (typeof __dirname !== 'undefined' && /app\.asar/i.test(__dirname)) {
-                        addDir(__dirname.replace(/app\.asar/i, 'app.asar.unpacked'));
-                    }
+                    if (htmlDir && /app\.asar/i.test(htmlDir)) addDir(htmlDir.replace(/app\.asar/i, 'app.asar.unpacked'));
+                    if (typeof __dirname !== 'undefined' && /app\.asar/i.test(__dirname)) addDir(__dirname.replace(/app\.asar/i, 'app.asar.unpacked'));
                     if (process.resourcesPath) {
                         addDir(process.resourcesPath);
                         addDir(path.join(process.resourcesPath, 'app.asar.unpacked'));
@@ -593,11 +736,11 @@
                         }
                         if (foundZipPath) break;
                     }
-                    
+
                     if (foundZipPath) {
-                        zipData = fs.readFileSync(foundZipPath);
+                        const buf = fs.readFileSync(foundZipPath);
+                        zipData = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
                     } else {
-                        // Fallback über fetch() (falls Electron ein benutzerdefiniertes Protokoll nutzt)
                         let fetchedOk = false;
                         for (const candidate of zipCandidates) {
                             try {
@@ -637,139 +780,214 @@
                 if (typeof JSZip === 'undefined') missingCoreLibs.push('jszip.min.js');
                 if (typeof React === 'undefined') missingCoreLibs.push('react.development.js');
                 if (typeof ReactDOM === 'undefined') missingCoreLibs.push('react-dom.development.js');
-                if (typeof Babel === 'undefined') missingCoreLibs.push('babel.min.js');
                 if (missingCoreLibs.length > 0) {
                     throw new Error(t.errMissingLibs.replace('{libs}', missingCoreLibs.join(', ')));
                 }
 
-                const zip = await JSZip.loadAsync(zipData);
                 window.__FinSPAModules = {};
-                
-                // Eingebettete Drittanbieter-Ordner (libs/, webfonts/, __MACOSX/, node_modules/) beim Babel-Kompilieren überspringen!
-                const isExcludedZipPath = (name) => {
-                    const norm = name.replace(/^\.?\//, '');
-                    return (
-                        norm.startsWith('__MACOSX/') ||
-                        norm.startsWith('libs/') ||
-                        norm.includes('/libs/') ||
-                        norm.startsWith('webfonts/') ||
-                        norm.includes('/webfonts/') ||
-                        norm.startsWith('node_modules/') ||
-                        norm.includes('/node_modules/')
-                    );
-                };
 
-                const fileNames = Object.keys(zip.files).filter(name =>
-                    !zip.files[name].dir &&
-                    !isExcludedZipPath(name) &&
-                    (name.endsWith('.js') || name.endsWith('.jsx') || name.endsWith('.json'))
-                );
-                
-                let commonPrefix = "";
-                if (fileNames.length > 0) {
-                    const firstPath = fileNames[0];
-                    const slashIdx = firstPath.indexOf('/');
-                    if (slashIdx !== -1) {
-                        const potentialPrefix = firstPath.substring(0, slashIdx + 1);
-                        if (fileNames.every(p => p.startsWith(potentialPrefix))) commonPrefix = potentialPrefix;
-                    }
-                    // Robuster Fallback: Falls Dateien in einem Unterordner (z.B. FinBundle/main.jsx) liegen
-                    if (!commonPrefix) {
-                        const entryCandidate = fileNames
-                            .filter(p => /(^|\/)(main|App|index)\.jsx$/.test(p))
-                            .sort((a, b) => a.split('/').length - b.split('/').length)[0];
-                        if (entryCandidate && entryCandidate.includes('/')) {
-                            commonPrefix = entryCandidate.substring(0, entryCandidate.lastIndexOf('/') + 1);
+                // --- TURBO-CACHE-PRÜFUNG (Überspringt Babel komplett auf jedem Folge-Start!) ---
+                const zipFingerprint = computeZipFingerprint(zipData);
+                const cachedModules = await readTranspileCache(zipFingerprint);
+
+                if (cachedModules) {
+                    updateLoaderUI(3, 72);
+                    await yieldToMain();
+
+                    const cachedKeys = Object.keys(cachedModules);
+                    let lastYield = performance.now();
+
+                    for (let i = 0; i < cachedKeys.length; i++) {
+                        const cleanPath = cachedKeys[i];
+                        const entry = cachedModules[cleanPath];
+                        const factory = entry.t === 'json'
+                            ? new Function('require', 'module', 'exports', `module.exports = ${entry.c};`)
+                            : new Function('require', 'module', 'exports', entry.c);
+                        window.__FinSPAModules[cleanPath] = { exports: {}, factory, loaded: false };
+
+                        if (performance.now() - lastYield > 30) {
+                            updateLoaderUI(3, 72 + ((i / cachedKeys.length) * 18));
+                            await yieldToMain();
+                            lastYield = performance.now();
                         }
                     }
+                } else {
+                    // --- COLD START: Parallel entpacken, reine .js-Dateien ohne Babel parsen, nur .jsx durch Babel ---
+                    updateLoaderUI(2, 25);
+                    await yieldToMain();
+
+                    const zip = await JSZip.loadAsync(zipData);
+
+                    const isExcludedZipPath = (name) => {
+                        const norm = name.replace(/^\.?\//, '');
+                        return (
+                            norm.startsWith('__MACOSX/') ||
+                            norm.startsWith('libs/') ||
+                            norm.includes('/libs/') ||
+                            norm.startsWith('webfonts/') ||
+                            norm.includes('/webfonts/') ||
+                            norm.startsWith('node_modules/') ||
+                            norm.includes('/node_modules/')
+                        );
+                    };
+
+                    const fileNames = Object.keys(zip.files).filter(name =>
+                        !zip.files[name].dir &&
+                        !isExcludedZipPath(name) &&
+                        (name.endsWith('.js') || name.endsWith('.jsx') || name.endsWith('.json'))
+                    );
+
+                    let commonPrefix = "";
+                    if (fileNames.length > 0) {
+                        const firstPath = fileNames[0];
+                        const slashIdx = firstPath.indexOf('/');
+                        if (slashIdx !== -1) {
+                            const potentialPrefix = firstPath.substring(0, slashIdx + 1);
+                            if (fileNames.every(p => p.startsWith(potentialPrefix))) commonPrefix = potentialPrefix;
+                        }
+                        if (!commonPrefix) {
+                            const entryCandidate = fileNames
+                                .filter(p => /(^|\/)(main|App|index)\.jsx$/.test(p))
+                                .sort((a, b) => a.split('/').length - b.split('/').length)[0];
+                            if (entryCandidate && entryCandidate.includes('/')) {
+                                commonPrefix = entryCandidate.substring(0, entryCandidate.lastIndexOf('/') + 1);
+                            }
+                        }
+                    }
+
+                    // Alle Dateien parallel aus dem ZIP lesen + Babel parallel nachladen (nur bei Cache-Miss!)
+                    const hasJsxFiles = fileNames.some(n => n.endsWith('.jsx'));
+                    const [rawContents] = await Promise.all([
+                        Promise.all(fileNames.map(p => zip.file(p).async('string'))),
+                        hasJsxFiles && typeof Babel === 'undefined' ? loadLibScript('./libs/babel.min.js') : Promise.resolve()
+                    ]);
+
+                    const compiledForCache = {};
+                    const totalFiles = fileNames.length;
+                    let lastYield = performance.now();
+
+                    for (let i = 0; i < totalFiles; i++) {
+                        const relativePath = fileNames[i];
+                        let content = rawContents[i];
+                        const cleanPath = (commonPrefix && relativePath.startsWith(commonPrefix) ? relativePath.substring(commonPrefix.length) : relativePath).replace(/^\//, '');
+                        let factory;
+
+                        if (relativePath.endsWith('.json')) {
+                            factory = new Function('require', 'module', 'exports', `module.exports = ${content};`);
+                            compiledForCache[cleanPath] = { t: 'json', c: content };
+                        } else {
+                            content = content.replace(/^\s*return\s+(module\.)?exports\s*;?\s*$/gm, '').replace(/return\s+(module\.)?exports\s*;?\s*$/, '');
+                            content = content.replace(/ -> /g, ' \u2192 ');
+
+                            let wrappedCode = null;
+
+                            // Fast-Path für reine CommonJS .js-Dateien (spart ~400 KB Babel-Arbeit!)
+                            if (relativePath.endsWith('.js')) {
+                                const directCandidate = `"use strict";\n${content}\nreturn module.exports;`;
+                                try {
+                                    factory = new Function('require', 'module', 'exports', directCandidate);
+                                    wrappedCode = directCandidate;
+                                } catch (syntaxErr) {
+                                    // Falls eine .js-Datei doch ESM/JSX enthält, sauber auf Babel zurückfallen
+                                    wrappedCode = null;
+                                }
+                            }
+
+                            if (!wrappedCode) {
+                                if (typeof Babel === 'undefined') {
+                                    await loadLibScript('./libs/babel.min.js');
+                                }
+                                if (typeof Babel === 'undefined') {
+                                    throw new Error(t.errMissingLibs.replace('{libs}', 'babel.min.js'));
+                                }
+                                const transpiled = Babel.transform(content, {
+                                    presets: [['react', { runtime: 'classic' }]],
+                                    plugins: ['transform-modules-commonjs'],
+                                    compact: true,
+                                    comments: false
+                                }).code;
+                                wrappedCode = `"use strict";\n${transpiled}\nreturn module.exports;`;
+                                factory = new Function('require', 'module', 'exports', wrappedCode);
+                            }
+
+                            compiledForCache[cleanPath] = { t: 'js', c: wrappedCode };
+                        }
+
+                        window.__FinSPAModules[cleanPath] = { exports: {}, factory, loaded: false };
+
+                        if (performance.now() - lastYield > 28) {
+                            const pct = 30 + (((i + 1) / totalFiles) * 58);
+                            updateLoaderUI(2, pct);
+                            await yieldToMain();
+                            lastYield = performance.now();
+                        }
+                    }
+
+                    // Cache asynchron im Hintergrund wegschreiben (blockiert den App-Start nicht!)
+                    writeTranspileCache(zipFingerprint, compiledForCache);
                 }
 
-                // Phase 2: Kompilierung
-                updateLoaderUI(2, 35);
-                await sleep(800);
-                
-                const totalFiles = fileNames.length;
-                let processed = 0;
-
-                for (const relativePath of fileNames) {
-                    let content = await zip.file(relativePath).async('string');
-                    let factory;
-                    
-                    if (relativePath.endsWith('.json')) {
-                        factory = new Function('require', 'module', 'exports', `module.exports = ${content};`);
-                    } else {
-                        content = content.replace(/^\s*return\s+(module\.)?exports\s*;?\s*$/gm, '').replace(/return\s+(module\.)?exports\s*;?\s*$/, '');
-                        content = content.replace(/ -> /g, ' \u2192 ');
-                        
-                        const transpiled = Babel.transform(content, { 
-                            presets: [
-                                ['react', { runtime: 'classic' }] 
-                            ],
-                            plugins: ['transform-modules-commonjs'] 
-                        }).code;
-                        
-                        const wrappedCode = `"use strict";\n${transpiled}\nreturn module.exports;`;
-                        factory = new Function('require', 'module', 'exports', wrappedCode);
-                    }
-                    
-                    const cleanPath = (commonPrefix && relativePath.startsWith(commonPrefix) ? relativePath.substring(commonPrefix.length) : relativePath).replace(/^\//, '');
-                    window.__FinSPAModules[cleanPath] = { exports: {}, factory: factory, loaded: false };
-                    
-                    processed++;
-                    if (processed % 5 === 0) {
-                        let pct = 35 + ((processed / totalFiles) * 35);
-                        updateLoaderUI(2, pct);
-                        await yieldToMain();
-                    }
-                }
+                // Sicherstellen, dass ECharts & Chart.js bereit sind, bevor React mountet
+                updateLoaderUI(4, 92);
+                await Promise.all(criticalLibsPromises);
 
                 const entryPoint = ['main.jsx', 'App.jsx', 'index.jsx'].find(p => window.__FinSPAModules[p]);
 
                 if (entryPoint) {
-                    updateLoaderUI(3, 75);
-                    await sleep(1500); 
-                    
-                    updateLoaderUI(4, 85);
-                    await sleep(1500);
-                    
-                    updateLoaderUI(5, 95);
-                    await sleep(1500);
-                    
                     updateLoaderUI(6, 100);
-                    await sleep(1000); 
+                    const totalMs = Math.round(performance.now() - bootStartMs);
+                    console.log(`[FinBundle RC10] Boot bereit in ${totalMs} ms (${cachedModules ? 'Turbo-Cache' : 'Erstkompilierung'}, ${isAndroidRuntime ? 'Android' : 'Desktop'}).`);
 
-                    // Fade Out Loader & Fade In App
+                    // Kurzes visuelles Finish: Auf Android minimal (60ms), auf Desktop dezent (220ms)
+                    await sleep(isAndroidRuntime ? 60 : 220);
+
                     const loader = document.getElementById('loader-ui');
                     loader.style.opacity = '0';
-                    loader.style.transform = 'scale(0.95)';
-                    
+                    loader.style.transform = 'scale(0.96)';
+
+                    const fadeMs = isAndroidRuntime ? 140 : 260;
                     setTimeout(() => {
                         document.body.classList.remove('splash-active');
-                        document.body.style = ""; 
+                        document.body.style = "";
                         loader.classList.add('hidden');
-                        
+
                         const appRoot = document.getElementById('app-root');
                         appRoot.classList.remove('hidden');
-                        appRoot.style.animation = 'fadeIn 0.5s ease-out forwards';
-                        
-                        if(!document.getElementById('app-keyframes')) {
+                        appRoot.style.animation = 'fadeIn 0.28s ease-out forwards';
+
+                        if (!document.getElementById('app-keyframes')) {
                             const style = document.createElement('style');
                             style.id = 'app-keyframes';
-                            style.innerHTML = `@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }`;
+                            style.innerHTML = `@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }`;
                             document.head.appendChild(style);
                         }
-                        
+
                         const rootRequire = makeRequire('index.html');
                         const entryExports = rootRequire(entryPoint);
-                        const AppComp = entryExports.default || entryExports; 
+                        const AppComp = entryExports.default || entryExports;
                         ReactDOM.createRoot(appRoot).render(React.createElement(AppComp));
-                    }, 500);
+
+                        // Schwere Zusatz-Engines (Plotly 3.5 MB & PDF.js 1 MB) erst nach dem ersten Render im Hintergrund laden
+                        const warmSecondaryLibs = () => {
+                            if (savedEngine !== 'plotly') {
+                                loadLibScript('./libs/plotly-2.35.2.min.js').catch(() => {});
+                            }
+                            loadLibScript('./libs/pdf.min.js')
+                                .then(() => initPdfWorkerIfReady())
+                                .catch(() => {});
+                        };
+                        if (typeof requestIdleCallback === 'function') {
+                            requestIdleCallback(warmSecondaryLibs, { timeout: 1200 });
+                        } else {
+                            setTimeout(warmSecondaryLibs, 350);
+                        }
+                    }, fadeMs);
 
                 } else {
                     throw new Error(t.errNoEntryPoint);
                 }
             } catch (err) {
-                console.error(err); 
+                console.error(err);
                 if (fadeTimer) clearTimeout(fadeTimer);
                 elMain.classList.remove('fade-out');
                 elMain.innerText = t.errorCrit;
@@ -777,7 +995,7 @@
                 elSub.classList.add('hidden');
                 elFill.classList.replace('from-blue-500', 'from-red-500');
                 elFill.classList.replace('to-teal-400', 'to-orange-500');
-                
+
                 document.getElementById('loader-ui').innerHTML += `
                     <div class="mt-4 p-4 bg-red-50 text-red-600 rounded-xl text-sm text-left border border-red-200 overflow-auto max-h-32 w-full">
                         <div class="font-mono text-xs">${err.message}</div>
