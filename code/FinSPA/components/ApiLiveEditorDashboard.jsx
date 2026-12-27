@@ -263,7 +263,7 @@ const calculateBollingerBands = (data, periods = 20, multiplier = 2) => {
     return { middle, upper, lower };
 };
 
-const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) => {
+const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTreeVisible, setIsTreeVisible }) => {
     const [activeTab, setActiveTab] = useState(editorCache.activeTab); 
     const [selectedAssets, setSelectedAssets] = useState(editorCache.selectedAssets);
     const [isSyncing, setIsSyncing] = useState(false);
@@ -874,23 +874,40 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast }) =>
 
     return (
         <div className="p-8 h-full bg-white dark:bg-slate-950 flex flex-col finspa-scrollbar relative">
-            <div className="flex justify-between items-end border-b border-gray-200 dark:border-slate-800 pb-6 mb-6 shrink-0">
-                <div>
-                    <h2 className="text-3xl font-black flex items-center gap-3 text-slate-900 dark:text-white">
-                        <div className="p-2 bg-indigo-100 dark:bg-indigo-900/40 rounded-xl">
-                            <Icon name="Cloud" className="text-indigo-600 dark:text-indigo-400" size={24}/>
-                        </div>
-                        {safeT(t, 'titleLiveEditor', 'API LiveEditor')}
-                    </h2>
-                    <p className="text-gray-500 text-sm mt-2">{safeT(t, 'subLiveEditor', 'Zentrale Verwaltung und Live-Abgleich aller börsengehandelten Assets.')}</p>
+            <div className="flex flex-wrap justify-between items-end gap-4 border-b border-gray-200 dark:border-slate-800 pb-5 mb-6 shrink-0">
+                <div className="flex items-start gap-3">
+                    {typeof setIsTreeVisible === 'function' && (
+                        <button
+                            type="button"
+                            onClick={() => setIsTreeVisible(!isTreeVisible)}
+                            className={`mt-1 px-2.5 py-2 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
+                                isTreeVisible
+                                    ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400'
+                                    : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
+                            }`}
+                            title={isTreeVisible ? safeT(t, 'titleHideTree', 'Strukturbaum ausblenden') : safeT(t, 'titleShowTree', 'Strukturbaum einblenden')}
+                        >
+                            <Icon name="FolderOpen" size={15} />
+                            <span className="hidden sm:inline">{safeT(t, 'tree', 'Strukturbaum')}</span>
+                        </button>
+                    )}
+                    <div>
+                        <h2 className="text-2xl sm:text-3xl font-black flex items-center gap-3 text-slate-900 dark:text-white">
+                            <div className="p-2 bg-blue-50 dark:bg-blue-900/30 rounded-xl border border-blue-200/70 dark:border-blue-800/50">
+                                <Icon name="Cloud" className="text-blue-600 dark:text-blue-400" size={22}/>
+                            </div>
+                            {safeT(t, 'titleLiveEditor', 'API LiveEditor')}
+                        </h2>
+                        <p className="text-gray-500 text-xs sm:text-sm mt-1.5">{safeT(t, 'subLiveEditor', 'Zentrale Verwaltung und Live-Abgleich aller börsengehandelten Assets.')}</p>
+                    </div>
                 </div>
 
                 <div className="flex gap-2">
-                    <button onClick={() => setActiveTab('grid')} className={`px-5 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'grid' ? 'bg-indigo-600 text-white shadow-md' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700'}`}>
-                        <Icon name="List" size={16}/> {safeT(t, 'liveEditorTabGrid', 'Data Grid')}
+                    <button type="button" onClick={() => setActiveTab('grid')} className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer ${activeTab === 'grid' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600'}`}>
+                        <Icon name="List" size={15}/> {safeT(t, 'liveEditorTabGrid', 'Data Grid')}
                     </button>
-                    <button onClick={() => setActiveTab('charts')} className={`px-5 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'charts' ? 'bg-indigo-600 text-white shadow-md' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700'}`}>
-                        <Icon name="TrendingUp" size={16}/> {safeT(t, 'liveEditorTabCharts', 'Chart Vergleiche')}
+                    <button type="button" onClick={() => setActiveTab('charts')} className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer ${activeTab === 'charts' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600'}`}>
+                        <Icon name="TrendingUp" size={15}/> {safeT(t, 'liveEditorTabCharts', 'Chart Vergleiche')}
                     </button>
                 </div>
             </div>

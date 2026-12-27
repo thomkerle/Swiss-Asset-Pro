@@ -39,6 +39,7 @@ const PdfToolkitModule = getModule('PdfToolkit.jsx', () => safeRequire('./compon
 const PdfExportEngineModule = getModule('PdfExportEngine.js', () => safeRequire('./components/print/PdfExportEngine.jsx'));
 const PdfExportEngine = (PdfToolkitModule && typeof PdfToolkitModule.exportReport === 'function') ? PdfToolkitModule : PdfExportEngineModule;
 const CsvImportWizard = getModule('CsvImportWizard.jsx', () => safeRequire('./components/CsvImportWizard.jsx'));
+const RecurringBookingEngine = getModule('RecurringBookingEngine.js', () => safeRequire('./components/RecurringBookingEngine.js')) || {};
 
 if (typeof window !== 'undefined') {
   window.PdfToolkit = PdfExportEngine;
@@ -47,375 +48,21 @@ if (typeof window !== 'undefined') {
 
 const importParqetCSV = ParqetModule.importParqetCSV || ParqetModule;
 
-// --- HYBRID ENVIRONMENT & ANDROID CHECK ---
-const Env = {
-    isCapacitor: () => typeof window !== 'undefined' && Boolean(window.Capacitor && (window.Capacitor.isNativePlatform?.() || window.Capacitor.Plugins)),
-    isAndroid: () => {
-        if (typeof window === 'undefined') return false;
-        const ua = navigator.userAgent || navigator.vendor || window.opera || '';
-        const capAndroid = window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android';
-        const urlForce = new URLSearchParams(window.location.search).get('android') === 'true';
-        return /android/i.test(ua) || Boolean(capAndroid) || urlForce;
-    },
-    isWebView: () => typeof window !== 'undefined' && Boolean(window.chrome && window.chrome.webview),
-    isElectron: () => typeof window !== 'undefined' && Boolean(window.finspaHostAPI || (window.navigator && window.navigator.userAgent.includes('Electron'))),
-    isWeb: () => typeof window !== 'undefined' && !window.Capacitor?.isNativePlatform?.() && !(window.chrome && window.chrome.webview)
+// --- MODULARISIERTE RC10 KERN-HELPER & DIALOGE ---
+const EnvRuntime = getModule('EnvRuntime.js', () => safeRequire('./utils/EnvRuntime.js')) || {};
+const Env = EnvRuntime.Env || {
+  isCapacitor: () => false,
+  isAndroid: () => false,
+  isWebView: () => false,
+  isElectron: () => false,
+  isWeb: () => true
 };
-
-// --- GLOBALE DATEI-EXPORT & SHARE ENGINE FÜR ANDROID, CAPACITOR & DESKTOP ---
-const blobToBase64 = (blob) => new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-        const res = String(reader.result || '');
-        resolve(res.includes(',') ? res.split(',')[1] : res);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-});
-
-// Zeigt auf Android ein direktes Touch-Modal, damit navigator.share() / Öffnen garantiert einen frischen User-Gesture-Token hat
-const showAndroidExportModal = (blob, fileName, mimeType, savedUri = null) => {
-    if (typeof document === 'undefined') return;
-    const existing = document.getElementById('finbundle-android-export-modal');
-    if (existing) existing.remove();
-
-    const overlay = document.createElement('div');
-    overlay.id = 'finbundle-android-export-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.75);backdrop-filter:blur(4px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif;';
-
-    const card = document.createElement('div');
-    card.style.cssText = 'background:#ffffff;color:#0f172a;border-radius:20px;max-width:400px;width:100%;padding:24px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.5);text-align:center;';
-
-    const curLang = (typeof window !== 'undefined' && window.__finbundleLang) || 'de';
-    const tr = (k, fb) => i18n?.[curLang]?.[k] || i18n?.['de']?.[k] || fb;
-    card.innerHTML = `
-        <div style="width:52px;height:52px;border-radius:14px;background:#dbeafe;color:#2563eb;display:flex;align-items:center;justify-content:center;margin:0 auto 14px auto;font-size:24px;font-weight:bold;">📄</div>
-        <h3 style="margin:0 0 6px 0;font-size:18px;font-weight:800;color:#0f172a;">${tr('androidFileReady', 'Datei bereit!')}</h3>
-        <p style="margin:0 0 16px 0;font-size:12px;color:#64748b;word-break:break-all;font-family:monospace;background:#f1f5f9;padding:8px;border-radius:8px;">${fileName}</p>
-        ${savedUri ? `<p style="margin:0 0 16px 0;font-size:11px;color:#10b981;font-weight:700;">${tr('androidPreparedOnDevice', '✓ Auf Gerät vorbereitet')}</p>` : ''}
-        <div style="display:flex;flex-direction:column;gap:10px;">
-            <button id="fb-btn-share-now" style="width:100%;padding:14px;border:none;border-radius:12px;background:#2563eb;color:white;font-weight:700;font-size:14px;cursor:pointer;">
-                ${tr('androidShareOrOpen', '📤 Jetzt Teilen / Mit App öffnen')}
-            </button>
-            <button id="fb-btn-close-modal" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:12px;background:transparent;color:#475569;font-weight:700;font-size:13px;cursor:pointer;">
-                ${tr('btnClose', 'Schließen')}
-            </button>
-        </div>
-    `;
-
-    overlay.appendChild(card);
-    document.body.appendChild(overlay);
-
-    document.getElementById('fb-btn-close-modal').onclick = () => overlay.remove();
-    document.getElementById('fb-btn-share-now').onclick = async () => {
-        try {
-            const capShare = window.Capacitor?.Plugins?.Share;
-            if (capShare && typeof capShare.share === 'function' && savedUri) {
-                await capShare.share({ title: fileName, url: savedUri, dialogTitle: fileName });
-                overlay.remove();
-                return;
-            }
-            if (navigator.share) {
-                const file = new File([blob], fileName, { type: mimeType });
-                if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-                    await navigator.share({ title: fileName, files: [file] });
-                    overlay.remove();
-                    return;
-                }
-            }
-            const base64Data = await blobToBase64(blob);
-            const dataUrl = `data:${mimeType};base64,${base64Data}`;
-            const a = document.createElement('a');
-            a.href = dataUrl;
-            a.download = fileName;
-            a.target = '_blank';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            overlay.remove();
-        } catch (err) {
-            if (err?.name !== 'AbortError') {
-                alert(tr('androidOpenNotice', 'Hinweis beim Öffnen: ') + (err?.message || err));
-            }
-        }
-    };
-};
-
-if (typeof window !== 'undefined') {
-    window.finbundleSaveOrShare = async (blobOrData, fileName, mimeType = 'application/pdf') => {
-        const blob = blobOrData instanceof Blob ? blobOrData : new Blob([blobOrData], { type: mimeType });
-        let savedUri = null;
-
-        if (Env.isCapacitor() || Env.isAndroid()) {
-            try {
-                let Filesystem = window.Capacitor?.Plugins?.Filesystem;
-                if (!Filesystem) {
-                    try {
-                        const mod = await import('@capacitor/filesystem');
-                        Filesystem = mod.Filesystem;
-                    } catch (e) {}
-                }
-
-                if (Filesystem && typeof Filesystem.writeFile === 'function') {
-                    const base64Data = await blobToBase64(blob);
-                    try {
-                        const res = await Filesystem.writeFile({
-                            path: fileName,
-                            data: base64Data,
-                            directory: 'DOCUMENTS'
-                        });
-                        savedUri = res?.uri || null;
-                    } catch (docErr) {
-                        const resCache = await Filesystem.writeFile({
-                            path: fileName,
-                            data: base64Data,
-                            directory: 'CACHE'
-                        });
-                        savedUri = resCache?.uri || null;
-                    }
-
-                    let Share = window.Capacitor?.Plugins?.Share;
-                    if (!Share) {
-                        try {
-                            const sMod = await import('@capacitor/share');
-                            Share = sMod.Share;
-                        } catch (e) {}
-                    }
-                    if (Share && typeof Share.share === 'function' && savedUri) {
-                        await Share.share({ title: fileName, url: savedUri, dialogTitle: fileName });
-                        return true;
-                    }
-                }
-            } catch (capErr) {
-                console.warn('[FinBundle Android Export] Capacitor Plugin Fehler:', capErr);
-            }
-        }
-
-        if (Env.isAndroid()) {
-            try {
-                if (navigator.share && navigator.canShare) {
-                    const file = new File([blob], fileName, { type: mimeType });
-                    if (navigator.canShare({ files: [file] })) {
-                        await navigator.share({ title: fileName, files: [file] });
-                        return true;
-                    }
-                }
-            } catch (shareErr) {
-                if (shareErr && shareErr.name === 'AbortError') return false;
-                console.warn('[FinBundle Android] Direktes Share blockiert, öffne Touch-Dialog:', shareErr);
-            }
-
-            showAndroidExportModal(blob, fileName, mimeType, savedUri);
-            return true;
-        }
-
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        return true;
-    };
-}
-
-const FinBundleLogo = ({ className = "h-24 w-24" }) => (
-  <svg viewBox="0 0 100 100" className={`overflow-visible ${className}`}>
-    <circle cx="50" cy="50" r="44" stroke="#2563eb" strokeWidth="5" fill="none" className="logo-pulse-circle origin-center" />
-    <path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" className="logo-glow-path" />
-    <path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" className="logo-glow-path" />
-    <rect x="36" y="32" width="7" height="7" rx="2" fill="#10b981" className="logo-float-rect1" />
-    <rect x="52" y="22" width="7" height="7" rx="2" fill="#10b981" className="logo-float-rect2" />
-  </svg>
-);
-
-const AboutDialog = ({ setModalObj, t }) => {
-    const [activeTab, setActiveTab] = React.useState('about');
-
-    const licenses = [
-        { name: "React / React-DOM", license: "MIT" },
-        { name: "Apache ECharts", license: "Apache 2.0" },
-        { name: "Plotly.js", license: "MIT" },
-        { name: "Chart.js", license: "MIT" },
-        { name: "chartjs-adapter-date-fns", license: "MIT" },
-        { name: "html2canvas", license: "MIT" },
-        { name: "pdfmake", license: "MIT" },
-        { name: "Tailwind CSS", license: "MIT" },
-        { name: "crypto-js", license: "MIT" },
-        { name: "exceljs", license: "MIT" },
-        { name: "Capacitor", license: "MIT" }
-    ];
-
-    return (
-        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex items-center justify-center z-[200] p-3 animate-fade-in">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-[0_0_50px_rgba(37,99,235,0.15)] w-full max-w-md border border-gray-200 dark:border-slate-700/60 overflow-hidden transform transition-all flex flex-col">
-
-                <div className="px-4 py-3 bg-gradient-to-r from-gray-50 to-white dark:from-slate-800/80 dark:to-slate-900 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between z-10 relative">
-                    <div className="flex items-center gap-2.5 text-slate-800 dark:text-slate-100">
-                        <div className="p-1.5 bg-blue-100 dark:bg-blue-900/40 rounded-lg shadow-inner border border-blue-200 dark:border-blue-800/50">
-                            <Icon name="Shield" className="text-blue-600 dark:text-blue-400" size={16} />
-                        </div>
-                        <h3 className="font-black text-base tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-600 dark:from-white dark:to-slate-300">
-                            {t('helpAbout') || 'Über FinBundle'}
-                        </h3>
-                    </div>
-                    <button onClick={() => setModalObj(null)} className="text-gray-400 hover:text-slate-800 dark:hover:text-white transition-all p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800">
-                        <Icon name="X" size={18}/>
-                    </button>
-                </div>
-
-                <div className="relative pt-4 pb-3 flex justify-center bg-white dark:bg-slate-900">
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-36 h-36 bg-blue-500/10 dark:bg-emerald-500/10 blur-2xl rounded-full pointer-events-none"></div>
-                    <div className="relative p-3.5 bg-white dark:bg-slate-800/60 rounded-2xl shadow-lg border border-gray-100 dark:border-slate-700/50 backdrop-blur-md">
-                        <FinBundleLogo className="h-14 w-14" />
-                    </div>
-                </div>
-
-                <div className="flex gap-1.5 px-4 pt-1 mb-2 relative z-10">
-                    {['about', 'licenses', 'legal'].map(tab => (
-                        <button
-                            key={tab}
-                            onClick={() => setActiveTab(tab)}
-                            className={`flex-1 py-2 font-bold text-[10px] uppercase tracking-wider rounded-lg transition-all duration-200 ${activeTab === tab ? 'bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-500/20' : 'text-gray-500 bg-gray-50 dark:bg-slate-800/40 hover:bg-gray-100 dark:hover:bg-slate-800 border border-transparent dark:hover:border-slate-700'}`}>
-                            {tab === 'about' ? (t('tabAbout') || 'Über') : tab === 'licenses' ? (t('tabLicenses') || 'Lizenzen') : (t('tabLegal') || 'Rechtliches')}
-                        </button>
-                    ))}
-                </div>
-
-                <div className="px-4 pb-4 h-[230px] overflow-y-auto finspa-scrollbar relative z-10">
-                    {activeTab === 'about' && (
-                        <div className="text-center space-y-3 mt-1 flex flex-col items-center h-full justify-center animate-fade-in">
-                            <div>
-                                <h2 className="text-2xl font-black tracking-tight text-slate-800 dark:text-white">FinBundle <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-emerald-400">Pro</span></h2>
-                                <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-900/30 py-0.5 px-3 rounded-full inline-block mt-2 border border-emerald-100 dark:border-emerald-800/50 shadow-xs">
-                                    Version 1.0.0 RC8
-                                </p>
-                            </div>
-                            <p className="text-xs text-gray-600 dark:text-gray-300 px-3 leading-relaxed">
-                                {t('aboutDesc') || 'Ganzheitliche Finanzplanung für moderne Nutzer. Optimiert für Desktop, Tablet & Android mit einem konsequenten Privacy-First Ansatz.'}
-                            </p>
-                            <div className="pt-3 mt-auto w-full border-t border-gray-100 dark:border-slate-800/50 flex flex-col items-center">
-                                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">© {new Date().getFullYear()} {t('legalImprintTextName') || 'Thomas Kerle'}</p>
-                            </div>
-                        </div>
-                    )}
-
-                    {activeTab === 'licenses' && (
-                        <div className="space-y-1.5 pr-1 animate-fade-in">
-                            {licenses.map((lib, i) => (
-                                <div key={i} className="flex justify-between items-center py-2 px-2.5 bg-gray-50 dark:bg-slate-800/40 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors border border-transparent dark:hover:border-slate-700">
-                                    <span className="font-bold text-xs text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                                        <Icon name="Box" size={11} className="text-gray-400 dark:text-gray-500" />
-                                        {lib.name}
-                                    </span>
-                                    <span className="text-[10px] bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded font-mono font-bold shadow-xs border border-gray-100 dark:border-slate-800">{lib.license}</span>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-
-                    {activeTab === 'legal' && (
-                        <div className="text-xs text-gray-600 dark:text-gray-300 space-y-3 pr-2 text-justify animate-fade-in leading-relaxed">
-                            <div className="p-2.5 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/50 rounded-lg shadow-xs">
-                                <h4 className="font-bold text-amber-800 dark:text-amber-500 mb-1 flex items-center gap-1.5">
-                                    <Icon name="AlertTriangle" size={13} /> {t('legalDisclaimerTitle') || 'Haftungsausschluss / Disclaimer'}
-                                </h4>
-                                <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                                    {t('legalDisclaimerIntro') || 'Diese Software stellt explizit keine Finanzberatung dar...'}
-                                </p>
-                            </div>
-                            <div>
-                                <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-0.5">{t('legalSwissEuTitle') || 'Schweizerisches & Europäisches Recht'}</h4>
-                                <p className="text-[11px]">
-                                    {t('legalSwissEuText') || 'Die Nutzung von FinBundle Pro erfolgt ausschliesslich auf eigenes Risiko...'}
-                                </p>
-                            </div>
-                            <div>
-                                <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-0.5">{t('legalUsComplianceTitle') || 'US Law Compliance'}</h4>
-                                <p className="text-[10px] font-mono opacity-80 uppercase leading-tight bg-gray-50 dark:bg-slate-950 p-2 rounded border border-gray-200 dark:border-slate-800">
-                                    {t('legalUsComplianceText') || 'THE SOFTWARE IS PROVIDED "AS IS"...'}
-                                </p>
-                            </div>
-                            <div>
-                                <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-0.5">{t('legalDataPrivacyTitle') || 'Datenschutz & Externe APIs'}</h4>
-                                <p className="text-[11px]">
-                                    {t('legalDataPrivacyText1') || 'FinBundle Pro ist als lokale Anwendung konzipiert...'} <br/><br/>
-                                    <strong>{t('legalLiveRatesNote') || 'Hinweis zu Live-Kursen:'}</strong> {t('legalDataPrivacyText2') || 'Um aktuelle Währungskurse...'}
-                                </p>
-                            </div>
-                            <div>
-                                <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-0.5">{t('legalMarketDataTitle') || 'Marktdaten & Quellen'}</h4>
-                                <p className="text-[11px]">
-                                    {t('legalMarketDataText') || 'Die bereitgestellten Markt- und Wechselkurse stammen von Drittanbietern...'}
-                                </p>
-                            </div>
-                            <div className="pt-3 border-t border-gray-200 dark:border-slate-800/50">
-                                <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-0.5">{t('legalImprintTitle') || 'Impressum / Kontakt'}</h4>
-                                <p className="text-[11px]">
-                                    {t('legalImprintTextName') || 'Thomas Kerle'}<br/>
-                                    {t('legalImprintTextStreet') || 'Schlossmatten 15'}<br/>
-                                    {t('legalImprintTextCity') || '3150 Schwarzenburg'}<br/>
-                                    {t('legalImprintTextCountry') || 'Schweiz'}<br/>
-                                    {t('legalImprintTextEmail') || 'E-Mail: thomkerle@gmail.com'}
-                                </p>
-                            </div>
-                        </div>
-                    )}
-                </div>
-            </div>
-        </div>
-    );
-};
-
-// --- 2027-FÄHIGE PROJEKT-MIGRATION & DATEN-INTEGRITÄT (RC8) ---
-const migrateProjectData = (raw) => {
-  if (!raw || typeof raw !== 'object') return raw;
-  let migrated = typeof ensureDefaultAssetClasses === 'function' ? ensureDefaultAssetClasses(raw) : { ...raw };
-  migrated = {
-    ...migrated,
-    banks: Array.isArray(migrated.banks) ? migrated.banks : [],
-    scenarios: Array.isArray(migrated.scenarios) ? migrated.scenarios : [],
-    tradingAgentLog: Array.isArray(migrated.tradingAgentLog) ? migrated.tradingAgentLog : [],
-    budget: {
-      incomeSources: migrated.budget?.incomeSources || [],
-      expenses: migrated.budget?.expenses || [],
-      subscriptions: migrated.budget?.subscriptions || []
-    },
-    settings: {
-      tradingAgentEnabled: false,
-      tradingAgentWatchlist: [],
-      ...(migrated.settings || {}),
-      bookingCategories: {
-        ...(defaultBookingCategories || {}),
-        ...(migrated.settings?.bookingCategories || {}),
-        Split: migrated.settings?.bookingCategories?.Split || ['Aktiensplit', 'Reverse-Split', 'Spin-off']
-      }
-    }
-  };
-  return migrated;
-};
-
-const computeDefaultDateRange = (settings = {}) => {
-  const today = new Date();
-  const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const to = fmt(today);
-  const mode = settings?.reportStartMode || 'prev_year_start';
-  let from = `${today.getFullYear() - 1}-01-01`;
-  if (mode === 'current_year_start') {
-    from = `${today.getFullYear()}-01-01`;
-  } else if (mode === 'last_12m') {
-    from = fmt(new Date(today.getFullYear() - 1, today.getMonth(), today.getDate()));
-  } else if (mode === 'last_3y') {
-    from = fmt(new Date(today.getFullYear() - 3, today.getMonth(), today.getDate()));
-  } else if (mode === 'last_5y') {
-    from = fmt(new Date(today.getFullYear() - 5, today.getMonth(), today.getDate()));
-  } else if (mode === 'custom_date' && settings?.reportStartDate && /^\d{4}-\d{2}-\d{2}$/.test(settings.reportStartDate)) {
-    from = settings.reportStartDate;
-  }
-  return { from, to };
-};
+const FinBundleLogo = getModule('FinBundleLogo.jsx', () => safeRequire('./components/FinBundleLogo.jsx')) || (() => null);
+const AboutDialog = getModule('AboutDialog.jsx', () => safeRequire('./components/AboutDialog.jsx')) || (() => null);
+const ProjectMigration = getModule('ProjectMigration.js', () => safeRequire('./data/ProjectMigration.js')) || {};
+const migrateProjectData = ProjectMigration.migrateProjectData || ((raw) => raw);
+const computeDefaultDateRange = ProjectMigration.computeDefaultDateRange || (() => ({ from: `${new Date().getFullYear() - 1}-01-01`, to: new Date().toISOString().split('T')[0] }));
+const JurisdictionRegistry = getModule('JurisdictionRegistry.js', () => safeRequire('./jurisdictions/JurisdictionRegistry.js')) || null;
 
 const App = () => {
   const [fileHandle, setFileHandle] = useState(null);
@@ -445,6 +92,29 @@ const App = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMobileReportsOpen, setIsMobileReportsOpen] = useState(false);
   const [isMobilePropsOpen, setIsMobilePropsOpen] = useState(false);
+  const [isPrivacyMode, setIsPrivacyMode] = useState(() =>
+    typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode)
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPrivacyEvent = (e) => {
+      setIsPrivacyMode(Boolean(e?.detail?.enabled ?? window.__finspaPrivacyMode));
+    };
+    window.addEventListener('finspa-privacy-change', onPrivacyEvent);
+    return () => window.removeEventListener('finspa-privacy-change', onPrivacyEvent);
+  }, []);
+
+  const togglePrivacyMode = () => {
+    setIsPrivacyMode(prev => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        window.__finspaPrivacyMode = next;
+        window.dispatchEvent(new CustomEvent('finspa-privacy-change', { detail: { enabled: next } }));
+      }
+      return next;
+    });
+  };
   const [mobileMenuSection, setMobileMenuSection] = useState('main'); // 'main', 'file', 'reports', 'plugins'
 
   const [lang, setLang] = useState(() => data?.settings?.language || 'de');
@@ -510,6 +180,7 @@ const App = () => {
     const aiKeys = s.aiApiKeys || {};
     const base = s.baseCurrency || 'CHF';
     const fxTestFrom = base === 'EUR' ? 'USD' : 'EUR';
+    const isBrowserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
     setApiHealth(prev => ({ ...prev, checking: true }));
 
@@ -518,7 +189,11 @@ const App = () => {
       const tId = setTimeout(() => controller.abort(), timeoutMs);
       const t0 = Date.now();
       try {
-        const res = await fetch(url, { ...options, signal: controller.signal });
+        const res = await fetch(url, {
+          ...options,
+          cache: 'no-store',
+          signal: controller.signal
+        });
         return { res, ms: Date.now() - t0 };
       } finally {
         clearTimeout(tId);
@@ -527,22 +202,36 @@ const App = () => {
 
     const checks = [];
 
-    // 1. Frankfurter FX API (immer aktiv für Wechselkurse)
+    // 1. Frankfurter FX API (immer aktiv für Wechselkurse — streng ohne Browser-Disk-Cache & mit Offline-Prüfung)
     checks.push((async () => {
+      if (isBrowserOffline) {
+        return { id: 'frankfurter', name: 'Frankfurter FX', status: 'error', ms: null, detail: 'Offline' };
+      }
       try {
         const { res, ms } = await fetchWithTimeout(`https://api.frankfurter.dev/v1/latest?base=${fxTestFrom}&symbols=${base}`);
-        if (res.ok) return { id: 'frankfurter', name: 'Frankfurter FX', status: 'ok', ms, detail: 'OK' };
+        if (res.ok) {
+          const j = await res.json().catch(() => null);
+          if (j && j.rates && j.rates[base]) {
+            return { id: 'frankfurter', name: 'Frankfurter FX', status: 'ok', ms, detail: 'OK' };
+          }
+        }
         const fb = await fetchWithTimeout(`https://api.frankfurter.app/latest?base=${fxTestFrom}&symbols=${base}`);
-        if (fb.res.ok) return { id: 'frankfurter', name: 'Frankfurter FX', status: 'ok', ms: fb.ms, detail: 'Fallback (.app)' };
+        if (fb.res.ok) {
+          const j2 = await fb.res.json().catch(() => null);
+          if (j2 && j2.rates && j2.rates[base]) {
+            return { id: 'frankfurter', name: 'Frankfurter FX', status: 'ok', ms: fb.ms, detail: 'Fallback (.app)' };
+          }
+        }
         return { id: 'frankfurter', name: 'Frankfurter FX', status: 'error', ms, detail: `HTTP ${res.status}` };
       } catch (e) {
-        return { id: 'frankfurter', name: 'Frankfurter FX', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : (e.message || 'Offline') };
+        return { id: 'frankfurter', name: 'Frankfurter FX', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Offline' };
       }
     })());
 
     // 2. EODHD (kostenfreier /api/user Endpoint — verbraucht 0 Kurs-Quota!)
     if (finKeys.eodhd) {
       checks.push((async () => {
+        if (isBrowserOffline) return { id: 'eodhd', name: 'EODHD', status: 'error', ms: null, detail: 'Offline' };
         try {
           const { res, ms } = await fetchWithTimeout(`https://eodhd.com/api/user?api_token=${encodeURIComponent(finKeys.eodhd)}&fmt=json`);
           if (res.ok) {
@@ -550,16 +239,17 @@ const App = () => {
             const left = (j.dailyRateLimit && j.apiRequests !== undefined) ? ` (${j.apiRequests}/${j.dailyRateLimit})` : '';
             return { id: 'eodhd', name: 'EODHD', status: 'ok', ms, detail: `OK${left}` };
           }
-          return { id: 'eodhd', name: 'EODHD', status: 'error', ms, detail: res.status === 401 || res.status === 403 ? 'Key ungültig' : `HTTP ${res.status}` };
+          return { id: 'eodhd', name: 'EODHD', status: 'error', ms, detail: res.status === 401 || res.status === 403 ? safeT('apiDetailInvalidKey', 'Key ungültig') : `HTTP ${res.status}` };
         } catch (e) {
-          return { id: 'eodhd', name: 'EODHD', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Nicht erreichbar' };
+          return { id: 'eodhd', name: 'EODHD', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Offline' };
         }
       })());
     }
 
-    // 3. Alpha Vantage (mit 30-Min Cache zum Schutz des 25/Tag Free-Tier Limits)
+    // 3. Alpha Vantage (mit 30-Min Cache online; offline immer sofort Offline melden!)
     if (finKeys.alphavantage) {
       checks.push((async () => {
+        if (isBrowserOffline) return { id: 'alphavantage', name: 'Alpha Vantage', status: 'error', ms: null, detail: 'Offline' };
         const cacheKey = 'finbundle_av_health_' + String(finKeys.alphavantage).slice(-6);
         if (!forceFresh && typeof localStorage !== 'undefined') {
           try {
@@ -573,16 +263,16 @@ const App = () => {
           const j = await res.json().catch(() => ({}));
           let result;
           if (j.Note || j.Information) {
-            result = { id: 'alphavantage', name: 'Alpha Vantage', status: 'warn', ms, detail: 'Rate-Limit erreicht' };
+            result = { id: 'alphavantage', name: 'Alpha Vantage', status: 'warn', ms, detail: safeT('apiDetailRateLimit', 'Rate-Limit erreicht') };
           } else if (j['Error Message']) {
-            result = { id: 'alphavantage', name: 'Alpha Vantage', status: 'error', ms, detail: 'API-Fehler' };
+            result = { id: 'alphavantage', name: 'Alpha Vantage', status: 'error', ms, detail: safeT('apiDetailApiError', 'API-Fehler') };
           } else {
             result = { id: 'alphavantage', name: 'Alpha Vantage', status: 'ok', ms, detail: 'OK' };
           }
           try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), result })); } catch (e) {}
           return result;
         } catch (e) {
-          return { id: 'alphavantage', name: 'Alpha Vantage', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Nicht erreichbar' };
+          return { id: 'alphavantage', name: 'Alpha Vantage', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Offline' };
         }
       })());
     }
@@ -590,12 +280,13 @@ const App = () => {
     // 4. Google Gemini (kostenfreier /models Metadata-Endpoint)
     if (aiKeys.gemini) {
       checks.push((async () => {
+        if (isBrowserOffline) return { id: 'gemini', name: 'Google Gemini', status: 'error', ms: null, detail: 'Offline' };
         try {
           const { res, ms } = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(aiKeys.gemini)}`);
           if (res.ok) return { id: 'gemini', name: 'Google Gemini', status: 'ok', ms, detail: 'OK' };
-          return { id: 'gemini', name: 'Google Gemini', status: 'error', ms, detail: res.status === 400 || res.status === 403 ? 'Key ungültig' : `HTTP ${res.status}` };
+          return { id: 'gemini', name: 'Google Gemini', status: 'error', ms, detail: res.status === 400 || res.status === 403 ? safeT('apiDetailInvalidKey', 'Key ungültig') : `HTTP ${res.status}` };
         } catch (e) {
-          return { id: 'gemini', name: 'Google Gemini', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Nicht erreichbar' };
+          return { id: 'gemini', name: 'Google Gemini', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Offline' };
         }
       })());
     }
@@ -603,14 +294,15 @@ const App = () => {
     // 5. OpenAI (kostenfreier /v1/models Metadata-Endpoint)
     if (aiKeys.openai) {
       checks.push((async () => {
+        if (isBrowserOffline) return { id: 'openai', name: 'OpenAI', status: 'error', ms: null, detail: 'Offline' };
         try {
           const { res, ms } = await fetchWithTimeout('https://api.openai.com/v1/models', {
             headers: { Authorization: `Bearer ${aiKeys.openai}` }
           });
           if (res.ok) return { id: 'openai', name: 'OpenAI', status: 'ok', ms, detail: 'OK' };
-          return { id: 'openai', name: 'OpenAI', status: 'error', ms, detail: res.status === 401 ? 'Key ungültig' : `HTTP ${res.status}` };
+          return { id: 'openai', name: 'OpenAI', status: 'error', ms, detail: res.status === 401 ? safeT('apiDetailInvalidKey', 'Key ungültig') : `HTTP ${res.status}` };
         } catch (e) {
-          return { id: 'openai', name: 'OpenAI', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Nicht erreichbar' };
+          return { id: 'openai', name: 'OpenAI', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Offline' };
         }
       })());
     }
@@ -618,6 +310,7 @@ const App = () => {
     // 6. Anthropic Claude (kostenfreier /v1/models Metadata-Endpoint)
     if (aiKeys.anthropic) {
       checks.push((async () => {
+        if (isBrowserOffline) return { id: 'anthropic', name: 'Anthropic Claude', status: 'error', ms: null, detail: 'Offline' };
         try {
           const { res, ms } = await fetchWithTimeout('https://api.anthropic.com/v1/models', {
             headers: {
@@ -627,14 +320,14 @@ const App = () => {
             }
           });
           if (res.ok) return { id: 'anthropic', name: 'Anthropic Claude', status: 'ok', ms, detail: 'OK' };
-          return { id: 'anthropic', name: 'Anthropic Claude', status: 'error', ms, detail: res.status === 401 ? 'Key ungültig' : `HTTP ${res.status}` };
+          return { id: 'anthropic', name: 'Anthropic Claude', status: 'error', ms, detail: res.status === 401 ? safeT('apiDetailInvalidKey', 'Key ungültig') : `HTTP ${res.status}` };
         } catch (e) {
-          return { id: 'anthropic', name: 'Anthropic Claude', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Nicht erreichbar' };
+          return { id: 'anthropic', name: 'Anthropic Claude', status: 'error', ms: null, detail: e.name === 'AbortError' ? 'Timeout' : 'Offline' };
         }
       })());
     }
 
-    // 7. Lokales Ollama (nur wenn KI aktiviert; optional falls Cloud-Keys vorhanden)
+    // 7. Lokales Ollama (läuft lokal auf localhost — auch im Offline-Modus prüfbar)
     if (s.aiEnabled !== false) {
       const hasCloudAi = Boolean(aiKeys.gemini || aiKeys.openai || aiKeys.anthropic);
       checks.push((async () => {
@@ -643,7 +336,7 @@ const App = () => {
           if (res.ok) {
             const j = await res.json().catch(() => ({}));
             const cnt = Array.isArray(j.models) ? j.models.length : 0;
-            return { id: 'ollama', name: 'Ollama (Lokal)', status: 'ok', ms, detail: `${cnt} Modell(e)`, optional: true };
+            return { id: 'ollama', name: safeT('apiNameOllamaLocal', 'Ollama (Lokal)'), status: 'ok', ms, detail: `${cnt} ${safeT('apiDetailModels', 'Modell(e)')}`, optional: true };
           }
           return { id: 'ollama', name: 'Ollama (Lokal)', status: hasCloudAi ? 'info' : 'warn', ms, detail: `HTTP ${res.status}`, optional: hasCloudAi };
         } catch (e) {
@@ -660,6 +353,71 @@ const App = () => {
     const tId = setTimeout(() => { runApiHealthCheck(data?.settings, false); }, 500);
     return () => clearTimeout(tId);
   }, [apiHealthSig]);
+
+  // Sofortiges Re-Check bei Wechsel zwischen Online- und Offline-Modus
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleNetChange = () => {
+      runApiHealthCheck(data?.settings, true);
+    };
+    window.addEventListener('online', handleNetChange);
+    window.addEventListener('offline', handleNetChange);
+    return () => {
+      window.removeEventListener('online', handleNetChange);
+      window.removeEventListener('offline', handleNetChange);
+    };
+  }, [apiHealthSig]);
+
+  // --- AUTOMATISCHE BUCHUNGEN (DAUERAUFTRÄGE) AM STICHTAG AUSFÜHREN ---
+  const [appTodayStr, setAppTodayStr] = useState(() =>
+    typeof RecurringBookingEngine.getLocalTodayStr === 'function'
+      ? RecurringBookingEngine.getLocalTodayStr()
+      : new Date().toISOString().split('T')[0]
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const interval = setInterval(() => {
+      const nowStr = typeof RecurringBookingEngine.getLocalTodayStr === 'function'
+        ? RecurringBookingEngine.getLocalTodayStr()
+        : new Date().toISOString().split('T')[0];
+      setAppTodayStr(prev => (prev !== nowStr ? nowStr : prev));
+    }, 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const recurringRulesSig = (data?.recurringBookings || [])
+    .map(r => `${r.id}:${r.active !== false ? 1 : 0}:${r.assetId}:${r.frequency}:${r.dayMode}:${r.dayOfMonth}:${r.startDate}:${r.endDate || ''}:${r.lastExecutedDate || ''}:${r.amount}`)
+    .join('|');
+
+  useEffect(() => {
+    if (typeof RecurringBookingEngine.processDueRecurringBookings !== 'function') return;
+    if (!Array.isArray(data?.recurringBookings) || data.recurringBookings.length === 0) return;
+    const res = RecurringBookingEngine.processDueRecurringBookings(data, appTodayStr);
+    if (res && res.changed) {
+      setData(prev => ({
+        ...prev,
+        lastModified: new Date().toISOString(),
+        banks: res.nextBanks,
+        recurringBookings: res.nextRecurringBookings
+      }));
+      if (res.executedCount > 0) {
+        setSelectedNode(prev => {
+          if (!prev || prev.type !== 'asset') return prev;
+          const findNode = (nodes) => {
+            for (const n of (nodes || [])) {
+              if (n.id === prev.id) return n;
+              if (n.children) { const r = findNode(n.children); if (r) return r; }
+            }
+            return null;
+          };
+          const updated = findNode(res.nextBanks);
+          return updated ? { ...updated, selectedBooking: prev.selectedBooking || null } : prev;
+        });
+        showToast(`${res.executedCount} ${safeT('msgRecurringExecuted', 'automatische Buchung(en) per Stichtag ausgeführt.')}`, 'success');
+      }
+    }
+  }, [recurringRulesSig, appTodayStr]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -683,6 +441,14 @@ const App = () => {
 
   const handleSelectNode = (node) => {
     setSelectedNode(node);
+    if (node) {
+      setActiveReport(null);
+      if (node.budgetType) {
+        setViewMode('budget');
+      } else {
+        setViewMode('vermoegen');
+      }
+    }
     if (isMobile && node) {
       setIsTreeVisible(false);
       if (node.selectedBooking) {
@@ -712,14 +478,19 @@ const App = () => {
     }));
   };
 
-  if (typeof window !== 'undefined') window.__finbundleLang = lang;
+  const activeJurisdiction = JurisdictionRegistry?.getActiveJurisdiction ? JurisdictionRegistry.getActiveJurisdiction(data?.settings) : null;
+  if (typeof window !== 'undefined') {
+    window.__finbundleLang = lang;
+    window.__finbundleHomeCountry = data?.settings?.homeCountry || 'CH';
+    window.__finbundleJurisdiction = activeJurisdiction;
+  }
   const t = (key) => i18n[lang]?.[key] || i18n['de']?.[key] || key;
   const safeT = (key, fallback) => {
     const res = t(key);
     return (res && res !== key) ? res : fallback;
   };
   
-  const fCur = (val, cur = data.settings?.baseCurrency || 'CHF') => {
+  const fCurRaw = (val, cur = data.settings?.baseCurrency || 'CHF') => {
     if (val === null || val === undefined || isNaN(Number(val))) return val;
     return new Intl.NumberFormat(lang === 'de' ? 'de-CH' : 'en-CH', { 
       style: 'currency', 
@@ -727,6 +498,12 @@ const App = () => {
       minimumFractionDigits: 2, 
       maximumFractionDigits: 2  
     }).format(Number(val));
+  };
+
+  const fCur = (val, cur = data.settings?.baseCurrency || 'CHF') => {
+    if (val === null || val === undefined || isNaN(Number(val))) return val;
+    if (isPrivacyMode) return `•••• ${cur}`;
+    return fCurRaw(val, cur);
   };
 
   useEffect(() => {
@@ -962,9 +739,11 @@ const App = () => {
       if (window.confirm(t('msgNewProjectWarning') || 'Achtung: Alle nicht gespeicherten Änderungen gehen verloren. Neues Projekt starten?')) {
           setFileHandle(null);
           setData({
-              version: "Version 1.0.0 RC8", lastModified: new Date().toISOString(), settings: data.settings, 
-              banks: [], budget: { incomeSources: [], expenses: [], subscriptions: [] },
-              goals: { fire: { target: 0, year: new Date().getFullYear() + 15 } }, scenarios: []          
+              version: "Version 1.0.0 RC10", lastModified: new Date().toISOString(), settings: data.settings, 
+              banks: [], recurringBookings: [], budget: { incomeSources: [], expenses: [], subscriptions: [] },
+              goals: { fire: { target: 0, year: new Date().getFullYear() + 15 } }, scenarios: [],
+              alerts: [], logoCache: {}, plugins: [], tradingAgentLog: [], tradingAgentHistory: [],
+              aiContext: { history: [], apiMessages: [] }
           });
           setSelectedNode(null); 
           setActiveReport('allocation'); 
@@ -1462,6 +1241,13 @@ const App = () => {
 
   const lastModTime = lastAutoSave ? lastAutoSave.toLocaleTimeString(lang === 'de' ? 'de-CH' : 'en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--';
 
+  const dynReportLabels = (JurisdictionRegistry && typeof JurisdictionRegistry.getReportLabels === 'function')
+    ? JurisdictionRegistry.getReportLabels(activeJurisdiction || data?.settings?.homeCountry || 'CH', lang, t)
+    : {
+        taxMenu: safeT('repTax', 'Steuerreport (31.12)'),
+        pensionMenu: safeT('repPension3a', 'Säule 3a Performance')
+      };
+
   const reportCategories = [
     {
       title: safeT('menuHeaderStockReports', 'Bestandesreports'),
@@ -1470,8 +1256,8 @@ const App = () => {
         { id: 'allocation', label: safeT('repAlloc', 'Allokation nach Banken'), icon: 'PieChart' },
         { id: 'liquidity', label: safeT('repLiq', 'Liquiditätsrisiko'), icon: 'Droplet' },
         { id: 'history', label: safeT('repHist', 'Historischer Verlauf'), icon: 'TrendingUp' },
-        { id: 'tax', label: safeT('repTax', 'Steuerreport (31.12)'), icon: 'FileText' },
-        { id: 'pension3a', label: safeT('repPension3a', 'Säule 3a Performance'), icon: 'Lock' },
+        { id: 'tax', label: dynReportLabels.taxMenu, icon: 'FileText' },
+        { id: 'pension3a', label: dynReportLabels.pensionMenu, icon: 'Lock' },
         { id: 'securities', label: safeT('repSecurities', 'Aktien & Fonds Performance'), icon: 'TrendingUp' }
       ]
     },
@@ -1514,7 +1300,7 @@ const App = () => {
             <Icon name="Menu" size={16} />
           </button>
 
-          {viewMode !== 'liveEditor' && (
+          {(
             <button
               onClick={() => setIsTreeVisible(!isTreeVisible)}
               className={`h-7 px-2.5 flex items-center gap-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
@@ -1532,6 +1318,9 @@ const App = () => {
         </div>
 
         <div className="flex items-center gap-1.5 cursor-pointer" onClick={() => { setViewMode('vermoegen'); handleSelectReport('allocation'); handleSelectNode(null); }}>
+          <div className="w-6 h-6 rounded-lg bg-blue-600 flex items-center justify-center p-0.5 shadow-sm shrink-0">
+            <FinBundleLogo className="w-full h-full" inverted={true} />
+          </div>
           <span className="text-xs font-black tracking-wider uppercase text-white">
             FinBundle <span className="text-sky-400">PRO</span>
           </span>
@@ -1586,8 +1375,8 @@ const App = () => {
           
           <div className="p-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center shadow-sm">
-                <FinBundleLogo className="w-5 h-5" />
+              <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center p-1 shadow-sm shrink-0">
+                <FinBundleLogo className="w-full h-full" inverted={true} />
               </div>
               <div>
                 <div className="font-black text-sm tracking-wide leading-none">FinBundle <span className="text-sky-400">PRO</span></div>
@@ -1683,6 +1472,20 @@ const App = () => {
 
                 <hr className="border-gray-200 dark:border-slate-800 my-2" />
 
+                <button
+                  onClick={() => { setIsMobileMenuOpen(false); setModalObj({ type: 'manageRecurring' }); }}
+                  className="w-full flex items-center justify-between p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Icon name="RefreshCw" size={15} className="text-emerald-500" />
+                    <span>{safeT('menuRecurringBookings', 'Automatische Buchungen')}</span>
+                  </div>
+                  {(data?.recurringBookings || []).filter(r => r.active !== false).length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono">
+                      {(data?.recurringBookings || []).filter(r => r.active !== false).length}
+                    </span>
+                  )}
+                </button>
                 <button
                   onClick={() => { setIsMobileMenuOpen(false); setModalObj({ type: 'settings' }); }}
                   className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
@@ -2088,25 +1891,44 @@ const App = () => {
         }
 
         @keyframes pulseCircle {
-          0%, 100% { transform: scale(1); stroke: #2563eb; filter: drop-shadow(0 0 2px rgba(37,99,235,0.2)); }
-          50% { transform: scale(1.03); stroke: #3b82f6; filter: drop-shadow(0 0 8px rgba(37,99,235,0.6)); }
+          0%, 100% { transform: scale(1); opacity: 0.88; }
+          50% { transform: scale(1.035); opacity: 1; }
         }
         @keyframes glowPath {
-          0%, 100% { filter: drop-shadow(0 0 2px rgba(16,185,129,0.3)); stroke: #10b981; }
-          50% { filter: drop-shadow(0 0 8px rgba(16,185,129,0.8)); stroke: #34d399; }
+          0%, 100% { opacity: 0.86; }
+          50% { opacity: 1; }
         }
         @keyframes float1 {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-4px); }
+          0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.9; }
+          50% { transform: translate3d(0, -3.5px, 0); opacity: 1; }
         }
         @keyframes float2 {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-6px); }
+          0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.85; }
+          50% { transform: translate3d(0, -5px, 0); opacity: 1; }
         }
-        .logo-pulse-circle { animation: pulseCircle 3s ease-in-out infinite; }
-        .logo-glow-path { animation: glowPath 2.5s ease-in-out infinite; }
-        .logo-float-rect1 { animation: float1 4s ease-in-out infinite; }
-        .logo-float-rect2 { animation: float2 3.5s ease-in-out infinite; animation-delay: 0.5s; }
+        .logo-pulse-circle {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: pulseCircle 3.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+          will-change: transform, opacity;
+        }
+        .logo-glow-path {
+          animation: glowPath 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+          will-change: opacity;
+        }
+        .logo-float-rect1 {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: float1 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+          will-change: transform, opacity;
+        }
+        .logo-float-rect2 {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: float2 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+          animation-delay: -1.8s;
+          will-change: transform, opacity;
+        }
 
         @media print {
           @page { margin: 1cm; }
@@ -2143,6 +1965,8 @@ const App = () => {
           setSelectedNode={handleSelectNode} 
           theme={theme} 
           setTheme={setTheme} 
+          isPrivacyMode={isPrivacyMode}
+          togglePrivacyMode={togglePrivacyMode}
           setModalObj={setModalObj} 
           updateTreeData={updateTreeData} 
           t={t} 
@@ -2166,7 +1990,7 @@ const App = () => {
         
         {/* TreeView: Auf Desktop normal links angedockt, auf Android als Slide-Over Overlay */}
         {isMobile ? (
-          isTreeVisible && viewMode !== 'liveEditor' && (
+          isTreeVisible && (
             <div className="fixed inset-0 z-[120] flex">
               <div
                 className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
@@ -2429,11 +2253,11 @@ const App = () => {
                     <span className={`flex items-center gap-2 px-2 py-0.5 rounded text-slate-800 dark:text-slate-200 ${budgetNet >= 0 ? 'bg-blue-100 dark:bg-blue-900/30' : 'bg-red-100 dark:bg-red-900/30'}`} title={`${t('titleNetCashflow') || "Monatlicher Net Cashflow in"} ${baseCur}`}>
                         <span className="font-bold uppercase tracking-wider text-[9px] opacity-70 mt-0.5">{t('labelCashflow') || 'Cashflow'}</span>
                         <strong className={`font-mono tracking-tight text-xs ${budgetNet >= 0 ? 'text-blue-700 dark:text-blue-400' : 'text-red-700 dark:text-red-400'}`}>
-                            {budgetNet >= 0 ? '+' : ''}{fCur ? fCur(budgetNet, baseCur) : budgetNet}
+                            {isPrivacyMode ? `•••• ${baseCur}` : `${budgetNet >= 0 ? '+' : ''}${fCur ? fCur(budgetNet, baseCur) : budgetNet}`}
                         </strong>
                     </span>
                 )}
-                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC8</span>
+                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC10</span>
             </div>
         </div>
       )}
@@ -2442,7 +2266,7 @@ const App = () => {
           data={data} 
           activeAssets={showArchived ? flatAssets : flatAssets.filter(a => !a?.isArchived)}
           dateRange={dateRange} 
-          fCur={fCur} 
+          fCur={fCurRaw} 
           t={t} 
       />
       

@@ -7,6 +7,11 @@ const safeRequire = getRequire();
 const DataEngine = safeRequire('../data/DataEngine.jsx') || (typeof window !== 'undefined' && window.__FinSPAModules && window.__FinSPAModules['data/DataEngine.jsx']?.exports) || {};
 const LogoService = safeRequire('../api/LogoService.js') || safeRequire('../../api/LogoService.js') || (typeof window !== 'undefined' && window.LogoService) || null;
 const AssetLogo = safeRequire('./AssetLogo.jsx') || (typeof window !== 'undefined' && window.AssetLogo) || null;
+const RecurringBookingEngine = safeRequire('./RecurringBookingEngine.js') || (typeof window !== 'undefined' && window.RecurringBookingEngine) || {};
+const BankTradingProfileCard = safeRequire('./BankTradingProfileCard.jsx') || (() => null);
+const JurisdictionRegistry = (typeof window !== 'undefined' && window.FinBundleJurisdictions)
+  || safeRequire('../jurisdictions/JurisdictionRegistry.js')
+  || null;
 const { 
   getAllAssets = () => [], 
   generateId = () => Math.random().toString(36).substr(2, 9),
@@ -18,6 +23,8 @@ const {
 
 const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, updateTreeData, syncExchangeRates, t }) => {
   const [transferTargetId, setTransferTargetId] = React.useState('');
+  const [moveTargetAssetId, setMoveTargetAssetId] = React.useState('');
+  const [isFetchingBookingFx, setIsFetchingBookingFx] = React.useState(false);
   const [lastEditedCur, setLastEditedCur] = React.useState('asset'); // 'asset' | 'base'
   const [logoQuery, setLogoQuery] = React.useState('');
   const [isFetchingLogo, setIsFetchingLogo] = React.useState(false);
@@ -51,15 +58,15 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                   updateTreeData({ logoCache: nextCache });
                   onPatchNode({ logoKey: cacheKey, logoDataUrl: undefined, logoDomain: logoQuery.includes('.') ? logoQuery.trim() : (targetNode.logoDomain || undefined) });
                   if (typeof window !== 'undefined' && window.showToast) {
-                      window.showToast(`Logo geladen (${res.provider})`, 'success');
+                      window.showToast(`${safeT('msgLogoLoaded', 'Logo geladen')} (${res.provider})`, 'success');
                   }
               } else {
                   if (typeof window !== 'undefined' && window.showToast) {
-                      window.showToast('Kein Logo gefunden. Tipp: ISIN, Ticker oder Website-Domain (z.B. ubs.com) eingeben oder PNG/SVG hochladen.', 'warning');
+                      window.showToast(safeT('msgLogoNotFoundTip', 'Kein Logo gefunden. Tipp: ISIN, Ticker oder Website-Domain (z.B. ubs.com) eingeben oder PNG/SVG hochladen.'), 'warning');
                   }
               }
           } catch (err) {
-              if (typeof window !== 'undefined' && window.showToast) window.showToast('Logo-Suche fehlgeschlagen: ' + err.message, 'error');
+              if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgLogoSearchFailed', 'Logo-Suche fehlgeschlagen: ') + err.message, 'error');
           } finally {
               setIsFetchingLogo(false);
           }
@@ -71,7 +78,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           const dataUrl = await LogoService.fileToLogoDataUrl(file, 64);
           if (e.target) e.target.value = '';
           if (!dataUrl) {
-              if (typeof window !== 'undefined' && window.showToast) window.showToast('Bild konnte nicht verarbeitet werden.', 'error');
+              if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgLogoProcessErr', 'Bild konnte nicht verarbeitet werden.'), 'error');
               return;
           }
           const cacheKey = LogoService.getPrimaryLogoKey(targetNode);
@@ -82,7 +89,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           } else {
               onPatchNode({ logoDataUrl: dataUrl });
           }
-          if (typeof window !== 'undefined' && window.showToast) window.showToast('Logo lokal gespeichert (64×64 PNG).', 'success');
+          if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgLogoSavedLocal', 'Logo lokal gespeichert (64×64 PNG).'), 'success');
       };
 
       const handleRemoveLogo = () => {
@@ -94,7 +101,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           if (cleanT) delete nextCache[cleanT];
           updateTreeData({ logoCache: nextCache });
           onPatchNode({ logoDataUrl: undefined, logoKey: undefined });
-          if (typeof window !== 'undefined' && window.showToast) window.showToast('Logo entfernt.', 'info');
+          if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgLogoRemoved', 'Logo entfernt.'), 'info');
       };
 
       return (
@@ -116,7 +123,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                               {isBankNode ? safeT('propBankLogoTitle', 'Instituts-Logo') : safeT('propCompanyLogoTitle', 'Firmenlogo')}
                           </div>
                           <div className="text-[9px] text-gray-500 dark:text-gray-400 truncate">
-                              {resolved ? 'Offline gecacht (64×64 PNG)' : 'Kein Logo hinterlegt'}
+                              {resolved ? safeT('logoStatusCached', 'Offline gecacht (64×64 PNG)') : safeT('logoStatusNone', 'Kein Logo hinterlegt')}
                           </div>
                       </div>
                   </div>
@@ -138,7 +145,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                       value={logoQuery}
                       onChange={e => setLogoQuery(e.target.value)}
                       onKeyDown={e => e.key === 'Enter' && handleSearchLogo()}
-                      placeholder={isBankNode ? 'Domain (z.B. ubs.com)' : 'ISIN, Ticker oder Domain'}
+                      placeholder={isBankNode ? safeT('placeholderLogoDomain', 'Domain (z.B. ubs.com)') : safeT('placeholderLogoQuery', 'ISIN, Ticker oder Domain')}
                       className="flex-1 min-w-0 p-1 px-2 text-[11px] font-mono border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none"
                   />
                   <button
@@ -146,16 +153,16 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                       disabled={isFetchingLogo}
                       onClick={handleSearchLogo}
                       className="px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
-                      title="Logo online suchen (Elbstream / EODHD / Logo.dev / Domain)"
+                      title={safeT('titleSearchLogoOnline', 'Logo online suchen (Elbstream / EODHD / Logo.dev / Domain)')}
                   >
                       <Icon name={isFetchingLogo ? 'Loader' : 'Search'} size={10} className={isFetchingLogo ? 'animate-spin' : ''} />
-                      <span>{isFetchingLogo ? '...' : 'Suchen'}</span>
+                      <span>{isFetchingLogo ? '...' : safeT('btnSearchShort', 'Suchen')}</span>
                   </button>
                   <button
                       type="button"
                       onClick={() => logoUploadRef.current?.click()}
                       className="p-1.5 rounded-md bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 hover:border-blue-400 text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
-                      title="Eigenes Logo (PNG/SVG/WebP) hochladen"
+                      title={safeT('titleUploadCustomLogo', 'Eigenes Logo (PNG/SVG/WebP) hochladen')}
                   >
                       <Icon name="Upload" size={11} />
                   </button>
@@ -166,6 +173,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
   
   React.useEffect(() => {
       setTransferTargetId('');
+      setMoveTargetAssetId('');
       setLastEditedCur('asset');
   }, [selectedNode?.selectedBooking?.id]);
 
@@ -240,12 +248,29 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
       const actualShares = getActualShares(selectedNode);
       const actualPrice = getActualPrice(selectedNode);
 
-      // 1. BUDGET ANSICHT
+      // 1. BUDGET ANSICHT (FinBundle Pro RC10 — synchron mit BudgetEditor)
       if (selectedNode.budgetType) {
+          const isBudgetIncome = selectedNode.budgetType === 'incomeSources';
+          const isBudgetSub = selectedNode.budgetType === 'subscriptions';
+          const bCur = data?.settings?.baseCurrency || 'CHF';
+          const calcBudgetMonthly = (amt, freq) => {
+              const f = String(freq || 'monthly').toLowerCase();
+              const a = Number(amt) || 0;
+              if (f === 'yearly' || f === 'jährlich') return a / 12;
+              if (f === 'semi-annually' || f === 'half-yearly' || f === 'halbjährlich') return a / 6;
+              if (f === 'quarterly' || f === 'vierteljährlich') return a / 3;
+              if (f === 'weekly' || f === 'wöchentlich') return (a * 52) / 12;
+              if (f === 'bi-weekly' || f === 'zweiwöchentlich') return (a * 26) / 12;
+              return a;
+          };
+          const normM = calcBudgetMonthly(selectedNode.amount, selectedNode.frequency);
+          const isPriv = typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode);
+          const fmtB = (v) => isPriv ? `•••• ${bCur}` : `${Number(v || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${bCur}`;
+
           const handleBudgetPropChange = (key, val) => {
               let foundGroup = null; let foundIdx = -1;
               ['incomeSources', 'expenses', 'subscriptions'].forEach(grp => {
-                  const idx = data.budget[grp].findIndex(i => i.id === selectedNode.id);
+                  const idx = (data.budget?.[grp] || []).findIndex(i => i.id === selectedNode.id);
                   if (idx > -1) { foundGroup = grp; foundIdx = idx; }
               });
               if (foundGroup) {
@@ -257,51 +282,79 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           };
 
           return (
-            <>
+            <div className="space-y-3">
+                 {/* Kompakte Live-Zusammenfassung */}
+                 <div className={`p-3 rounded-xl border ${isBudgetIncome ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60' : 'bg-blue-50/60 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800/60'}`}>
+                     <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
+                         <span>{isBudgetIncome ? safeT('labelIncomeShort', 'Einnahme') : (isBudgetSub ? safeT('labelSubShort', 'Abo') : safeT('labelExpenseShort', 'Ausgabe'))}</span>
+                         <span>{safeT('colMonthlyNorm', 'Pro Monat')}</span>
+                     </div>
+                     <div className={`font-mono font-black text-base tabular-nums ${isBudgetIncome ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
+                         {isBudgetIncome ? '+' : ''}{fmtB(normM)}
+                     </div>
+                     <div className="text-[10px] font-mono text-gray-500 dark:text-gray-400 mt-0.5">
+                         {safeT('colAnnualNorm', 'Pro Jahr (12M)')}: {fmtB(normM * 12)}
+                     </div>
+                 </div>
+
                  <div>
                      <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('budgetName', 'Bezeichnung')}</label>
-                     <input className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs" value={selectedNode.name || ''} onChange={e => handleBudgetPropChange('name', e.target.value)} />
+                     <input className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500" value={selectedNode.name || ''} onChange={e => handleBudgetPropChange('name', e.target.value)} />
                  </div>
                  <div>
-                     <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('budgetAmount', 'Betrag')}</label>
-                     <input type="number" step="any" className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums" value={selectedNode.amount || ''} onChange={e => handleBudgetPropChange('amount', e.target.value)} />
+                     <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('budgetAmount', 'Betrag')} ({bCur})</label>
+                     <input type="number" step="any" className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono font-bold tabular-nums outline-none focus:ring-2 focus:ring-blue-500" value={selectedNode.amount ?? ''} onChange={e => handleBudgetPropChange('amount', e.target.value === '' ? '' : Number(e.target.value))} />
                  </div>
                  <div>
                      <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('budgetFreq', 'Frequenz')}</label>
-                     <select className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs" value={selectedNode.frequency || 'monthly'} onChange={e => handleBudgetPropChange('frequency', e.target.value)}>
+                     <select className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs outline-none focus:ring-2 focus:ring-blue-500" value={selectedNode.frequency || 'monthly'} onChange={e => handleBudgetPropChange('frequency', e.target.value)}>
                         <option value="monthly">{safeT('freqMonthly', 'Monatlich')}</option>
                         <option value="quarterly">{safeT('freqQuarterly', 'Vierteljährlich')}</option>
                         <option value="semi-annually">{safeT('freqSemiAnnually', 'Halbjährlich')}</option>
                         <option value="yearly">{safeT('freqYearly', 'Jährlich')}</option>
+                        <option value="weekly">{safeT('freqWeekly', 'Wöchentlich')}</option>
+                        <option value="bi-weekly">{safeT('freqBiWeekly', 'Alle 2 Wochen')}</option>
                     </select>
                  </div>
+                 {!isBudgetIncome && (
+                   <>
+                     <div>
+                         <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('budgetRuleCat', '50/30/20 Kategorie')}</label>
+                         <select className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs outline-none focus:ring-2 focus:ring-blue-500" value={selectedNode.ruleCategory || 'needs'} onChange={e => handleBudgetPropChange('ruleCategory', e.target.value)}>
+                            <option value="needs">{safeT('ruleNeedsFix', 'Needs (Fixkosten)')}</option>
+                            <option value="wants">{safeT('ruleWantsLife', 'Wants (Lifestyle)')}</option>
+                            <option value="savings">{safeT('ruleSavingsSave', 'Savings (Sparen)')}</option>
+                        </select>
+                     </div>
+                     <div>
+                         <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('budgetNotice', 'Kündigungsfrist (Optional)')}</label>
+                         <input type="text" className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs outline-none focus:ring-2 focus:ring-blue-500" value={selectedNode.noticePeriod || ''} onChange={e => handleBudgetPropChange('noticePeriod', e.target.value)} placeholder={safeT('placeholderNoticeExample', 'z.B. 3 Monate auf Ende Quartal')} />
+                     </div>
+                   </>
+                 )}
                  <div>
-                     <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('budgetRuleCat', '50/30/20 Kategorie')}</label>
-                     <select className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs" value={selectedNode.ruleCategory || 'needs'} onChange={e => handleBudgetPropChange('ruleCategory', e.target.value)}>
-                        <option value="needs">{safeT('ruleNeedsFix', 'Needs (Fixkosten)')}</option>
-                        <option value="wants">{safeT('ruleWantsLife', 'Wants (Lifestyle)')}</option>
-                        <option value="savings">{safeT('ruleSavingsSave', 'Savings (Sparen)')}</option>
-                    </select>
-                 </div>	
-                 <div>
-                     <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('budgetNotice', 'Kündigungsfrist (Optional)')}</label>
-                     <input type="text" className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs" value={selectedNode.noticePeriod || ''} onChange={e => handleBudgetPropChange('noticePeriod', e.target.value)} />
+                     <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('labelNotesOptional', 'Notiz / Vertragshinweis')}</label>
+                     <input type="text" className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs outline-none focus:ring-2 focus:ring-blue-500" value={selectedNode.note || ''} onChange={e => handleBudgetPropChange('note', e.target.value)} placeholder={safeT('placeholderBudgetNote', 'z.B. Vertragsnummer oder Sparziel...')} />
                  </div>
-            </>
+            </div>
           );
       }
 
-      // 2. BUCHUNGS-ANSICHT
+      // 2. BUCHUNGS-ANSICHT (VOLLSTÄNDIGE NACHKORREKTUR FÜR ALLE ASSETKLASSEN & CH-GEBÜHREN)
       if (selectedNode.selectedBooking) {
         const booking = selectedNode.selectedBooking;
         const isBal = booking._isBal;
-        
+        const isAutoVal = Boolean(booking._isAutoValuation);
+
         const baseCurrency = data?.settings?.baseCurrency || 'CHF';
-        const isForeignCurrency = selectedNode.currency && selectedNode.currency !== baseCurrency;
+        const isForeignCurrency = Boolean(selectedNode.currency && selectedNode.currency !== baseCurrency);
 
         const activeBookingCategories = data?.settings?.bookingCategories || defaultBookingCategories || {};
-        const availableSubCategories = activeBookingCategories[booking.type] || [];
-        
+        const rawSubCats = activeBookingCategories[booking.type] || [];
+        const availableSubCategories = (booking.subCategory && !rawSubCats.includes(booking.subCategory))
+            ? [booking.subCategory, ...rawSubCats]
+            : rawSubCats;
+
         const ac = selectedNode?.assetClass;
         const isSecurities = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(ac);
         const isCreditCard = ac === 'credit_card';
@@ -310,20 +363,20 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           const changes = typeof keyOrObj === 'object' ? keyOrObj : { [keyOrObj]: val };
           if (booking.type === 'Wertanpassung' || changes.type === 'Wertanpassung') changes.shares = undefined;
           const updatedBooking = { ...booking, ...changes };
-          
+
           let newBookings = selectedNode.bookings || [];
           let newBalances = selectedNode.balances || [];
-          
+
           if (isBal) {
               newBalances = newBalances.map(b => b.id === booking.id ? updatedBooking : b);
           } else {
               newBookings = newBookings.map(b => b.id === booking.id ? updatedBooking : b);
           }
 
-          setSelectedNode(prev => ({ 
+          setSelectedNode(prev => ({
               ...prev, selectedBooking: updatedBooking, bookings: newBookings, balances: newBalances
           }));
-          
+
           const updateRecursive = (nodes) => nodes.map(n => {
             if (n.id === selectedNode.id) return { ...n, bookings: newBookings, balances: newBalances };
             if (n.children) return { ...n, children: updateRecursive(n.children) };
@@ -331,6 +384,151 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           });
           updateTreeData({ banks: updateRecursive(data.banks) });
         };
+
+        // Synchronisiert ausgefüllte Schweizer Gebührenfelder (Courtage, Stempelsteuer, Sonstige, Quellensteuer) als eigene Gebühr-Buchungen auf diesem Asset
+        const handleSyncLinkedSwissFees = () => {
+          if (isBal || typeof RecurringBookingEngine.buildSwissFeeBookings !== 'function') return;
+          const courtageVal = Math.abs(Number(booking.courtage || 0));
+          const stampVal = Math.abs(Number(booking.stampDuty || 0));
+          const otherVal = Math.abs(Number(booking.otherFees || 0));
+          const whtVal = Math.abs(Number(booking.withholdingTax || 0));
+
+          const cleanedBookings = (selectedNode.bookings || []).filter(b => b.linkedBookingId !== booking.id);
+          const feeEntries = RecurringBookingEngine.buildSwissFeeBookings({
+            parentBookingId: booking.id,
+            date: booking.date || new Date().toISOString().split('T')[0],
+            courtage: ['Kauf', 'Verkauf'].includes(booking.type) ? courtageVal : 0,
+            stampDuty: ['Kauf', 'Verkauf'].includes(booking.type) ? stampVal : 0,
+            otherFees: otherVal,
+            withholdingTax: booking.type === 'Dividende' ? whtVal : 0,
+            bookingExchangeRate: booking.bookingExchangeRate || selectedNode.exchangeRate || 1,
+            baseComment: booking.comment || `${booking.type} ${selectedNode.name || ''}`.trim(),
+            baseCustomOrder: Number(booking.customOrder || 0),
+            jurisdiction: JurisdictionRegistry?.getActiveJurisdiction ? JurisdictionRegistry.getActiveJurisdiction(data?.settings) : null,
+            txType: booking.type
+          });
+
+          const totalFeesLegacy = Number((courtageVal + otherVal).toFixed(2));
+          const totalTaxesLegacy = Number((stampVal + whtVal).toFixed(2));
+          const updatedMain = {
+            ...booking,
+            fees: totalFeesLegacy > 0 ? totalFeesLegacy : undefined,
+            taxes: totalTaxesLegacy > 0 ? totalTaxesLegacy : undefined
+          };
+
+          const finalBookings = [
+            ...cleanedBookings.map(b => b.id === booking.id ? updatedMain : b),
+            ...feeEntries
+          ];
+
+          setSelectedNode(prev => ({ ...prev, selectedBooking: updatedMain, bookings: finalBookings }));
+          const updateRecursive = (nodes) => nodes.map(n => {
+            if (n.id === selectedNode.id) return { ...n, bookings: finalBookings };
+            if (n.children) return { ...n, children: updateRecursive(n.children) };
+            return n;
+          });
+          updateTreeData({ banks: updateRecursive(data.banks) });
+          if (typeof window !== 'undefined' && window.showToast) {
+            window.showToast(
+              feeEntries.length > 0
+                ? `${feeEntries.length} ${safeT('msgFeeBookingsSynced', 'Gebühren-/Steuerbuchung(en) auf dem Asset aktualisiert.')}`
+                : safeT('msgFeeBookingsRemoved', 'Verknüpfte Gebührenbuchungen entfernt (alle Felder = 0).'),
+              'success'
+            );
+          }
+        };
+
+        // Historischen Wechselkurs am Buchungsdatum live abrufen (streng offline-sicher)
+        const handleFetchBookingFx = async () => {
+          if (!isForeignCurrency) return;
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgOfflineNoFx', 'Offline – kein Live-Wechselkurs abrufbar.'), 'warning');
+            return;
+          }
+          const fromCur = selectedNode.currency;
+          const todayStrLocal = new Date().toISOString().split('T')[0];
+          const endpoint = (booking.date && booking.date <= todayStrLocal) ? booking.date : 'latest';
+          setIsFetchingBookingFx(true);
+          try {
+            let rate = null;
+            for (const baseUrl of ['https://api.frankfurter.dev/v1/', 'https://api.frankfurter.app/']) {
+              try {
+                const res = await fetch(`${baseUrl}${endpoint}?base=${encodeURIComponent(fromCur)}&symbols=${encodeURIComponent(baseCurrency)}`, { cache: 'no-store' });
+                if (res.ok) {
+                  const j = await res.json();
+                  if (j?.rates?.[baseCurrency]) { rate = j.rates[baseCurrency]; break; }
+                }
+              } catch (e) {}
+            }
+            if (rate) {
+              handleBookingPropChange('bookingExchangeRate', Number(rate));
+              if (typeof window !== 'undefined' && window.showToast) window.showToast(`FX-Kurs (${endpoint}): 1 ${fromCur} = ${rate} ${baseCurrency}`, 'success');
+            } else if (typeof window !== 'undefined' && window.showToast) {
+              window.showToast(safeT('msgNoRateForDate', 'Kein Kurs für dieses Datum gefunden.'), 'warning');
+            }
+          } finally {
+            setIsFetchingBookingFx(false);
+          }
+        };
+
+        // Buchung in ein anderes Konto / Asset verschieben (Nachkorrektur bei Fehlbuchung)
+        const handleMoveBookingToAsset = () => {
+          if (!moveTargetAssetId || moveTargetAssetId === selectedNode.id) return;
+          const linkedFees = isBal ? [] : (selectedNode.bookings || []).filter(b => b.linkedBookingId === booking.id);
+          const movedItems = [booking, ...linkedFees];
+
+          const updateRecursive = (nodes) => nodes.map(n => {
+            let copy = { ...n };
+            if (n.id === selectedNode.id) {
+              if (isBal) copy.balances = (copy.balances || []).filter(b => b.id !== booking.id);
+              else copy.bookings = (copy.bookings || []).filter(b => b.id !== booking.id && b.linkedBookingId !== booking.id);
+            }
+            if (n.id === moveTargetAssetId) {
+              if (isBal) copy.balances = [...(copy.balances || []), booking];
+              else copy.bookings = [...(copy.bookings || []), ...movedItems];
+            }
+            if (copy.children) copy.children = updateRecursive(copy.children);
+            return copy;
+          });
+
+          const nextBanks = updateRecursive(data.banks);
+          updateTreeData({ banks: nextBanks });
+          setSelectedNode(prev => ({
+            ...prev,
+            selectedBooking: null,
+            balances: isBal ? (prev.balances || []).filter(b => b.id !== booking.id) : prev.balances,
+            bookings: isBal ? prev.bookings : (prev.bookings || []).filter(b => b.id !== booking.id && b.linkedBookingId !== booking.id)
+          }));
+          setMoveTargetAssetId('');
+          if (typeof window !== 'undefined' && window.showToast) {
+            window.showToast(`${safeT('msgBookingMoved', 'Eintrag verschoben')}${linkedFees.length > 0 ? ` (+ ${linkedFees.length} ${safeT('labelLinkedFeesShort', 'verknüpfte Gebühren')})` : ''}.`, 'success');
+          }
+        };
+
+        // Buchung direkt aus dem PropertyEditor löschen
+        const handleDeleteCurrentBooking = () => {
+          if (isAutoVal) return;
+          const linkedCount = isBal ? 0 : (selectedNode.bookings || []).filter(b => b.linkedBookingId === booking.id).length;
+          const msg = linkedCount > 0
+            ? `${safeT('confirmDeleteBookingWithFees', 'Diesen Eintrag inklusive verknüpfter Gebührenbuchungen löschen?')} (${linkedCount})`
+            : safeT('confirmDeleteBookingSingle', 'Diesen Eintrag wirklich löschen?');
+          if (!window.confirm(msg)) return;
+
+          const nextBalances = isBal ? (selectedNode.balances || []).filter(b => b.id !== booking.id) : (selectedNode.balances || []);
+          const nextBookings = isBal ? (selectedNode.bookings || []) : (selectedNode.bookings || []).filter(b => b.id !== booking.id && b.linkedBookingId !== booking.id);
+
+          const updateRecursive = (nodes) => nodes.map(n => {
+            if (n.id === selectedNode.id) return { ...n, balances: nextBalances, bookings: nextBookings };
+            if (n.children) return { ...n, children: updateRecursive(n.children) };
+            return n;
+          });
+
+          updateTreeData({ banks: updateRecursive(data.banks) });
+          setSelectedNode(prev => ({ ...prev, selectedBooking: null, balances: nextBalances, bookings: nextBookings }));
+          if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgDeleted', 'Eintrag gelöscht.'), 'success');
+        };
+
+        const linkedFeeCount = isBal ? 0 : (selectedNode.bookings || []).filter(b => b.linkedBookingId === booking.id).length;
 
         return (
           <>
@@ -343,34 +541,39 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                 <span className="truncate">{safeT('btnBackToAssetProps', 'Zurück zu Asset-Eigenschaften')}</span>
               </button>
 
+              {isAutoVal && (
+                <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[10px] text-amber-800 dark:text-amber-300 font-medium">
+                  {safeT('infoAutoValuationEntry', 'System-Bewertungseintrag (wird automatisch aus Stückzahl × Kurs neu berechnet).')}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2">
                 <div>
                   <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('date', 'Datum')}</label>
-                  <input type="date" className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums" value={booking.date || ''} onChange={e => handleBookingPropChange('date', e.target.value)} />
+                  <input type="date" disabled={isAutoVal} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums" value={booking.date || ''} onChange={e => handleBookingPropChange('date', e.target.value)} />
                 </div>
 
                 {!isBal && (
                   <div>
-                    <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('type', 'Typ')}</label>
-                    <select className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs focus:ring-2 focus:ring-blue-500 outline-none transition-shadow text-xs" value={booking.type || ''} onChange={e => handleBookingPropChange('type', e.target.value)}>
-                      <option value="Auszahlung">{isCreditCard ? safeT('typeCardExpense', 'Kartenausgabe (Belastung)') : safeT('typeWithdrawal', 'Auszahlung')}</option>
+                    <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('type', 'Buchungstyp')}</label>
+                    <select disabled={isAutoVal} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs focus:ring-2 focus:ring-blue-500 outline-none transition-shadow text-xs font-semibold" value={booking.type || ''} onChange={e => handleBookingPropChange('type', e.target.value)}>
                       <option value="Einzahlung">{isCreditCard ? safeT('typeCardSettlement', 'Abrechnungsausgleich (Gutschrift)') : safeT('typeDeposit', 'Einzahlung')}</option>
+                      <option value="Auszahlung">{isCreditCard ? safeT('typeCardExpense', 'Kartenausgabe (Belastung)') : safeT('typeWithdrawal', 'Auszahlung')}</option>
                       <option value="Umbuchung">{safeT('typeTransfer', 'Umbuchung')}</option>
-                      {!isCreditCard && (
-                        <>
-                          <option value="Kauf">{safeT('typeBuy', 'Kauf')}</option>
-                          <option value="Verkauf">{safeT('typeSell', 'Verkauf')}</option>
-                          <option value="Dividende">{safeT('typeDividend', 'Dividende / Zins')}</option>
-                          <option value="Wertanpassung">{safeT('typeRevaluation', 'Wertanpassung')}</option>
-                          <option value="Split">{safeT('typeSplit', 'Aktiensplit')}</option>
-                          <option value="Abzahlung">{safeT('typeAmortization', 'Abzahlung')}</option>
-                        </>
-                      )}
+                      <option value="Gebühr">{safeT('typeFee', 'Gebühr / Spesen / Steuer')}</option>
+                      <option value="Zinszahlung">{safeT('typeInterest', 'Zinszahlung')}</option>
+                      <option value="Kauf">{safeT('typeBuy', 'Kauf')}</option>
+                      <option value="Verkauf">{safeT('typeSell', 'Verkauf')}</option>
+                      <option value="Dividende">{safeT('typeDividend', 'Dividende')}</option>
+                      <option value="Wertanpassung">{safeT('typeRevaluation', 'Wertanpassung')}</option>
+                      <option value="Split">{safeT('typeSplit', 'Aktiensplit')}</option>
+                      <option value="Abzahlung">{safeT('typeAmortization', 'Abzahlung')}</option>
+                      <option value="Schulderhöhung">{safeT('typeDebtInc', 'Schulderhöhung')}</option>
                     </select>
                   </div>
                 )}
               </div>
-              
+
               {booking.type === 'Split' ? (
                 <div className="p-2.5 bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800/60 rounded-xl space-y-2">
                   <div className="text-[10px] font-black uppercase tracking-wider text-violet-700 dark:text-violet-300 flex items-center gap-1.5">
@@ -421,11 +624,12 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                       <div className={`grid gap-2 ${isForeignCurrency ? 'grid-cols-2' : 'grid-cols-1'}`}>
                         <div>
                           <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">
-                            {safeT('amount', 'Betrag')} ({selectedNode.currency || baseCurrency})
+                            {['Kauf', 'Verkauf'].includes(booking.type) ? safeT('labelTradeValueShort', 'Kurswert') : safeT('amount', 'Betrag')} ({selectedNode.currency || baseCurrency})
                           </label>
                           <input
                             type="number"
                             step="any"
+                            disabled={isAutoVal}
                             className={`w-full p-1.5 px-2 border rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs font-mono text-xs tabular-nums ${isForeignCurrency && lastEditedCur === 'asset' ? 'border-blue-400 ring-1 ring-blue-400/40' : 'border-gray-300 dark:border-slate-600'}`}
                             value={booking.amount ?? ''}
                             onChange={e => {
@@ -442,6 +646,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                             <input
                               type="number"
                               step="any"
+                              disabled={isAutoVal}
                               className={`w-full p-1.5 px-2 border rounded-lg bg-blue-50/40 dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs font-mono text-xs tabular-nums ${lastEditedCur === 'base' ? 'border-blue-500 ring-1 ring-blue-500/40' : 'border-blue-200 dark:border-slate-600'}`}
                               value={booking.amount !== undefined && booking.amount !== '' ? Number(amtInBase.toFixed(2)) : ''}
                               onChange={e => {
@@ -461,37 +666,257 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                         <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">
                           {safeT('labelExchangeRateDate', 'FX-Kurs')} (1 {selectedNode.currency} = … {baseCurrency})
                         </label>
-                        <input
-                          type="number"
-                          step="0.0001"
-                          className="w-full p-1.5 px-2 border border-yellow-300/70 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs font-mono text-xs tabular-nums"
-                          value={booking.bookingExchangeRate ?? ''}
-                          onChange={e => {
-                            const newRate = Number(e.target.value);
-                            if (lastEditedCur === 'base' && newRate > 0 && !(isSecurities && booking.type === 'Wertanpassung')) {
-                              const preservedBase = Number(booking.amount || 0) * effRate;
-                              handleBookingPropChange({
-                                bookingExchangeRate: newRate,
-                                amount: Number((preservedBase / newRate).toFixed(2))
-                              });
-                            } else {
-                              handleBookingPropChange('bookingExchangeRate', newRate);
-                            }
-                          }}
-                        />
+                        <div className="relative">
+                          <input
+                            type="number"
+                            step="0.0001"
+                            disabled={isAutoVal}
+                            className="w-full p-1.5 pl-2 pr-7 border border-yellow-300/70 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs font-mono text-xs tabular-nums"
+                            value={booking.bookingExchangeRate ?? ''}
+                            onChange={e => {
+                              const newRate = Number(e.target.value);
+                              if (lastEditedCur === 'base' && newRate > 0 && !(isSecurities && booking.type === 'Wertanpassung')) {
+                                const preservedBase = Number(booking.amount || 0) * effRate;
+                                handleBookingPropChange({
+                                  bookingExchangeRate: newRate,
+                                  amount: Number((preservedBase / newRate).toFixed(2))
+                                });
+                              } else {
+                                handleBookingPropChange('bookingExchangeRate', newRate);
+                              }
+                            }}
+                          />
+                          {!isAutoVal && (
+                            <button
+                              type="button"
+                              onClick={handleFetchBookingFx}
+                              disabled={isFetchingBookingFx}
+                              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-blue-500 hover:text-blue-700 p-0.5 cursor-pointer"
+                              title={safeT('titleFetchHistoricalFx', 'Historischen Wechselkurs per Buchungsdatum abrufen')}
+                            >
+                              <Icon name="RefreshCw" size={12} className={isFetchingBookingFx ? 'animate-spin text-gray-400' : ''} />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
                 );
               })()}
 
-              {!isBal && ['Dividende', 'Umbuchung'].includes(booking.type) && (
+              {/* WERTSCHRIFTEN-DETAILS: STÜCKE, KURS & SCHWEIZER GEBÜHREN-NACHKORREKTUR */}
+              {!isBal && !isAutoVal && (isSecurities || ['Kauf', 'Verkauf', 'Dividende'].includes(booking.type)) && booking.type !== 'Split' && (() => {
+                const effRate = parseFloat(String(booking.bookingExchangeRate || selectedNode.exchangeRate || 1).replace(',', '.')) || 1;
+                const priceInBase = booking.price ? Number((Number(booking.price) * effRate).toFixed(4)) : '';
+                const showSwissCosts = ['Kauf', 'Verkauf', 'Dividende'].includes(booking.type);
+                const curLbl = selectedNode.currency || baseCurrency;
+
+                return (
+                  <div className="space-y-2.5">
+                    {(isSecurities || ['Kauf', 'Verkauf', 'Wertanpassung'].includes(booking.type)) && (
+                      <div className={`space-y-2 ${booking.type === 'Wertanpassung' ? 'bg-emerald-50/50 dark:bg-emerald-900/20 p-2.5 border border-emerald-200 dark:border-emerald-700/50 rounded-lg' : 'bg-yellow-50/50 dark:bg-slate-800/40 p-2.5 rounded-lg border border-gray-200 dark:border-slate-700'}`}>
+                        {['Kauf', 'Verkauf'].includes(booking.type) && (
+                          <div className="flex items-end gap-1.5">
+                            <div className="flex-1">
+                              <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('labelShares', 'Stücke')}</label>
+                              <input
+                                type="number"
+                                step="any"
+                                className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono tabular-nums"
+                                value={booking.shares ?? ''}
+                                onChange={e => {
+                                  const sh = e.target.value === '' ? undefined : Number(e.target.value);
+                                  const pr = Number(booking.price || 0);
+                                  handleBookingPropChange({
+                                    shares: sh,
+                                    amount: sh && pr ? Number((sh * pr).toFixed(2)) : booking.amount
+                                  });
+                                }}
+                              />
+                            </div>
+                            {Number(booking.shares) > 0 && Number(booking.price) > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => handleBookingPropChange('amount', Number((Number(booking.shares) * Number(booking.price)).toFixed(2)))}
+                                className="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-slate-700 text-amber-900 dark:text-amber-300 text-[10px] font-bold cursor-pointer shrink-0"
+                                title={safeT('titleRecalcSharesPrice', 'Kurswert neu aus Stücke × Kurs berechnen')}
+                              >
+                                {safeT('btnRecalcSharesPrice', '= Stk×Kurs')}
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <div className={`grid gap-2 ${isForeignCurrency ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                          <div>
+                            <label className={`block text-[10px] font-bold mb-1 uppercase leading-tight truncate ${booking.type === 'Wertanpassung' ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400'}`}>
+                              {booking.type === 'Wertanpassung' ? `${safeT('labelNewMarketPrice', 'Kurs')} (${curLbl})` : `${safeT('labelMarketPrice', 'Kurs')} (${curLbl})`}
+                            </label>
+                            <input
+                              type="number"
+                              step="any"
+                              className={`w-full p-1.5 px-2 border rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono tabular-nums ${booking.type === 'Wertanpassung' ? 'border-emerald-300 dark:border-emerald-600' : 'border-gray-300 dark:border-slate-600'}`}
+                              value={booking.price ?? ''}
+                              onChange={e => {
+                                setLastEditedCur('asset');
+                                const pr = e.target.value;
+                                const sh = Number(booking.shares || 0);
+                                handleBookingPropChange({
+                                  price: pr === '' ? undefined : Number(pr),
+                                  amount: ['Kauf', 'Verkauf'].includes(booking.type) && sh && pr ? Number((sh * Number(pr)).toFixed(2)) : (booking.type === 'Wertanpassung' ? 0 : booking.amount)
+                                });
+                              }}
+                            />
+                          </div>
+
+                          {isForeignCurrency && (
+                            <div>
+                              <label className="block text-[10px] font-bold mb-1 uppercase leading-tight truncate text-blue-600 dark:text-blue-400">
+                                ⇄ {safeT('labelMarketPrice', 'Kurs')} ({baseCurrency})
+                              </label>
+                              <input
+                                type="number"
+                                step="any"
+                                className="w-full p-1.5 px-2 border border-blue-200 dark:border-slate-600 rounded-lg bg-blue-50/40 dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono tabular-nums"
+                                value={priceInBase}
+                                onChange={e => {
+                                  setLastEditedCur('base');
+                                  const prBase = e.target.value;
+                                  if (prBase === '') { handleBookingPropChange({ price: undefined }); return; }
+                                  const prAsset = effRate > 0 ? Number((Number(prBase) / effRate).toFixed(4)) : Number(prBase);
+                                  const sh = Number(booking.shares || 0);
+                                  handleBookingPropChange({
+                                    price: prAsset,
+                                    amount: ['Kauf', 'Verkauf'].includes(booking.type) && sh ? Number((sh * prAsset).toFixed(2)) : (booking.type === 'Wertanpassung' ? 0 : booking.amount)
+                                  });
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {booking.type === 'Wertanpassung' && (
+                          <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium leading-tight">
+                            {safeT('infoCalcByInventory', 'Berechnung erfolgt über Bestand')} ({actualShares} {safeT('labelPcs', 'Stk.')}) • {safeT('labelUntilNow', 'Bisher:')} {actualPrice}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Landesspezifische Kostenfelder zur Nachkorrektur + Sync als Gebühr-Buchungen (RC10) */}
+                    {showSwissCosts && (() => {
+                      const uiLang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+                      const pack = JurisdictionRegistry?.getActiveJurisdiction ? JurisdictionRegistry.getActiveJurisdiction(data?.settings) : null;
+                      const countryCode = pack?.code || data?.settings?.homeCountry || 'CH';
+                      const countryFlag = pack?.flag || '';
+                      const baseCostTitle = countryCode === 'CH'
+                        ? safeT('labelChCostsShort', 'CH-Kosten')
+                        : `${countryFlag ? countryFlag + ' ' : ''}${countryCode} · ${safeT('labelFees', 'Gebühren')}`;
+                      const dynFields = JurisdictionRegistry?.getTradeCostFields
+                        ? JurisdictionRegistry.getTradeCostFields(pack, booking.type, uiLang)
+                        : (['Kauf', 'Verkauf'].includes(booking.type)
+                            ? [
+                                { key: 'courtage', labelText: safeT('feeLabelCourtage', 'Courtage') },
+                                { key: 'stampDuty', labelText: safeT('feeLabelStampDutyShort', 'Stempelst.') },
+                                { key: 'otherFees', labelText: safeT('feeLabelOtherShort', 'Sonst. Geb.') }
+                              ]
+                            : [
+                                { key: 'withholdingTax', labelText: safeT('feeLabelWhtShort', 'Quellen-/VSt.') },
+                                { key: 'otherFees', labelText: safeT('feeLabelOtherShort', 'Sonst. Geb.') }
+                              ]);
+                      const colCls = dynFields.length >= 3 ? 'grid-cols-3' : (dynFields.length === 2 ? 'grid-cols-2' : 'grid-cols-1');
+                      return (
+                      <div className="p-2.5 bg-amber-50/60 dark:bg-slate-800/50 border border-amber-200 dark:border-amber-800/50 rounded-xl space-y-2">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                            {baseCostTitle} ({curLbl})
+                          </span>
+                          {linkedFeeCount > 0 && (
+                            <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300">
+                              {linkedFeeCount} {safeT('labelBookedShort', 'verbucht')}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className={`grid ${colCls} gap-1.5`}>
+                              {dynFields.map(f => {
+                                const legacyFallback = f.key === 'courtage' ? booking.fees : ((f.key === 'stampDuty' || f.key === 'withholdingTax') ? booking.taxes : undefined);
+                                return (
+                                  <div key={f.key}>
+                                    <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5 truncate" title={f.labelText}>{f.labelText}</label>
+                                    <input
+                                      type="number"
+                                      step="any"
+                                      min="0"
+                                      placeholder="0.00"
+                                      className="w-full p-1 px-1.5 border border-amber-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 font-mono text-[11px] tabular-nums"
+                                      value={booking[f.key] ?? legacyFallback ?? ''}
+                                      onChange={e => handleBookingPropChange(f.key, e.target.value === '' ? undefined : Number(e.target.value))}
+                                    />
+                                  </div>
+                                );
+                              })}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleSyncLinkedSwissFees}
+                          className="w-full py-1.5 px-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                          title={safeT('titleSyncFeeBookings', 'Erzeugt oder aktualisiert separate Gebühr-Buchungen auf diesem Asset anhand der obigen Felder')}
+                        >
+                          <Icon name="RefreshCw" size={11} />
+                          {safeT('btnSyncFeeBookings', 'Als Gebühr-Buchung(en) auf Asset abgleichen')}
+                        </button>
+                      </div>
+                      );
+                    })()}
+                  </div>
+                );
+              })()}
+
+              {/* KATEGORIE (INKL. FREITEXT-MÖGLICHKEIT) & KOMMENTAR (AUCH FÜR SALDEN!) */}
+              {!isBal && (
+                <div>
+                  <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('category', 'Kategorie')}</label>
+                  <input
+                    type="text"
+                    list={`prop-cats-${booking.type || 'all'}`}
+                    disabled={isAutoVal}
+                    placeholder={safeT('optOptional', '-- Kategorie wählen oder tippen --')}
+                    className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs"
+                    value={booking.subCategory || ''}
+                    onChange={e => handleBookingPropChange('subCategory', e.target.value)}
+                  />
+                  <datalist id={`prop-cats-${booking.type || 'all'}`}>
+                    {availableSubCategories.map(c => <option key={c} value={c} />)}
+                  </datalist>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('labelSetNewComment', 'Kommentar / Tags')}</label>
+                <input
+                  type="text"
+                  disabled={isAutoVal}
+                  placeholder={safeT('placeholderTaxExample', `#Steuererklärung${new Date().getFullYear()}`)}
+                  className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs"
+                  value={booking.comment || ''}
+                  onChange={e => handleBookingPropChange('comment', e.target.value)}
+                />
+              </div>
+
+              {/* GEGENBUCHUNG AUSFÜHREN (DIVIDENDE, UMBUCHUNG, KAUF, VERKAUF, KREDITKARTEN-AUSGLEICH) */}
+              {!isBal && !isAutoVal && (['Dividende', 'Umbuchung', 'Kauf', 'Verkauf'].includes(booking.type) || (isCreditCard && booking.type === 'Einzahlung')) && (
                   <div className="p-2.5 bg-blue-50/60 dark:bg-slate-800/40 border border-blue-200 dark:border-slate-700 rounded-lg shadow-xs">
-                      <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('labelTransferTargetAccount', 'Zielkonto für Gegenbuchung')}</label>
+                      <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">
+                        {isCreditCard && booking.type === 'Einzahlung'
+                          ? safeT('labelDebitCounterpart', 'Belastungskonto (Gegenbuchung)')
+                          : safeT('labelTransferTargetAccount', 'Ziel-/Verrechnungskonto (Gegenbuchung)')}
+                      </label>
                       <select className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs" value={transferTargetId} onChange={e => setTransferTargetId(e.target.value)}>
-                          <option value="">{safeT('optTargetAccount', '-- Optional: Zielkonto wählen --')}</option>
+                          <option value="">{safeT('optTargetAccount', '-- Optional: Konto wählen --')}</option>
                           {data.banks.map(bank => {
-                              const eligibleAssets = getAllAssets([bank]).filter(a => a.id !== selectedNode?.id && ['cash', 'credit_card', 'pension_cash', 'pension_3a_cash', 'stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(a.assetClass));                
+                              const eligibleAssets = getAllAssets([bank]).filter(a => a.id !== selectedNode?.id && !a.isArchived && ['cash', 'credit_card', 'pension_cash', 'pension_3a_cash', 'stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(a.assetClass));
                               if (eligibleAssets.length === 0) return null;
                               return (
                                   <optgroup key={bank.id} label={bank.name}>
@@ -500,20 +925,24 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                               );
                           })}
                       </select>
-                      
+
                       {transferTargetId && (
-                           <button 
+                           <button
+                             type="button"
                              onClick={() => {
                                  const bookingRate = booking.bookingExchangeRate ? parseFloat(String(booking.bookingExchangeRate).replace(',', '.')) : 0;
                                  const nodeRate = selectedNode.exchangeRate ? parseFloat(String(selectedNode.exchangeRate).replace(',', '.')) : 1;
                                  const sourceRate = isForeignCurrency ? (bookingRate || nodeRate || 1) : 1;
-                                 const amountInBaseCurrency = (Number(booking.amount) || 0) * sourceRate;
-                                 
+                                 const extraCosts = Number(booking.courtage || 0) + Number(booking.stampDuty || 0) + Number(booking.otherFees || 0);
+                                 let baseFlowAmt = Math.abs(Number(booking.amount) || 0);
+                                 if (booking.type === 'Kauf') baseFlowAmt += extraCosts;
+                                 else if (booking.type === 'Verkauf') baseFlowAmt = Math.max(0, baseFlowAmt - extraCosts);
+                                 else if (booking.type === 'Dividende') baseFlowAmt = Math.max(0, baseFlowAmt - Number(booking.withholdingTax || 0) - Number(booking.otherFees || 0));
+                                 const amountInBaseCurrency = baseFlowAmt * sourceRate;
+                                 const isCcSettle = isCreditCard && booking.type === 'Einzahlung';
+
                                  const updateRecursive = (nodes) => nodes.map(n => {
                                      let copy = { ...n };
-                                     if (n.id === selectedNode.id) {
-                                         copy.bookings = (copy.bookings || []).map(b => b.id === booking.id ? { ...b, subCategory: booking.type === 'Dividende' ? 'Dividende' : 'Umbuchung Ausgang' } : b);
-                                     }
                                      if (n.id === transferTargetId) {
                                          if (!copy.bookings) copy.bookings = [];
                                          const isTargetSecurity = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(copy.assetClass);
@@ -521,22 +950,32 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                                          let targetRate = copy.exchangeRate ? parseFloat(String(copy.exchangeRate).replace(',', '.')) : 1;
                                          if (!isTargetForeign) targetRate = 1;
                                          const finalTargetAmount = targetRate !== 0 ? (amountInBaseCurrency / targetRate) : amountInBaseCurrency;
-            
+
+                                         let tType = isTargetSecurity ? 'Kauf' : 'Einzahlung';
+                                         let tSub = booking.type === 'Dividende' ? safeT('divIn', 'Dividenden Eingang') : safeT('transferIn', 'Umbuchung Eingang');
+                                         if (isCcSettle || booking.type === 'Kauf') {
+                                             tType = 'Auszahlung';
+                                             tSub = isCcSettle ? `Kartenabrechnung ${selectedNode.name}` : `Wertschriftenkauf ${selectedNode.name}`;
+                                         } else if (booking.type === 'Verkauf') {
+                                             tType = 'Einzahlung';
+                                             tSub = `Wertschriftenverkauf ${selectedNode.name}`;
+                                         }
+
                                          copy.bookings.push({
-                                             id: generateId(), date: booking.date, type: isTargetSecurity ? 'Kauf' : 'Einzahlung',
-                                             subCategory: booking.type === 'Dividende' ? safeT('divIn', 'Dividenden Eingang') : safeT('transferIn', 'Umbuchung Eingang'),
-                                             amount: Number(finalTargetAmount.toFixed(2)), bookingExchangeRate: isTargetForeign ? targetRate : 1
+                                             id: generateId(), date: booking.date, type: tType, subCategory: tSub,
+                                             comment: booking.comment || '', amount: Number(finalTargetAmount.toFixed(2)),
+                                             bookingExchangeRate: isTargetForeign ? targetRate : 1, linkedBookingId: booking.id,
+                                             _timestamp: Date.now()
                                          });
                                      }
                                      if (n.children) copy.children = updateRecursive(n.children);
                                      return copy;
                                  });
-            
+
                                  updateTreeData({ banks: updateRecursive(data.banks) });
-                                 setSelectedNode({ ...selectedNode, selectedBooking: null });
                                  setTransferTargetId('');
-                                 if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgTransferGenerated', "Gegenbuchung erfolgreich generiert"), "success");
-                             }} 
+                                 if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgTransferGenerated', 'Gegenbuchung erfolgreich generiert'), 'success');
+                             }}
                              className="w-full mt-2 flex items-center justify-center gap-1.5 bg-slate-900 dark:bg-blue-600 text-white p-1.5 rounded-lg font-bold hover:bg-slate-800 dark:hover:bg-blue-700 transition-colors shadow-xs text-xs cursor-pointer"
                            >
                                <Icon name="Send" size={12}/> {safeT('btnExecuteTransfer', 'Gegenbuchung ausführen')}
@@ -545,86 +984,65 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                   </div>
               )}
 
-              {!isBal && isSecurities && booking.type !== 'Split' && (() => {
-                const effRate = parseFloat(String(booking.bookingExchangeRate || selectedNode.exchangeRate || 1).replace(',', '.')) || 1;
-                const priceInBase = booking.price ? Number((Number(booking.price) * effRate).toFixed(4)) : '';
-                return (
-                  <div className={`space-y-2 ${booking.type === 'Wertanpassung' ? 'bg-emerald-50/50 dark:bg-emerald-900/20 p-2.5 border border-emerald-200 dark:border-emerald-700/50 rounded-lg' : 'bg-yellow-50/50 dark:bg-slate-800/40 p-2.5 rounded-lg border border-gray-200 dark:border-slate-800'}`}>
-                    {['Kauf', 'Verkauf'].includes(booking.type) && (
-                      <div>
-                        <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('labelShares', 'Stücke')}</label>
-                        <input type="number" step="any" className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums" value={booking.shares || ''} onChange={e => { const sh = Number(e.target.value); const pr = booking.price || 0; handleBookingPropChange({ shares: sh, amount: sh && pr ? Number((sh * pr).toFixed(2)) : booking.amount }); }} />
-                      </div>
-                    )}
-
-                    <div className={`grid gap-2 ${isForeignCurrency ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                      <div>
-                        <label className={`block text-[10px] font-bold mb-1 uppercase leading-tight truncate ${booking.type === 'Wertanpassung' ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400'}`}>
-                            {booking.type === 'Wertanpassung' ? `${safeT('labelNewMarketPrice', 'Kurs')} (${selectedNode.currency})` : `${safeT('labelMarketPrice', 'Kurs')} (${selectedNode.currency})`}
-                        </label>
-                        <input type="number" step="any" className={`w-full p-1.5 px-2 border rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums ${booking.type === 'Wertanpassung' ? 'border-emerald-300 dark:border-emerald-600 focus:ring-emerald-500' : 'border-gray-300 dark:border-slate-600'}`} value={booking.price ?? ''} onChange={e => { setLastEditedCur('asset'); const pr = e.target.value; const sh = booking.shares || 0; handleBookingPropChange({ price: pr === '' ? undefined : Number(pr), amount: ['Kauf', 'Verkauf'].includes(booking.type) && sh && pr ? Number((sh * pr).toFixed(2)) : (booking.type === 'Wertanpassung' ? 0 : booking.amount) }); }} />
-                      </div>
-
-                      {isForeignCurrency && (
-                        <div>
-                          <label className="block text-[10px] font-bold mb-1 uppercase leading-tight truncate text-blue-600 dark:text-blue-400">
-                              ⇄ {safeT('labelMarketPrice', 'Kurs')} ({baseCurrency})
-                          </label>
-                          <input
-                            type="number"
-                            step="any"
-                            className="w-full p-1.5 px-2 border border-blue-200 dark:border-slate-600 rounded-lg bg-blue-50/40 dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums"
-                            value={priceInBase}
-                            onChange={e => {
-                              setLastEditedCur('base');
-                              const prBase = e.target.value;
-                              if (prBase === '') {
-                                handleBookingPropChange({ price: undefined });
-                                return;
-                              }
-                              const prAsset = effRate > 0 ? Number((Number(prBase) / effRate).toFixed(4)) : Number(prBase);
-                              const sh = booking.shares || 0;
-                              handleBookingPropChange({
-                                price: prAsset,
-                                amount: ['Kauf', 'Verkauf'].includes(booking.type) && sh ? Number((sh * prAsset).toFixed(2)) : (booking.type === 'Wertanpassung' ? 0 : booking.amount)
-                              });
-                            }}
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    {booking.type === 'Wertanpassung' && (
-                      <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium leading-tight">
-                          {safeT('infoCalcByInventory', 'Berechnung erfolgt über Bestand')} ({actualShares} {safeT('labelPcs', 'Stk.')}) • {safeT('labelUntilNow', 'Bisher:')} {actualPrice}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {!isBal && (
-                <>
-                  {availableSubCategories.length > 0 ? (
-                    <div>
-                      <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('category', 'Kategorie')}</label>
-                      <select className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs" value={booking.subCategory || ''} onChange={e => handleBookingPropChange('subCategory', e.target.value)}>
-                        <option value="">{safeT('optOptional', '-- Keine --')}</option>
-                        {availableSubCategories.map(c => <option key={c} value={c}>{safeT(c, c)}</option>)}
-                      </select>
-                    </div>
-                  ) : (
-                    <div>
-                      <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('category', 'Kategorie')}</label>
-                      <input type="text" className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs" value={booking.subCategory || ''} onChange={e => handleBookingPropChange('subCategory', e.target.value)} />
+              {/* ERWEITERTE NACHKORREKTUREN: REIHENFOLGE, IN ANDERES KONTO VERSCHIEBEN & LÖSCHEN */}
+              {!isAutoVal && (
+                <div className="pt-2 border-t border-gray-200 dark:border-slate-700 space-y-2">
+                  {!isBal && (
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[10px] font-bold uppercase text-gray-500 truncate" title={safeT('titleDailySortOrder', 'Reihenfolge bei mehreren Buchungen am gleichen Tag')}>
+                        {safeT('labelDailySortOrder', 'Tagessortierung (Order)')}
+                      </label>
+                      <input
+                        type="number"
+                        step="1"
+                        className="w-20 p-1 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 font-mono text-xs text-center tabular-nums"
+                        value={booking.customOrder ?? 0}
+                        onChange={e => handleBookingPropChange('customOrder', Number(e.target.value) || 0)}
+                      />
                     </div>
                   )}
 
-                  <div>
-                    <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('labelSetNewComment', 'Kommentar / Tags')}</label>
-                    <input type="text" placeholder={safeT('placeholderTaxExample', `#Steuererklärung${new Date().getFullYear()}`)} className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs" value={booking.comment || ''} onChange={e => handleBookingPropChange('comment', e.target.value)} />
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold uppercase text-gray-500 truncate">
+                      {safeT('labelMoveBookingToAsset', 'In anderes Konto / Asset verschieben')}
+                    </label>
+                    <div className="flex gap-1.5">
+                      <select
+                        className="flex-1 min-w-0 p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-[11px]"
+                        value={moveTargetAssetId}
+                        onChange={e => setMoveTargetAssetId(e.target.value)}
+                      >
+                        <option value="">{safeT('optSelectTargetAsset', '-- Ziel-Asset wählen --')}</option>
+                        {(data.banks || []).map(bank => {
+                          const list = getAllAssets([bank]).filter(a => a.id !== selectedNode.id && !a.isArchived);
+                          if (list.length === 0) return null;
+                          return (
+                            <optgroup key={bank.id} label={bank.name}>
+                              {list.map(a => <option key={a.id} value={a.id}>{a.name} ({a.currency || baseCurrency})</option>)}
+                            </optgroup>
+                          );
+                        })}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!moveTargetAssetId}
+                        onClick={handleMoveBookingToAsset}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white text-[10px] font-bold cursor-pointer shrink-0"
+                      >
+                        {safeT('btnMoveBooking', 'Verschieben')}
+                      </button>
+                    </div>
                   </div>
-                </>
+
+                  <button
+                    type="button"
+                    onClick={handleDeleteCurrentBooking}
+                    className="w-full py-1.5 px-2.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Icon name="Trash" size={13} />
+                    {isBal ? safeT('btnDeleteBalance', 'Stichtags-Saldo löschen') : safeT('btnDeleteBooking', 'Buchung löschen')}
+                  </button>
+                </div>
               )}
           </>
         );
@@ -643,76 +1061,6 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           });
           updateTreeData({ banks: updateRecursive(data.banks) });
           setSelectedNode(prev => ({ ...prev, ...changes }));
-        };
-
-        const tp = selectedNode.tradingProfile || {
-          instituteType: 'bank',
-          tradingAllowed: true,
-          feeCurrency: baseCurrency,
-          minFee: 45,
-          feePercent: 0.40,
-          maxFee: 250,
-          stampDutyCH: true,
-          fxSpreadPercent: 1.25,
-          minOrderVolume: 4500,
-          notes: ''
-        };
-
-        const updateTp = (patch) => {
-          const next = { ...tp, ...patch };
-          if (patch.instituteType === 'pension_readonly') next.tradingAllowed = false;
-          handleBankPropChange('tradingProfile', next);
-        };
-
-        const applyPreset = (presetKind) => {
-          if (presetKind === 'ch_bank') {
-            handleBankPropChange('tradingProfile', {
-              instituteType: 'bank',
-              tradingAllowed: true,
-              feeCurrency: baseCurrency,
-              minFee: 45,
-              feePercent: 0.40,
-              maxFee: 250,
-              stampDutyCH: true,
-              fxSpreadPercent: 1.25,
-              minOrderVolume: 4500,
-              notes: 'CH Hausbank (hohe Mindestcourtage)'
-            });
-          } else if (presetKind === 'broker') {
-            handleBankPropChange('tradingProfile', {
-              instituteType: 'broker',
-              tradingAllowed: true,
-              feeCurrency: baseCurrency,
-              minFee: 2,
-              feePercent: 0.10,
-              maxFee: 10,
-              stampDutyCH: false,
-              fxSpreadPercent: 0.25,
-              minOrderVolume: 500,
-              notes: 'Online-Broker (günstige Courtage)'
-            });
-          } else {
-            handleBankPropChange('tradingProfile', {
-              instituteType: 'pension_readonly',
-              tradingAllowed: false,
-              feeCurrency: baseCurrency,
-              minFee: 0,
-              feePercent: 0,
-              maxFee: 0,
-              stampDutyCH: false,
-              fxSpreadPercent: 0,
-              minOrderVolume: 0,
-              notes: 'Vorsorge / Gebunden (kein aktives Trading)'
-            });
-          }
-        };
-
-        const calcSampleFee = (vol) => {
-          if (!tp.tradingAllowed || tp.instituteType === 'pension_readonly') return 0;
-          let brk = Math.max(Number(tp.minFee || 0), vol * (Number(tp.feePercent || 0) / 100));
-          if (Number(tp.maxFee || 0) > 0) brk = Math.min(Number(tp.maxFee), brk);
-          const stamp = tp.stampDutyCH ? vol * 0.0015 : 0;
-          return Number((brk + stamp).toFixed(2));
         };
 
         return (
@@ -741,138 +1089,13 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
 
             {renderLogoManagerCard(selectedNode, handleBankPropChange)}
 
-            {/* TRADING AGENT GEBÜHREN- & HANDELSPROFIL */}
-            <div className="bg-emerald-50/60 dark:bg-slate-800/60 border border-emerald-200 dark:border-slate-700 p-2.5 rounded-xl space-y-2.5 relative overflow-hidden shadow-xs">
-              <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500"></div>
-              <div className="flex items-center justify-between gap-1">
-                <h4 className="font-bold text-[10px] text-emerald-900 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <Icon name="TrendingUp" size={12} /> {safeT('propTradingProfileTitle', 'Trading Agent: Gebührenprofil')}
-                </h4>
-                {!isAgentEnabled && (
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-gray-400">
-                    Inaktiv
-                  </span>
-                )}
-              </div>
-
-              {!isAgentEnabled && (
-                <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
-                  {safeT('propTradingAgentDisabledHint', 'Tipp: Aktiviere den Trading Agent unter Einstellungen → KI-Assistent. Du kannst das Gebührenprofil bereits jetzt vorab pflegen.')}
-                </p>
-              )}
-
-              {/* Schnell-Presets */}
-              <div className="grid grid-cols-3 gap-1">
-                <button
-                  type="button"
-                  onClick={() => applyPreset('ch_bank')}
-                  className="py-1 px-1.5 rounded-md text-[9px] font-bold bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-pointer truncate"
-                  title="Typische CH-Hausbank: Min. 45 CHF, 0.40%, Stempelsteuer, 1.25% FX"
-                >
-                  CH Bank (45+)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('broker')}
-                  className="py-1 px-1.5 rounded-md text-[9px] font-bold bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 cursor-pointer truncate"
-                  title="Online-Broker: Min. 2 CHF, 0.10%, Max. 10 CHF, 0.25% FX"
-                >
-                  Broker (1–10)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('readonly')}
-                  className="py-1 px-1.5 rounded-md text-[9px] font-bold bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 cursor-pointer truncate"
-                  title="Vorsorge / 3a / Read-Only: Kein Handel durch Agent"
-                >
-                  Read-Only
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-0.5">
-                  {safeT('propInstituteType', 'Institutstyp')}
-                </label>
-                <select
-                  value={tp.instituteType || 'bank'}
-                  onChange={e => updateTp({ instituteType: e.target.value, tradingAllowed: e.target.value !== 'pension_readonly' })}
-                  className="w-full p-1.5 border border-emerald-200 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-semibold"
-                >
-                  <option value="bank">Hausbank (höhere Courtage)</option>
-                  <option value="broker">Online- / Neo-Broker (tiefe Courtage)</option>
-                  <option value="pension_readonly">Vorsorge / Gebunden (Read-Only)</option>
-                </select>
-              </div>
-
-              <label className="flex items-center gap-2 p-1.5 px-2 bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-slate-700 rounded-lg cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(tp.tradingAllowed && tp.instituteType !== 'pension_readonly')}
-                  disabled={tp.instituteType === 'pension_readonly'}
-                  onChange={e => updateTp({ tradingAllowed: e.target.checked })}
-                  className="w-3.5 h-3.5 accent-emerald-600 rounded"
-                />
-                <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-                  {safeT('propTradingAllowed', 'Handelsideen für dieses Institut erlauben')}
-                </span>
-              </label>
-
-              {tp.tradingAllowed && tp.instituteType !== 'pension_readonly' && (
-                <>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">Min. Courtage ({tp.feeCurrency || baseCurrency})</label>
-                      <input type="number" step="0.5" min="0" value={tp.minFee ?? ''} onChange={e => updateTp({ minFee: Number(e.target.value) })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" />
-                    </div>
-                    <div>
-                      <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">Courtage (%)</label>
-                      <input type="number" step="0.05" min="0" value={tp.feePercent ?? ''} onChange={e => updateTp({ feePercent: Number(e.target.value) })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" />
-                    </div>
-                    <div>
-                      <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">Max. Courtage (0=∞)</label>
-                      <input type="number" step="1" min="0" value={tp.maxFee ?? ''} onChange={e => updateTp({ maxFee: Number(e.target.value) })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" />
-                    </div>
-                    <div>
-                      <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">FX-Wechselgebühr (%)</label>
-                      <input type="number" step="0.05" min="0" value={tp.fxSpreadPercent ?? ''} onChange={e => updateTp({ fxSpreadPercent: Number(e.target.value) })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 items-end">
-                    <div>
-                      <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">Min. Ordervolumen</label>
-                      <input type="number" step="100" min="0" value={tp.minOrderVolume ?? ''} onChange={e => updateTp({ minOrderVolume: Number(e.target.value) })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" />
-                    </div>
-                    <label className="flex items-center gap-1.5 p-1.5 px-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 rounded-md cursor-pointer h-[30px]">
-                      <input type="checkbox" checked={Boolean(tp.stampDutyCH)} onChange={e => updateTp({ stampDutyCH: e.target.checked })} className="w-3.5 h-3.5 accent-emerald-600 rounded" />
-                      <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 truncate">CH Stempelsteuer</span>
-                    </label>
-                  </div>
-
-                  <div>
-                    <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">Notiz für Trading Agent</label>
-                    <input type="text" placeholder="z.B. Nur ETF-Sparpläne oder grössere Orders" value={tp.notes || ''} onChange={e => updateTp({ notes: e.target.value })} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 text-xs" />
-                  </div>
-
-                  {/* Live-Beispielrechnung */}
-                  <div className="p-2 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-emerald-200/70 dark:border-slate-700 text-[10px] font-mono space-y-0.5">
-                    <div className="font-sans font-bold text-gray-500 uppercase text-[9px] mb-1">Beispielkosten (Auslandstitel, ohne FX)</div>
-                    {[1000, 5000, 10000].map(v => {
-                      const f = calcSampleFee(v);
-                      const pct = ((f / v) * 100).toFixed(2);
-                      return (
-                        <div key={v} className="flex justify-between">
-                          <span className="text-gray-500">{v.toLocaleString('de-CH')} {baseCurrency}:</span>
-                          <span className={`font-bold ${Number(pct) > 1.25 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                            {f.toFixed(2)} ({pct}%)
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
+            <BankTradingProfileCard
+              selectedNode={selectedNode}
+              data={data}
+              baseCurrency={baseCurrency}
+              handleBankPropChange={handleBankPropChange}
+              safeT={safeT}
+            />
           </>
         );
       }
@@ -931,24 +1154,28 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
               return;
           }
 
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgOfflineNoFx', 'Offline – kein Live-Wechselkurs abrufbar.'), 'warning');
+              return;
+          }
           try {
               if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgFetchingRate', `Kurs ${fromCurrency} zu ${baseCurrency} wird abgerufen...`), "info");
 
               let liveRate = null;
               try {
-                  const res = await fetch(`https://api.frankfurter.dev/v1/latest?base=${fromCurrency}&symbols=${baseCurrency}`);
+                  const res = await fetch(`https://api.frankfurter.dev/v1/latest?base=${fromCurrency}&symbols=${baseCurrency}`, { cache: 'no-store' });
                   if (res.ok) {
                       const json = await res.json();
-                      liveRate = json.rates[baseCurrency];
+                      liveRate = json.rates?.[baseCurrency];
                   }
               } catch(e) { console.warn("Frankfurter V2 fetch failed", e); }
 
               if (!liveRate) {
                   try {
-                      const res2 = await fetch(`https://api.frankfurter.app/latest?base=${fromCurrency}&symbols=${baseCurrency}`);
+                      const res2 = await fetch(`https://api.frankfurter.app/latest?base=${fromCurrency}&symbols=${baseCurrency}`, { cache: 'no-store' });
                       if (res2.ok) {
                           const json2 = await res2.json();
-                          liveRate = json2.rates[baseCurrency];
+                          liveRate = json2.rates?.[baseCurrency];
                       }
                   } catch(e) { console.warn("Frankfurter V1 fetch failed", e); }
               }
@@ -1027,12 +1254,19 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                         }
                     });
 
+                    const uiLang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+                    const activePack = JurisdictionRegistry?.getActiveJurisdiction ? JurisdictionRegistry.getActiveJurisdiction(data?.settings) : null;
+                    const isCHCountry = (activePack?.code || data?.settings?.homeCountry || 'CH') === 'CH';
+
                     return finalClasses.map(ac => {
                         const tKey = titleMap[ac.id];
                         const fallbackName = ac.name || ac.fallback || ac.id;
-                        const displayName = tKey && safeT(tKey, fallbackName) !== tKey 
+                        const baseDisplay = tKey && safeT(tKey, fallbackName) !== tKey 
                                             ? safeT(tKey, fallbackName) 
                                             : fallbackName;
+                        const displayName = (!isCHCountry && JurisdictionRegistry?.getAssetClassLabel && activePack)
+                                            ? JurisdictionRegistry.getAssetClassLabel(activePack, ac.id, uiLang, baseDisplay)
+                                            : baseDisplay;
                         return <option key={ac.id} value={ac.id}>{displayName}</option>;
                     });
                 })()}

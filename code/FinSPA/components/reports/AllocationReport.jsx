@@ -78,7 +78,19 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
     const macroMap = {
       cash: { label: safeT(t, 'catMacroCash', safeT(t, 'catCashShort', 'Liquidität & Cash')), value: 0, color: '#10b981' },
       securities: { label: safeT(t, 'catMacroSecurities', safeT(t, 'catSecuritiesShort', 'Wertpapiere & Krypto')), value: 0, color: '#3b82f6' },
-      pension: { label: safeT(t, 'catMacroPension', safeT(t, 'catPensionShort', 'Vorsorge & Säule 3a')), value: 0, color: '#8b5cf6' },
+      pension: {
+        label: (() => {
+          const hc = data?.settings?.homeCountry || 'CH';
+          const jReg = typeof window !== 'undefined' ? window.FinBundleJurisdictions : null;
+          if (hc !== 'CH' && jReg?.getReportLabels) {
+            const uiL = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+            return jReg.getReportLabels(hc, uiL, t).macroPension;
+          }
+          return safeT(t, 'catMacroPension', safeT(t, 'catPensionShort', 'Vorsorge & Säule 3a'));
+        })(),
+        value: 0,
+        color: '#8b5cf6'
+      },
       realestate: { label: safeT(t, 'catMacroRealEstate', safeT(t, 'catRealEstateShort', 'Immobilien & Sachwerte')), value: 0, color: '#f59e0b' }
     };
 

@@ -31,6 +31,16 @@ const UniversalChart = ({
     const [isDarkTheme, setIsDarkTheme] = useState(() =>
         typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
     );
+    const [isPrivacyMode, setIsPrivacyMode] = useState(() =>
+        typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode)
+    );
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const onPriv = (e) => setIsPrivacyMode(Boolean(e?.detail?.enabled ?? window.__finspaPrivacyMode));
+        window.addEventListener('finspa-privacy-change', onPriv);
+        return () => window.removeEventListener('finspa-privacy-change', onPriv);
+    }, []);
 
     const resolveShowLabels = showDataLabels !== undefined ? showDataLabels : false;
 
@@ -173,7 +183,7 @@ const UniversalChart = ({
                                 color: textColor, 
                                 font: { family: fontFamily },
                                 maxTicksLimit: options?.yAxis?.splitNumber || 5,
-                                callback: options?.yAxis?.axisLabel?.formatter
+                                callback: isPrivacyMode ? () => '••••' : options?.yAxis?.axisLabel?.formatter
                             },
                             stacked: chartJsType === 'bar' ? isStacked : false,
                             title: { display: !!yAxisName, text: yAxisName, color: textColor, font: { family: fontFamily, weight: 'bold', size: 12 } }
@@ -194,7 +204,7 @@ const UniversalChart = ({
                                     if (typeof val === 'object' && val !== null) {
                                         val = val.y !== undefined ? val.y : val.x;
                                     }
-                                    const formattedVal = ds && ds.valueFormatter ? ds.valueFormatter(val) : val;
+                                    const formattedVal = isPrivacyMode ? '••••' : (ds && ds.valueFormatter ? ds.valueFormatter(val) : val);
                                     return (context.dataset.label || '') + ': ' + formattedVal;
                                 }
                             }
@@ -247,7 +257,7 @@ const UniversalChart = ({
                         padding: [10, 14],
                         textStyle: { color: isDark ? '#cbd5e1' : '#334155', fontSize: 12, fontFamily },
                         formatter: function(params) {
-                            const val = pieFormatter ? pieFormatter(params.value) : params.value;
+                            const val = isPrivacyMode ? '••••' : (pieFormatter ? pieFormatter(params.value) : params.value);
                             return `<b>${params.name}</b><br/>${val} (${params.percent}%)`;
                         }
                     },
@@ -312,7 +322,7 @@ const UniversalChart = ({
                     nameGap: horizontal ? 50 : 35, 
                     nameTextStyle: { color: textColor, fontFamily, fontSize: 11, fontWeight: 'bold' },
                     splitLine: { lineStyle: { type: 'dashed', color: lineColor, width: 1 } }, 
-                    axisLabel: { color: textColor, fontSize: isCompactChart ? 10 : 11, fontFamily },
+                    axisLabel: { color: textColor, fontSize: isCompactChart ? 10 : 11, fontFamily, ...(isPrivacyMode ? { formatter: () => '••••' } : {}) },
                     axisLine: { show: false },
                     axisTick: { show: false }
                 };
@@ -342,12 +352,14 @@ const UniversalChart = ({
                             params.forEach(item => {
                                 if (item.seriesType === 'candlestick' && Array.isArray(item.value) && item.value.length >= 5) {
                                     const [, open, close, low, high] = item.value;
-                                    tooltipHtml += `<div style="margin-bottom:2px;"><b>${item.seriesName}</b><br/>O: ${Number(open).toFixed(2)} | C: ${Number(close).toFixed(2)}<br/>L: ${Number(low).toFixed(2)} | H: ${Number(high).toFixed(2)}</div>`;
+                                    tooltipHtml += isPrivacyMode
+                                        ? `<div style="margin-bottom:2px;"><b>${item.seriesName}</b><br/>O: •••• | C: ••••</div>`
+                                        : `<div style="margin-bottom:2px;"><b>${item.seriesName}</b><br/>O: ${Number(open).toFixed(2)} | C: ${Number(close).toFixed(2)}<br/>L: ${Number(low).toFixed(2)} | H: ${Number(high).toFixed(2)}</div>`;
                                     return;
                                 }
                                 if (item.value === null || item.value === undefined) return;
                                 const ds = datasets[item.seriesIndex];
-                                const formattedVal = ds && ds.valueFormatter ? ds.valueFormatter(item.value) : (typeof item.value === 'number' ? item.value.toFixed(2) : item.value);
+                                const formattedVal = isPrivacyMode ? '••••' : (ds && ds.valueFormatter ? ds.valueFormatter(item.value) : (typeof item.value === 'number' ? item.value.toFixed(2) : item.value));
                                 tooltipHtml += `<div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background-color:${item.color};margin-right:6px;"></span>${item.seriesName}: <b>${formattedVal}</b></div>`;
                             });
                             return tooltipHtml;
@@ -391,7 +403,7 @@ const UniversalChart = ({
                                 label: {
                                     show: ds.label?.show !== undefined ? ds.label.show : resolveShowLabels,
                                     position: 'top',
-                                    formatter: (params) => ds.valueFormatter ? ds.valueFormatter(params.value) : params.value,
+                                    formatter: (params) => isPrivacyMode ? '••••' : (ds.valueFormatter ? ds.valueFormatter(params.value) : params.value),
                                     textStyle: { color: textColor, fontSize: 10, fontWeight: 'bold' }
                                 }
                             };
@@ -416,7 +428,7 @@ const UniversalChart = ({
                             label: {
                                 show: ds.label?.show !== undefined ? ds.label.show : resolveShowLabels, 
                                 position: 'top',
-                                formatter: (params) => ds.valueFormatter ? ds.valueFormatter(params.value) : params.value,
+                                formatter: (params) => isPrivacyMode ? '••••' : (ds.valueFormatter ? ds.valueFormatter(params.value) : params.value),
                                 textStyle: { color: textColor, fontSize: 10, fontWeight: 'bold' }
                             }
                         };
@@ -440,6 +452,12 @@ const UniversalChart = ({
                         : option.yAxis.axisLabel;
                     Object.assign(option.yAxis, options.yAxis);
                     if (mergedYLabel) option.yAxis.axisLabel = mergedYLabel;
+                }
+            }
+            if (isPrivacyMode && !isPieOrDoughnut) {
+                const targetValAxis = horizontal ? option.xAxis : option.yAxis;
+                if (targetValAxis) {
+                    targetValAxis.axisLabel = { ...(targetValAxis.axisLabel || {}), formatter: () => '••••' };
                 }
             }
 
@@ -492,11 +510,12 @@ const UniversalChart = ({
                     hole: type === 'doughnut' ? 0.48 : 0,
                     marker: { colors: Array.isArray(datasets[0]?.backgroundColor) ? datasets[0].backgroundColor : defaultColors },
                     textinfo: resolveShowLabels ? 'label+percent' : 'percent',
-                    hoverinfo: 'label+value+percent'
+                    hoverinfo: isPrivacyMode ? 'label+percent' : 'label+value+percent'
                 }];
             } else {
-                layout.xaxis = { type: horizontal ? 'linear' : 'category', gridcolor: lineColor, tickfont: { color: textColor }, rangeslider: { visible: false } };
-                layout.yaxis = { type: horizontal ? 'category' : 'linear', gridcolor: lineColor, tickfont: { color: textColor } };
+                layout.xaxis = { type: horizontal ? 'linear' : 'category', gridcolor: lineColor, tickfont: { color: textColor }, rangeslider: { visible: false }, ...(isPrivacyMode && horizontal ? { showticklabels: false } : {}) };
+                layout.yaxis = { type: horizontal ? 'category' : 'linear', gridcolor: lineColor, tickfont: { color: textColor }, ...(isPrivacyMode && !horizontal ? { showticklabels: false } : {}) };
+                if (isPrivacyMode) layout.hovermode = false;
 
                 data = datasets.map((ds, idx) => {
                     const dsType = ds.type || type;
@@ -541,7 +560,7 @@ const UniversalChart = ({
         }
 
         return () => cleanupCharts();
-    }, [engine, type, title, xAxisName, yAxisName, labels, datasets, horizontal, stacked, showDataLabels, options, isDarkTheme]);
+    }, [engine, type, title, xAxisName, yAxisName, labels, datasets, horizontal, stacked, showDataLabels, options, isDarkTheme, isPrivacyMode]);
 
     return (
         <div className="universal-chart-wrapper relative w-full flex flex-col items-center justify-center" style={{ height: height }} ref={containerRef} />

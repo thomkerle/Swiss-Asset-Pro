@@ -18,7 +18,20 @@ const ensureDefaultAssetClasses = (loadedData) => {
     if (!loadedData) return loadedData;
     if (!loadedData.settings) loadedData.settings = {};
     if (!loadedData.settings.assetClasses) loadedData.settings.assetClasses = [];
-    if (!loadedData.alerts) loadedData.alerts = []; // Neu: Initialisierung des Alert-Speichers
+    if (!Array.isArray(loadedData.alerts)) loadedData.alerts = [];
+    if (!Array.isArray(loadedData.recurringBookings)) loadedData.recurringBookings = [];
+    if (!Array.isArray(loadedData.tradingAgentLog)) loadedData.tradingAgentLog = [];
+    if (!Array.isArray(loadedData.tradingAgentHistory)) loadedData.tradingAgentHistory = [];
+    if (!Array.isArray(loadedData.plugins)) loadedData.plugins = [];
+    if (!loadedData.logoCache || typeof loadedData.logoCache !== 'object') loadedData.logoCache = {};
+    if (!loadedData.settings.homeCountry) loadedData.settings.homeCountry = 'CH';
+    if (!loadedData.settings.finApiKeys) loadedData.settings.finApiKeys = { alphavantage: '', eodhd: '', logodev: '' };
+    if (loadedData.settings.finApiKeys.logodev === undefined) loadedData.settings.finApiKeys.logodev = '';
+    if (!loadedData.settings.aiApiKeys) loadedData.settings.aiApiKeys = { openai: '', anthropic: '', gemini: '' };
+    if (loadedData.settings.showAssetLogos === undefined) loadedData.settings.showAssetLogos = true;
+    if (!loadedData.settings.tradingAgentDefaults) {
+        loadedData.settings.tradingAgentDefaults = { mandate: 'optimize', riskProfile: 'balanced', maxFeeDragPct: 1.25, estvGuard: true };
+    }
 
     const defaultClasses = [
         { id: 'cash', name: 'Konto', description: 'Liquide Mittel und Girokonten' },
@@ -52,16 +65,42 @@ const ensureDefaultAssetClasses = (loadedData) => {
 };
 
 const initialData = {
-  version: "Version 1.0.0 RC8", 
+  version: "Version 1.0.0 RC10", 
   lastModified: new Date().toISOString(), 
   settings: { 
+      homeCountry: 'CH',
+      language: 'de',
       baseCurrency: 'CHF', 
+      chartEngine: 'echarts',
+      userName: '',
+      pdfCompanyName: 'FINBUNDLE PRO',
+      pdfSubtitle: 'ENTERPRISE ASSET MANAGEMENT & REPORTING',
+      saveMethod: 'plaintext',
+      showAssetLogos: true,
+      fxSparklinePair: null,
+      employmentStatus: 'employed',
+      annualNetIncome: '',
+      pillar3aMaxLimit: '',
+      reportStartMode: 'prev_year_start',
+      reportStartDate: '',
       showTaxesForDividends: true, 
       showFeesForSecurities: true,
+      aiEnabled: true,
+      aiModels: [],
+      tradingAgentEnabled: false,
+      tradingAgentWatchlist: [],
+      tradingAgentDefaults: {
+          mandate: 'optimize',
+          riskProfile: 'balanced',
+          maxFeeDragPct: 1.25,
+          estvGuard: true
+      },
+      tradingAgentDisclaimerAcceptedAt: null,
       bookingCategories: defaultBookingCategories,
       finApiKeys: {
           alphavantage: '',
-          eodhd: ''
+          eodhd: '',
+          logodev: ''
       },
       aiApiKeys: {
           openai: '',
@@ -84,10 +123,15 @@ const initialData = {
       ]
   },
   banks: [],
+  recurringBookings: [],
   budget: { incomeSources: [], expenses: [], subscriptions: [] },
   goals: { fire: { target: 500000, year: new Date().getFullYear() + 15 } }, 
   scenarios: [],
   alerts: [], // Alert-Speicher für Kurs-Benachrichtigungen
+  logoCache: {},
+  plugins: [],
+  tradingAgentLog: [],
+  tradingAgentHistory: [],
   aiContext: { history: [], apiMessages: [] } 
 };
 
@@ -342,7 +386,7 @@ const getAssetRawValueAtDate = (asset, targetDate) => {
         if (pr > 0) return sh * pr;
     }
 
-    let sortedBalances = [...(asset.balances || [])].sort((a,b) => new Date(a.date) - new Date(b.date));
+    let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a,b) => String(a.date).localeCompare(String(b.date)));
     let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= dStr);
     let baseAmount = applicableBalance ? Number(applicableBalance.amount) : 0;
     let baseDate = applicableBalance ? applicableBalance.date : '1970-01-01';
@@ -373,7 +417,7 @@ const getAssetValueAtDate = (asset, targetDate, allAssets = [], baseCurrency = '
         return rawValue * parseRate(asset.exchangeRate);
     }
 
-    let sortedBalances = [...(asset.balances || [])].sort((a,b) => new Date(a.date) - new Date(b.date));
+    let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a,b) => String(a.date).localeCompare(String(b.date)));
     let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= dStr);
     let applicableRate = applicableBalance && applicableBalance.bookingExchangeRate ? applicableBalance.bookingExchangeRate : parseRate(asset.exchangeRate);
     let baseDate = applicableBalance ? applicableBalance.date : '1970-01-01';
@@ -406,40 +450,68 @@ const getAssetValueAtDate = (asset, targetDate, allAssets = [], baseCurrency = '
     return rawValue * parseRate(applicableRate || 1);
 };
 
-// --- Investiertes Kapital berechnen (inkl. FX-Handhabung) ---
+// --- Investiertes Kapital berechnen (inkl. Erstguthaben-Stichtagssaldo & FX-Handhabung) ---
+// Bei Wertschriften, verwalteten Depots und allen Vorsorgeklassen (2. Säule & 3a) ist nur der
+// chronologisch allererste Stichtagssaldo das Erstguthaben (Anfangsbestand). Alle weiteren
+// Stichtagssalden sind effektive Marktwerte zum jeweiligen Stichtag und verändern das investierte Kapital nicht.
 const getInvestedCapitalAtDate = (asset, targetDate, allAssets = [], baseCurrency = 'CHF') => {
+    if (!asset) return 0;
+    const dStr = targetDate || getTodayStr();
     let investedRaw = 0;
     const ac = (asset.assetClass || '').toLowerCase();
-    const isFluctuating = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund', 'managed_fund', 'pension_3a_managed'].includes(ac);
+    const isInitialBalanceTracked = [
+        'stock', 'fund', 'crypto',
+        'pension_cash', 'pension_fund',
+        'pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed',
+        'managed_fund'
+    ].includes(ac);
 
-    if (isFluctuating) {
-        let allEntries = [
-            ...(asset.balances || []).map(b => ({...b, _isBal: true})),
-            ...(asset.bookings || []).filter(b => !b._isAutoValuation)
-        ].filter(e => e.date <= targetDate).sort((a,b) => new Date(a.date) - new Date(b.date));
+    if (isInitialBalanceTracked) {
+        const sortedBalances = [...(asset.balances || [])]
+            .filter(b => b && b.date && b.date <= dStr)
+            .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
-        let hasInitialInvested = false;
-        allEntries.forEach(bk => {
-            if (bk._isBal) {
-                if (!hasInitialInvested && investedRaw === 0) {
-                     investedRaw = Number(bk.amount || 0);
-                     hasInitialInvested = true;
-                }
-            } else {
-                const bType = String(bk.type || '');
-                const sub = String(bk.subCategory || '');
-                if (['Kauf', 'Einzahlung'].includes(bType) && sub !== 'Zinsen' && sub !== 'Dividenden' && sub !== 'Ausschüttung') {
-                    investedRaw += Number(bk.amount || 0);
-                    hasInitialInvested = true;
-                }
-                if (['Verkauf', 'Auszahlung'].includes(bType)) {
-                    investedRaw -= Number(bk.amount || 0);
-                }
+        const sortedBookings = sortBookingsChronological(
+            (asset.bookings || []).filter(b => b && !b._isAutoValuation && b.date && b.date <= dStr)
+        );
+
+        const firstBal = sortedBalances.length > 0 ? sortedBalances[0] : null;
+        const firstBooking = sortedBookings.length > 0 ? sortedBookings[0] : null;
+
+        let cutoffDate = '1970-01-01';
+        if (firstBal && (!firstBooking || firstBal.date <= firstBooking.date)) {
+            // Bei mehreren Salden am selben Eröffnungsdatum gilt der letzte Eintrag dieses Tages
+            const sameDayBalances = sortedBalances.filter(b => b.date === firstBal.date);
+            const openingBal = sameDayBalances[sameDayBalances.length - 1];
+            investedRaw = Number(openingBal.amount || 0);
+            cutoffDate = openingBal.date;
+        }
+
+        sortedBookings.forEach(bk => {
+            if (bk.date <= cutoffDate) return;
+            const bType = String(bk.type || '').toLowerCase().trim();
+            if (bType === 'split' || bType === 'wertanpassung' || bType === 'gebühr' || bType === 'gebuehr') return;
+            const sub = String(bk.subCategory || bk.category || '').toLowerCase().trim();
+            const isYield =
+                bType === 'dividende' ||
+                bType === 'ausschüttung' ||
+                bType === 'zinszahlung' ||
+                (bType === 'einzahlung' && (sub.includes('zins') || sub.includes('dividende') || sub.includes('ausschüttung')));
+            if (isYield) return;
+
+            if (bType === 'kauf' || bType === 'einzahlung') {
+                investedRaw += Math.abs(Number(bk.amount || 0));
+            } else if (bType === 'verkauf' || bType === 'auszahlung') {
+                investedRaw -= Math.abs(Number(bk.amount || 0));
+            } else if (bType === 'umbuchung' || bType === 'transfer') {
+                const flow = getBookingFlow(bk);
+                if (flow.isPositive) investedRaw += flow.amount;
+                else investedRaw -= flow.amount;
             }
         });
     } else {
-        let sortedBalances = [...(asset.balances || [])].sort((a,b) => new Date(a.date) - new Date(b.date));
-        let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= targetDate);
+        let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a,b) => String(a.date).localeCompare(String(b.date)));
+        let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= dStr);
         let baseDate = '1970-01-01';
 
         if (applicableBalance) {
@@ -449,7 +521,7 @@ const getInvestedCapitalAtDate = (asset, targetDate, allAssets = [], baseCurrenc
 
         (asset.bookings || []).forEach(bk => {
             if (bk._isAutoValuation || String(bk.type || '').toLowerCase() === 'split') return;
-            if (bk.date > baseDate && bk.date <= targetDate) {
+            if (bk.date > baseDate && bk.date <= dStr) {
                 const bType = String(bk.type || '');
                 const sub = String(bk.subCategory || '');
                 if (bType === 'Kauf' || (bType === 'Einzahlung' && sub !== 'Zinsen')) {
@@ -470,7 +542,7 @@ const getInvestedCapitalAtDate = (asset, targetDate, allAssets = [], baseCurrenc
         return investedRaw * parseRate(asset.exchangeRate);
     }
 
-    let sortedBalances = [...(asset.balances || [])].sort((a,b) => new Date(a.date) - new Date(b.date));
+    let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a,b) => String(a.date).localeCompare(String(b.date)));
     let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= targetDate);
     let applicableRate = applicableBalance && applicableBalance.bookingExchangeRate ? applicableBalance.bookingExchangeRate : parseRate(asset.exchangeRate);
     let baseDate = applicableBalance ? applicableBalance.date : '1970-01-01';

@@ -39,6 +39,17 @@ const SECURITIES_CLASSES = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_
 const SHARE_SECURITIES_CLASSES = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'];
 const CASH_ACCOUNT_CLASSES = ['cash', 'credit_card', 'pension_cash', 'pension_3a_cash'];
 
+const resolveCountryAssetClassLabel = (ac, fallbackLabel, settings) => {
+  const hc = settings?.homeCountry || (typeof window !== 'undefined' && window.__finbundleHomeCountry) || 'CH';
+  if (hc === 'CH') return fallbackLabel;
+  const reg = typeof window !== 'undefined' ? window.FinBundleJurisdictions : null;
+  if (reg?.getAssetClassLabel) {
+    const uiLang = (typeof window !== 'undefined' && window.__finbundleLang) || settings?.language || 'de';
+    return reg.getAssetClassLabel(hc, ac, uiLang, fallbackLabel);
+  }
+  return fallbackLabel;
+};
+
 const ASSET_CLASS_LABELS = {
   cash: ['acCash', 'Konten / Bargeld'],
   credit_card: ['acCreditCard', 'Kreditkarten'],
@@ -219,7 +230,7 @@ const TreeView = ({
     if (!targetNode || !LogoService || !updateTreeData) return;
     setContextMenu(null);
     const toastFn = (msg, type) => { if (typeof window !== 'undefined' && window.showToast) window.showToast(msg, type); };
-    toastFn(`Suche Logo für ${targetNode.name}...`, 'info');
+    toastFn(`${safeT('msgLogoSearching', 'Suche Logo für')} ${targetNode.name}...`, 'info');
     try {
       const res = await LogoService.fetchLogoDataUrl({ node: targetNode, finKeys: data?.settings?.finApiKeys || {} });
       if (res && res.dataUrl) {
@@ -230,12 +241,12 @@ const TreeView = ({
         if (cleanI) nextCache[cleanI] = res.dataUrl;
         if (cleanT) nextCache[cleanT] = res.dataUrl;
         updateTreeData({ logoCache: nextCache });
-        toastFn(`Logo für ${targetNode.name} geladen (${res.provider})`, 'success');
+        toastFn(`${safeT('msgLogoLoaded', 'Logo geladen')}: ${targetNode.name} (${res.provider})`, 'success');
       } else {
-        toastFn(`Kein Logo für ${targetNode.name} gefunden (im PropertyEditor per Domain/Upload ergänzbar).`, 'warning');
+        toastFn(`${safeT('msgLogoNotFoundHint', 'Kein Logo gefunden (im PropertyEditor per Domain/Upload ergänzbar)')}: ${targetNode.name}`, 'warning');
       }
     } catch (e) {
-      toastFn(`Logo-Fehler: ${e.message}`, 'error');
+      toastFn(`${safeT('msgLogoError', 'Logo-Fehler: ')}${e.message}`, 'error');
     }
   };
 
@@ -789,7 +800,8 @@ const TreeView = ({
         const ac = asset.assetClass || 'cash';
         groupKey = `vgrp_ac_${ac}`;
         const labelDef = ASSET_CLASS_LABELS[ac];
-        groupLabel = labelDef ? safeT(labelDef[0], labelDef[1]) : ac.toUpperCase();
+        const baseLabel = labelDef ? safeT(labelDef[0], labelDef[1]) : ac.toUpperCase();
+        groupLabel = resolveCountryAssetClassLabel(ac, baseLabel, data?.settings);
         if (ac === 'credit_card') { groupIcon = 'CreditCard'; groupColor = 'text-indigo-500'; }
         else if (ac === 'realestate') { groupIcon = 'Home'; groupColor = 'text-blue-500'; }
         else if (ac === 'mortgage') { groupIcon = 'Building'; groupColor = 'text-red-500'; }
@@ -1070,7 +1082,7 @@ const TreeView = ({
       <div key={`${isGroupedChild ? 'grp_' : ''}${node.id}`} className="select-none text-sm w-full">
         <div
           ref={el => { itemRefs.current[node.id] = el; }}
-          draggable={!isTouchDevice && !isEditing && !isGroupedChild && (viewMode === 'vermoegen' || viewMode === 'ai')}
+          draggable={!isTouchDevice && !isEditing && !isGroupedChild && viewMode !== 'budget'}
           onDragStart={(e) => {
             e.stopPropagation();
             setDraggedNodeId(node.id);
@@ -1405,9 +1417,7 @@ const TreeView = ({
     return { net: incSum - outSum, count: inc.length + exp.length + sub.length };
   }, [viewMode, data?.budget, searchQuery]);
 
-  if (viewMode === 'liveEditor') return null;
-
-  const isWealthMode = viewMode === 'vermoegen' || viewMode === 'ai' || viewMode === 'tradingAgent';
+  const isWealthMode = viewMode !== 'budget';
   const hasActiveFilter = Boolean(searchQuery.trim() || quickFilter !== 'all');
   const sortLabels = {
     manual: safeT('treeSortManual', 'Manuell'),
@@ -1435,7 +1445,7 @@ const TreeView = ({
         {/* HEADER */}
         <div className="p-2.5 px-3 font-bold border-b border-gray-200 dark:border-slate-800 bg-gray-100 dark:bg-slate-900 flex justify-between items-center text-sm shrink-0 gap-1">
           <div className="flex items-center gap-1.5 truncate min-w-0 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-            {viewMode === 'budget' ? safeT('menuBudget', 'Budget') : (viewMode === 'ai' ? safeT('aiCopilotTitle', 'KI Copilot') : (viewMode === 'tradingAgent' ? safeT('menuTradingAgent', 'Trading Agent') : safeT('menuWealth', 'Vermögen')))}
+            {viewMode === 'budget' ? safeT('menuBudget', 'Budget') : (viewMode === 'ai' ? safeT('aiCopilotTitle', 'KI Copilot') : (viewMode === 'tradingAgent' ? safeT('menuTradingAgent', 'Trading Agent') : (viewMode === 'liveEditor' ? safeT('viewLiveEditor', 'API LiveEditor') : safeT('menuWealth', 'Vermögen'))))}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">

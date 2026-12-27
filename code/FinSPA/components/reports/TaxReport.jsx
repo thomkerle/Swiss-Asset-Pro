@@ -11,6 +11,20 @@ const DataEngine = safeRequire('../../data/DataEngine.jsx') || window.DataEngine
 const { getAssetValueAtDate = () => 0, getAllAssets = () => [], getNormalizedBookings = () => [] } = DataEngine;
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center text-gray-500">UniversalChart fehlt</div>);
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
+const loadJurisMod = (keySuffix, relPath) => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const keys = Object.keys(window.__FinSPAModules);
+      const found = keys.find(k => k === keySuffix || k.endsWith('/' + keySuffix));
+      if (found && typeof window.require === 'function') return window.require(found);
+    }
+  } catch (e) {}
+  return safeRequire(relPath);
+};
+const JurisdictionRegistry = (typeof window !== 'undefined' && window.FinBundleJurisdictions)
+  || loadJurisMod('jurisdictions/JurisdictionRegistry.js', '../../jurisdictions/JurisdictionRegistry.js');
+const PensionCalculator = (typeof window !== 'undefined' && window.FinBundlePensionCalculator)
+  || loadJurisMod('jurisdictions/PensionCalculator.js', '../../jurisdictions/PensionCalculator.js');
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
@@ -103,10 +117,20 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
       return Array.from(yrs).filter(y => !isNaN(y) && y >= 2000 && y <= 2100).sort((a, b) => b - a);
   }, [allHistoricalAssets, defaultTaxYear]);
 
+  const uiLang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  const activeJurisdiction = useMemo(() => (
+    JurisdictionRegistry?.getActiveJurisdiction ? JurisdictionRegistry.getActiveJurisdiction(data?.settings) : null
+  ), [data?.settings?.homeCountry]);
+  const countryCode = activeJurisdiction?.code || data?.settings?.homeCountry || 'CH';
+  const isCH = countryCode === 'CH';
+  const isUK = activeJurisdiction?.taxYear?.type === 'uk_april6';
+
   const taxYear = selectedTaxYear;
-  const taxDate = `${taxYear}-12-31`;
-  const yearStart = `${taxYear}-01-01`;
+  const taxYearLabel = isUK ? `${taxYear}/${String(taxYear + 1).slice(-2)}` : String(taxYear);
+  const yearStart = isUK ? `${taxYear}-04-06` : `${taxYear}-01-01`;
+  const taxDate = isUK ? `${taxYear + 1}-04-05` : `${taxYear}-12-31`;
   const periodEnd = taxDate;
+  const taxDateDisplay = formatIsoDate(taxDate, locale);
 
   const [activeSectionTab, setActiveSectionTab] = useState('all');
   const [employmentStatus, setEmploymentStatus] = useState(() => data?.settings?.employmentStatus || 'employed');
@@ -131,8 +155,21 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
   const taxYear3aInfo = useMemo(() => {
     return getEffectivePillar3aLimit(taxYear, employmentStatus, annualNetIncome, data?.settings);
   }, [taxYear, employmentStatus, annualNetIncome, data?.settings]);
-  const max3aLimitTaxYear = taxYear3aInfo.limit;
-  const max3aWithBuyInTaxYear = taxYear >= 2026 ? (max3aLimitTaxYear + taxYear3aInfo.smallCap) : max3aLimitTaxYear;
+
+  const jurisdictionPension = useMemo(() => {
+    if (!PensionCalculator?.computeJurisdictionPensionSummary || !activeJurisdiction) return null;
+    return PensionCalculator.computeJurisdictionPensionSummary({
+      pack: activeJurisdiction,
+      activeAssets: allHistoricalAssets,
+      explicitTaxYear: taxYear,
+      settings: { ...(data?.settings || {}), employmentStatus, annualNetIncome },
+      baseCurrency,
+      lang: uiLang
+    });
+  }, [activeJurisdiction, allHistoricalAssets, taxYear, data?.settings, employmentStatus, annualNetIncome, baseCurrency, uiLang]);
+
+  const max3aLimitTaxYear = isCH ? taxYear3aInfo.limit : (jurisdictionPension?.totalAnnualLimit || jurisdictionPension?.primaryBucket?.limit || 0);
+  const max3aWithBuyInTaxYear = (isCH && taxYear >= 2026) ? (max3aLimitTaxYear + taxYear3aInfo.smallCap) : max3aLimitTaxYear;
 
   const normBookings = useMemo(() => {
       return getNormalizedBookings ? getNormalizedBookings(allHistoricalAssets) : [];
@@ -170,6 +207,11 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
   }, [normBookings, yearStart, periodEnd]);
 
   const pillar3aDeduction = useMemo(() => {
+      if (jurisdictionPension) {
+          return isCH
+            ? (jurisdictionPension.primaryBucket?.paid ?? 0)
+            : (jurisdictionPension.totalAnnualPaid ?? jurisdictionPension.primaryBucket?.paid ?? 0);
+      }
       let ytd3aDeposits = 0;
       const is3aClass = (ac) => ['pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed'].includes((ac || '').toLowerCase());
 
@@ -217,7 +259,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
       });
 
       return ytd3aDeposits;
-  }, [allHistoricalAssets, yearStart, periodEnd]);
+  }, [jurisdictionPension, isCH, allHistoricalAssets, yearStart, periodEnd]);
 
   const { 
       accountsAssets, securitiesAssets, realEstateAssets, debtAssets, taxFreeAssets,
@@ -281,8 +323,23 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
       };
   }, [allHistoricalAssets, taxDate, baseCurrency]);
 
-  const titleText = safeT(t, 'titleTaxReportYear', `Steuer-Report (Steuerjahr ${taxYear})`).replace('{year}', taxYear);
-  const subText = safeT(t, 'subTaxReportYear', `Vermögenswerte & Erträge für die Steuererklärung per 31.12.${taxYear}`).replace('{year}', taxYear);
+  const jurisdictionTaxInsights = useMemo(() => {
+      if (!PensionCalculator?.computeJurisdictionTaxInsights || !activeJurisdiction) return null;
+      return PensionCalculator.computeJurisdictionTaxInsights({
+          pack: activeJurisdiction,
+          yearDividends,
+          yearInterests,
+          yearRents,
+          securitiesTotal,
+          effectiveStatus: jurisdictionPension?.effectiveStatus || employmentStatus,
+          lang: uiLang
+      });
+  }, [activeJurisdiction, yearDividends, yearInterests, yearRents, securitiesTotal, jurisdictionPension?.effectiveStatus, employmentStatus, uiLang]);
+
+  const titleText = safeT(t, 'titleTaxReportYear', `Steuer-Report (Steuerjahr ${taxYearLabel})`).replace('{year}', taxYearLabel);
+  const subText = isUK
+    ? `${activeJurisdiction?.flag || ''} UK Tax Year ${taxYearLabel} (${formatIsoDate(yearStart, locale)} – ${taxDateDisplay})`
+    : safeT(t, 'subTaxReportYear', `Vermögenswerte & Erträge für die Steuererklärung per 31.12.${taxYear}`).replace('{year}', taxYear);
 
   useEffect(() => {
     const buildReportData = async () => {
@@ -407,6 +464,9 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
             <Icon name="Calendar" size={14} className="text-blue-500" />
+            <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-mono text-[10px] text-slate-700 dark:text-slate-200">
+              {activeJurisdiction?.flag || ''} {countryCode}
+            </span>
             <span>{safeT(t, 'labelSelectTaxYear', 'Steuerjahr')}:</span>
           </span>
           <div className="inline-flex flex-wrap items-center bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl p-1 gap-1 text-xs font-bold">
@@ -421,30 +481,50 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
                     : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-700'
                 }`}
               >
-                {yr}
+                {isUK ? `${yr}/${String(yr + 1).slice(-2)}` : yr}
               </button>
             ))}
           </div>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          <span className="font-bold text-gray-500 dark:text-gray-400 hidden sm:inline">{safeT(t, 'label3aStatusPrefix', '3a-Status')}:</span>
-          <div className="inline-flex bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl p-1 gap-1 font-bold">
-            <button
-              type="button"
-              onClick={() => handleEmploymentStatusChange('employed')}
-              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${employmentStatus === 'employed' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-700'}`}
-            >
-              {safeT(t, 'labelEmployedShort', 'Angestellt (mit PK)')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleEmploymentStatusChange('self_employed')}
-              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${employmentStatus === 'self_employed' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-700'}`}
-            >
-              {safeT(t, 'labelSelfEmployedShort', 'Selbstständig (ohne PK)')}
-            </button>
-          </div>
+          <span className="font-bold text-gray-500 dark:text-gray-400 hidden sm:inline">
+            {isCH ? safeT(t, 'label3aStatusPrefix', '3a-Status') : 'Status'}:
+          </span>
+          {isCH ? (
+            <div className="inline-flex bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl p-1 gap-1 font-bold">
+              <button
+                type="button"
+                onClick={() => handleEmploymentStatusChange('employed')}
+                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${employmentStatus === 'employed' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-700'}`}
+              >
+                {safeT(t, 'labelEmployedShort', 'Angestellt (mit PK)')}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleEmploymentStatusChange('self_employed')}
+                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${employmentStatus === 'self_employed' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-700'}`}
+              >
+                {safeT(t, 'labelSelfEmployedShort', 'Selbstständig (ohne PK)')}
+              </button>
+            </div>
+          ) : (
+            <div className="inline-flex flex-wrap bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl p-1 gap-1 font-bold">
+              {(jurisdictionPension?.employmentOptions || []).map((opt, oi) => {
+                const active = jurisdictionPension?.effectiveStatus === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleEmploymentStatusChange(opt.id)}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${active ? (oi === 0 ? 'bg-blue-600 text-white shadow-xs' : 'bg-emerald-600 text-white shadow-xs') : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-700'}`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -460,14 +540,14 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
                 {fCur(netTaxableWealth)}
             </div>
             <div className="text-xs text-gray-400 mt-2 truncate">
-                {safeT(t, 'statusAsOf', 'Stichtag:')} 31.12.{taxYear} ({safeT(t, 'descTaxEstateDebts', 'nach Schulden')})
+                {safeT(t, 'statusAsOf', 'Stichtag:')} {isUK ? taxDateDisplay : `31.12.${taxYear}`} ({safeT(t, 'descTaxEstateDebts', 'nach Schulden')})
             </div>
          </div>
 
          <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3.5 sm:p-6 rounded-2xl shadow-sm border-b-4 border-b-emerald-500 overflow-hidden">
             <div className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-2">
                 <Icon name="TrendingUp" size={14} className="text-emerald-500" />
-                {safeT(t, 'labelTaxableIncomesYear', `STEUERBARE ERTRÄGE (${taxYear})`).replace('{year}', taxYear)}
+                {safeT(t, 'labelTaxableIncomesYear', `STEUERBARE ERTRÄGE (${taxYearLabel})`).replace('{year}', taxYearLabel)}
             </div>
             <div className="font-black text-lg sm:text-2xl text-emerald-600 dark:text-emerald-400 truncate">
                 {fCur(taxableIncomesTotal)}
@@ -481,7 +561,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
             <div className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-2 flex items-center justify-between gap-1">
                 <span className="flex items-center gap-1.5 truncate">
                     <Icon name="Target" size={14} className="text-amber-500 shrink-0" />
-                    <span className="truncate">{safeT(t, 'labelTaxDeduction', 'VORSORGEABZUG (3A)')}</span>
+                    <span className="truncate">{isCH ? safeT(t, 'labelTaxDeduction', 'VORSORGEABZUG (3A)') : (jurisdictionPension?.primaryBucket?.name || safeT(t, 'labelTaxDeduction', 'VORSORGEABZUG'))}</span>
                 </span>
                 <span className="text-[10px] font-mono font-bold bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded shrink-0">
                     Max {fCur(max3aLimitTaxYear)}
@@ -491,9 +571,11 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
                 {fCur(pillar3aDeduction || 0)}
             </div>
             <div className="text-[11px] text-gray-400 mt-1.5 truncate">
-                {pillar3aDeduction > max3aLimitTaxYear && taxYear >= 2026
-                  ? `${safeT(t, 'labelInclBuyInHint', 'Inkl. Nachzahlung')} (Max. ${fCur(max3aWithBuyInTaxYear)})`
-                  : safeT(t, 'descVstRefundEstimate', `VSt-Rückforderung (35%): ~${fCur(estimatedVStRefund)}`).replace('{val}', fCur(estimatedVStRefund))}
+                {isCH
+                  ? (pillar3aDeduction > max3aLimitTaxYear && taxYear >= 2026
+                      ? `${safeT(t, 'labelInclBuyInHint', 'Inkl. Nachzahlung')} (Max. ${fCur(max3aWithBuyInTaxYear)})`
+                      : safeT(t, 'descVstRefundEstimate', `VSt-Rückforderung (35%): ~${fCur(estimatedVStRefund)}`).replace('{val}', fCur(estimatedVStRefund)))
+                  : `${activeJurisdiction?.flag || ''} ${countryCode} • ${formatIsoDate(yearStart, locale)} – ${taxDateDisplay}`}
             </div>
          </div>
 
@@ -506,10 +588,45 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
                 {fCur(taxFreeTotal)}
             </div>
             <div className="text-xs text-gray-400 mt-2 truncate">
-                {safeT(t, 'descPensionSavingsPhase', 'Säule 2 & Säule 3a (in Ansparphase)')}
+                {isCH ? safeT(t, 'descPensionSavingsPhase', 'Säule 2 & Säule 3a (in Ansparphase)') : (jurisdictionPension?.systemName || safeT(t, 'descPensionSavingsPhase', 'Vorsorgekapital'))}
             </div>
          </div>
       </div>
+
+      {/* Länderspezifische Steuer-Kennzahlen (DE Sparer-Pauschbetrag / Abgeltungssteuer, UK Dividend/CGT Allowance, IT Bollo & 26%, FR 30% PFU, US 1099-DIV/LTCG) */}
+      {!isCH && jurisdictionTaxInsights && (jurisdictionTaxInsights.items.length > 0 || jurisdictionTaxInsights.note) && (
+        <div className="bg-blue-50/60 dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/60 rounded-2xl p-4 sm:p-5 mb-6 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-2">
+              <Icon name="Shield" size={15} className="text-blue-600 dark:text-blue-400" />
+              <span>{activeJurisdiction?.flag || ''} {jurisdictionPension?.countryName || countryCode} — {safeT(t, 'labelSelectTaxYear', 'Steuerjahr')} {taxYearLabel}</span>
+            </h4>
+            <span className="text-[11px] font-mono text-gray-500 dark:text-gray-400">
+              {formatIsoDate(yearStart, locale)} – {taxDateDisplay}
+            </span>
+          </div>
+          {jurisdictionTaxInsights.items.length > 0 && (
+            <div className={`grid grid-cols-1 ${jurisdictionTaxInsights.items.length >= 2 ? 'md:grid-cols-2' : ''} gap-3`}>
+              {jurisdictionTaxInsights.items.map((item, idx) => (
+                <div key={idx} className="bg-white dark:bg-slate-950/70 border border-blue-100 dark:border-slate-800 rounded-xl p-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{item.label}</div>
+                    <div className="text-[11px] text-gray-500 dark:text-gray-400 truncate">{item.sub}</div>
+                  </div>
+                  <div className="font-mono font-black text-sm text-blue-700 dark:text-blue-300 shrink-0">
+                    {fCur(item.amount, baseCurrency)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {jurisdictionTaxInsights.note && (
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+              {jurisdictionTaxInsights.note}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Diagramme */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-8 mb-6 sm:mb-8">
@@ -573,7 +690,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
       <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
           <div className="p-5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <h3 className="font-bold text-lg text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                  <Icon name="List" className="text-slate-500" /> {safeT(t, 'titleTaxListingDec31', `Wertschriften- und Guthabenverzeichnis per 31.12.${taxYear}`).replace('{year}', taxYear)}
+                  <Icon name="List" className="text-slate-500" /> {isUK ? `Securities & Accounts Valuation as of ${taxDateDisplay} (UK Tax Year ${taxYearLabel})` : safeT(t, 'titleTaxListingDec31', `Wertschriften- und Guthabenverzeichnis per 31.12.${taxYear}`).replace('{year}', taxYear)}
               </h3>
               <div className="flex gap-1.5 bg-gray-200/60 dark:bg-slate-800 p-1 rounded-lg text-xs font-semibold print-hide">
                   <button onClick={() => setActiveSectionTab('all')} className={`px-3 py-1.5 rounded-md transition-all ${activeSectionTab === 'all' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-bold' : 'text-gray-500'}`}>{safeT(t, 'tabAll', 'Alle')}</button>

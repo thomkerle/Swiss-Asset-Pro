@@ -1,7 +1,7 @@
 /**
  * @file HelpViewer.jsx
- * @description Interaktives FinBundle Pro Benutzerhandbuch (1.0.0 RC8 / 2027-ready):
- * - 9 lokalisierte Vektor-SVG-Diagramme (DE/EN/FR/IT) mit 100% expliziten Hex-Farben (Light & Dark Mode)
+ * @description Interaktives FinBundle Pro Benutzerhandbuch (1.0.0 RC10 / 2027-ready):
+ * - 13 lokalisierte Vektor-SVG-Diagramme (DE/EN/FR/IT) mit 100% expliziten Hex-Farben (Light & Dark Mode)
  * - Volltextsuche mit Suchfeld, Such-/Reset-Button und Treffer-Highlighting
  * - Badges, Tabellen, Info-/Warnboxen, Inline-Code, Vor-/Zurück-Navigation & Escape-Taste
  * - Automatischer SVG-Fallback nach Kapitel-ID & strikt React-Hook-konform
@@ -51,7 +51,7 @@ const useIsDarkMode = () => {
 
 const HELP_UI = {
     de: {
-        searchPlaceholder: 'Handbuch durchsuchen (z.B. 3a, Split, Ollama, CAMT)...',
+        searchPlaceholder: 'Handbuch durchsuchen (z.B. Länder, Privacy, 401(k), ISA, Trading Agent, OCR)...',
         searchBtn: 'Suchen',
         noResults: 'Keine passenden Kapitel gefunden.',
         resetSearch: 'Suche zurücksetzen',
@@ -63,7 +63,7 @@ const HELP_UI = {
         loading: 'Lade Hilfedatei'
     },
     en: {
-        searchPlaceholder: 'Search manual (e.g. 3a, Split, Ollama, CAMT)...',
+        searchPlaceholder: 'Search manual (e.g. Countries, Privacy, 401(k), ISA, Trading Agent, OCR)...',
         searchBtn: 'Search',
         noResults: 'No matching chapters found.',
         resetSearch: 'Reset search',
@@ -75,7 +75,7 @@ const HELP_UI = {
         loading: 'Loading help file'
     },
     fr: {
-        searchPlaceholder: 'Rechercher dans le manuel (ex. 3a, Split, Ollama, CAMT)...',
+        searchPlaceholder: 'Rechercher dans le manuel (ex. Pays, Privé, PER/PEA, ISA, Trading Agent, OCR)...',
         searchBtn: 'Rechercher',
         noResults: 'Aucun chapitre correspondant trouvé.',
         resetSearch: 'Réinitialiser la recherche',
@@ -87,7 +87,7 @@ const HELP_UI = {
         loading: 'Chargement du fichier d\'aide'
     },
     it: {
-        searchPlaceholder: 'Cerca nel manuale (es. 3a, Split, Ollama, CAMT)...',
+        searchPlaceholder: 'Cerca nel manuale (es. Paesi, Privacy, Fondo Pensione, ISA, Trading Agent, OCR)...',
         searchBtn: 'Cerca',
         noResults: 'Nessun capitolo corrispondente trovato.',
         resetSearch: 'Reimposta ricerca',
@@ -102,10 +102,13 @@ const HELP_UI = {
 
 const SECTION_DEFAULT_DIAGRAMS = {
     intro: 'layout_3col',
+    jurisdictions: 'jurisdictions_matrix',
     treeview: 'treeview_features',
     bookings_splits: 'split_and_cc',
-    bank_import: 'import_pipeline',
+    recurring_bookings: 'recurring_and_fees',
+    bank_import: 'pdf_multimodal_scanner',
     ai_copilot: 'ai_privacy_shield',
+    trading_agent: 'trading_agent',
     reports_detail: 'reports_matrix',
     pillar3a_2027: 'pillar3a_2027',
     uc7: 'pillar3a_2027',
@@ -134,8 +137,22 @@ const SVG_I18N = {
         pdfFeats: 'Deckblatt • TOC • White-BG Charts', excelFeats: 'SUM/IF Formeln • 3a 2027 • Budget',
         repGrp1: 'Bestand & Struktur (4)', repGrp1Items: 'Allokation • Übersicht • Liquidität • Historie',
         repGrp2: 'Bewegung & Cashflow (5)', repGrp2Items: 'Kategorie-Flow • Wasserfall • Buchungen • Passiv • Top Flow',
-        repGrp3: 'Vorsorge, Depot & Steuern (4)', repGrp3Items: 'Dividenden-Kalender • Säule 3a • Wertschriften • Steuern 31.12.',
-        repGrp4: 'Zukunft & FIRE (2)', repGrp4Items: 'Regression (Horizont) • Szenarien & FIRE-Ziel'
+        repGrp3: 'Vorsorge, Depot & Steuern (4)', repGrp3Items: 'Dividenden • Vorsorge (CH/DE/FR/IT/UK/US) • Depot • Steuern',
+        repGrp4: 'Zukunft & FIRE (2)', repGrp4Items: 'Regression (Horizont) • Szenarien & FIRE-Ziel',
+        taInputs: '1. Depot, Watchlist & EODHD', taInputsSub1: 'Bestand + 0-Stk. / Watchlist', taInputsSub2: 'SMA • RSI • 52W-Spanne',
+        taAiTitle: '2. Cloud-KI + Privacy Shield', taAiSub: 'Gemini • GPT-6 • Claude 5.5', taAiNoNames: 'Anonyme IDs • Kein Klartext',
+        taCheckTitle: '3. Lokale Kosten- & Steuer-Prüfung', taFeeBroker: 'Broker-Preset (Land)', taFeeBank: 'Bank-Preset (Land)', taEstv: 'Steuerwächter (CH/DE/UK/US)',
+        taHitlTitle: '4. Human-in-the-Loop (Keine Auto-Order)', taHitlActions: 'Simulieren • Paper-Log • Buchung vorbereiten',
+        pdfInTitle: '1. Eingabe (Multi-Format)', pdfIn1: 'PDF (Text + AcroForm + Scan)', pdfIn2: 'Bilder (PNG/JPG/WebP/BMP)', pdfIn3: 'Zwischenablage (Strg+V)',
+        pdfPathA: 'WEG A: 100% Lokales OCR', pdfPathASub: 'Tesseract.js (DE/FR/IT/EN)', pdfPathASan: '+ Lokaler PII-Textfilter',
+        pdfPathB: 'WEG B: Schwärzen + Vision-KI', pdfPathBSub: 'Visual Blackout Canvas', pdfPathBSan: 'Sensible Zonen lokal schwärzen',
+        pdfOutTitle: '4 Dokumentprofile', pdfOut1: 'Kontoauszug / Kreditkarte', pdfOut2: 'Wertschriften / Dividenden', pdfOut3: 'PK-Ausweis (pensionProfile)', pdfOut4: 'Säule 3a Ausweis',
+        recTitle: 'AUTOMATISCHE BUCHUNGEN (STICHTAG)', recFreqs: 'Täglich • Mo–Fr • Wöchentl. • Monatl. • Quartal • Jährl.',
+        recDay1: 'Tag 1–31 (fix)', recDay2: 'Anfangs Monat (1.)', recDay3: 'Ende Monat (28–31.)', recExec: 'Auto-Ausführung am App-Stichtag (Duplikatschutz)',
+        chFeeTitle: 'LOKALE WERTSCHRIFTEN-KOSTEN (RC10)', chTradeVal: 'Hauptbuchung: Stücke × Kurs',
+        chFee1: 'Courtage / Ordergebühr / Commission', chFee2: 'Lokale Steuer (Stempel / SDRT / TTF / AbgSt)', chFee3: 'Börse / FX / Quellensteuer (Presets)', chFeeNote: 'Optionale Felder → eigene Gebühr-Buchungen',
+        jurTitle: 'MULTI-LÄNDER JURISDICTION ENGINE (RC10 — 6 LÄNDER-PACKS)',
+        jurFoot: 'Dynamische Menüs • Lokale Wertschriften-Gebühren • Steuerjahr • Renten-Töpfe • Multi-Länder PII-Filter'
     },
     en: {
         tree: 'Structure Tree', pinned: 'Pinned', workspace: 'Workspace (Center)', props: 'Properties',
@@ -157,8 +174,22 @@ const SVG_I18N = {
         pdfFeats: 'Cover • TOC • White-BG Charts', excelFeats: 'SUM/IF Formulas • 3a 2027 • Budget',
         repGrp1: 'Holdings & Structure (4)', repGrp1Items: 'Allocation • Overview • Liquidity • History',
         repGrp2: 'Flows & Cashflow (5)', repGrp2Items: 'Category Flow • Waterfall • Bookings • Passive • Top Flow',
-        repGrp3: 'Pension, Securities & Tax (4)', repGrp3Items: 'Dividend Calendar • Pillar 3a • Securities • Tax Dec 31',
-        repGrp4: 'Future & FIRE (2)', repGrp4Items: 'Regression (Horizon) • Scenarios & FIRE Goal'
+        repGrp3: 'Pension, Securities & Tax (4)', repGrp3Items: 'Dividends • Retirement (6 Countries) • Securities • Tax',
+        repGrp4: 'Future & FIRE (2)', repGrp4Items: 'Regression (Horizon) • Scenarios & FIRE Goal',
+        taInputs: '1. Portfolio, Watchlist & EODHD', taInputsSub1: 'Holdings + 0-Share Watchlist', taInputsSub2: 'SMA • RSI • 52W Range',
+        taAiTitle: '2. Cloud AI + Privacy Shield', taAiSub: 'Gemini • GPT-6 • Claude 5.5', taAiNoNames: 'Anonymous IDs • No Real Names',
+        taCheckTitle: '3. Local Fee & Tax Guard Check', taFeeBroker: 'Local Broker Preset', taFeeBank: 'Local Bank Preset', taEstv: 'Tax Guard (CH/DE/UK/US)',
+        taHitlTitle: '4. Human-in-the-Loop (No Auto-Orders)', taHitlActions: 'Simulate • Paper Log • Prepare Booking',
+        pdfInTitle: '1. Input (Multi-Format)', pdfIn1: 'PDF (Text + AcroForm + Scan)', pdfIn2: 'Images (PNG/JPG/WebP/BMP)', pdfIn3: 'Clipboard Paste (Ctrl+V)',
+        pdfPathA: 'PATH A: 100% Local OCR', pdfPathASub: 'Tesseract.js (DE/FR/IT/EN)', pdfPathASan: '+ Local PII Text Sanitizer',
+        pdfPathB: 'PATH B: Redact + Vision AI', pdfPathBSub: 'Visual Blackout Canvas', pdfPathBSan: 'Black out sensitive areas locally',
+        pdfOutTitle: '4 Document Profiles', pdfOut1: 'Bank / Credit Card Statement', pdfOut2: 'Securities / Dividends', pdfOut3: 'Pension Cert. (pensionProfile)', pdfOut4: 'Pillar 3a Certificate',
+        recTitle: 'AUTOMATIC BOOKINGS (KEY DATE)', recFreqs: 'Daily • Weekdays • Weekly • Monthly • Quarterly • Yearly',
+        recDay1: 'Fixed Day (1–31)', recDay2: 'Month Start (1st)', recDay3: 'Month End (28–31)', recExec: 'Auto-booked on App Key Date (Duplicate Guard)',
+        chFeeTitle: 'LOCAL SECURITIES COSTS (RC10)', chTradeVal: 'Main Entry: Shares × Price',
+        chFee1: 'Brokerage / Commission / Dealing Charge', chFee2: 'Local Tax (Stamp / SDRT / FTT / SEC)', chFee3: 'Exchange / FX / Withholding Tax Presets', chFeeNote: 'Filled optional fields → separate Fee bookings',
+        jurTitle: 'MULTI-COUNTRY JURISDICTION ENGINE (RC10 — 6 COUNTRY PACKS)',
+        jurFoot: 'Dynamic Menus • Local Trade Costs • Tax Year Bounds • Retirement Buckets • Multi-Country PII Redaction'
     },
     fr: {
         tree: 'Arborescence', pinned: 'Épinglés', workspace: 'Espace de travail', props: 'Propriétés',
@@ -180,8 +211,22 @@ const SVG_I18N = {
         pdfFeats: 'Couverture • Sommaire • Graphiques', excelFeats: 'Formules SUM/IF • 3a 2027 • Budget',
         repGrp1: 'Inventaire & Structure (4)', repGrp1Items: 'Allocation • Aperçu • Liquidité • Historique',
         repGrp2: 'Mouvements & Cashflow (5)', repGrp2Items: 'Flux Cat. • Cascade • Écritures • Passif • Top Flow',
-        repGrp3: 'Prévoyance, Titres & Impôts (4)', repGrp3Items: 'Calendrier Div. • Pilier 3a • Titres • Impôts 31.12',
-        repGrp4: 'Futur & FIRE (2)', repGrp4Items: 'Régression (Horizon) • Scénarios & Objectif FIRE'
+        repGrp3: 'Prévoyance, Titres & Impôts (4)', repGrp3Items: 'Dividendes • Prévoyance (6 pays) • Titres • Impôts',
+        repGrp4: 'Futur & FIRE (2)', repGrp4Items: 'Régression (Horizon) • Scénarios & Objectif FIRE',
+        taInputs: '1. Dépôt, Watchlist & EODHD', taInputsSub1: 'Positions + Watchlist (0 part)', taInputsSub2: 'SMA • RSI • Plage 52S',
+        taAiTitle: '2. IA Cloud + Privacy Shield', taAiSub: 'Gemini • GPT-6 • Claude 5.5', taAiNoNames: 'IDs anonymes • Sans noms réels',
+        taCheckTitle: '3. Contrôle Frais & Fiscal Local', taFeeBroker: 'Preset Courtier local', taFeeBank: 'Preset Banque locale', taEstv: 'Garde fiscale (6 pays)',
+        taHitlTitle: '4. Human-in-the-Loop (Aucun ordre auto)', taHitlActions: 'Simuler • Paper-Log • Préparer écriture',
+        pdfInTitle: '1. Entrée (Multi-Format)', pdfIn1: 'PDF (Texte + AcroForm + Scan)', pdfIn2: 'Images (PNG/JPG/WebP/BMP)', pdfIn3: 'Presse-papiers (Ctrl+V)',
+        pdfPathA: 'VOIE A : OCR 100% Local', pdfPathASub: 'Tesseract.js (DE/FR/IT/EN)', pdfPathASan: '+ Anonymiseur texte PII',
+        pdfPathB: 'VOIE B : Caviardage + Vision IA', pdfPathBSub: 'Visual Blackout Canvas', pdfPathBSan: 'Masquage visuel local avant envoi',
+        pdfOutTitle: '4 Profils de documents', pdfOut1: 'Relevé bancaire / Carte', pdfOut2: 'Titres / Dividendes', pdfOut3: 'Certificat LPP (pensionProfile)', pdfOut4: 'Certificat Pilier 3a',
+        recTitle: 'ÉCRITURES AUTOMATIQUES (ÉCHÉANCE)', recFreqs: 'Quotidien • Lun–Ven • Hebdo • Mensuel • Trim. • Annuel',
+        recDay1: 'Jour fixe (1–31)', recDay2: 'Début de mois (1er)', recDay3: 'Fin de mois (28–31)', recExec: 'Exécution auto à la date du jour (Anti-doublon)',
+        chFeeTitle: 'FRAIS SUR TITRES LOCAUX (RC10)', chTradeVal: 'Écriture principale : Parts × Cours',
+        chFee1: 'Courtage / Commission', chFee2: 'Taxe locale (Timbre / TTF / SDRT / PFU)', chFee3: 'Frais bourse / FX / Retenue source', chFeeNote: 'Champs remplis → écritures de frais séparées',
+        jurTitle: 'MOTEUR MULTI-PAYS JURISDICTION ENGINE (RC10 — 6 PAYS)',
+        jurFoot: 'Menus dynamiques • Frais locaux • Année fiscale • Plafonds retraite • Filtre PII multi-pays'
     },
     it: {
         tree: 'Albero', pinned: 'Fissati', workspace: 'Area di lavoro', props: 'Proprietà',
@@ -203,8 +248,22 @@ const SVG_I18N = {
         pdfFeats: 'Copertina • Indice • Grafici chiari', excelFeats: 'Formule SUM/IF • 3a 2027 • Budget',
         repGrp1: 'Inventario & Struttura (4)', repGrp1Items: 'Allocazione • Panoramica • Liquidità • Storico',
         repGrp2: 'Flussi & Cashflow (5)', repGrp2Items: 'Flusso Cat. • Cascata • Registrazioni • Passivo • Top Flow',
-        repGrp3: 'Previdenza, Titoli & Fisco (4)', repGrp3Items: 'Calendario Div. • Pilastro 3a • Titoli • Fisco 31.12',
-        repGrp4: 'Futuro & FIRE (2)', repGrp4Items: 'Regressione (Orizzonte) • Scenari & Obiettivo FIRE'
+        repGrp3: 'Previdenza, Titoli & Fisco (4)', repGrp3Items: 'Dividendi • Previdenza (6 paesi) • Titoli • Fisco',
+        repGrp4: 'Futuro & FIRE (2)', repGrp4Items: 'Regressione (Orizzonte) • Scenari & Obiettivo FIRE',
+        taInputs: '1. Deposito, Watchlist & EODHD', taInputsSub1: 'Posizioni + Watchlist (0 quote)', taInputsSub2: 'SMA • RSI • Range 52S',
+        taAiTitle: '2. IA Cloud + Privacy Shield', taAiSub: 'Gemini • GPT-6 • Claude 5.5', taAiNoNames: 'Solo ID anonimi • No nomi reali',
+        taCheckTitle: '3. Verifica Costi & Fisco Locale', taFeeBroker: 'Preset Broker locale', taFeeBank: 'Preset Banca locale', taEstv: 'Guardia fiscale (6 paesi)',
+        taHitlTitle: '4. Human-in-the-Loop (No ordini auto)', taHitlActions: 'Simula • Paper-Log • Prepara transazione',
+        pdfInTitle: '1. Input (Multi-Formato)', pdfIn1: 'PDF (Testo + AcroForm + Scan)', pdfIn2: 'Immagini (PNG/JPG/WebP/BMP)', pdfIn3: 'Appunti (Ctrl+V)',
+        pdfPathA: 'VIA A: OCR 100% Locale', pdfPathASub: 'Tesseract.js (DE/FR/IT/EN)', pdfPathASan: '+ Filtro testo PII locale',
+        pdfPathB: 'VIA B: Oscuramento + Vision IA', pdfPathBSub: 'Visual Blackout Canvas', pdfPathBSan: 'Oscura dati sensibili in locale',
+        pdfOutTitle: '4 Profili documento', pdfOut1: 'Estratto conto / Carta', pdfOut2: 'Titoli / Dividendi', pdfOut3: 'Certificato CP (pensionProfile)', pdfOut4: 'Certificato Pilastro 3a',
+        recTitle: 'TRANSAZIONI AUTOMATICHE (SCADENZA)', recFreqs: 'Giornaliero • Lun–Ven • Sett. • Mensile • Trim. • Ann.',
+        recDay1: 'Giorno fisso (1–31)', recDay2: 'Inizio mese (1°)', recDay3: 'Fine mese (28–31)', recExec: 'Esecuzione auto alla data app (Anti-duplicati)',
+        chFeeTitle: 'COSTI TITOLI LOCALI (RC10)', chTradeVal: 'Registrazione base: Quote × Prezzo',
+        chFee1: 'Commissione / Brokerage', chFee2: 'Tassa locale (Bollo / IFTT / SDRT / 26%)', chFee3: 'Spese mercato / FX / Ritenuta fonte', chFeeNote: 'Campi compilati → registrazioni spese separate',
+        jurTitle: 'MOTORE MULTI-PAESE JURISDICTION ENGINE (RC10 — 6 PAESI)',
+        jurFoot: 'Menu dinamici • Costi locali • Anno fiscale • Tetti previdenziali • Filtro PII multi-paese'
     }
 };
 
@@ -312,7 +371,7 @@ const HelpDiagram = ({ diagram, lang, caption, isDark }) => {
                         <circle cx="22" cy="18" r="4" fill="#fca5a5" />
                         <circle cx="36" cy="18" r="4" fill="#fde047" />
                         <circle cx="50" cy="18" r="4" fill="#86efac" />
-                        <text x="68" y="22" fill="#ffffff" fontSize="10" fontWeight="700">FinBundle Pro 1.0.0 RC8</text>
+                        <text x="68" y="22" fill="#ffffff" fontSize="10" fontWeight="700">FinBundle Pro 1.0.0 RC10</text>
                         <rect x="520" y="10" width="142" height="16" rx="8" fill="#ffffff" fillOpacity="0.22" />
                         <text x="591" y="21" textAnchor="middle" fill="#ffffff" fontSize="8.5" fontWeight="700">{L.flyin}</text>
 
@@ -614,6 +673,185 @@ const HelpDiagram = ({ diagram, lang, caption, isDark }) => {
                     </svg>
                 );
 
+            case 'trading_agent':
+                return (
+                    <svg {...makeSvgProps(215)}>
+                        <rect x="4" y="4" width="672" height="207" rx="14" fill={C.canvasBg} stroke={C.canvasBorder} strokeWidth="1.5" />
+
+                        {/* Step 1: Portfolio + Watchlist + EODHD */}
+                        <rect x="18" y="18" width="196" height="96" rx="10" fill={C.cardBg} stroke={C.blueBorder} strokeWidth="1.3" />
+                        <text x="116" y="37" textAnchor="middle" fill={C.blueText} fontSize="9.5" fontWeight="800">{L.taInputs}</text>
+                        <rect x="30" y="47" width="172" height="24" rx="6" fill={C.blueSoftBg} stroke={C.blueBorder} strokeWidth="0.7" />
+                        <text x="116" y="62" textAnchor="middle" fill={C.textMain} fontSize="8.5" fontWeight="700">{L.taInputsSub1}</text>
+                        <rect x="30" y="78" width="172" height="24" rx="6" fill={C.indigoSoftBg} stroke={C.indigoBorder} strokeWidth="0.7" />
+                        <text x="116" y="93" textAnchor="middle" fill={C.indigoText} fontSize="8.5" fontWeight="700">{L.taInputsSub2}</text>
+
+                        <text x="228" y="71" textAnchor="middle" fill="#64748b" fontSize="15" fontWeight="900">➔</text>
+
+                        {/* Step 2: Cloud AI + Privacy Shield */}
+                        <rect x="242" y="18" width="196" height="96" rx="10" fill={C.cardBg} stroke={C.purpleBorder} strokeWidth="1.4" />
+                        <text x="340" y="37" textAnchor="middle" fill={C.purpleText} fontSize="9.5" fontWeight="800">{L.taAiTitle}</text>
+                        <rect x="254" y="47" width="172" height="24" rx="6" fill={C.purpleSoftBg} stroke={C.purpleBorder} strokeWidth="0.7" />
+                        <text x="340" y="62" textAnchor="middle" fill={C.textMain} fontSize="8.5" fontWeight="700">{L.taAiSub}</text>
+                        <rect x="254" y="78" width="172" height="24" rx="6" fill={C.amberSoftBg} stroke={C.amberBorder} strokeWidth="0.8" strokeDasharray="3 2" />
+                        <text x="340" y="93" textAnchor="middle" fill={C.amberText} fontSize="8.3" fontWeight="700">🛡 {L.taAiNoNames}</text>
+
+                        <text x="452" y="71" textAnchor="middle" fill="#64748b" fontSize="15" fontWeight="900">➔</text>
+
+                        {/* Step 3: Local Fee & ESTV Check */}
+                        <rect x="466" y="18" width="196" height="96" rx="10" fill={C.cardBg} stroke={C.emeraldBorder} strokeWidth="1.4" />
+                        <text x="564" y="37" textAnchor="middle" fill={C.emeraldText} fontSize="9.5" fontWeight="800">{L.taCheckTitle}</text>
+                        <rect x="476" y="47" width="84" height="24" rx="6" fill={C.emeraldSoftBg} stroke={C.emeraldBorder} strokeWidth="0.7" />
+                        <text x="518" y="62" textAnchor="middle" fill={C.emeraldText} fontSize="7.8" fontWeight="800">{L.taFeeBroker}</text>
+                        <rect x="566" y="47" width="86" height="24" rx="6" fill={C.roseSoftBg} stroke={C.roseBorder} strokeWidth="0.7" />
+                        <text x="609" y="62" textAnchor="middle" fill={C.roseText} fontSize="7.8" fontWeight="800">{L.taFeeBank}</text>
+                        <rect x="476" y="78" width="176" height="24" rx="6" fill={C.amberSoftBg} stroke={C.amberBorder} strokeWidth="0.8" />
+                        <text x="564" y="93" textAnchor="middle" fill={C.amberText} fontSize="8.3" fontWeight="800">⚖ {L.taEstv}</text>
+
+                        {/* Step 4: Human in the Loop Bar */}
+                        <rect x="18" y="130" width="644" height="66" rx="12" fill={C.emeraldSoftBg} stroke={C.emeraldBorder} strokeWidth="1.4" />
+                        <text x="340" y="153" textAnchor="middle" fill={C.emeraldText} fontSize="10.5" fontWeight="900">✓ {L.taHitlTitle}</text>
+                        <rect x="115" y="164" width="450" height="22" rx="11" fill={C.cardBg} stroke={C.emeraldBorder} strokeWidth="0.8" />
+                        <text x="340" y="178" textAnchor="middle" fill={C.textMain} fontSize="9" fontWeight="700">{L.taHitlActions}</text>
+                    </svg>
+                );
+
+            case 'pdf_multimodal_scanner':
+                return (
+                    <svg {...makeSvgProps(225)}>
+                        <rect x="4" y="4" width="672" height="217" rx="14" fill={C.canvasBg} stroke={C.canvasBorder} strokeWidth="1.5" />
+
+                        {/* Column 1: Multi-Format Input */}
+                        <rect x="18" y="20" width="174" height="185" rx="10" fill={C.cardBg} stroke={C.blueBorder} strokeWidth="1.3" />
+                        <text x="105" y="41" textAnchor="middle" fill={C.blueText} fontSize="9.5" fontWeight="800">{L.pdfInTitle}</text>
+                        <rect x="28" y="54" width="154" height="36" rx="7" fill={C.blueSoftBg} stroke={C.blueBorder} strokeWidth="0.8" />
+                        <text x="105" y="75" textAnchor="middle" fill={C.textMain} fontSize="8.3" fontWeight="700">{L.pdfIn1}</text>
+                        <rect x="28" y="100" width="154" height="36" rx="7" fill={C.indigoSoftBg} stroke={C.indigoBorder} strokeWidth="0.8" />
+                        <text x="105" y="121" textAnchor="middle" fill={C.indigoText} fontSize="8.3" fontWeight="700">{L.pdfIn2}</text>
+                        <rect x="28" y="146" width="154" height="36" rx="7" fill={C.purpleSoftBg} stroke={C.purpleBorder} strokeWidth="0.8" />
+                        <text x="105" y="167" textAnchor="middle" fill={C.purpleText} fontSize="8.3" fontWeight="700">{L.pdfIn3}</text>
+
+                        {/* Arrows branching to Path A and Path B */}
+                        <path d="M 192 92 C 216 92 216 66 240 66" fill="none" stroke="#10b981" strokeWidth="2.2" />
+                        <path d="M 192 132 C 216 132 216 158 240 158" fill="none" stroke="#f59e0b" strokeWidth="2.2" />
+
+                        {/* Column 2 Top: Path A Local OCR */}
+                        <rect x="242" y="20" width="204" height="86" rx="10" fill={C.cardBg} stroke={C.emeraldBorder} strokeWidth="1.5" />
+                        <rect x="242" y="20" width="204" height="24" rx="10" fill="#10b981" />
+                        <rect x="242" y="34" width="204" height="10" fill="#10b981" />
+                        <text x="344" y="36" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="800">{L.pdfPathA}</text>
+                        <text x="344" y="64" textAnchor="middle" fill={C.textMain} fontSize="9" fontWeight="700">{L.pdfPathASub}</text>
+                        <rect x="260" y="74" width="168" height="22" rx="6" fill={C.emeraldSoftBg} stroke={C.emeraldBorder} strokeWidth="0.7" />
+                        <text x="344" y="88" textAnchor="middle" fill={C.emeraldText} fontSize="8" fontWeight="700">{L.pdfPathASan}</text>
+
+                        {/* Column 2 Bottom: Path B Blackout + Vision AI */}
+                        <rect x="242" y="119" width="204" height="86" rx="10" fill={C.cardBg} stroke={C.amberBorder} strokeWidth="1.5" />
+                        <rect x="242" y="119" width="204" height="24" rx="10" fill="#d97706" />
+                        <rect x="242" y="133" width="204" height="10" fill="#d97706" />
+                        <text x="344" y="135" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="800">{L.pdfPathB}</text>
+                        <text x="344" y="163" textAnchor="middle" fill={C.textMain} fontSize="9" fontWeight="700">{L.pdfPathBSub}</text>
+                        <rect x="260" y="173" width="168" height="22" rx="6" fill={C.amberSoftBg} stroke={C.amberBorder} strokeWidth="0.7" />
+                        <text x="344" y="187" textAnchor="middle" fill={C.amberText} fontSize="8" fontWeight="700">{L.pdfPathBSan}</text>
+
+                        {/* Arrows converging to Column 3 */}
+                        <path d="M 446 66 C 466 66 466 96 486 96" fill="none" stroke="#10b981" strokeWidth="2.2" />
+                        <path d="M 446 158 C 466 158 466 128 486 128" fill="none" stroke="#f59e0b" strokeWidth="2.2" />
+
+                        {/* Column 3: 4 Smart Document Profiles */}
+                        <rect x="488" y="20" width="174" height="185" rx="10" fill={C.cardBg} stroke={C.indigoBorder} strokeWidth="1.4" />
+                        <text x="575" y="41" textAnchor="middle" fill={C.indigoText} fontSize="9.5" fontWeight="800">{L.pdfOutTitle}</text>
+                        <rect x="498" y="52" width="154" height="29" rx="6" fill={C.subBg} stroke={C.cardBorder} strokeWidth="0.9" />
+                        <text x="575" y="70" textAnchor="middle" fill={C.textMain} fontSize="8.2" fontWeight="700">{L.pdfOut1}</text>
+                        <rect x="498" y="88" width="154" height="29" rx="6" fill={C.blueSoftBg} stroke={C.blueBorder} strokeWidth="0.8" />
+                        <text x="575" y="106" textAnchor="middle" fill={C.blueText} fontSize="8.2" fontWeight="700">{L.pdfOut2}</text>
+                        <rect x="498" y="124" width="154" height="29" rx="6" fill={C.emeraldSoftBg} stroke={C.emeraldBorder} strokeWidth="0.8" />
+                        <text x="575" y="142" textAnchor="middle" fill={C.emeraldText} fontSize="8.2" fontWeight="700">{L.pdfOut3}</text>
+                        <rect x="498" y="160" width="154" height="29" rx="6" fill={C.purpleSoftBg} stroke={C.purpleBorder} strokeWidth="0.8" />
+                        <text x="575" y="178" textAnchor="middle" fill={C.purpleText} fontSize="8.2" fontWeight="700">{L.pdfOut4}</text>
+                    </svg>
+                );
+
+            case 'recurring_and_fees':
+                return (
+                    <svg {...makeSvgProps(210)}>
+                        <rect x="4" y="4" width="672" height="202" rx="14" fill={C.canvasBg} stroke={C.canvasBorder} strokeWidth="1.5" />
+
+                        {/* Left Card: Automatic Recurring Bookings */}
+                        <rect x="18" y="18" width="314" height="174" rx="10" fill={C.cardBg} stroke={C.emeraldBorder} strokeWidth="1.3" />
+                        <rect x="18" y="18" width="314" height="28" rx="10" fill="#059669" />
+                        <rect x="18" y="34" width="314" height="12" fill="#059669" />
+                        <text x="175" y="36" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="800">{L.recTitle}</text>
+
+                        <text x="175" y="65" textAnchor="middle" fill={C.textSub} fontSize="8.3" fontWeight="700">{L.recFreqs}</text>
+
+                        <rect x="30" y="78" width="90" height="36" rx="7" fill={C.subBg} stroke={C.cardBorder} strokeWidth="1" />
+                        <text x="75" y="99" textAnchor="middle" fill={C.textMain} fontSize="8.2" fontWeight="700">{L.recDay1}</text>
+
+                        <rect x="130" y="78" width="90" height="36" rx="7" fill={C.blueSoftBg} stroke={C.blueBorder} strokeWidth="1" />
+                        <text x="175" y="99" textAnchor="middle" fill={C.blueText} fontSize="8.2" fontWeight="700">{L.recDay2}</text>
+
+                        <rect x="230" y="78" width="90" height="36" rx="7" fill={C.emeraldSoftBg} stroke={C.emeraldBorder} strokeWidth="1" />
+                        <text x="275" y="99" textAnchor="middle" fill={C.emeraldText} fontSize="8.2" fontWeight="700">{L.recDay3}</text>
+
+                        <rect x="30" y="130" width="290" height="44" rx="8" fill={C.emeraldSoftBg} stroke={C.emeraldBorder} strokeWidth="1" />
+                        <text x="175" y="150" textAnchor="middle" fill={C.emeraldText} fontSize="8.5" fontWeight="800">✓ {L.recExec}</text>
+                        <text x="175" y="165" textAnchor="middle" fill={C.textMuted} fontSize="7.8" fontFamily="monospace">recurringInstanceKey = ruleId_YYYY-MM-DD</text>
+
+                        {/* Right Card: Swiss Securities Cost Split */}
+                        <rect x="348" y="18" width="314" height="174" rx="10" fill={C.cardBg} stroke={C.amberBorder} strokeWidth="1.3" />
+                        <rect x="348" y="18" width="314" height="28" rx="10" fill="#d97706" />
+                        <rect x="348" y="34" width="314" height="12" fill="#d97706" />
+                        <text x="505" y="36" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="800">{L.chFeeTitle}</text>
+
+                        <rect x="362" y="56" width="286" height="24" rx="6" fill={C.blueSoftBg} stroke={C.blueBorder} strokeWidth="0.9" />
+                        <text x="505" y="71" textAnchor="middle" fill={C.blueText} fontSize="8.8" fontWeight="800">{L.chTradeVal}</text>
+
+                        <rect x="362" y="88" width="286" height="20" rx="5" fill={C.amberSoftBg} stroke={C.amberBorder} strokeWidth="0.7" />
+                        <text x="505" y="101" textAnchor="middle" fill={C.amberText} fontSize="8.2" fontWeight="700">+ {L.chFee1}</text>
+
+                        <rect x="362" y="113" width="286" height="20" rx="5" fill={C.amberSoftBg} stroke={C.amberBorder} strokeWidth="0.7" />
+                        <text x="505" y="126" textAnchor="middle" fill={C.amberText} fontSize="8.2" fontWeight="700">+ {L.chFee2}</text>
+
+                        <rect x="362" y="138" width="286" height="20" rx="5" fill={C.amberSoftBg} stroke={C.amberBorder} strokeWidth="0.7" />
+                        <text x="505" y="151" textAnchor="middle" fill={C.amberText} fontSize="8.2" fontWeight="700">+ {L.chFee3}</text>
+
+                        <text x="505" y="178" textAnchor="middle" fill={C.textMuted} fontSize="8.2" fontWeight="700">✓ {L.chFeeNote}</text>
+                    </svg>
+                );
+
+            case 'jurisdictions_matrix': {
+                const packs = [
+                    { x: 18,  y: 44, code: 'CH · CHF', title: 'BVG & Säule 3a', line1: "2026: 7'258 / 2027: 7'373", line2: 'Stempelst. • 35% VSt • ESTV 6M', accent: '#dc2626', bg: C.roseSoftBg, bd: C.roseBorder, tx: C.roseText },
+                    { x: 235, y: 44, code: 'DE · EUR', title: 'GRV / bAV & Rürup', line1: "AbgSt 26.375% • FSA 1'000€", line2: 'Keine Stempelst. • 30% ETF-TFS', accent: '#d97706', bg: C.amberSoftBg, bd: C.amberBorder, tx: C.amberText },
+                    { x: 452, y: 44, code: 'FR · EUR', title: 'PER & PEA (150k €)', line1: 'PFU Flat Tax 30% • PEA 5J', line2: 'Frz. TTF (0.3/0.4%) • NIR PII', accent: '#2563eb', bg: C.blueSoftBg, bd: C.blueBorder, tx: C.blueText },
+                    { x: 18,  y: 132, code: 'IT · EUR', title: 'Fondo Pensione / PIP', line1: "2026: 5'300 € • Bollo 0.2%", line2: 'Imposta 26% (BTP 12.5%) • IFTT', accent: '#059669', bg: C.emeraldSoftBg, bd: C.emeraldBorder, tx: C.emeraldText },
+                    { x: 235, y: 132, code: 'UK · GBP', title: 'ISA (£20k) + SIPP (£60k)', line1: 'Tax Year: 06.04. – 05.04.', line2: '0.5% SDRT • 30d Bed & Breakfast', accent: '#4f46e5', bg: C.indigoSoftBg, bd: C.indigoBorder, tx: C.indigoText },
+                    { x: 452, y: 132, code: 'US · USD', title: '401(k) + Trad./Roth IRA', line1: '2026: $24.5k + $7.5k (50+)', line2: 'LTCG >1J • 30d Wash-Sale • SSN', accent: '#7c3aed', bg: C.purpleSoftBg, bd: C.purpleBorder, tx: C.purpleText }
+                ];
+                return (
+                    <svg {...makeSvgProps(246)}>
+                        <rect x="4" y="4" width="672" height="238" rx="14" fill={C.canvasBg} stroke={C.canvasBorder} strokeWidth="1.5" />
+                        <rect x="18" y="14" width="644" height="22" rx="6" fill="#2563eb" />
+                        <text x="340" y="29" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="800">{L.jurTitle}</text>
+
+                        {packs.map((p) => (
+                            <g key={p.code}>
+                                <rect x={p.x} y={p.y} width="210" height="78" rx="10" fill={C.cardBg} stroke={p.bd} strokeWidth="1.2" />
+                                <rect x={p.x} y={p.y} width="210" height="20" rx="10" fill={p.bg} />
+                                <rect x={p.x} y={p.y + 12} width="210" height="8" fill={p.bg} />
+                                <circle cx={p.x + 12} cy={p.y + 10} r="4" fill={p.accent} />
+                                <text x={p.x + 22} y={p.y + 13.5} fill={p.tx} fontSize="8.8" fontWeight="800">{p.code}</text>
+                                <text x={p.x + 10} y={p.y + 35} fill={C.textMain} fontSize="9.2" fontWeight="800">{p.title}</text>
+                                <text x={p.x + 10} y={p.y + 50} fill={C.textSub} fontSize="8.1" fontWeight="600">{p.line1}</text>
+                                <text x={p.x + 10} y={p.y + 65} fill={C.textMuted} fontSize="7.7" fontWeight="600">{p.line2}</text>
+                            </g>
+                        ))}
+
+                        <text x="340" y="230" textAnchor="middle" fill={C.textMuted} fontSize="8.2" fontWeight="700">✓ {L.jurFoot}</text>
+                    </svg>
+                );
+            }
+
             default:
                 return null;
         }
@@ -859,7 +1097,7 @@ const HelpViewer = ({ setModalObj, lang = 'de', t }) => {
                                 <span className="text-blue-600 dark:text-blue-400 font-bold">FinBundle Pro</span>
                             </h3>
                             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                {helpData.version || '1.0.0 RC8 (2027-ready)'} • {sections.length} {safeT(t, 'helpChaptersCount', ui.chapters)}
+                                {helpData.version || '1.0.0 RC10 (2027-ready)'} • {sections.length} {safeT(t, 'helpChaptersCount', ui.chapters)}
                             </span>
                         </div>
                     </div>

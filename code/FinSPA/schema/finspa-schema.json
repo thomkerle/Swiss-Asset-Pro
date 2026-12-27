@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "FinSPA Projekt Schema",
+  "title": "FinBundle Pro RC10 Projekt Schema",
   "type": "object",
   "required": [
     "version",
@@ -12,6 +12,9 @@
     "version": {
       "type": "string"
     },
+    "lastModified": {
+      "type": "string"
+    },
     "settings": {
       "type": "object",
       "required": [
@@ -19,8 +22,86 @@
         "assetClasses"
       ],
       "properties": {
+        "homeCountry": {
+          "type": "string",
+          "enum": [
+            "CH",
+            "DE",
+            "FR",
+            "IT",
+            "UK",
+            "US"
+          ]
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "de",
+            "en",
+            "fr",
+            "it"
+          ]
+        },
         "baseCurrency": {
           "type": "string"
+        },
+        "chartEngine": {
+          "type": "string"
+        },
+        "userName": {
+          "type": "string"
+        },
+        "pdfCompanyName": {
+          "type": "string"
+        },
+        "pdfSubtitle": {
+          "type": "string"
+        },
+        "saveMethod": {
+          "type": "string",
+          "enum": [
+            "plaintext",
+            "zip"
+          ]
+        },
+        "showAssetLogos": {
+          "type": "boolean"
+        },
+        "fxSparklinePair": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "employmentStatus": {
+          "type": "string"
+        },
+        "annualNetIncome": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "pillar3aMaxLimit": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "pillar3aLimits": {
+          "type": "object"
+        },
+        "reportStartMode": {
+          "type": "string"
+        },
+        "reportStartDate": {
+          "type": "string"
+        },
+        "showTaxesForDividends": {
+          "type": "boolean"
+        },
+        "showFeesForSecurities": {
+          "type": "boolean"
         },
         "aiEnabled": {
           "type": "boolean"
@@ -46,6 +127,66 @@
             }
           }
         },
+        "aiApiKeys": {
+          "type": "object",
+          "properties": {
+            "openai": {
+              "type": "string"
+            },
+            "anthropic": {
+              "type": "string"
+            },
+            "gemini": {
+              "type": "string"
+            }
+          }
+        },
+        "finApiKeys": {
+          "type": "object",
+          "properties": {
+            "alphavantage": {
+              "type": "string"
+            },
+            "eodhd": {
+              "type": "string"
+            },
+            "logodev": {
+              "type": "string"
+            }
+          }
+        },
+        "tradingAgentEnabled": {
+          "type": "boolean"
+        },
+        "tradingAgentWatchlist": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tradingAgentDefaults": {
+          "type": "object",
+          "properties": {
+            "mandate": {
+              "type": "string"
+            },
+            "riskProfile": {
+              "type": "string"
+            },
+            "maxFeeDragPct": {
+              "type": "number"
+            },
+            "estvGuard": {
+              "type": "boolean"
+            }
+          }
+        },
+        "tradingAgentDisclaimerAcceptedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "assetClasses": {
           "type": "array",
           "items": {
@@ -69,12 +210,6 @@
         },
         "bookingCategories": {
           "type": "object"
-        },
-        "reportStartMode": {
-          "type": "string"
-        },
-        "reportStartDate": {
-          "type": "string"
         }
       }
     },
@@ -82,6 +217,12 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/node"
+      }
+    },
+    "recurringBookings": {
+      "type": "array",
+      "items": {
+        "type": "object"
       }
     },
     "budget": {
@@ -92,6 +233,24 @@
     },
     "scenarios": {
       "type": "array"
+    },
+    "alerts": {
+      "type": "array"
+    },
+    "logoCache": {
+      "type": "object"
+    },
+    "plugins": {
+      "type": "array"
+    },
+    "tradingAgentLog": {
+      "type": "array"
+    },
+    "tradingAgentHistory": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
     },
     "aiContext": {
       "type": "object"
@@ -127,6 +286,18 @@
         "isLiquid": {
           "type": "boolean"
         },
+        "isArchived": {
+          "type": "boolean"
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "pinOrder": {
+          "type": "number"
+        },
+        "isWatchlist": {
+          "type": "boolean"
+        },
         "currency": {
           "type": "string"
         },
@@ -148,6 +319,86 @@
             "number"
           ]
         },
+        "ticker": {
+          "type": "string"
+        },
+        "isin": {
+          "type": "string"
+        },
+        "ter": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "targetWeight": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "forwardYield": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "payoutMonths": {
+          "type": [
+            "string",
+            "array",
+            "null"
+          ]
+        },
+        "alertLow": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "alertHigh": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "cardLimit": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "interestRate": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "logoKey": {
+          "type": "string"
+        },
+        "logoDomain": {
+          "type": "string"
+        },
+        "customLogo": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "string"
+        },
+        "tradingProfile": {
+          "type": "object"
+        },
+        "pensionProfile": {
+          "type": "object"
+        },
         "children": {
           "type": "array",
           "items": {
@@ -165,10 +416,6 @@
           "items": {
             "type": "object"
           }
-        },
-        "pensionProfile": {
-          "type": "object",
-          "description": "Zero-PII pension certificate metrics (2nd pillar / 3a / 3b)"
         }
       }
     }

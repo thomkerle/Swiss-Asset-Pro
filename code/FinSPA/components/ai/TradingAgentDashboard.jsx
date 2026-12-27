@@ -67,504 +67,112 @@ const {
   generateId = () => 'id_' + Math.random().toString(36).slice(2, 10)
 } = DataEngine;
 
-const TRADABLE_CLASSES = ['stock', 'fund', 'crypto', 'managed_fund'];
-const READONLY_CLASSES = ['pension_cash', 'pension_fund', 'pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed', 'realestate', 'mortgage'];
-
-const AGENT_I18N = {
-  de: {
-    title: 'FinBundle Trading Agent',
-    subtitle: 'Kostenbewusster Cloud-KI Strategie-, Depot- & Watchlist-Berater',
-    disclaimerTitle: 'Wichtiger Hinweis — KI-generierte Empfehlungen (keine Anlageberatung)',
-    disclaimerText: 'Alle Analysen, Bewertungen und Handelsvorschläge dieses Moduls werden automatisch durch externe Cloud-KI-Modelle erstellt. Sie stellen ausdrücklich keine Finanz-, Anlage-, Steuer- oder Rechtsberatung dar, können Daten- oder Rechenfehler enthalten und bilden nicht zwingend eine optimale oder geeignete Lösung für deine Situation. Entscheidungen und Ausführungen erfolgen ausschliesslich auf eigene Verantwortung.',
-    disclaimerCheckbox: 'Ich habe verstanden, dass alle Empfehlungen KI-generiert sind, keine Anlageberatung darstellen und nicht zwingend optimal sind.',
-    tabAnalyzer: 'Agent & Analyse',
-    tabWatchlist: 'Watchlist & Universum',
-    tabPaperLog: 'Paper-Trading Log',
-    mandateLabel: 'Anlageziel / Mandat',
-    riskLabel: 'Risikoprofil',
-    horizonLabel: 'Zeithorizont',
-    budgetLabel: 'Zusatzbudget (optional)',
-    maxFeeDragLabel: 'Max. Gebühren-Drag (%)',
-    estvGuardLabel: 'CH ESTV 6-Monate-Wächter',
-    allowOpenMarketLabel: 'Offene Marktvorschläge (Titel ausserhalb Depot & Watchlist) erlauben',
-    includeWatchlistLabel: 'Watchlist & 0-Stück-Positionen einbeziehen',
-    customPromptLabel: 'Spezifische Anweisung / Fokus (optional)',
-    customPromptPlaceholder: 'z.B. Prüfe Einstiegschancen für meine Watchlist-Titel über den günstigen Broker und vermeide teure Hausbank-Orders...',
-    btnSyncEodhd: 'EODHD Marktdaten laden',
-    btnSyncingEodhd: 'Lade EODHD Daten...',
-    btnRunAgent: 'Trading-Ideen mit Cloud-KI generieren',
-    btnRunningAgent: 'Cloud-KI analysiert Depot, Watchlist & Gebühren...',
-    noCloudKeyTitle: 'Kein Cloud-KI API-Key hinterlegt',
-    noCloudKeyDesc: 'Der Trading Agent nutzt Cloud-Modelle (Google Gemini, OpenAI GPT-6 oder Anthropic Claude 5.5). Bitte hinterlege mindestens einen API-Key unter Einstellungen → KI-Assistent.',
-    noEodhdWarn: 'Hinweis: Kein EODHD API-Key hinterlegt (Einstellungen → Allgemein). Der Agent nutzt lokale Kurse, aber ohne technische EODHD-Indikatoren (SMA, RSI, 52W).',
-    openSettings: 'Einstellungen öffnen',
-    instOverviewTitle: 'Institute, Gebührenprofile & verfügbare Liquidität',
-    instEditHint: 'Klicke ein Institut im Baum an, um das Gebührenprofil im PropertyEditor anzupassen.',
-    badgeBroker: 'Broker',
-    badgeBank: 'Hausbank',
-    badgeReadOnly: 'Read-Only',
-    badgeDefaultProfile: 'Standardprofil',
-    badgeDepot: 'Im Depot',
-    badgeWatchlist: 'Watchlist',
-    badgeZeroShares: 'Beobachtet (0 Stk.)',
-    badgeExternal: 'Externer Kandidat',
-    badgeOpenMarket: 'Marktvorschlag',
-    costBreakdownTitle: 'Lokale Kosten- & Gebühren-Gegenprüfung',
-    btnSimulate: 'Simulieren',
-    btnSavePaper: 'Ins Paper-Log',
-    btnPrepareBooking: 'Buchung vorbereiten',
-    btnAddToWatchlist: 'In Watchlist anlegen',
-    cardAiWarning: 'KI-generierter Vorschlag — keine Finanzberatung, nicht zwingend optimal. Vor Ausführung beim Institut eigenständig prüfen.',
-    addExternalTitle: 'Externen Titel zur Agent-Watchlist hinzufügen (nicht im Depot)',
-    addExternalBtn: 'Hinzufügen',
-    emptyPaperLog: 'Noch keine Ideen im Paper-Trading-Log gespeichert. Speichere Empfehlungen aus der Analyse, um ihre Entwicklung objektiv gegen Buy & Hold zu messen.',
-    cheaperBrokerHint: 'Kosten-Tipp: Über {broker} betragen die geschätzten Gebühren nur {cheapCost} statt {origCost} (Ersparnis: {saving}).',
-    wlHeader: 'Beobachtete Titel ausserhalb des Depots',
-    wlEmpty: 'Noch keine Watchlist-Titel vorhanden. Markiere im PropertyEditor ein Asset als Watchlist oder füge oben externe EODHD-Ticker hinzu.',
-    wlColActive: 'Aktiv',
-    wlColTitle: 'Titel & Quelle',
-    wlColPrice: 'Kurs',
-    wlColAction: 'Aktion',
-    wlBtnToTree: 'In Baum',
-    wlInTreeBadge: 'Im Baum',
-    wlPlaceholderTicker: 'EODHD Ticker (z.B. AAPL.US, NOVN.SW)',
-    wlPlaceholderName: 'Bezeichnung (optional)',
-    wlAlreadyTracked: 'ist bereits im Depot oder in der Watchlist vorhanden.',
-    wlMovedToTree: 'als Watchlist-Asset in den Baum übernommen.',
-    paperLiveCompare: 'Live-Vergleich via EODHD',
-    paperColDate: 'Datum',
-    paperColAction: 'Aktion & Titel',
-    paperColInstitute: 'Institut',
-    paperColShares: 'Stückzahl',
-    paperColVolFees: 'Volumen / Gebühren',
-    paperColPrice: 'Startkurs → Aktuell',
-    paperColPerf: 'Entwicklung',
-    paperSharesPlaceholder: 'Stk.',
-    paperFeeShort: 'Geb.'
-  },
-  en: {
-    title: 'FinBundle Trading Agent',
-    subtitle: 'Fee-aware Cloud AI Strategy, Portfolio & Watchlist Advisor',
-    disclaimerTitle: 'Important Notice — AI-Generated Recommendations (Not Financial Advice)',
-    disclaimerText: 'All analyses, ratings, and trade ideas in this module are generated automatically by external Cloud AI models. They do NOT constitute financial, investment, tax, or legal advice, may contain errors or stale data, and do not necessarily represent an optimal or suitable solution for your personal situation. All decisions and executions are solely your responsibility.',
-    disclaimerCheckbox: 'I acknowledge that all recommendations are AI-generated, do not constitute financial advice, and are not necessarily optimal.',
-    tabAnalyzer: 'Agent & Analysis',
-    tabWatchlist: 'Watchlist & Universe',
-    tabPaperLog: 'Paper-Trading Log',
-    mandateLabel: 'Objective / Mandate',
-    riskLabel: 'Risk Profile',
-    horizonLabel: 'Time Horizon',
-    budgetLabel: 'Additional Budget (optional)',
-    maxFeeDragLabel: 'Max Fee Drag (%)',
-    estvGuardLabel: 'CH 6-Month Holding Guard',
-    allowOpenMarketLabel: 'Allow open-market suggestions (tickers outside portfolio & watchlist)',
-    includeWatchlistLabel: 'Include Watchlist & 0-share positions',
-    customPromptLabel: 'Custom Directive / Focus (optional)',
-    customPromptPlaceholder: 'e.g. Evaluate entry points for my watchlist stocks via my low-fee broker and avoid expensive bank orders...',
-    btnSyncEodhd: 'Load EODHD Market Data',
-    btnSyncingEodhd: 'Fetching EODHD Data...',
-    btnRunAgent: 'Generate Trading Ideas with Cloud AI',
-    btnRunningAgent: 'Cloud AI analyzing portfolio, watchlist & fees...',
-    noCloudKeyTitle: 'No Cloud AI API Key Configured',
-    noCloudKeyDesc: 'The Trading Agent requires a Cloud AI model (Google Gemini, OpenAI GPT-6, or Anthropic Claude 5.5). Please configure at least one API key in Settings → AI Assistant.',
-    noEodhdWarn: 'Note: No EODHD API key configured (Settings → General). The agent will use local prices without EODHD technical indicators (SMA, RSI, 52W).',
-    openSettings: 'Open Settings',
-    instOverviewTitle: 'Institutes, Fee Profiles & Available Cash',
-    instEditHint: 'Select an institute in the tree to customize its fee profile in the PropertyEditor.',
-    badgeBroker: 'Broker',
-    badgeBank: 'Bank',
-    badgeReadOnly: 'Read-Only',
-    badgeDefaultProfile: 'Default Profile',
-    badgeDepot: 'In Portfolio',
-    badgeWatchlist: 'Watchlist',
-    badgeZeroShares: 'Tracked (0 sh.)',
-    badgeExternal: 'External Candidate',
-    badgeOpenMarket: 'Market Idea',
-    costBreakdownTitle: 'Local Fee & Cost Verification',
-    btnSimulate: 'Simulate',
-    btnSavePaper: 'Save to Paper Log',
-    btnPrepareBooking: 'Prepare Booking',
-    btnAddToWatchlist: 'Add to Watchlist',
-    cardAiWarning: 'AI-generated suggestion — not financial advice and not necessarily optimal. Verify independently before placing any order.',
-    addExternalTitle: 'Add External Ticker to Agent Watchlist (not in portfolio)',
-    addExternalBtn: 'Add',
-    emptyPaperLog: 'No ideas saved to the Paper-Trading Log yet. Save recommendations to objectively track performance over time.',
-    cheaperBrokerHint: 'Fee Tip: Via {broker} estimated fees would be only {cheapCost} instead of {origCost} (saving {saving}).',
-    wlHeader: 'Tracked Tickers Outside Portfolio',
-    wlEmpty: 'No watchlist items yet. Mark an asset as Watchlist in PropertyEditor or add external EODHD tickers above.',
-    wlColActive: 'Active',
-    wlColTitle: 'Security & Source',
-    wlColPrice: 'Price',
-    wlColAction: 'Action',
-    wlBtnToTree: 'To Tree',
-    wlInTreeBadge: 'In Tree',
-    wlPlaceholderTicker: 'EODHD Ticker (e.g. AAPL.US, NOVN.SW)',
-    wlPlaceholderName: 'Name (optional)',
-    wlAlreadyTracked: 'is already in your portfolio or watchlist.',
-    wlMovedToTree: 'added to portfolio tree as Watchlist asset.',
-    paperLiveCompare: 'Live Compare via EODHD',
-    paperColDate: 'Date',
-    paperColAction: 'Action & Security',
-    paperColInstitute: 'Institute',
-    paperColShares: 'Shares',
-    paperColVolFees: 'Volume / Fees',
-    paperColPrice: 'Entry → Live',
-    paperColPerf: 'Performance',
-    paperSharesPlaceholder: 'Sh.',
-    paperFeeShort: 'Fee'
-  },
-  fr: {
-    title: 'FinBundle Trading Agent',
-    subtitle: 'Conseiller IA Cloud conscient des frais, du portefeuille et de la Watchlist',
-    disclaimerTitle: 'Avertissement important — Recommandations générées par IA (aucun conseil financier)',
-    disclaimerText: 'Toutes les analyses et idées de trading de ce module sont générées automatiquement par des modèles IA Cloud. Elles ne constituent en aucun cas un conseil financier, fiscal ou juridique et ne représentent pas nécessairement une solution optimale. Vous restez seul responsable de vos décisions.',
-    disclaimerCheckbox: 'Je confirme avoir compris que ces recommandations sont générées par IA, ne constituent pas un conseil financier et ne sont pas forcément optimales.',
-    tabAnalyzer: 'Agent & Analyse',
-    tabWatchlist: 'Watchlist & Univers',
-    tabPaperLog: 'Journal Paper-Trading',
-    mandateLabel: 'Objectif / Mandat',
-    riskLabel: 'Profil de risque',
-    horizonLabel: 'Horizon',
-    budgetLabel: 'Budget additionnel (optionnel)',
-    maxFeeDragLabel: 'Frais max. (%)',
-    estvGuardLabel: 'Garde-fou 6 mois (AFC)',
-    allowOpenMarketLabel: 'Autoriser des suggestions externes (hors dépôt et watchlist)',
-    includeWatchlistLabel: 'Inclure la Watchlist et les positions à 0 titre',
-    customPromptLabel: 'Instruction personnalisée (optionnel)',
-    customPromptPlaceholder: 'p. ex. Cherche des points d\'entrée sur ma Watchlist via mon courtier à faibles frais...',
-    btnSyncEodhd: 'Charger données EODHD',
-    btnSyncingEodhd: 'Chargement EODHD...',
-    btnRunAgent: 'Générer des idées avec IA Cloud',
-    btnRunningAgent: 'Analyse IA Cloud en cours...',
-    noCloudKeyTitle: 'Aucune clé API IA Cloud configurée',
-    noCloudKeyDesc: 'Veuillez configurer une clé API (Gemini, OpenAI ou Anthropic) dans Paramètres → Assistant IA.',
-    noEodhdWarn: 'Remarque : Aucune clé API EODHD configurée (Paramètres → Général). Indicateurs techniques EODHD indisponibles.',
-    openSettings: 'Ouvrir les paramètres',
-    instOverviewTitle: 'Instituts, profils de frais et liquidités disponibles',
-    instEditHint: 'Cliquez sur un institut dans l\'arborescence pour modifier son profil de frais.',
-    badgeBroker: 'Courtier',
-    badgeBank: 'Banque',
-    badgeReadOnly: 'Lecture seule',
-    badgeDefaultProfile: 'Profil par défaut',
-    badgeDepot: 'En dépôt',
-    badgeWatchlist: 'Watchlist',
-    badgeZeroShares: 'Suivi (0 titre)',
-    badgeExternal: 'Candidat externe',
-    badgeOpenMarket: 'Idée marché',
-    costBreakdownTitle: 'Vérification locale des frais',
-    btnSimulate: 'Simuler',
-    btnSavePaper: 'Enregistrer (Paper)',
-    btnPrepareBooking: 'Préparer l\'écriture',
-    btnAddToWatchlist: 'Ajouter à la Watchlist',
-    cardAiWarning: 'Suggestion générée par IA — aucun conseil financier, pas nécessairement optimale.',
-    addExternalTitle: 'Ajouter un titre externe à la Watchlist de l\'Agent',
-    addExternalBtn: 'Ajouter',
-    emptyPaperLog: 'Aucune idée enregistrée dans le journal Paper-Trading.',
-    cheaperBrokerHint: 'Astuce frais : via {broker}, les frais estimés ne seraient que de {cheapCost} au lieu de {origCost} (économie : {saving}).',
-    wlHeader: 'Titres suivis hors portefeuille',
-    wlEmpty: 'Aucun titre en Watchlist. Marquez un actif comme Watchlist dans les propriétés ou ajoutez un ticker EODHD ci-dessus.',
-    wlColActive: 'Actif',
-    wlColTitle: 'Titre & Source',
-    wlColPrice: 'Cours',
-    wlColAction: 'Action',
-    wlBtnToTree: 'Vers arbre',
-    wlInTreeBadge: 'Dans arbre',
-    wlPlaceholderTicker: 'Ticker EODHD (p. ex. AAPL.US, NOVN.SW)',
-    wlPlaceholderName: 'Désignation (optionnel)',
-    wlAlreadyTracked: 'existe déjà dans le portefeuille ou la Watchlist.',
-    wlMovedToTree: 'ajouté à l\'arbre comme actif Watchlist.',
-    paperLiveCompare: 'Comparaison live EODHD',
-    paperColDate: 'Date',
-    paperColAction: 'Action & Titre',
-    paperColInstitute: 'Institut',
-    paperColShares: 'Quantité',
-    paperColVolFees: 'Volume / Frais',
-    paperColPrice: 'Cours initial → Actuel',
-    paperColPerf: 'Évolution',
-    paperSharesPlaceholder: 'Qté',
-    paperFeeShort: 'Frais'
-  },
-  it: {
-    title: 'FinBundle Trading Agent',
-    subtitle: 'Consulente IA Cloud consapevole di commissioni, portafoglio e Watchlist',
-    disclaimerTitle: 'Avviso importante — Raccomandazioni generate da IA (nessuna consulenza finanziaria)',
-    disclaimerText: 'Tutte le analisi e idee di trading di questo modulo sono generate automaticamente da modelli IA Cloud. Non costituiscono consulenza finanziaria, fiscale o legale e non rappresentano necessariamente una soluzione ottimale. Ogni decisione rimane sotto la tua esclusiva responsabilità.',
-    disclaimerCheckbox: 'Confermo che le raccomandazioni sono generate da IA, non costituiscono consulenza finanziaria e non sono necessariamente ottimali.',
-    tabAnalyzer: 'Agent & Analisi',
-    tabWatchlist: 'Watchlist & Universo',
-    tabPaperLog: 'Registro Paper-Trading',
-    mandateLabel: 'Obiettivo / Mandato',
-    riskLabel: 'Profilo di rischio',
-    horizonLabel: 'Orizzonte',
-    budgetLabel: 'Budget aggiuntivo (opzionale)',
-    maxFeeDragLabel: 'Commissioni max (%)',
-    estvGuardLabel: 'Guardia 6 mesi (AFC)',
-    allowOpenMarketLabel: 'Consenti suggerimenti esterni (fuori portafoglio e watchlist)',
-    includeWatchlistLabel: 'Includi Watchlist e posizioni a 0 quote',
-    customPromptLabel: 'Istruzione personalizzata (opzionale)',
-    customPromptPlaceholder: 'es. Cerca punti di ingresso nella mia Watchlist tramite il broker a basse commissioni...',
-    btnSyncEodhd: 'Carica dati EODHD',
-    btnSyncingEodhd: 'Caricamento EODHD...',
-    btnRunAgent: 'Genera idee di trading con IA Cloud',
-    btnRunningAgent: 'Analisi IA Cloud in corso...',
-    noCloudKeyTitle: 'Nessuna chiave API IA Cloud configurata',
-    noCloudKeyDesc: 'Configura almeno una chiave API (Gemini, OpenAI o Anthropic) in Impostazioni → Assistente IA.',
-    noEodhdWarn: 'Nota: Nessuna chiave API EODHD configurata (Impostazioni → Generale). Indicatori tecnici EODHD non disponibili.',
-    openSettings: 'Apri impostazioni',
-    instOverviewTitle: 'Istituti, profili commissioni e liquidità disponibile',
-    instEditHint: 'Seleziona un istituto nell\'albero per personalizzare il profilo commissioni nel PropertyEditor.',
-    badgeBroker: 'Broker',
-    badgeBank: 'Banca',
-    badgeReadOnly: 'Solo lettura',
-    badgeDefaultProfile: 'Profilo predefinito',
-    badgeDepot: 'In portafoglio',
-    badgeWatchlist: 'Watchlist',
-    badgeZeroShares: 'Monitorato (0 qt.)',
-    badgeExternal: 'Candidato esterno',
-    badgeOpenMarket: 'Idea di mercato',
-    costBreakdownTitle: 'Verifica locale costi e commissioni',
-    btnSimulate: 'Simula',
-    btnSavePaper: 'Salva nel Paper Log',
-    btnPrepareBooking: 'Prepara registrazione',
-    btnAddToWatchlist: 'Aggiungi a Watchlist',
-    cardAiWarning: 'Suggerimento generato da IA — non è consulenza finanziaria e non è necessariamente ottimale.',
-    addExternalTitle: 'Aggiungi titolo esterno alla Watchlist dell\'Agent',
-    addExternalBtn: 'Aggiungi',
-    emptyPaperLog: 'Nessuna idea salvata nel registro Paper-Trading.',
-    cheaperBrokerHint: 'Consiglio commissioni: tramite {broker} i costi stimati sarebbero solo {cheapCost} invece di {origCost} (risparmio: {saving}).',
-    wlHeader: 'Titoli monitorati fuori portafoglio',
-    wlEmpty: 'Nessun titolo in Watchlist. Contrassegna un asset come Watchlist nelle proprietà o aggiungi un ticker EODHD sopra.',
-    wlColActive: 'Attivo',
-    wlColTitle: 'Titolo & Fonte',
-    wlColPrice: 'Prezzo',
-    wlColAction: 'Azione',
-    wlBtnToTree: 'Nell\'albero',
-    wlInTreeBadge: 'Nell\'albero',
-    wlPlaceholderTicker: 'Ticker EODHD (es. AAPL.US, NOVN.SW)',
-    wlPlaceholderName: 'Nome (opzionale)',
-    wlAlreadyTracked: 'è già presente nel portafoglio o nella Watchlist.',
-    wlMovedToTree: 'aggiunto all\'albero come asset Watchlist.',
-    paperLiveCompare: 'Confronto live EODHD',
-    paperColDate: 'Data',
-    paperColAction: 'Azione & Titolo',
-    paperColInstitute: 'Istituto',
-    paperColShares: 'Quantità',
-    paperColVolFees: 'Volume / Costi',
-    paperColPrice: 'Prezzo iniz. → Attuale',
-    paperColPerf: 'Andamento',
-    paperSharesPlaceholder: 'Qt.',
-    paperFeeShort: 'Costi'
-  }
-};
-
-// Standard-Gebührenprofil ermitteln, falls ein Bank-Knoten noch kein tradingProfile besitzt
-const resolveBankTradingProfile = (bank, baseCurrency = 'CHF') => {
-  const bankAssets = getAllAssets([bank]).filter(a => !a.isArchived);
-  const hasOnlyReadOnly = bankAssets.length > 0 && bankAssets.every(a => READONLY_CLASSES.includes(a.assetClass));
-  const existing = bank?.tradingProfile;
-  if (existing && typeof existing === 'object') {
-    return {
-      instituteType: existing.instituteType || (hasOnlyReadOnly ? 'pension_readonly' : 'bank'),
-      tradingAllowed: existing.instituteType === 'pension_readonly' ? false : (existing.tradingAllowed !== false),
-      feeCurrency: existing.feeCurrency || baseCurrency,
-      minFee: Number(existing.minFee ?? (existing.instituteType === 'broker' ? 2 : 45)),
-      feePercent: Number(existing.feePercent ?? (existing.instituteType === 'broker' ? 0.1 : 0.4)),
-      maxFee: Number(existing.maxFee ?? (existing.instituteType === 'broker' ? 15 : 250)),
-      stampDutyCH: existing.stampDutyCH !== undefined ? Boolean(existing.stampDutyCH) : (existing.instituteType !== 'broker'),
-      fxSpreadPercent: Number(existing.fxSpreadPercent ?? (existing.instituteType === 'broker' ? 0.2 : 1.25)),
-      minOrderVolume: Number(existing.minOrderVolume ?? (existing.instituteType === 'broker' ? 500 : 4500)),
-      notes: existing.notes || '',
-      isDefault: false
-    };
-  }
-  const lowerName = String(bank?.name || '').toLowerCase();
-  const looksLikeBroker = /(broker|degiro|ibkr|interactive|swissquote|saxo|trade|neon|yuh|etoro|crypto|vault)/i.test(lowerName);
-  if (hasOnlyReadOnly) {
-    return {
-      instituteType: 'pension_readonly', tradingAllowed: false, feeCurrency: baseCurrency,
-      minFee: 0, feePercent: 0, maxFee: 0, stampDutyCH: false, fxSpreadPercent: 0, minOrderVolume: 0,
-      notes: '', isDefault: true
-    };
-  }
-  if (looksLikeBroker) {
-    return {
-      instituteType: 'broker', tradingAllowed: true, feeCurrency: baseCurrency,
-      minFee: 3, feePercent: 0.10, maxFee: 15, stampDutyCH: false, fxSpreadPercent: 0.25, minOrderVolume: 500,
-      notes: '', isDefault: true
-    };
-  }
-  return {
-    instituteType: 'bank', tradingAllowed: true, feeCurrency: baseCurrency,
-    minFee: 45, feePercent: 0.40, maxFee: 250, stampDutyCH: true, fxSpreadPercent: 1.25, minOrderVolume: 4500,
-    notes: '', isDefault: true
-  };
-};
-
-// Deterministische Gebührenberechnung (Courtage + CH Stempelsteuer + FX-Spread)
-const calculateOrderCosts = (profile, orderVolumeBase, isSwissSecurity, needsFxConversion) => {
-  const vol = Math.max(0, Number(orderVolumeBase) || 0);
-  if (vol <= 0 || !profile || !profile.tradingAllowed) {
-    return { brokerage: 0, stampDuty: 0, fxCost: 0, totalCost: 0, feeDragPct: 0, roundTripBreakEvenPct: 0, belowMinOrder: false };
-  }
-  const rawPctFee = vol * (Number(profile.feePercent || 0) / 100);
-  const minF = Number(profile.minFee || 0);
-  const maxF = Number(profile.maxFee || 0);
-  let brokerage = Math.max(minF, rawPctFee);
-  if (maxF > 0) brokerage = Math.min(maxF, brokerage);
-
-  const stampRate = profile.stampDutyCH ? (isSwissSecurity ? 0.00075 : 0.0015) : 0;
-  const stampDuty = vol * stampRate;
-  const fxCost = needsFxConversion ? vol * (Number(profile.fxSpreadPercent || 0) / 100) : 0;
-  const totalCost = brokerage + stampDuty + fxCost;
-  const feeDragPct = (totalCost / vol) * 100;
-  const roundTripBreakEvenPct = feeDragPct * 2;
-  const belowMinOrder = Number(profile.minOrderVolume || 0) > 0 && vol < Number(profile.minOrderVolume);
-
-  return {
-    brokerage: Number(brokerage.toFixed(2)),
-    stampDuty: Number(stampDuty.toFixed(2)),
-    fxCost: Number(fxCost.toFixed(2)),
-    totalCost: Number(totalCost.toFixed(2)),
-    feeDragPct: Number(feeDragPct.toFixed(2)),
-    roundTripBreakEvenPct: Number(roundTripBreakEvenPct.toFixed(2)),
-    belowMinOrder
-  };
-};
-
-// Technische Indikatoren aus EODHD-Tageskursen berechnen (deterministisch)
-const computeTechnicalsFromEod = (rows) => {
-  if (!Array.isArray(rows) || rows.length === 0) return null;
-  const valid = rows
-    .filter(r => r && Number(r.adjusted_close || r.close) > 0)
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  if (valid.length === 0) return null;
-
-  const closes = valid.map(r => Number(r.close || r.adjusted_close));
-  const last = valid[valid.length - 1];
-  const lastPrice = Number(last.close || last.adjusted_close);
-  const n = closes.length;
-
-  const avgSlice = (len) => {
-    if (n < len) return null;
-    const sub = closes.slice(n - len);
-    return Number((sub.reduce((s, v) => s + v, 0) / len).toFixed(2));
-  };
-  const pctFromOffset = (offset) => {
-    const idx = Math.max(0, n - 1 - offset);
-    const base = closes[idx];
-    return base > 0 ? Number((((lastPrice - base) / base) * 100).toFixed(2)) : null;
-  };
-
-  const sma50 = avgSlice(50);
-  const sma200 = avgSlice(200);
-  const high52w = Number(Math.max(...closes).toFixed(2));
-  const low52w = Number(Math.min(...closes).toFixed(2));
-  const drawdownFromHighPct = high52w > 0 ? Number((((lastPrice - high52w) / high52w) * 100).toFixed(2)) : 0;
-
-  // RSI 14
-  let rsi14 = null;
-  if (n >= 15) {
-    let gains = 0, losses = 0;
-    for (let i = n - 14; i < n; i++) {
-      const diff = closes[i] - closes[i - 1];
-      if (diff >= 0) gains += diff;
-      else losses += Math.abs(diff);
+const loadModule = (keySuffix, relPath) => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const keys = Object.keys(window.__FinSPAModules);
+      const found = keys.find(k => k === keySuffix || k.endsWith('/' + keySuffix));
+      if (found && typeof window.require === 'function') return window.require(found);
     }
-    const avgG = gains / 14;
-    const avgL = losses / 14;
-    rsi14 = avgL === 0 ? 100 : Number((100 - (100 / (1 + avgG / avgL))).toFixed(1));
-  }
-
-  // Annualisierte Volatilität (letzte ~60 Handelstage)
-  let volPct = null;
-  if (n >= 22) {
-    const look = Math.min(60, n - 1);
-    const rets = [];
-    for (let i = n - look; i < n; i++) {
-      if (closes[i - 1] > 0) rets.push((closes[i] - closes[i - 1]) / closes[i - 1]);
-    }
-    if (rets.length > 5) {
-      const mean = rets.reduce((s, r) => s + r, 0) / rets.length;
-      const variance = rets.reduce((s, r) => s + Math.pow(r - mean, 2), 0) / rets.length;
-      volPct = Number((Math.sqrt(variance) * Math.sqrt(252) * 100).toFixed(1));
-    }
-  }
-
-  return {
-    lastPrice: Number(lastPrice.toFixed(4)),
-    lastDate: last.date,
-    perf1M: pctFromOffset(21),
-    perf3M: pctFromOffset(63),
-    perf12M: pctFromOffset(250),
-    sma50,
-    sma200,
-    distSma200Pct: sma200 ? Number((((lastPrice - sma200) / sma200) * 100).toFixed(2)) : null,
-    high52w,
-    low52w,
-    drawdownFromHighPct,
-    rsi14,
-    volatilityPct: volPct
-  };
+  } catch (e) {}
+  return safeRequire(relPath);
 };
 
-// Robustes JSON-Parsing aus Cloud-LLM-Antwort
-const extractJsonObject = (rawText) => {
-  if (!rawText || typeof rawText !== 'string') return null;
-  const cleaned = rawText.trim();
-  const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  const candidates = [];
-  if (fenceMatch && fenceMatch[1]) candidates.push(fenceMatch[1].trim());
-  const firstBrace = cleaned.indexOf('{');
-  const lastBrace = cleaned.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    candidates.push(cleaned.substring(firstBrace, lastBrace + 1));
-  }
-  candidates.push(cleaned);
+const JurisdictionRegistry = (typeof window !== 'undefined' && window.FinBundleJurisdictions)
+  || loadModule('jurisdictions/JurisdictionRegistry.js', '../../jurisdictions/JurisdictionRegistry.js');
+const TradingAgentI18nMod = loadModule('components/ai/tradingAgentI18n.js', './tradingAgentI18n.js') || {};
+const AGENT_I18N = TradingAgentI18nMod.AGENT_I18N || { de: {}, en: {}, fr: {}, it: {} };
+const detectPromptLanguage = TradingAgentI18nMod.detectPromptLanguage || ((_, fb) => fb || 'de');
 
-  for (const cand of candidates) {
-    try {
-      const parsed = JSON.parse(cand);
-      if (parsed && typeof parsed === 'object') return parsed;
-    } catch (e) {}
-  }
-  return null;
-};
+const TradingAgentCostsMod = loadModule('components/ai/tradingAgentCosts.js', './tradingAgentCosts.js') || {};
+const {
+  TRADABLE_CLASSES = ['stock', 'fund', 'crypto', 'managed_fund'],
+  READONLY_CLASSES = ['pension_cash', 'pension_fund', 'pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed', 'realestate', 'mortgage'],
+  isDomesticSecurityForPack = () => false,
+  resolveBankTradingProfile = () => ({}),
+  calculateOrderCosts = () => ({ brokerage: 0, stampDuty: 0, fxCost: 0, totalCost: 0, feeDragPct: 0, roundTripBreakEvenPct: 0, belowMinOrder: false }),
+  computeTechnicalsFromEod = () => null,
+  extractJsonObject = () => null
+} = TradingAgentCostsMod;
+
+const WatchlistTargetModal = loadModule('components/ai/WatchlistTargetModal.jsx', './WatchlistTargetModal.jsx') || (() => null);
+const collectCategoriesInBank = WatchlistTargetModal.collectCategoriesInBank || (() => []);
+const findCategoryByIdRecursive = WatchlistTargetModal.findCategoryByIdRecursive || (() => null);
+
+const FinBundleLogo = loadModule('components/FinBundleLogo.jsx', '../FinBundleLogo.jsx');
+const TradingAgentLogo = ({ className = 'w-full h-full' }) => (
+  FinBundleLogo
+    ? <FinBundleLogo className={className} inverted={true} />
+    : (
+      <svg viewBox="0 0 100 100" className={`overflow-visible ${className}`}>
+        <circle cx="50" cy="50" r="44" stroke="#ffffff" strokeOpacity="0.9" strokeWidth="5" fill="none" className="logo-pulse-circle" />
+        <path d="M 28 62 L 42 72 L 68 42" stroke="#34d399" strokeWidth="6.5" fill="none" strokeLinecap="round" strokeLinejoin="round" className="logo-glow-path" />
+        <path d="M 54 42 L 68 42 L 68 56" stroke="#34d399" strokeWidth="6.5" fill="none" strokeLinecap="round" strokeLinejoin="round" className="logo-glow-path" />
+        <rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#34d399" className="logo-float-rect1" />
+        <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#6ee7b7" className="logo-float-rect2" />
+      </svg>
+    )
+);
 
 const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveReport, setViewMode, updateTreeData, showToast }) => {
   const lang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
   const L = AGENT_I18N[lang] || AGENT_I18N.de;
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+  const activeJurisdiction = JurisdictionRegistry?.getActiveJurisdiction
+    ? JurisdictionRegistry.getActiveJurisdiction(data?.settings)
+    : null;
+  const countryCode = activeJurisdiction?.code || data?.settings?.homeCountry || 'CH';
+  const activeGuardInfo = JurisdictionRegistry?.getTradingGuardRules
+    ? JurisdictionRegistry.getTradingGuardRules(activeJurisdiction, lang)
+    : { id: 'estv_6m', minHoldingDays: 180, washSaleDays: 0, labelText: L.estvGuardLabel, promptText: '' };
   const todayStr = new Date().toISOString().split('T')[0];
 
-  const [activeSubTab, setActiveSubTab] = useState('analyzer'); // 'analyzer' | 'watchlist' | 'paperlog'
-  const [mandate, setMandate] = useState(data?.settings?.tradingAgentDefaults?.mandate || 'optimize');
-  const [riskProfile, setRiskProfile] = useState(data?.settings?.tradingAgentDefaults?.riskProfile || 'balanced');
-  const [horizon, setHorizon] = useState('long');
-  const [extraBudget, setExtraBudget] = useState('');
-  const [maxFeeDragPct, setMaxFeeDragPct] = useState(Number(data?.settings?.tradingAgentDefaults?.maxFeeDragPct ?? 1.25));
-  const [estvGuard, setEstvGuard] = useState(data?.settings?.tradingAgentDefaults?.estvGuard !== false);
-  const [includeWatchlist, setIncludeWatchlist] = useState(true);
-  const [allowOpenMarket, setAllowOpenMarket] = useState(true);
-  const [customDirective, setCustomDirective] = useState('');
-  const [geminiThinkingLevel, setGeminiThinkingLevel] = useState('MEDIUM');
+  const savedHistoryList = Array.isArray(data?.tradingAgentHistory) ? data.tradingAgentHistory : [];
+  const sessionCache = (typeof window !== 'undefined' && window.__finbundleTradingAgentCache) ? window.__finbundleTradingAgentCache : null;
+  const latestSavedRun = savedHistoryList[0] || null;
+
+  const [activeSubTab, setActiveSubTab] = useState(() => sessionCache?.activeSubTab || 'analyzer');
+  const [mandate, setMandate] = useState(() => sessionCache?.mandate || data?.settings?.tradingAgentDefaults?.mandate || 'optimize');
+  const [riskProfile, setRiskProfile] = useState(() => sessionCache?.riskProfile || data?.settings?.tradingAgentDefaults?.riskProfile || 'balanced');
+  const [horizon, setHorizon] = useState(() => sessionCache?.horizon || 'long');
+  const [extraBudget, setExtraBudget] = useState(() => sessionCache?.extraBudget ?? '');
+  const [maxFeeDragPct, setMaxFeeDragPct] = useState(() => Number(sessionCache?.maxFeeDragPct ?? data?.settings?.tradingAgentDefaults?.maxFeeDragPct ?? 1.25));
+  const [estvGuard, setEstvGuard] = useState(() => sessionCache?.estvGuard !== undefined ? sessionCache.estvGuard : (data?.settings?.tradingAgentDefaults?.estvGuard !== false));
+  const [includeWatchlist, setIncludeWatchlist] = useState(() => sessionCache?.includeWatchlist !== undefined ? sessionCache.includeWatchlist : true);
+  const [allowOpenMarket, setAllowOpenMarket] = useState(() => sessionCache?.allowOpenMarket !== undefined ? sessionCache.allowOpenMarket : true);
+  const [customDirective, setCustomDirective] = useState(() => sessionCache?.customDirective ?? '');
+  const [geminiThinkingLevel, setGeminiThinkingLevel] = useState(() => sessionCache?.geminiThinkingLevel || 'MEDIUM');
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(Boolean(data?.settings?.tradingAgentDisclaimerAcceptedAt));
 
-  // Externe Watchlist-Kandidaten (Titel ausserhalb des Baums)
   const [newExtTicker, setNewExtTicker] = useState('');
   const [newExtName, setNewExtName] = useState('');
   const [newExtCurrency, setNewExtCurrency] = useState('USD');
   const [excludedWatchIds, setExcludedWatchIds] = useState(() => new Set());
 
-  // Marktdaten & Analyse-Status
-  const [marketDataMap, setMarketDataMap] = useState({});
-  const [marketDataUpdatedAt, setMarketDataUpdatedAt] = useState(null);
+  const [marketDataMap, setMarketDataMap] = useState(() => sessionCache?.marketDataMap || {});
+  const [marketDataUpdatedAt, setMarketDataUpdatedAt] = useState(() => sessionCache?.marketDataUpdatedAt || null);
   const [isSyncingMarket, setIsSyncingMarket] = useState(false);
   const [syncProgressText, setSyncProgressText] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState(null);
-  const [analysisMeta, setAnalysisMeta] = useState(null);
+  const [activeHistoryId, setActiveHistoryId] = useState(() => sessionCache?.activeHistoryId || latestSavedRun?.id || null);
+  const [analysisResult, setAnalysisResult] = useState(() => sessionCache?.analysisResult || latestSavedRun?.analysisResult || null);
+  const [analysisMeta, setAnalysisMeta] = useState(() => sessionCache?.analysisMeta || latestSavedRun?.analysisMeta || null);
   const [analysisError, setAnalysisError] = useState(null);
   const [simulatedCardIdx, setSimulatedCardIdx] = useState(null);
+  const [watchlistPicker, setWatchlistPicker] = useState(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.__finbundleTradingAgentCache = {
+      activeSubTab, mandate, riskProfile, horizon, extraBudget, maxFeeDragPct,
+      estvGuard, includeWatchlist, allowOpenMarket, customDirective, geminiThinkingLevel,
+      marketDataMap, marketDataUpdatedAt, activeHistoryId, analysisResult, analysisMeta
+    };
+  }, [
+    activeSubTab, mandate, riskProfile, horizon, extraBudget, maxFeeDragPct,
+    estvGuard, includeWatchlist, allowOpenMarket, customDirective, geminiThinkingLevel,
+    marketDataMap, marketDataUpdatedAt, activeHistoryId, analysisResult, analysisMeta
+  ]);
 
   // Verfügbare Cloud-KI-Modelle (nur Cloud wie gewünscht)
   const cloudModels = useMemo(() => {
@@ -621,7 +229,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
 
     banks.forEach((bank, bIdx) => {
       const bankAssets = getAllAssets([bank]).filter(a => !a.isArchived);
-      const profile = resolveBankTradingProfile(bank, baseCurrency);
+      const profile = resolveBankTradingProfile(bank, baseCurrency, activeJurisdiction);
       const instCode = `INST_${bIdx + 1}`;
       const cashByCurrency = {};
       let cashTotalBase = 0;
@@ -779,7 +387,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
       allWatchlistCandidates,
       totalActiveNetWorth: Number(totalActiveNetWorth.toFixed(2))
     };
-  }, [data?.banks, data?.settings?.tradingAgentWatchlist, baseCurrency, todayStr]);
+  }, [data?.banks, data?.settings?.tradingAgentWatchlist, baseCurrency, todayStr, activeJurisdiction]);
 
   // --- EODHD MARKTDATEN FÜR DEPOT + WATCHLIST + EXTERNE KANDIDATEN ABRUFEN ---
   const fetchEodhdMarketData = useCallback(async (extraTickers = []) => {
@@ -896,8 +504,8 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
     });
   };
 
-  // Neuen Titel (Extern / Offener Marktvorschlag) atomar & duplikatfrei als Watchlist-Asset im Baum anlegen
-  const handleCreateWatchlistAssetInTree = (rec) => {
+  // Öffnet den Ziel-Auswahldialog, damit der Benutzer frei Bank & Kategorie für den Watchlist-Titel wählt
+  const openWatchlistTargetPicker = (rec, openBookingAfter = false) => {
     const cleanTicker = String(rec.ticker || '').trim().toUpperCase();
     const cleanName = String(rec.assetName || rec.name || cleanTicker).trim();
     const currentExt = Array.isArray(data?.settings?.tradingAgentWatchlist) ? data.settings.tradingAgentWatchlist : [];
@@ -908,7 +516,6 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
       return true;
     });
 
-    // Prüfen, ob Asset mit gleichem Ticker bereits im Baum existiert (verhindert Verdopplung!)
     const allTreeAssets = getAllAssets(data?.banks || []).filter(a => !a.isArchived);
     const existingAsset = cleanTicker
       ? allTreeAssets.find(a => String(a.ticker || '').trim().toUpperCase() === cleanTicker)
@@ -923,18 +530,69 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
           }
         });
       }
-      if (showToast) showToast(`${existingAsset.name} (${cleanTicker || existingAsset.ticker || ''}) ${L.wlAlreadyTracked}`, 'info');
-      return existingAsset;
+      if (openBookingAfter) {
+        openBookingModalForAsset(existingAsset, rec);
+      } else if (showToast) {
+        showToast(`${existingAsset.name} (${cleanTicker || existingAsset.ticker || ''}) ${L.wlAlreadyTracked}`, 'info');
+      }
+      return;
     }
 
-    const targetBank = portfolioSnapshot.institutes.find(i => i.bankId === rec._resolvedBankId)
-      || portfolioSnapshot.institutes.find(i => rec.bankName && i.bankName === rec.bankName)
-      || portfolioSnapshot.cheapestBroker
-      || portfolioSnapshot.institutes[0];
-    if (!targetBank) {
-      if (showToast) showToast('Bitte zuerst ein Bankinstitut im Baum anlegen.', 'warning');
-      return null;
+    const activeBanks = (data?.banks || []).filter(b => b && !b.isArchived);
+    if (activeBanks.length === 0) {
+      if (showToast) showToast(L.toastNoBank, 'warning');
+      return;
     }
+
+    const preferredBank =
+      activeBanks.find(b => b.id === rec._resolvedBankId) ||
+      activeBanks.find(b => rec.bankName && b.name === rec.bankName) ||
+      activeBanks[0];
+
+    const cats = collectCategoriesInBank(preferredBank);
+    const preferredCat = cats.find(c => /watch|aktie|stock|depot|wertschr/i.test(c.name || '')) || cats[0];
+
+    setWatchlistPicker({
+      rec,
+      openBookingAfter,
+      bankId: preferredBank.id,
+      categoryId: preferredCat ? preferredCat.id : '__NEW__',
+      newCategoryName: 'Watchlist'
+    });
+  };
+
+  // Legt den Watchlist-Titel in der vom Benutzer gewählten Bank & Kategorie an
+  const handleConfirmWatchlistPicker = () => {
+    if (!watchlistPicker) return;
+    const { rec, openBookingAfter, bankId, categoryId, newCategoryName } = watchlistPicker;
+    const cleanTicker = String(rec.ticker || '').trim().toUpperCase();
+    const cleanName = String(rec.assetName || rec.name || cleanTicker).trim();
+    const currentExt = Array.isArray(data?.settings?.tradingAgentWatchlist) ? data.settings.tradingAgentWatchlist : [];
+    const cleanedExt = currentExt.filter(x => {
+      const xTk = String(x?.ticker || '').trim().toUpperCase();
+      if (rec.extId && x.id === rec.extId) return false;
+      if (cleanTicker && xTk === cleanTicker) return false;
+      return true;
+    });
+
+    const banksCopy = JSON.parse(JSON.stringify(data?.banks || []));
+    const bankObj = banksCopy.find(b => b.id === bankId);
+    if (!bankObj) {
+      setWatchlistPicker(null);
+      return;
+    }
+    if (!bankObj.children) bankObj.children = [];
+
+    let targetCat = null;
+    if (categoryId && categoryId !== '__NEW__') {
+      targetCat = findCategoryByIdRecursive(bankObj.children, categoryId);
+    }
+    if (!targetCat) {
+      const catTitle = String(newCategoryName || '').trim() || 'Watchlist';
+      targetCat = { id: generateId(), name: catTitle, type: 'category', isArchived: false, children: [] };
+      bankObj.children.push(targetCat);
+    }
+    if (!targetCat.children) targetCat.children = [];
 
     const newAsset = {
       id: generateId(),
@@ -953,20 +611,8 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
       bookings: []
     };
 
-    const banksCopy = JSON.parse(JSON.stringify(data?.banks || []));
-    const bankObj = banksCopy.find(b => b.id === targetBank.bankId);
-    if (!bankObj) return null;
-    if (!bankObj.children) bankObj.children = [];
-    let targetCat = bankObj.children.find(c => c.type === 'category' && /aktie|stock|watch|depot|wertschr/i.test(c.name || ''))
-      || bankObj.children.find(c => c.type === 'category');
-    if (!targetCat) {
-      targetCat = { id: generateId(), name: 'Watchlist & Trading', type: 'category', isArchived: false, children: [] };
-      bankObj.children.push(targetCat);
-    }
-    if (!targetCat.children) targetCat.children = [];
     targetCat.children.push(newAsset);
 
-    // Atomares Update: Asset im Baum anlegen + externen Watchlist-Doppelgänger sofort entfernen
     updateTreeData({
       banks: banksCopy,
       settings: {
@@ -974,14 +620,18 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
         tradingAgentWatchlist: cleanedExt
       }
     });
-    if (showToast) showToast(`${newAsset.name} (${newAsset.ticker}) ${L.wlMovedToTree} (${targetBank.bankName})`, 'success');
-    return newAsset;
+
+    setWatchlistPicker(null);
+    if (showToast) showToast(`${newAsset.name} (${newAsset.ticker}) ${L.wlMovedToTree} (${bankObj.name} › ${targetCat.name})`, 'success');
+    if (openBookingAfter) {
+      openBookingModalForAsset(newAsset, rec);
+    }
   };
 
   // --- CLOUD-KI-ANALYSE STARTEN (PRIVACY-SHIELDED + GEHÄRTETE CLOUD-APIs) ---
   const handleRunAnalysis = async () => {
     if (!disclaimerAccepted) {
-      if (showToast) showToast('Bitte zuerst den KI-Warnhinweis bestätigen.', 'warning');
+      if (showToast) showToast(L.toastConfirmDisclaimer, 'warning');
       return;
     }
     if (!activeModelObj) {
@@ -1079,64 +729,201 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
             .map(enrichItem)
         : [];
 
-      const mandateDescriptions = {
-        optimize: 'Portfolio-Optimierung & Rebalancing: Zielgewichte angleichen, Klumpenrisiken abbauen, TER senken, Cash-Drag minimieren.',
-        max_return: 'Maximaler langfristiger Gewinn / Wachstum: Renditestarke Chancen im Depot, auf der Watchlist und ggf. im Markt identifizieren (explizit Risiken & Volatilität benennen!).',
-        dividends: 'Dividenden- & Cashflow-Ausbau: Schwache Auszahlungsmonate schliessen, nachhaltige Dividendenrenditen inkl. Quellensteuer-Effizienz stärken.',
-        watchlist_entry: 'Watchlist- & Neueinstiegs-Fokus: Primär die Titel aus der Watchlist / 0-Stück-Positionen / externen Kandidaten auf attraktive Einstiegschancen (Technik, Bewertung, Gebühren) prüfen.',
-        defensive: 'Kapitalschutz & Risikoabbau: Volatilität senken, Liquiditätspuffer und bevorstehende Cash-Szenarien absichern.'
+      const targetRespLang = detectPromptLanguage(customDirective, lang);
+      const langFullNameMap = { de: 'Deutsch (German)', en: 'English', fr: 'Français (French)', it: 'Italiano (Italian)' };
+      const targetLangFull = langFullNameMap[targetRespLang] || 'Deutsch (German)';
+
+      const mandateDescriptionsByLang = {
+        de: {
+          optimize: 'Portfolio-Optimierung & Rebalancing: Zielgewichte angleichen, Klumpenrisiken abbauen, TER senken, Cash-Drag minimieren.',
+          max_return: 'Maximaler langfristiger Gewinn / Wachstum: Renditestarke Chancen im Depot, auf der Watchlist und ggf. im Markt identifizieren (explizit Risiken & Volatilität benennen!).',
+          dividends: 'Dividenden- & Cashflow-Ausbau: Schwache Auszahlungsmonate schliessen, nachhaltige Dividendenrenditen inkl. Quellensteuer-Effizienz stärken.',
+          watchlist_entry: 'Watchlist- & Neueinstiegs-Fokus: Primär die Titel aus der Watchlist / 0-Stück-Positionen / externen Kandidaten auf attraktive Einstiegschancen (Technik, Bewertung, Gebühren) prüfen.',
+          defensive: 'Kapitalschutz & Risikoabbau: Volatilität senken, Liquiditätspuffer und bevorstehende Cash-Szenarien absichern.'
+        },
+        en: {
+          optimize: 'Portfolio Optimization & Rebalancing: Align target weights, reduce concentration risks, lower TER, minimize cash drag.',
+          max_return: 'Maximum Long-Term Return / Growth: Identify high-return opportunities across holdings, watchlist, and optionally open market (explicitly name risks & volatility!).',
+          dividends: 'Dividend & Cashflow Growth: Fill weak payout months and strengthen sustainable dividend yields including withholding-tax efficiency.',
+          watchlist_entry: 'Watchlist & New Entry Focus: Primarily evaluate watchlist, 0-share, and external candidates for attractive entry points (technicals, valuation, fees).',
+          defensive: 'Capital Preservation & De-Risking: Reduce volatility and protect liquidity buffers and upcoming cash scenarios.'
+        },
+        fr: {
+          optimize: 'Optimisation & rééquilibrage du portefeuille : aligner les poids cibles, réduire les concentrations, abaisser le TER et minimiser le cash-drag.',
+          max_return: 'Rendement maximal à long terme / Croissance : identifier des opportunités porteuses dans le dépôt, la Watchlist et éventuellement le marché (mentionner explicitement risques & volatilité).',
+          dividends: 'Développement dividendes & cashflow : combler les mois faibles et renforcer des rendements durables y compris l\'efficience fiscale.',
+          watchlist_entry: 'Focus Watchlist & nouvelles entrées : évaluer prioritairement les titres de la Watchlist / 0 part / candidats externes pour des points d\'entrée attractifs.',
+          defensive: 'Protection du capital & réduction du risque : abaisser la volatilité et sécuriser les réserves de liquidités.'
+        },
+        it: {
+          optimize: 'Ottimizzazione & ribilanciamento portafoglio: allineare i pesi obiettivo, ridurre concentrazioni, abbassare il TER e minimizzare il cash drag.',
+          max_return: 'Rendimento massimo / Crescita: identificare opportunità ad alto potenziale in portafoglio, Watchlist ed eventualmente sul mercato (esplicitando rischi e volatilità).',
+          dividends: 'Crescita dividendi & cashflow: rafforzare i mesi deboli e rendimenti sostenibili inclusa l\'efficienza fiscale.',
+          watchlist_entry: 'Focus Watchlist & nuovi ingressi: valutare prioritariamente i titoli in Watchlist / 0 quote / candidati esterni per punti d\'ingresso interessanti.',
+          defensive: 'Protezione del capitale & riduzione del rischio: ridurre la volatilità e proteggere liquidità e scenari futuri.'
+        }
       };
 
-      const systemPrompt = [
-        'Du bist der FinBundle Trading Agent — ein streng faktenbasierter, kostenbewusster Portfolio-, Watchlist- und Handelsanalyst für Privatanleger (Schweiz / Europa).',
-        'WICHTIGE REGELN:',
-        '1. Berücksichtige zwingend die Gebührenprofile der Institute (instCode)! Bei einer teuren Hausbank (z.B. minFee >= 40) schlage KEINE kleinen Trades mit hohem Gebühren-Drag (> ' + maxFeeDragPct + '%) vor — nutze bevorzugt Institute vom Typ "broker" mit kleiner Courtage oder empfiehl Cashflow-Aufstockung/Warten.',
-        '2. Institute mit tradingAllowed=false (z.B. Säule 3a, Pensionskasse, Immobilien) sind strikt READ-ONLY — niemals dort Trades vorschlagen.',
-        '3. Berücksichtige ausdrücklich SOWOHL die bestehenden Depotpositionen ALS AUCH alle Positionen in "watchlistCandidates" (Watchlist, 0-Stück-Positionen, externe Kandidaten — also Titel, die sich noch NICHT im Depot befinden)!',
-        allowOpenMarket
-          ? '4. Offene Marktvorschläge sind ERLAUBT: Du darfst zusätzlich 1-2 sehr liquide, bekannte Titel (mit korrektem EODHD-Ticker wie VWRL.AS, NESN.SW, AAPL.US, MSFT.US) vorschlagen, falls sie eine echte Lücke im Portfolio schliessen (markiere sie mit sourceKind: "open_market").'
-          : '4. Schlage ausschliesslich Titel vor, die in "depotPositions" oder "watchlistCandidates" enthalten sind.',
-        estvGuard
-          ? '5. Schweizer ESTV-Steuerwächter AKTIV: Warne ausdrücklich bei Verkäufen von Positionen mit holdingDays < 180 (Haltedauer unter 6 Monaten -> Risiko gewerbsmässiger Wertschriftenhandel gemäss Kreisschreiben Nr. 36).'
-          : '5. ESTV-Wächter optional deaktiviert.',
-        '6. Erfinde KEINE Kurse für Titel, deren currentPrice im JSON angegeben ist — nutze exakt diese Werte. Wenn für einen offenen Marktvorschlag kein Live-Kurs vorliegt, setze referencePrice auf null.',
-        '7. Antworte in der Sprache "' + lang + '" und gib AUSSCHLIESSLICH ein valides JSON-Objekt ohne Markdown-Prosa ausserhalb des JSON zurück.',
-        '',
-        'ERWARTETES JSON-SCHEMA:',
-        '{',
-        '  "executiveSummary": "Kompakte Gesamteinschätzung (2-4 Sätze) inkl. Gebühren- & Watchlist-Beurteilung",',
-        '  "aiCautionNote": "Kurzer Hinweis auf Unsicherheiten / Grenzen dieser KI-Analyse",',
-        '  "portfolioDiagnosis": {',
-        '    "strengths": ["..."],',
-        '    "risks": ["..."],',
-        '    "feeEfficiencyNotes": ["..."]',
-        '  },',
-        '  "recommendations": [',
-        '    {',
-        '      "priority": 1,',
-        '      "action": "BUY | SELL | ADD | TRIM | WATCH_ENTRY | HOLD",',
-        '      "sourceKind": "depot | watchlist | zero_shares | external | open_market",',
-        '      "assetId": "Original assetId oder null bei open_market",',
-        '      "ticker": "EODHD Ticker z.B. MSFT.US",',
-        '      "assetName": "Name des Wertpapiers",',
-        '      "assetClass": "stock | fund | crypto | managed_fund",',
-        '      "currency": "CHF | USD | EUR | GBP",',
-        '      "targetInstCode": "INST_1 oder INST_2 (immer ein Institut mit tradingAllowed=true!)",',
-        '      "orderVolumeBase": 5000,',
-        '      "referencePrice": 442.5,',
-        '      "confidence": "HIGH | MEDIUM | LOW",',
-        '      "rationale": "Konkrete, zahlenbasierte Begründung inkl. Bezug zu Mandat, Indikatoren und Institutswahl",',
-        '      "risks": "Spezifische Risiken und Gegenargumente zu dieser Idee",',
-        '      "watchlistNote": "Warum dieser Watchlist-/Neueinstiegs-Titel jetzt interessant oder noch abzuwarten ist (oder leer)"',
-        '    }',
-        '  ]',
-        '}'
-      ].join('\n');
+      const activeMandateMap = mandateDescriptionsByLang[targetRespLang] || mandateDescriptionsByLang.en;
+
+      const buildLocalizedPrompt = () => {
+        if (targetRespLang === 'en') {
+          return {
+            system: [
+              'You are the FinBundle Trading Agent — a strictly fact-based, fee-aware portfolio, watchlist, and trading analyst for private investors (Switzerland / Europe).',
+              'CRITICAL RULES:',
+              '1. Strictly consider institution fee profiles (instCode)! For expensive house banks (e.g. minFee >= 40), DO NOT propose small trades with high fee drag (> ' + maxFeeDragPct + '%) — prefer low-fee "broker" institutions or recommend accumulating cash / waiting.',
+              '2. Institutions with tradingAllowed=false (e.g. Pillar 3a, pension funds, real estate) are strictly READ-ONLY — never propose trades there.',
+              '3. Explicitly consider BOTH existing "depotPositions" AND all securities in "watchlistCandidates" (watchlist, 0-share positions, external candidates — titles not yet held in the portfolio).',
+              allowOpenMarket
+                ? '4. Open market ideas are ALLOWED: You may additionally suggest 1–2 highly liquid, well-known securities (with valid EODHD tickers like VWRL.AS, NESN.SW, AAPL.US, MSFT.US) if they close a genuine portfolio gap (mark with sourceKind: "open_market").'
+                : '4. Only propose securities listed in "depotPositions" or "watchlistCandidates".',
+              estvGuard
+                ? ('5. Local Tax Guard (' + countryCode + ') ACTIVE: ' + (JurisdictionRegistry?.getTradingGuardRules ? JurisdictionRegistry.getTradingGuardRules(activeJurisdiction, 'en').promptText : 'Warn on short-term tax implications.'))
+                : '5. Local tax guard optionally disabled.',
+              '6. NEVER invent prices for securities whose currentPrice is provided in JSON — use those exact figures. If no live quote exists for an open-market suggestion, set referencePrice to null.',
+              '7. LANGUAGE RULE (STRICT): Write EVERY single human-readable text field in the JSON ("executiveSummary", "aiCautionNote", "strengths", "risks", "feeEfficiencyNotes", "rationale", "watchlistNote") EXCLUSIVELY in English. Never mix German into English output. Return ONLY a valid JSON object without any markdown prose outside the JSON.',
+              '',
+              'REQUIRED JSON SCHEMA:',
+              '{',
+              '  "executiveSummary": "Concise overall assessment (2-4 sentences) in English including fee & watchlist evaluation",',
+              '  "aiCautionNote": "Short note on uncertainties / limits of this AI analysis in English",',
+              '  "portfolioDiagnosis": {',
+              '    "strengths": ["..."],',
+              '    "risks": ["..."],',
+              '    "feeEfficiencyNotes": ["..."]',
+              '  },',
+              '  "recommendations": [',
+              '    {',
+              '      "priority": 1,',
+              '      "action": "BUY | SELL | ADD | TRIM | WATCH_ENTRY | HOLD",',
+              '      "sourceKind": "depot | watchlist | zero_shares | external | open_market",',
+              '      "assetId": "Original assetId or null for open_market",',
+              '      "ticker": "EODHD Ticker e.g. MSFT.US",',
+              '      "assetName": "Security Name",',
+              '      "assetClass": "stock | fund | crypto | managed_fund",',
+              '      "currency": "CHF | USD | EUR | GBP",',
+              '      "targetInstCode": "INST_1 or INST_2 (always an institution with tradingAllowed=true!)",',
+              '      "orderVolumeBase": 5000,',
+              '      "referencePrice": 442.5,',
+              '      "confidence": "HIGH | MEDIUM | LOW",',
+              '      "rationale": "Concrete, data-driven rationale in English referencing mandate, indicators, and institution choice",',
+              '      "risks": "Specific risks and counterarguments in English",',
+              '      "watchlistNote": "Why this watchlist/entry security is attractive now or should wait (in English, or empty)"',
+              '    }',
+              '  ]',
+              '}'
+            ].join('\n'),
+            userPrefix: 'Analyze the following anonymized portfolio and watchlist snapshot and generate 3 to 6 prioritized, fee-aware action recommendations as strict JSON (all text strictly in English):',
+            retryNote: 'Write all JSON text values independently, concisely, and strictly in English.'
+          };
+        }
+        if (targetRespLang === 'fr') {
+          return {
+            system: [
+              'Tu es le FinBundle Trading Agent — un analyste de portefeuille, de Watchlist et de trading strictement factuel et conscient des frais pour investisseurs privés (Suisse / Europe).',
+              'RÈGLES IMPORTANTES :',
+              '1. Prends impérativement en compte les profils de frais des établissements (instCode). Pour une banque coûteuse (minFee >= 40), ne propose PAS de petits ordres avec un impact frais > ' + maxFeeDragPct + '% — privilégie un courtier ("broker") ou recommande d\'attendre.',
+              '2. Les établissements avec tradingAllowed=false (Pilier 3a, LPP, immobilier) sont en LECTURE SEULE.',
+              '3. Analyse à la fois "depotPositions" ET tous les titres dans "watchlistCandidates".',
+              allowOpenMarket
+                ? '4. Suggestions de marché ouvert AUTORISÉES (1-2 titres liquides avec ticker EODHD valide, sourceKind: "open_market").'
+                : '4. Propose uniquement des titres présents dans "depotPositions" ou "watchlistCandidates".',
+              estvGuard
+                ? ('5. Garde fiscale locale (' + countryCode + ') ACTIVE : ' + (JurisdictionRegistry?.getTradingGuardRules ? JurisdictionRegistry.getTradingGuardRules(activeJurisdiction, 'fr').promptText : 'Avertir des effets fiscaux court terme.'))
+                : '5. Garde fiscale désactivée.',
+              '6. N\'invente AUCUN cours si currentPrice est fourni. Sinon mets referencePrice à null.',
+              '7. RÈGLE DE LANGUE (STRICTE) : Rédige TOUS les champs textuels du JSON EXCLUSIVEMENT en français (aucun mélange avec l\'allemand ou l\'anglais). Retourne UNIQUEMENT un objet JSON valide sans prose Markdown externe.',
+              '',
+              'SCHÉMA JSON ATTENDU : {"executiveSummary":"...","aiCautionNote":"...","portfolioDiagnosis":{"strengths":["..."],"risks":["..."],"feeEfficiencyNotes":["..."]},"recommendations":[{"priority":1,"action":"BUY | SELL | ADD | TRIM | WATCH_ENTRY | HOLD","sourceKind":"depot | watchlist | zero_shares | external | open_market","assetId":null,"ticker":"MSFT.US","assetName":"...","assetClass":"stock | fund | crypto | managed_fund","currency":"CHF | USD | EUR | GBP","targetInstCode":"INST_1","orderVolumeBase":5000,"referencePrice":442.5,"confidence":"HIGH | MEDIUM | LOW","rationale":"...","risks":"...","watchlistNote":"..."}]}'
+            ].join('\n'),
+            userPrefix: 'Analyse le snapshot anonymisé suivant et génère 3 à 6 recommandations priorisées en JSON strict (tous les textes exclusivement en français) :',
+            retryNote: 'Rédige tous les textes du JSON de manière concise et strictement en français.'
+          };
+        }
+        if (targetRespLang === 'it') {
+          return {
+            system: [
+              'Sei il FinBundle Trading Agent — un analista di portafoglio, Watchlist e trading rigorosamente basato sui dati e attento alle commissioni per investitori privati (Svizzera / Europa).',
+              'REGOLE IMPORTANTI:',
+              '1. Considera obbligatoriamente i profili commissioni degli istituti (instCode). Con banche costose (minFee >= 40), NON proporre piccoli ordini con impatto costi > ' + maxFeeDragPct + '% — preferisci un "broker" economico o attendi.',
+              '2. Gli istituti con tradingAllowed=false (Pilastro 3a, CP, immobili) sono in SOLA LETTURA.',
+              '3. Considera sia "depotPositions" sia tutti i titoli in "watchlistCandidates".',
+              allowOpenMarket
+                ? '4. Proposte di mercato aperto CONSENTITE (1-2 titoli liquidi con ticker EODHD valido, sourceKind: "open_market").'
+                : '4. Proponi esclusivamente titoli presenti in "depotPositions" o "watchlistCandidates".',
+              estvGuard
+                ? ('5. Guardia fiscale locale (' + countryCode + ') ATTIVA: ' + (JurisdictionRegistry?.getTradingGuardRules ? JurisdictionRegistry.getTradingGuardRules(activeJurisdiction, 'it').promptText : 'Avvisa sugli effetti fiscali a breve termine.'))
+                : '5. Guardia fiscale disattivata.',
+              '6. NON inventare prezzi se currentPrice è presente nel JSON; altrimenti imposta referencePrice a null.',
+              '7. REGOLA LINGUISTICA (RIGOROSA): Scrivi TUTTI i campi testuali del JSON ESCLUSIVAMENTE in italiano (senza mescolare tedesco o inglese). Restituisci SOLO un oggetto JSON valido senza testo Markdown esterno.',
+              '',
+              'SCHEMA JSON ATTESO: {"executiveSummary":"...","aiCautionNote":"...","portfolioDiagnosis":{"strengths":["..."],"risks":["..."],"feeEfficiencyNotes":["..."]},"recommendations":[{"priority":1,"action":"BUY | SELL | ADD | TRIM | WATCH_ENTRY | HOLD","sourceKind":"depot | watchlist | zero_shares | external | open_market","assetId":null,"ticker":"MSFT.US","assetName":"...","assetClass":"stock | fund | crypto | managed_fund","currency":"CHF | USD | EUR | GBP","targetInstCode":"INST_1","orderVolumeBase":5000,"referencePrice":442.5,"confidence":"HIGH | MEDIUM | LOW","rationale":"...","risks":"...","watchlistNote":"..."}]}'
+            ].join('\n'),
+            userPrefix: 'Analizza il seguente snapshot anonimizzato di portafoglio e Watchlist e genera da 3 a 6 raccomandazioni prioritarie in JSON rigoroso (tutti i testi esclusivamente in italiano):',
+            retryNote: 'Scrivi tutti i testi del JSON in modo conciso e rigorosamente in italiano.'
+          };
+        }
+        return {
+          system: [
+            'Du bist der FinBundle Trading Agent — ein streng faktenbasierter, kostenbewusster Portfolio-, Watchlist- und Handelsanalyst für Privatanleger (Schweiz / Europa).',
+            'WICHTIGE REGELN:',
+            '1. Berücksichtige zwingend die Gebührenprofile der Institute (instCode)! Bei einer teuren Hausbank (z.B. minFee >= 40) schlage KEINE kleinen Trades mit hohem Gebühren-Drag (> ' + maxFeeDragPct + '%) vor — nutze bevorzugt Institute vom Typ "broker" mit kleiner Courtage oder empfiehl Cashflow-Aufstockung/Warten.',
+            '2. Institute mit tradingAllowed=false (z.B. Säule 3a, Pensionskasse, Immobilien) sind strikt READ-ONLY — niemals dort Trades vorschlagen.',
+            '3. Berücksichtige ausdrücklich SOWOHL die bestehenden Depotpositionen ALS AUCH alle Positionen in "watchlistCandidates" (Watchlist, 0-Stück-Positionen, externe Kandidaten — also Titel, die sich noch NICHT im Depot befinden)!',
+            allowOpenMarket
+              ? '4. Offene Marktvorschläge sind ERLAUBT: Du darfst zusätzlich 1-2 sehr liquide, bekannte Titel (mit korrektem EODHD-Ticker wie VWRL.AS, NESN.SW, AAPL.US, MSFT.US) vorschlagen, falls sie eine echte Lücke im Portfolio schliessen (markiere sie mit sourceKind: "open_market").'
+              : '4. Schlage ausschliesslich Titel vor, die in "depotPositions" oder "watchlistCandidates" enthalten sind.',
+            estvGuard
+              ? ('5. Lokaler Steuer-Wächter (' + countryCode + ') AKTIV: ' + (JurisdictionRegistry?.getTradingGuardRules ? JurisdictionRegistry.getTradingGuardRules(activeJurisdiction, 'de').promptText : 'Berücksichtige lokale Steuerregeln beim Verkauf.'))
+              : '5. Lokaler Steuer-Wächter optional deaktiviert.',
+            '6. Erfinde KEINE Kurse für Titel, deren currentPrice im JSON angegeben ist — nutze exakt diese Werte. Wenn für einen offenen Marktvorschlag kein Live-Kurs vorliegt, setze referencePrice auf null.',
+            '7. SPRACHREGEL (STRIKT): Schreibe SÄMTLICHE lesbaren Textfelder im JSON ("executiveSummary", "aiCautionNote", "strengths", "risks", "feeEfficiencyNotes", "rationale", "watchlistNote") AUSSCHLIESSLICH auf Deutsch (kein Englisch-Mix!). Nur die technischen Enum-Schlüssel (action, sourceKind, confidence, assetClass) bleiben im Schema-Format. Gib AUSSCHLIESSLICH ein valides JSON-Objekt ohne Markdown-Prosa ausserhalb des JSON zurück.',
+            '',
+            'ERWARTETES JSON-SCHEMA:',
+            '{',
+            '  "executiveSummary": "Kompakte Gesamteinschätzung auf Deutsch (2-4 Sätze) inkl. Gebühren- & Watchlist-Beurteilung",',
+            '  "aiCautionNote": "Kurzer Hinweis auf Unsicherheiten / Grenzen dieser KI-Analyse auf Deutsch",',
+            '  "portfolioDiagnosis": {',
+            '    "strengths": ["..."],',
+            '    "risks": ["..."],',
+            '    "feeEfficiencyNotes": ["..."]',
+            '  },',
+            '  "recommendations": [',
+            '    {',
+            '      "priority": 1,',
+            '      "action": "BUY | SELL | ADD | TRIM | WATCH_ENTRY | HOLD",',
+            '      "sourceKind": "depot | watchlist | zero_shares | external | open_market",',
+            '      "assetId": "Original assetId oder null bei open_market",',
+            '      "ticker": "EODHD Ticker z.B. MSFT.US",',
+            '      "assetName": "Name des Wertpapiers",',
+            '      "assetClass": "stock | fund | crypto | managed_fund",',
+            '      "currency": "CHF | USD | EUR | GBP",',
+            '      "targetInstCode": "INST_1 oder INST_2 (immer ein Institut mit tradingAllowed=true!)",',
+            '      "orderVolumeBase": 5000,',
+            '      "referencePrice": 442.5,',
+            '      "confidence": "HIGH | MEDIUM | LOW",',
+            '      "rationale": "Konkrete, zahlenbasierte Begründung auf Deutsch inkl. Bezug zu Mandat, Indikatoren und Institutswahl",',
+            '      "risks": "Spezifische Risiken und Gegenargumente auf Deutsch",',
+            '      "watchlistNote": "Warum dieser Watchlist-/Neueinstiegs-Titel jetzt interessant oder noch abzuwarten ist (auf Deutsch, oder leer)"',
+            '    }',
+            '  ]',
+            '}'
+          ].join('\n'),
+          userPrefix: 'Analysiere den folgenden anonymisierten Portfolio- und Watchlist-Snapshot und erstelle 3 bis 6 priorisierte, kostenbewusste Handlungsempfehlungen als striktes JSON (alle Texte ausschliesslich auf Deutsch):',
+          retryNote: 'Formuliere alle Texte im JSON vollständig eigenständig, kompakt und strikt auf Deutsch.'
+        };
+      };
+
+      const localizedPromptPack = buildLocalizedPrompt();
+      const systemPrompt = localizedPromptPack.system;
 
       const userPayload = {
         date: todayStr,
+        responseLanguage: targetLangFull,
+        homeCountry: countryCode,
         baseCurrency,
-        mandate: { id: mandate, description: mandateDescriptions[mandate] || mandate },
+        mandate: { id: mandate, description: activeMandateMap[mandate] || mandate },
         riskProfile,
         horizon,
         additionalCashBudgetBase: Number(extraBudget || 0),
@@ -1150,7 +937,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
         watchlistCandidates: watchlistPayload
       };
 
-      const userPromptStr = `Analysiere den folgenden anonymisierten Portfolio- und Watchlist-Snapshot und erstelle 3 bis 6 priorisierte, kostenbewusste Handlungsempfehlungen als striktes JSON:\n\n${JSON.stringify(userPayload, null, 2)}`;
+      const userPromptStr = `${localizedPromptPack.userPrefix}\n\n${JSON.stringify(userPayload, null, 2)}`;
       const apiKeys = data?.settings?.aiApiKeys || {};
 
       let rawResponseText = '';
@@ -1266,7 +1053,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
 
         if (!attempt.text.trim() && ['RECITATION', 'MAX_TOKENS', 'OTHER', 'STOP', ''].includes(attempt.finishReason)) {
           const retryLevel = attempt.finishReason === 'MAX_TOKENS' ? 'LOW' : (geminiThinkingLevel === 'HIGH' ? 'MEDIUM' : 'LOW');
-          const retryPrompt = `${userPromptStr}\n\n[Directive ${Date.now().toString(36)}]: Formuliere alle Texte im JSON vollständig eigenständig und kompakt.`;
+          const retryPrompt = `${userPromptStr}\n\n[Directive ${Date.now().toString(36)}]: ${localizedPromptPack.retryNote}`;
           const retryAtt = await callGeminiOnce(selectedModel, retryPrompt, retryLevel, { seed: Math.floor(Math.random() * 2147483640) + 1, topP: 0.95 });
           if (retryAtt.text.trim()) {
             attempt = retryAtt;
@@ -1287,7 +1074,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
 
       const parsed = extractJsonObject(rawResponseText);
       if (!parsed || !Array.isArray(parsed.recommendations)) {
-        throw new Error('Die Cloud-KI hat kein gültiges Empfehlungs-JSON zurückgeliefert. Bitte erneut versuchen.');
+        throw new Error(L.errInvalidJson);
       }
 
       // 3. Lokale deterministische Kosten-, Instituts- & ESTV-Gegenprüfung + De-Anonymisierung
@@ -1305,20 +1092,21 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
 
         const cleanTicker = String(rec.ticker || matchedAsset?.ticker || '').trim().toUpperCase();
         const cur = rec.currency || matchedAsset?.currency || baseCurrency;
-        const isSwiss = cur === 'CHF' || cleanTicker.endsWith('.SW') || String(matchedAsset?.isin || '').startsWith('CH');
+        const isSellActionEarly = ['SELL', 'TRIM'].includes(String(rec.action || '').toUpperCase());
+        const isDomestic = isDomesticSecurityForPack(activeJurisdiction, cleanTicker, cur, matchedAsset?.isin);
         const instHasCurCash = matchedInst && Number(matchedInst.cashByCurrency?.[cur] || 0) >= 100;
         const needsFx = cur !== baseCurrency && !instHasCurCash;
         const orderVolBase = Math.max(0, Number(rec.orderVolumeBase || 0));
 
         const costs = matchedInst
-          ? calculateOrderCosts(matchedInst.profile, orderVolBase, isSwiss, needsFx)
+          ? calculateOrderCosts(matchedInst.profile, orderVolBase, isDomestic, needsFx, activeJurisdiction, !isSellActionEarly)
           : { brokerage: 0, stampDuty: 0, fxCost: 0, totalCost: 0, feeDragPct: 0, roundTripBreakEvenPct: 0, belowMinOrder: false };
 
         // Prüfen, ob ein vorhandener Broker signifikant günstiger wäre
         let cheaperAlternative = null;
         if (matchedInst && portfolioSnapshot.cheapestBroker && portfolioSnapshot.cheapestBroker.bankId !== matchedInst.bankId && orderVolBase > 0) {
           const brokerHasCurCash = Number(portfolioSnapshot.cheapestBroker.cashByCurrency?.[cur] || 0) >= 100;
-          const brokerCosts = calculateOrderCosts(portfolioSnapshot.cheapestBroker.profile, orderVolBase, isSwiss, cur !== baseCurrency && !brokerHasCurCash);
+          const brokerCosts = calculateOrderCosts(portfolioSnapshot.cheapestBroker.profile, orderVolBase, isDomestic, cur !== baseCurrency && !brokerHasCurCash, activeJurisdiction, !isSellActionEarly);
           if (costs.totalCost - brokerCosts.totalCost >= 10) {
             cheaperAlternative = {
               bankName: portfolioSnapshot.cheapestBroker.bankName,
@@ -1329,19 +1117,24 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
           }
         }
 
+        const respL = AGENT_I18N[targetRespLang] || L;
         const guardrails = [];
         if (costs.feeDragPct > Number(maxFeeDragPct || 1.25)) {
-          guardrails.push({ severity: 'high', text: `Hoher Gebühren-Drag: ${costs.feeDragPct}% (Limit: ${maxFeeDragPct}%)` });
+          guardrails.push({ severity: 'high', text: respL.guardHighDrag.replace('{drag}', costs.feeDragPct).replace('{limit}', maxFeeDragPct) });
         }
         if (costs.belowMinOrder && matchedInst) {
-          guardrails.push({ severity: 'medium', text: `Unter Instituts-Mindestorder (${matchedInst.profile.minOrderVolume} ${baseCurrency})` });
+          guardrails.push({ severity: 'medium', text: respL.guardBelowMin.replace('{min}', matchedInst.profile.minOrderVolume).replace('{cur}', baseCurrency) });
         }
         const isSellAction = ['SELL', 'TRIM'].includes(String(rec.action || '').toUpperCase());
-        if (estvGuard && isSellAction && matchedAsset?.holdingDays !== null && matchedAsset?.holdingDays !== undefined && matchedAsset.holdingDays < 180) {
-          guardrails.push({ severity: 'high', text: `ESTV Hinweis: Haltedauer erst ${matchedAsset.holdingDays} Tage (< 6 Monate)` });
+        const minHoldDays = Number(activeGuardInfo?.minHoldingDays || 0);
+        if (estvGuard && isSellAction && minHoldDays > 0 && matchedAsset?.holdingDays !== null && matchedAsset?.holdingDays !== undefined && matchedAsset.holdingDays < minHoldDays) {
+          const guardTxt = countryCode === 'CH'
+            ? respL.guardEstv.replace('{days}', matchedAsset.holdingDays)
+            : `${activeGuardInfo.labelText}: ${matchedAsset.holdingDays}d (< ${minHoldDays}d)`;
+          guardrails.push({ severity: 'high', text: guardTxt });
         }
         if (needsFx) {
-          guardrails.push({ severity: 'info', text: `FX-Wechsel (${baseCurrency} → ${cur}) eingerechnet` });
+          guardrails.push({ severity: 'info', text: respL.guardFx.replace('{base}', baseCurrency).replace('{cur}', cur) });
         }
 
         const liveMd = cleanTicker ? activeMarketMap[cleanTicker] : null;
@@ -1366,7 +1159,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
           sourceKind: matchedAsset ? matchedAsset.sourceKind : (rec.sourceKind || 'open_market'),
           _matchedAsset: matchedAsset,
           _resolvedBankId: matchedInst?.bankId || null,
-          _resolvedBankName: matchedInst?.bankName || 'Nicht zugewiesen',
+          _resolvedBankName: matchedInst?.bankName || L.unassignedInst,
           _resolvedInstType: matchedInst?.profile?.instituteType || 'bank',
           _resolvedCashBase: matchedInst?.cashTotalBase || 0,
           referencePrice: refPrice,
@@ -1389,7 +1182,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
         return out;
       };
 
-      setAnalysisResult({
+      const finalResultObj = {
         executiveSummary: deAnonGlobal(parsed.executiveSummary || ''),
         aiCautionNote: deAnonGlobal(parsed.aiCautionNote || ''),
         portfolioDiagnosis: {
@@ -1398,21 +1191,79 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
           feeEfficiencyNotes: (parsed.portfolioDiagnosis?.feeEfficiencyNotes || []).map(deAnonGlobal)
         },
         recommendations: verifiedRecs
-      });
-      setAnalysisMeta({
+      };
+      const finalMetaObj = {
         model: usedModelLabel,
+        date: todayStr,
         timestamp: new Date().toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }),
         mandate,
+        riskProfile,
         depotCount: depotPayload.length,
         watchlistCount: watchlistPayload.length
-      });
+      };
+      const histId = 'tah_' + generateId();
+      const historyEntry = {
+        id: histId,
+        createdAt: new Date().toISOString(),
+        date: todayStr,
+        timestamp: finalMetaObj.timestamp,
+        model: usedModelLabel,
+        mandate,
+        riskProfile,
+        depotCount: depotPayload.length,
+        watchlistCount: watchlistPayload.length,
+        analysisResult: finalResultObj,
+        analysisMeta: finalMetaObj
+      };
+      setActiveHistoryId(histId);
+      setAnalysisResult(finalResultObj);
+      setAnalysisMeta(finalMetaObj);
+      if (typeof updateTreeData === 'function') {
+        const prevHist = Array.isArray(data?.tradingAgentHistory) ? data.tradingAgentHistory : [];
+        updateTreeData({ tradingAgentHistory: [historyEntry, ...prevHist].slice(0, 20) });
+      }
 
     } catch (err) {
       console.error('[TradingAgent] Fehler:', err);
-      setAnalysisError(err.message || 'Unbekannter Fehler bei der KI-Analyse.');
+      setAnalysisError(err.message || L.errUnknownAi);
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  const handleSelectHistoryEntry = (entry) => {
+    if (!entry) return;
+    setActiveHistoryId(entry.id);
+    setAnalysisResult(entry.analysisResult || null);
+    setAnalysisMeta(entry.analysisMeta || null);
+    setSimulatedCardIdx(null);
+  };
+
+  const handleDeleteHistoryEntry = (entryId, e) => {
+    if (e) e.stopPropagation();
+    const prevHist = Array.isArray(data?.tradingAgentHistory) ? data.tradingAgentHistory : [];
+    const nextHist = prevHist.filter(h => h.id !== entryId);
+    if (typeof updateTreeData === 'function') updateTreeData({ tradingAgentHistory: nextHist });
+    if (activeHistoryId === entryId) {
+      const nextActive = nextHist[0] || null;
+      setActiveHistoryId(nextActive?.id || null);
+      setAnalysisResult(nextActive?.analysisResult || null);
+      setAnalysisMeta(nextActive?.analysisMeta || null);
+    }
+  };
+
+  const handleClearAllHistory = () => {
+    if (!window.confirm(L.historyConfirmClear)) return;
+    if (typeof updateTreeData === 'function') updateTreeData({ tradingAgentHistory: [] });
+    setActiveHistoryId(null);
+    setAnalysisResult(null);
+    setAnalysisMeta(null);
+    if (typeof window !== 'undefined' && window.__finbundleTradingAgentCache) {
+      window.__finbundleTradingAgentCache.analysisResult = null;
+      window.__finbundleTradingAgentCache.analysisMeta = null;
+      window.__finbundleTradingAgentCache.activeHistoryId = null;
+    }
+    if (showToast) showToast(L.historyClearedToast, 'info');
   };
 
   // --- PAPER-TRADING LOG ---
@@ -1439,7 +1290,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
       rationale: rec.rationale
     };
     updateTreeData({ tradingAgentLog: [entry, ...paperLog] });
-    if (showToast) showToast(`"${rec.assetName}" im Paper-Trading-Log gespeichert.`, 'success');
+    if (showToast) showToast(L.toastPaperSaved.replace('{name}', rec.assetName), 'success');
   };
 
   const handleDeletePaperLog = (id) => {
@@ -1456,22 +1307,18 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
     updateTreeData({ tradingAgentLog: updated });
   };
 
-  const handlePrepareBooking = (rec) => {
-    let asset = rec._matchedAsset;
-    if (!asset || asset.sourceKind === 'external') {
-      const created = handleCreateWatchlistAssetInTree(rec);
-      if (!created) return;
-      asset = created;
-    }
-    const isSell = ['SELL', 'TRIM'].includes(String(rec.action || '').toUpperCase());
+  const openBookingModalForAsset = (asset, recOrEntry) => {
+    const isSell = ['SELL', 'TRIM'].includes(String(recOrEntry.action || '').toUpperCase());
     const txType = isSell ? 'Verkauf' : 'Kauf';
-    const fx = Number(rec._fxRate || asset.exchangeRate || 1) || 1;
-    const priceAsset = Number(rec.referencePrice || asset.priceLocal || asset.price || 0);
-    const sharesNum = Number(rec._estShares || 0);
-    const feesAsset = fx > 0 ? Number(((rec._costs?.brokerage || 0) / fx).toFixed(2)) : 0;
-    const taxesAsset = fx > 0 ? Number(((rec._costs?.stampDuty || 0) / fx).toFixed(2)) : 0;
-    const grossAsset = sharesNum > 0 && priceAsset > 0 ? sharesNum * priceAsset : (Number(rec.orderVolumeBase || 0) / fx);
-    const totalAsset = isSell ? Math.max(0, grossAsset - feesAsset - taxesAsset) : (grossAsset + feesAsset + taxesAsset);
+    const tk = String(recOrEntry.ticker || asset.ticker || '').trim().toUpperCase();
+    const fx = Number(recOrEntry._fxRate || asset.exchangeRate || 1) || 1;
+    const livePx = tk ? Number(marketDataMap[tk]?.lastPrice || 0) : 0;
+    const priceAsset = Number(recOrEntry.referencePrice || livePx || recOrEntry.entryPrice || asset.priceLocal || asset.price || 0);
+    const sharesNum = Number(recOrEntry._estShares || recOrEntry.estShares || 0) || (priceAsset > 0 && Number(recOrEntry.orderVolumeBase || 0) > 0 ? Number(((Number(recOrEntry.orderVolumeBase) / fx) / priceAsset).toFixed(4)) : 0);
+    const courtageAsset = fx > 0 ? Number((((recOrEntry._costs?.brokerage ?? recOrEntry.estimatedFeesBase) || 0) / fx).toFixed(2)) : 0;
+    const stampAsset = fx > 0 ? Number(((recOrEntry._costs?.stampDuty || 0) / fx).toFixed(2)) : 0;
+    const tradeValAsset = sharesNum > 0 && priceAsset > 0 ? sharesNum * priceAsset : (Number(recOrEntry.orderVolumeBase || 0) / fx);
+    const actionTxt = (L.actionLabels && L.actionLabels[String(recOrEntry.action || '').toUpperCase()]) || recOrEntry.action || '';
 
     if (setModalObj) {
       setModalObj({
@@ -1483,62 +1330,54 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
           date: todayStr,
           shares: sharesNum > 0 ? Number(sharesNum.toFixed(4)) : '',
           price: priceAsset > 0 ? priceAsset : '',
-          fees: feesAsset > 0 ? feesAsset : '',
-          taxes: taxesAsset > 0 ? taxesAsset : '',
-          amount: totalAsset > 0 ? Number(totalAsset.toFixed(2)) : '',
+          courtage: courtageAsset > 0 ? courtageAsset : '',
+          stampDuty: stampAsset > 0 ? stampAsset : '',
+          amount: tradeValAsset > 0 ? Number(tradeValAsset.toFixed(2)) : '',
           bookingExchangeRate: fx,
-          comment: `FinBundle Trading Agent (${rec.action}) #TradingAgent`
+          comment: `FinBundle Trading Agent (${actionTxt}) #TradingAgent`
         }
       });
     }
   };
 
+  const handlePrepareBooking = (rec) => {
+    const asset = rec._matchedAsset;
+    if (!asset || asset.sourceKind === 'external') {
+      // Benutzer wählt Ziel-Bank & Kategorie im Dialog (kein automatisches cheapestBroker!)
+      openWatchlistTargetPicker(rec, false);
+      return;
+    }
+    openBookingModalForAsset(asset, rec);
+  };
+
   const handlePrepareBookingFromPaperLog = (entry) => {
     const tk = String(entry.ticker || '').trim().toUpperCase();
     const allTreeAssets = getAllAssets(data?.banks || []).filter(a => !a.isArchived);
-    let asset = tk
+    const asset = tk
       ? allTreeAssets.find(a => String(a.ticker || '').trim().toUpperCase() === tk)
       : allTreeAssets.find(a => String(a.name || '').trim().toLowerCase() === String(entry.assetName || '').trim().toLowerCase());
 
     if (!asset) {
-      asset = handleCreateWatchlistAssetInTree({
+      openWatchlistTargetPicker({
         assetName: entry.assetName,
         ticker: tk,
         currency: entry.currency || baseCurrency,
         bankName: entry.bankName,
+        action: entry.action,
+        orderVolumeBase: entry.orderVolumeBase,
+        estShares: entry.estShares,
+        estimatedFeesBase: entry.estimatedFeesBase,
+        entryPrice: entry.entryPrice,
         referencePrice: Number(entry.entryPrice || marketDataMap[tk]?.lastPrice || 0)
-      });
-      if (!asset) return;
+      }, true);
+      return;
     }
+    openBookingModalForAsset(asset, entry);
+  };
 
-    const isSell = ['SELL', 'TRIM'].includes(String(entry.action || '').toUpperCase());
-    const txType = isSell ? 'Verkauf' : 'Kauf';
-    const fx = Number(asset.exchangeRate || 1) || 1;
-    const livePx = tk ? Number(marketDataMap[tk]?.lastPrice || 0) : 0;
-    const priceAsset = livePx > 0 ? livePx : Number(entry.entryPrice || asset.price || 0);
-    const sharesNum = Number(entry.estShares || 0) || (priceAsset > 0 && Number(entry.orderVolumeBase || 0) > 0 ? Number(((Number(entry.orderVolumeBase) / fx) / priceAsset).toFixed(4)) : 0);
-    const feesAsset = fx > 0 && Number(entry.estimatedFeesBase || 0) > 0 ? Number((Number(entry.estimatedFeesBase) / fx).toFixed(2)) : 0;
-    const grossAsset = sharesNum > 0 && priceAsset > 0 ? sharesNum * priceAsset : (Number(entry.orderVolumeBase || 0) / fx);
-    const totalAsset = isSell ? Math.max(0, grossAsset - feesAsset) : (grossAsset + feesAsset);
-
-    if (setModalObj) {
-      setModalObj({
-        type: 'addBooking',
-        assetId: asset.id,
-        defaultType: txType,
-        prefill: {
-          type: txType,
-          date: todayStr,
-          shares: sharesNum > 0 ? Number(sharesNum.toFixed(4)) : '',
-          price: priceAsset > 0 ? priceAsset : '',
-          fees: feesAsset > 0 ? feesAsset : '',
-          taxes: '',
-          amount: totalAsset > 0 ? Number(totalAsset.toFixed(2)) : '',
-          bookingExchangeRate: fx,
-          comment: `Paper-Trading (${entry.action}) #TradingAgent`
-        }
-      });
-    }
+  const getLocalizedActionLabel = (action) => {
+    const key = String(action || '').toUpperCase();
+    return (L.actionLabels && L.actionLabels[key]) || key;
   };
 
   const actionStyle = (action) => {
@@ -1563,28 +1402,28 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
 
   return (
     <div className="h-full bg-gray-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col overflow-hidden">
-      {/* HEADER */}
-      <header className="shrink-0 px-4 sm:px-6 py-3 border-b border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap justify-between items-center gap-3">
+      {/* HEADER (Einheitliches FinBundle Pro App-Design & Logo) */}
+      <header className="shrink-0 px-4 sm:px-6 py-3 border-b border-gray-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md flex flex-wrap justify-between items-center gap-3 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-600 to-blue-600 text-white shadow-md">
-            <Icon name="TrendingUp" size={18} />
+          <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-md shadow-blue-500/20 p-1.5 shrink-0">
+            <TradingAgentLogo className="w-full h-full" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900 dark:text-white">
-                {L.title}
+              <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900 dark:text-white leading-none">
+                FinBundle <span className="text-blue-600 dark:text-blue-400">Trading Agent</span>
               </h1>
-              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                Cloud-KI • Human-in-the-Loop
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
+                {L.badgeCloudHitl}
               </span>
             </div>
-            <p className="text-[11px] text-gray-500 dark:text-gray-400">{L.subtitle}</p>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{L.subtitle}</p>
           </div>
         </div>
 
         {/* Sub-Navigation & Cloud-Modell-Auswahl */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex bg-gray-100 dark:bg-slate-800 p-1 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-bold">
+          <div className="flex bg-gray-100 dark:bg-slate-800 p-1 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-bold gap-0.5">
             {[
               { id: 'analyzer', label: L.tabAnalyzer, icon: 'Sparkles' },
               { id: 'watchlist', label: `${L.tabWatchlist} (${portfolioSnapshot.allWatchlistCandidates.length})`, icon: 'Activity' },
@@ -1594,10 +1433,10 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveSubTab(tab.id)}
-                className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer ${
                   activeSubTab === tab.id
-                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                    : 'text-gray-500 dark:text-gray-400 hover:text-slate-800 dark:hover:text-white'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-gray-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/60'
                 }`}
               >
                 <Icon name={tab.icon} size={12} />
@@ -1610,7 +1449,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
             <select
               value={selectedModel}
               onChange={e => setSelectedModel(e.target.value)}
-              className="text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 outline-none cursor-pointer max-w-[200px]"
+              className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[205px]"
             >
               {cloudModels.map(m => (
                 <option key={m.id} value={m.id}>{m.name}</option>
@@ -1619,15 +1458,19 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
           )}
 
           {activeModelObj?.provider === 'gemini' && (
-            <div className="flex items-center bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 rounded-xl p-0.5 text-[10px] font-bold">
-              {['LOW', 'MEDIUM', 'HIGH'].map(lvl => (
+            <div className="flex items-center bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[11px] font-bold gap-0.5">
+              {[
+                { id: 'LOW', label: L.thinkLow },
+                { id: 'MEDIUM', label: L.thinkMedium },
+                { id: 'HIGH', label: L.thinkHigh }
+              ].map(lvl => (
                 <button
-                  key={lvl}
+                  key={lvl.id}
                   type="button"
-                  onClick={() => setGeminiThinkingLevel(lvl)}
-                  className={`px-2 py-1 rounded-lg cursor-pointer ${geminiThinkingLevel === lvl ? 'bg-indigo-600 text-white' : 'text-indigo-700 dark:text-indigo-300'}`}
+                  onClick={() => setGeminiThinkingLevel(lvl.id)}
+                  className={`px-2 py-1 rounded-md transition-all cursor-pointer ${geminiThinkingLevel === lvl.id ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'}`}
                 >
-                  {lvl}
+                  {lvl.label}
                 </button>
               ))}
             </div>
@@ -1702,7 +1545,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                   <Icon name="Shield" size={14} className="text-blue-500" />
-                  {L.instOverviewTitle}
+                  {L.instOverviewTitle} <span className="ml-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-mono text-[10px]">{activeJurisdiction?.flag || ''} {countryCode}</span>
                 </h2>
                 <span className="text-[11px] text-gray-400">{L.instEditHint}</span>
               </div>
@@ -1726,7 +1569,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                         }
                       }}
                       className="p-3 rounded-xl border border-gray-200 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-950/60 hover:border-blue-400 cursor-pointer transition-all"
-                      title="Klicken, um Gebührenprofil im PropertyEditor zu bearbeiten"
+                      title={L.titleEditInstProfile}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <div className="flex items-center gap-2 min-w-0">
@@ -1749,15 +1592,15 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                       {p.tradingAllowed ? (
                         <div className="text-[11px] font-mono text-gray-600 dark:text-gray-300 space-y-0.5">
                           <div className="flex justify-between">
-                            <span className="font-sans text-gray-400">Courtage:</span>
+                            <span className="font-sans text-gray-400">{L.lblBrokerage}:</span>
                             <span>Min. {p.minFee} {p.feeCurrency} • {p.feePercent}%</span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="font-sans text-gray-400">Stempel / FX:</span>
-                            <span>{p.stampDutyCH ? 'CH Ja' : '0%'} • FX {p.fxSpreadPercent}%</span>
+                            <span className="font-sans text-gray-400">{L.lblStampFx}:</span>
+                            <span>{p.stampDutyCH ? L.lblStampYes : '0%'} • FX {p.fxSpreadPercent}%</span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="font-sans text-gray-400">Freies Cash:</span>
+                            <span className="font-sans text-gray-400">{L.lblFreeCash}:</span>
                             <span className="font-bold text-emerald-600 dark:text-emerald-400">{fmtCur(inst.cashTotalBase)}</span>
                           </div>
                         </div>
@@ -1782,11 +1625,11 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                     onChange={e => setMandate(e.target.value)}
                     className="w-full p-2 text-xs font-bold rounded-xl border border-gray-300 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none"
                   >
-                    <option value="optimize">Portfolio optimieren & Rebalancing</option>
-                    <option value="watchlist_entry">Watchlist & Neueinstiege fokussieren</option>
-                    <option value="dividends">Dividenden- & Cashflow-Ausbau</option>
-                    <option value="max_return">Maximaler Gewinn / Wachstum (höheres Risiko)</option>
-                    <option value="defensive">Kapitalschutz & Risikoabbau</option>
+                    <option value="optimize">{L.mandateOptimize}</option>
+                    <option value="watchlist_entry">{L.mandateWatchlist}</option>
+                    <option value="dividends">{L.mandateDividends}</option>
+                    <option value="max_return">{L.mandateMaxReturn}</option>
+                    <option value="defensive">{L.mandateDefensive}</option>
                   </select>
                 </div>
 
@@ -1797,10 +1640,10 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                     onChange={e => setRiskProfile(e.target.value)}
                     className="w-full p-2 text-xs font-bold rounded-xl border border-gray-300 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none"
                   >
-                    <option value="conservative">Konservativ</option>
-                    <option value="balanced">Ausgewogen</option>
-                    <option value="growth">Wachstumsorientiert</option>
-                    <option value="aggressive">Chancenorientiert / Offensiv</option>
+                    <option value="conservative">{L.riskConservative}</option>
+                    <option value="balanced">{L.riskBalanced}</option>
+                    <option value="growth">{L.riskGrowth}</option>
+                    <option value="aggressive">{L.riskAggressive}</option>
                   </select>
                 </div>
 
@@ -1810,7 +1653,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                     type="number"
                     min="0"
                     step="500"
-                    placeholder="z.B. 5000"
+                    placeholder={L.placeholderBudget}
                     value={extraBudget}
                     onChange={e => setExtraBudget(e.target.value)}
                     className="w-full p-2 text-xs font-mono rounded-xl border border-gray-300 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none"
@@ -1844,7 +1687,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
 
                 <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-200">
                   <input type="checkbox" checked={estvGuard} onChange={e => setEstvGuard(e.target.checked)} className="accent-amber-600 rounded" />
-                  <span>{L.estvGuardLabel}</span>
+                  <span>{activeGuardInfo?.labelText || L.estvGuardLabel} ({countryCode})</span>
                 </label>
               </div>
 
@@ -1865,7 +1708,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                     type="button"
                     disabled={isSyncingMarket || !eodhdKey}
                     onClick={() => fetchEodhdMarketData()}
-                    className="px-3.5 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 text-xs font-bold flex items-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <Icon name={isSyncingMarket ? 'Loader' : 'Cloud'} size={14} className={isSyncingMarket ? 'animate-spin' : ''} />
                     <span>{isSyncingMarket ? `${L.btnSyncingEodhd} ${syncProgressText}` : L.btnSyncEodhd}</span>
@@ -1881,7 +1724,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                   type="button"
                   disabled={isAnalyzing || isSyncingMarket || !disclaimerAccepted || cloudModels.length === 0}
                   onClick={handleRunAnalysis}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-700 hover:to-emerald-700 text-white text-xs sm:text-sm font-black shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                  className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   <Icon name={isAnalyzing ? 'Loader' : 'Sparkles'} size={15} className={isAnalyzing ? 'animate-spin' : ''} />
                   <span>{isAnalyzing ? L.btnRunningAgent : L.btnRunAgent}</span>
@@ -1895,6 +1738,54 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
               </div>
             )}
 
+            {savedHistoryList.length > 0 && (
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-800 p-3.5 shadow-xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                    <Icon name="History" size={13} className="text-blue-600 dark:text-blue-400" />
+                    <span>{L.historyTitle} ({savedHistoryList.length})</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClearAllHistory}
+                    className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold text-gray-500 hover:text-rose-600 hover:border-rose-300 dark:hover:border-rose-700 transition-colors cursor-pointer flex items-center gap-1"
+                  >
+                    <Icon name="Trash" size={11} />
+                    <span>{L.historyClearAll}</span>
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {savedHistoryList.map(h => {
+                    const isSelected = activeHistoryId === h.id;
+                    return (
+                      <div
+                        key={h.id}
+                        onClick={() => handleSelectHistoryEntry(h)}
+                        className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 font-bold'
+                            : 'bg-gray-50 dark:bg-slate-800/70 border-gray-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400'
+                        }`}
+                      >
+                        <Icon name="Clock" size={11} className="opacity-70 shrink-0" />
+                        <span className="font-mono">{h.date || ''} {h.timestamp || ''}</span>
+                        <span className="opacity-50">•</span>
+                        <span className="truncate max-w-[130px]">{h.model}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteHistoryEntry(h.id, e)}
+                          className="p-0.5 rounded hover:bg-rose-100 dark:hover:bg-rose-900/50 text-gray-400 hover:text-rose-600 transition-colors cursor-pointer ml-0.5"
+                          title={L.historyDeleteOne}
+                        >
+                          <Icon name="X" size={11} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* ERGEBNISSE & ACTION-CARDS */}
             {analysisResult && (
               <div className="space-y-4">
@@ -1903,7 +1794,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">
                       <Icon name="Cpu" size={16} className="text-blue-500" />
-                      KI-Gesamteinschätzung
+                      {L.summaryTitle}
                     </h3>
                     {analysisMeta && (
                       <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-gray-400">
@@ -1916,25 +1807,25 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                   </p>
                   {analysisResult.aiCautionNote && (
                     <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 text-[11px] text-amber-800 dark:text-amber-300">
-                      <strong>KI-Unsicherheitshinweis:</strong> {analysisResult.aiCautionNote}
+                      <strong>{L.cautionPrefix}</strong> {analysisResult.aiCautionNote}
                     </div>
                   )}
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1 text-xs">
                     <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/70 dark:border-emerald-900/50">
-                      <div className="font-black text-[10px] uppercase text-emerald-700 dark:text-emerald-400 mb-1.5">Stärken</div>
+                      <div className="font-black text-[10px] uppercase text-emerald-700 dark:text-emerald-400 mb-1.5">{L.diagStrengths}</div>
                       <ul className="space-y-1 list-disc list-inside text-slate-700 dark:text-slate-300">
                         {(analysisResult.portfolioDiagnosis?.strengths || []).map((s, i) => <li key={i}>{s}</li>)}
                       </ul>
                     </div>
                     <div className="p-3 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/50">
-                      <div className="font-black text-[10px] uppercase text-rose-700 dark:text-rose-400 mb-1.5">Risiken & Klumpen</div>
+                      <div className="font-black text-[10px] uppercase text-rose-700 dark:text-rose-400 mb-1.5">{L.diagRisks}</div>
                       <ul className="space-y-1 list-disc list-inside text-slate-700 dark:text-slate-300">
                         {(analysisResult.portfolioDiagnosis?.risks || []).map((s, i) => <li key={i}>{s}</li>)}
                       </ul>
                     </div>
                     <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/70 dark:border-blue-900/50">
-                      <div className="font-black text-[10px] uppercase text-blue-700 dark:text-blue-400 mb-1.5">Gebühren & Effizienz</div>
+                      <div className="font-black text-[10px] uppercase text-blue-700 dark:text-blue-400 mb-1.5">{L.diagFees}</div>
                       <ul className="space-y-1 list-disc list-inside text-slate-700 dark:text-slate-300">
                         {(analysisResult.portfolioDiagnosis?.feeEfficiencyNotes || []).map((s, i) => <li key={i}>{s}</li>)}
                       </ul>
@@ -1961,7 +1852,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5 mb-1">
                               <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${actionStyle(rec.action)}`}>
-                                #{rec.priority || (idx + 1)} {rec.action}
+                                #{rec.priority || (idx + 1)} {getLocalizedActionLabel(rec.action)}
                               </span>
                               <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${srcBadge.cls}`}>
                                 {srcBadge.label}
@@ -1999,7 +1890,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                             </div>
                             {rec.referencePrice > 0 && (
                               <div className="text-[10px] font-mono text-gray-400">
-                                {rec._estShares ? `≈ ${rec._estShares} Stk. à ` : ''}{rec.referencePrice} {rec.currency}
+                                {rec._estShares ? `≈ ${rec._estShares} ${L.lblPcsAt} ` : ''}{rec.referencePrice} {rec.currency}
                               </div>
                             )}
                           </div>
@@ -2011,13 +1902,13 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
 
                           {rec.watchlistNote && (
                             <div className="p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/50 text-indigo-800 dark:text-indigo-200 text-[11px]">
-                              <strong>Watchlist / Einstieg:</strong> {rec.watchlistNote}
+                              <strong>{L.lblWatchlistNote}</strong> {rec.watchlistNote}
                             </div>
                           )}
 
                           {rec.risks && (
                             <div className="text-[11px] text-rose-700 dark:text-rose-300 bg-rose-50/60 dark:bg-rose-950/20 p-2.5 rounded-xl border border-rose-200/70 dark:border-rose-900/40">
-                              <strong>Risiken:</strong> {rec.risks}
+                              <strong>{L.lblRisks}</strong> {rec.risks}
                             </div>
                           )}
 
@@ -2032,11 +1923,11 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                               </div>
                               <div className="grid grid-cols-4 gap-1.5 text-[10px] font-mono text-center">
                                 <div className="bg-white dark:bg-slate-900 p-1.5 rounded-lg border border-gray-100 dark:border-slate-800">
-                                  <div className="text-gray-400 font-sans">Courtage</div>
+                                  <div className="text-gray-400 font-sans">{L.lblBrokerage}</div>
                                   <div className="font-bold">{rec._costs.brokerage}</div>
                                 </div>
                                 <div className="bg-white dark:bg-slate-900 p-1.5 rounded-lg border border-gray-100 dark:border-slate-800">
-                                  <div className="text-gray-400 font-sans">Stempel</div>
+                                  <div className="text-gray-400 font-sans">{L.lblStampDuty}</div>
                                   <div className="font-bold">{rec._costs.stampDuty}</div>
                                 </div>
                                 <div className="bg-white dark:bg-slate-900 p-1.5 rounded-lg border border-gray-100 dark:border-slate-800">
@@ -2044,7 +1935,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                                   <div className="font-bold">{rec._costs.fxCost}</div>
                                 </div>
                                 <div className="bg-blue-50 dark:bg-blue-950/40 p-1.5 rounded-lg border border-blue-200 dark:border-blue-800">
-                                  <div className="text-blue-600 dark:text-blue-400 font-sans">Total</div>
+                                  <div className="text-blue-600 dark:text-blue-400 font-sans">{L.lblTotal}</div>
                                   <div className="font-black text-blue-700 dark:text-blue-300">{rec._costs.totalCost} {baseCurrency}</div>
                                 </div>
                               </div>
@@ -2085,20 +1976,20 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                           {isSimOpen && (
                             <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-1.5 text-[11px] font-mono">
                               <div className="font-sans font-black text-[10px] uppercase text-indigo-700 dark:text-indigo-300">
-                                Vorher / Nachher Simulation
+                                {L.simTitle}
                               </div>
                               <div className="flex justify-between">
-                                <span className="font-sans text-gray-500">Portfolio-Gewicht:</span>
+                                <span className="font-sans text-gray-500">{L.simWeight}</span>
                                 <span>{curWeight.toFixed(2)}% → <strong className="text-indigo-700 dark:text-indigo-300">{simWeight.toFixed(2)}%</strong></span>
                               </div>
                               {rec._matchedAsset?.targetWeight > 0 && (
                                 <div className="flex justify-between">
-                                  <span className="font-sans text-gray-500">Zielgewicht:</span>
+                                  <span className="font-sans text-gray-500">{L.simTargetWeight}</span>
                                   <span>{rec._matchedAsset.targetWeight.toFixed(1)}%</span>
                                 </div>
                               )}
                               <div className="flex justify-between">
-                                <span className="font-sans text-gray-500">Cash bei {rec._resolvedBankName}:</span>
+                                <span className="font-sans text-gray-500">{L.simCashAt} {rec._resolvedBankName}:</span>
                                 <span>{fmtCur(rec._resolvedCashBase)} → <strong>{fmtCur(rec._resolvedCashBase + (isSell ? Number(rec.orderVolumeBase || 0) : -Number(rec.orderVolumeBase || 0)) - (rec._costs?.totalCost || 0))}</strong></span>
                               </div>
                             </div>
@@ -2111,21 +2002,25 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                             <button
                               type="button"
                               onClick={() => setSimulatedCardIdx(isSimOpen ? null : idx)}
-                              className="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400 text-[11px] font-bold cursor-pointer"
+                              className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                                isSimOpen
+                                  ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300'
+                                  : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-400 hover:text-blue-600'
+                              }`}
                             >
                               {L.btnSimulate}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleSaveToPaperLog(rec)}
-                              className="px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 text-[11px] font-bold cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-blue-400 hover:text-blue-600 text-[11px] font-bold transition-colors cursor-pointer"
                             >
                               {L.btnSavePaper}
                             </button>
                             <button
                               type="button"
                               onClick={() => handlePrepareBooking(rec)}
-                              className="ml-auto px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer"
+                              className="ml-auto px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
                             >
                               {rec._matchedAsset && rec._matchedAsset.sourceKind !== 'external' ? L.btnPrepareBooking : L.btnAddToWatchlist}
                             </button>
@@ -2184,7 +2079,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                   type="button"
                   onClick={handleAddExternalCandidate}
                   disabled={!newExtTicker.trim()}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
                 >
                   + {L.addExternalBtn}
                 </button>
@@ -2201,7 +2096,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                   type="button"
                   disabled={isSyncingMarket || !eodhdKey}
                   onClick={() => fetchEodhdMarketData()}
-                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-40"
                 >
                   {isSyncingMarket ? L.btnSyncingEodhd : L.btnSyncEodhd}
                 </button>
@@ -2285,8 +2180,8 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                                 <div className="inline-flex items-center gap-1.5">
                                   <button
                                     type="button"
-                                    onClick={() => handleCreateWatchlistAssetInTree({ extId: w.id, assetName: w.name, ticker: w.ticker, currency: w.currency, assetClass: w.assetClass, referencePrice: md?.lastPrice || 0 })}
-                                    className="px-2 py-1 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 text-[10px] font-bold cursor-pointer"
+                                    onClick={() => openWatchlistTargetPicker({ extId: w.id, assetName: w.name, ticker: w.ticker, currency: w.currency, assetClass: w.assetClass, referencePrice: md?.lastPrice || 0 }, false)}
+                                    className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-[10px] font-bold transition-colors cursor-pointer"
                                   >
                                     {L.wlBtnToTree}
                                   </button>
@@ -2327,7 +2222,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                   type="button"
                   disabled={isSyncingMarket}
                   onClick={() => fetchEodhdMarketData(paperLog.map(p => p.ticker).filter(Boolean))}
-                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
                 >
                   {L.paperLiveCompare}
                 </button>
@@ -2365,7 +2260,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                               {AssetLogo && (
                                 <AssetLogo node={{ name: entry.assetName, ticker: entry.ticker }} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={18} showMonogram={true} />
                               )}
-                              <span className={`px-1.5 py-0.2 rounded text-[9px] font-black border ${actionStyle(entry.action)}`}>{entry.action}</span>
+                              <span className={`px-1.5 py-0.2 rounded text-[9px] font-black border ${actionStyle(entry.action)}`}>{getLocalizedActionLabel(entry.action)}</span>
                               <span className="font-bold text-slate-800 dark:text-slate-100">{entry.assetName}</span>
                               {entry.ticker && <span className="font-mono text-[10px] text-blue-500">{entry.ticker}</span>}
                             </div>
@@ -2403,7 +2298,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                               <button
                                 type="button"
                                 onClick={() => handlePrepareBookingFromPaperLog(entry)}
-                                className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                                className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold shadow-xs flex items-center gap-1 transition-colors cursor-pointer"
                                 title={L.btnPrepareBooking}
                               >
                                 <Icon name="PlusCircle" size={11} />
@@ -2424,6 +2319,15 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
           </div>
         )}
       </div>
+
+      {/* WATCHLIST-ZIEL AUSWAHLDIALOG (Ausgelagertes RC10-Modul) */}
+      <WatchlistTargetModal
+        watchlistPicker={watchlistPicker}
+        setWatchlistPicker={setWatchlistPicker}
+        banks={data?.banks}
+        onConfirm={handleConfirmWatchlistPicker}
+        L={L}
+      />
     </div>
   );
 };

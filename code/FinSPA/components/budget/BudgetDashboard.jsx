@@ -376,13 +376,13 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
     };
 
     return (
-        <div className="w-full pt-4 sm:pt-6 px-3 sm:px-5 lg:px-8 pb-12 relative h-full overflow-auto finspa-scrollbar" ref={reportRef}>
+        <div className="w-full pt-4 sm:pt-6 px-3 sm:px-5 lg:px-8 pb-12 relative h-full overflow-auto finspa-scrollbar bg-gray-50/60 dark:bg-slate-950" ref={reportRef}>
             <ReportHeader
                 title={safeT('menuBudget', 'Budget Dashboard')}
                 subtitle={safeT('budgetDashboardSub', `Planung, ${activeRule.label}-Benchmark & Soll-Ist-Abgleich`)}
                 iconName="PiggyBank"
-                iconColor="text-emerald-600"
-                iconBg="bg-emerald-100"
+                iconColor="text-white"
+                iconBg="bg-blue-600"
                 isTreeVisible={isTreeVisible}
                 setIsTreeVisible={setIsTreeVisible}
                 t={t}
@@ -406,27 +406,27 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
                         </button>
                     </div>
 
-                    {/* Schnell-Hinzufügen Buttons */}
+                    {/* Einheitliche FinBundle Pro RC10 Schnell-Hinzufügen Buttons */}
                     {setModalObj && (
                         <div className="flex items-center gap-1.5">
                             <button
                                 type="button"
                                 onClick={() => setModalObj({ type: 'addBudget', budgetGroup: 'incomeSources' })}
-                                className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                                className="px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
                             >
                                 <Icon name="Plus" size={13} /> <span className="hidden sm:inline">{safeT('labelIncomeShort', 'Einnahme')}</span>
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setModalObj({ type: 'addBudget', budgetGroup: 'expenses' })}
-                                className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
                             >
                                 <Icon name="Plus" size={13} /> <span className="hidden sm:inline">{safeT('labelExpenseShort', 'Ausgabe')}</span>
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setModalObj({ type: 'addBudget', budgetGroup: 'subscriptions' })}
-                                className="px-2.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                                className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
                             >
                                 <Icon name="Plus" size={13} /> <span className="hidden sm:inline">{safeT('labelSubShort', 'Abo')}</span>
                             </button>

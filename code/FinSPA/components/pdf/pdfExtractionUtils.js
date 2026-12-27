@@ -175,6 +175,23 @@ const sanitizePdfText = (rawText, data, safeT) => {
         'ahv'
     );
 
+    // RC10 Multi-Länder PII-Filter (US SSN, UK NINO, IT Codice Fiscale, FR NIR, DE Steuer-ID)
+    const idPlaceholder = _t('placeholderTaxIdAnon', '[ID_ANONYMISIERT]');
+    // US Social Security Number (XXX-XX-XXXX)
+    replaceCounted(/\b\d{3}-\d{2}-\d{4}\b/g, idPlaceholder, 'ahv');
+    // UK National Insurance Number (NINO)
+    replaceCounted(/\b[A-CEGHJ-PR-TW-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b/gi, idPlaceholder, 'ahv');
+    // IT Codice Fiscale (16 Zeichen)
+    replaceCounted(/\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/g, idPlaceholder, 'ahv');
+    // FR NIR / Numéro de Sécurité Sociale (15 Ziffern beginnend mit 1 oder 2)
+    replaceCounted(/\b[12]\s?\d{2}\s?(?:0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{2}\b/g, idPlaceholder, 'ahv');
+    // DE Steuer-ID (11 Ziffern mit Kontext-Label, um Beträge/Depotnummern nicht falsch zu treffen)
+    replaceCounted(
+        /((?:Steuer-?ID|Steueridentifikationsnummer|IdNr\.?|Identifikationsnummer|TIN|SSN|Tax\s*ID)\s*[:.]?\s*)(\d{2}[\s.-]?\d{3}[\s.-]?\d{3}[\s.-]?\d{3}|\d{3}[\s.-]?\d{2}[\s.-]?\d{4})/gi,
+        (_, prefix) => `${prefix}${idPlaceholder}`,
+        'ahv'
+    );
+
     replaceCounted(
         /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi,
         _t('placeholderEmail', '[EMAIL_ANONYMISIERT]'),
@@ -317,6 +334,14 @@ const auditPiiText = (pagesArray, data, safeT) => {
     const warnings = [];
     if (/\b756[\s.-]?\d{4}[\s.-]?\d{4}[\s.-]?\d{2}\b/.test(combined)) {
         warnings.push(_t('pdfAuditAhv', 'Mögliche ungeschwärzte AHV-Nummer erkannt.'));
+    }
+    if (
+        /\b\d{3}-\d{2}-\d{4}\b/.test(combined) ||
+        /\b[A-CEGHJ-PR-TW-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b/i.test(combined) ||
+        /\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/.test(combined) ||
+        /\b[12]\s?\d{2}\s?(?:0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{2}\b/.test(combined)
+    ) {
+        warnings.push(_t('pdfAuditNationalId', 'Mögliche ungeschwärzte Steuer- oder Sozialversicherungs-ID (SSN/NINO/CF/NIR) erkannt.'));
     }
     if (/\b[A-Z]{2}\d{2}(?:\s?[0-9A-Z]{4}){3,5}\b/i.test(combined)) {
         warnings.push(_t('pdfAuditIban', 'Mögliche ungeschwärzte IBAN erkannt.'));

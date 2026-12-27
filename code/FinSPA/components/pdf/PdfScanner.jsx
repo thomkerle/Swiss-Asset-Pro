@@ -1343,11 +1343,11 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                 {/* Header */}
                 <div className="flex flex-wrap justify-between items-center gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-50 to-white dark:from-slate-800/80 dark:to-slate-900 shrink-0">
                     <div className="flex items-center gap-3">
-                        <div className="p-2 bg-indigo-100 dark:bg-indigo-500/20 rounded-xl text-indigo-600 dark:text-indigo-400">
+                        <div className="p-2 bg-blue-600 rounded-xl text-white shadow-sm">
                             <Icon name="FileText" size={20} />
                         </div>
                         <div>
-                            <h3 className="font-extrabold text-base sm:text-xl bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-blue-500 dark:from-indigo-400 dark:to-blue-400 leading-tight">
+                            <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white tracking-tight leading-tight">
                                 {safeT('pdfScannerTitle', 'KI Beleg- & Vorsorge-Extraktion')}
                             </h3>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
@@ -1465,14 +1465,14 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 <button
                                     type="submit"
                                     disabled={!pdfPasswordInput || isLoading}
-                                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+                                    className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
                                 >
                                     {safeT('pdfBtnUnlock', 'Entsperren')}
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => { setPendingProtectedPdf(null); setPdfPasswordInput(''); setPdfPasswordError(''); }}
-                                    className="px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer"
+                                    className="px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-blue-400 hover:text-blue-600 transition-colors cursor-pointer"
                                 >
                                     {safeT('btnCancel', 'Abbrechen')}
                                 </button>
@@ -1553,7 +1553,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 }`}
                             >
                                 <div className={`w-20 h-20 mb-5 rounded-full bg-indigo-100 dark:bg-indigo-500/20 flex items-center justify-center transition-all duration-300 ${isDragActive ? 'scale-110' : 'group-hover:scale-110'}`}>
-                                    <Icon name="Upload" size={34} className="text-indigo-600 dark:text-indigo-400" />
+                                    <Icon name="Upload" size={34} className="text-blue-600 dark:text-blue-400" />
                                 </div>
                                 <span className="font-extrabold text-slate-700 dark:text-slate-200 text-xl sm:text-2xl mb-2 text-center">
                                     {isDragActive
@@ -1563,7 +1563,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 <span className="text-slate-500 dark:text-slate-400 text-sm font-medium text-center max-w-lg">
                                     {safeT('pdfUploadSubExtended', 'Pensionskassenausweise (BVG/1e/Freizügigkeit), Säule 3a/3b, Konto-, Kreditkarten- oder Wertschriftenbelege')}
                                 </span>
-                                <span className="mt-2 text-xs text-indigo-600 dark:text-indigo-400 font-bold">
+                                <span className="mt-2 text-xs text-blue-600 dark:text-blue-400 font-bold">
                                     {safeT('pdfUploadFormatsHint', 'PDF (inkl. AcroForm & Passwort), PNG, JPG, WebP, BMP • mehrere Seitenbilder oder Ctrl+V / Cmd+V')}
                                 </span>
                                 <div className="mt-5 flex flex-wrap justify-center gap-2 text-[11px] font-bold">
@@ -1754,7 +1754,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                         <button
                                             type="button"
                                             onClick={handleRunLocalOcr}
-                                            className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+                                            className="w-full py-2 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                                         >
                                             <Icon name="FileText" size={16} />
                                             {safeT('pdfBtnRunOcr', 'Lokales OCR starten')}
@@ -1790,7 +1790,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                             <button
                                                 type="button"
                                                 onClick={() => handleStartVisionFlow(false)}
-                                                className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-500 hover:from-indigo-500 hover:to-blue-400 text-white font-bold text-xs sm:text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+                                                className="flex-1 py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                                             >
                                                 <Icon name={isCloudModelFn(selectedModel) ? 'Shield' : 'Sparkles'} size={16} />
                                                 {isCloudModelFn(selectedModel)
@@ -1801,7 +1801,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                 <button
                                                     type="button"
                                                     onClick={() => handleStartVisionFlow(true)}
-                                                    className="px-3 py-2.5 rounded-xl border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/40 cursor-pointer"
+                                                    className="px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:border-blue-400 hover:text-blue-600 shadow-xs transition-colors cursor-pointer"
                                                     title={safeT('pdfBtnOptionalBlackoutTooltip', 'Vor lokalem Vision-Scan optional Bereiche schwärzen')}
                                                 >
                                                     <Icon name="EyeOff" size={15} />
@@ -1889,7 +1889,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                         type="button"
                                         onClick={handleApplyCustomRedaction}
                                         disabled={customRedactInput.trim().length < 2}
-                                        className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                                        className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                                     >
                                         <Icon name="EyeOff" size={13} /> {safeT('pdfBtnRedactTerm', 'Sofort schwärzen')}
                                     </button>
@@ -1936,13 +1936,13 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 <div className="flex gap-2.5">
                                     <button
                                         onClick={() => { setIsReviewingText(false); }}
-                                        className="px-5 py-2 rounded-xl text-slate-600 dark:text-slate-300 font-bold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-xs sm:text-sm"
+                                        className="px-4 py-2 rounded-lg text-slate-700 dark:text-slate-200 font-bold border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-400 hover:text-blue-600 transition-colors cursor-pointer text-xs sm:text-sm"
                                     >
                                         {safeT('btnBack', 'Zurück')}
                                     </button>
                                     <button
                                         onClick={() => executeLLMAnalysis(sanitizedPagesReview, activeDicts)}
-                                        className="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-xl font-bold shadow-lg transition-all flex items-center gap-2 cursor-pointer text-xs sm:text-sm"
+                                        className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg font-bold shadow-xs transition-colors flex items-center gap-2 cursor-pointer text-xs sm:text-sm"
                                     >
                                         <Icon name="Send" size={15} /> {safeT('pdfBtnRelease', 'Daten freigeben & analysieren')}
                                     </button>
@@ -1958,7 +1958,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                         <div className="flex-1 flex items-center justify-center py-2">
                             <div className="text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-7 sm:p-8 rounded-3xl shadow-xl max-w-xl w-full">
                                 <div className="w-16 h-16 mx-auto mb-4 bg-indigo-50 dark:bg-indigo-500/10 rounded-full flex items-center justify-center">
-                                    <Icon name={isPensionProfile ? 'ShieldCheck' : 'FileText'} size={32} className={isPensionProfile ? 'text-teal-600 dark:text-teal-400' : 'text-indigo-600 dark:text-indigo-400'} />
+                                    <Icon name={isPensionProfile ? 'ShieldCheck' : 'FileText'} size={32} className={isPensionProfile ? 'text-teal-600 dark:text-teal-400' : 'text-blue-600 dark:text-blue-400'} />
                                 </div>
                                 <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">
                                     {docDiagnostics?.qualityLabel === 'ocr_ok'
@@ -2005,13 +2005,13 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 <div className="flex gap-2.5">
                                     <button
                                         onClick={resetScanner}
-                                        className="px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                        className="px-4 py-2.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-xs sm:text-sm text-slate-700 dark:text-slate-200 hover:border-blue-400 hover:text-blue-600 transition-colors cursor-pointer"
                                     >
                                         {safeT('btnBack', 'Zurück')}
                                     </button>
                                     <button
                                         onClick={prepareAnalysis}
-                                        className="flex-1 bg-gradient-to-r from-indigo-600 to-blue-500 hover:from-indigo-500 hover:to-blue-400 text-white font-bold px-6 py-3 rounded-xl shadow-lg transition-all flex justify-center items-center gap-2 cursor-pointer"
+                                        className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-lg shadow-xs transition-colors flex justify-center items-center gap-2 cursor-pointer text-xs sm:text-sm"
                                     >
                                         <Icon name={isCloudModelFn(selectedModel) ? 'Shield' : 'Sparkles'} size={18} />
                                         {isCloudModelFn(selectedModel)
@@ -2127,7 +2127,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                         <button
                                             type="button"
                                             onClick={resetScanner}
-                                            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1 cursor-pointer"
+                                            className="px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-400 hover:text-blue-600 text-xs font-bold text-slate-700 dark:text-slate-200 shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                                         >
                                             <Icon name="RefreshCw" size={12} /> {safeT('pdfRepeatAnalysis', 'Neue Datei')}
                                         </button>
@@ -2135,7 +2135,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                         <button
                                             type="button"
                                             onClick={handleAddManualTransaction}
-                                            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
+                                            className="px-3 py-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 text-xs font-bold text-blue-700 dark:text-blue-300 transition-colors flex items-center gap-1.5 cursor-pointer"
                                         >
                                             <Icon name="Plus" size={13} /> {safeT('btnAddRow', 'Buchungszeile')}
                                         </button>
@@ -2162,7 +2162,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                 type="button"
                                                 onClick={applyPensionPackage}
                                                 disabled={!selectedAssetId}
-                                                className={`px-4 py-2 rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 ${
+                                                className={`px-4 py-2 rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5 ${
                                                     selectedAssetId
                                                         ? (pensionPackageApplied
                                                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 border border-emerald-300 cursor-pointer'
@@ -2372,7 +2372,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                     <button
                                                         type="button"
                                                         onClick={applyAllTransactions}
-                                                        className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-xs font-bold px-4 py-1.5 rounded-xl shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+                                                        className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-1.5 rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                                                     >
                                                         <Icon name="Save" size={14} />
                                                         {safeT('pdfTakeoverAll', 'Alle übernehmen')} ({pendingCount})
@@ -2602,7 +2602,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                     </span>
                     <button
                         onClick={() => setModalObj(null)}
-                        className="px-6 py-2 rounded-xl text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer ml-auto"
+                        className="px-5 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold hover:border-blue-400 hover:text-blue-600 transition-colors cursor-pointer ml-auto"
                     >
                         {safeT('pdfBtnDone', 'Fertig / Schliessen')}
                     </button>

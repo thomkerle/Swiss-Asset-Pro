@@ -40,9 +40,14 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState('abs'); // 'abs' | 'pct'
+  const baseCur = data?.settings?.baseCurrency || 'CHF';
   const locale = getActiveLocale(data);
   const safeFrom = dateRange?.from || `${new Date().getFullYear() - 1}-01-01`;
   const safeTo = dateRange?.to || getLocalTodayStr();
+  const safeFCur = (val, cur = baseCur) => {
+    if (typeof fCur === 'function') return fCur(val, cur);
+    return `${Number(val || 0).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
+  };
 
   const repTitle = safeT(t, 'repTopFlowTitle', "Top Gewinner & Verlierer");
   const repSub = safeT(t, 'repTopFlowSub', "Absolute und relative Wertveränderung je Asset");
@@ -162,10 +167,10 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
         const endDateStr = formatIsoDate(safeTo, locale);
 
         const kpis = [
-            { label: safeT(t, 'kpiTopPerformerGain', 'Top Performer (Gewinn)'), value: topWinner ? topWinner.name : '-', sub: topWinner ? `+${fCur(topWinner.diff)} (+${topWinner.pct.toFixed(1)}%)` : '-', color: '#10b981' },
-            { label: safeT(t, 'kpiWeakestPosition', 'Schwächster Posten'), value: topLoser ? topLoser.name : '-', sub: topLoser ? `${fCur(topLoser.diff)} (${topLoser.pct.toFixed(1)}%)` : '-', color: '#ef4444' },
-            { label: safeT(t, 'kpiSumGainsVsLosses', 'Summe Gewinne vs. Verluste'), value: `+${fCur(totalGained)}`, sub: safeT(t, 'descLossesSub', 'Verluste: -{val}').replace('{val}', fCur(totalLost)), color: '#3b82f6' },
-            { label: safeT(t, 'kpiNetFlowChange', 'Netto-Saldo (Wertveränderung)'), value: `${netFlow >= 0 ? '+' : ''}${fCur(netFlow)}`, sub: safeT(t, 'descProfitFactorShort', 'PF: {pf}').replace('{pf}', profitFactor.toFixed(2)), color: netFlow >= 0 ? '#10b981' : '#f59e0b' }
+            { label: safeT(t, 'kpiTopPerformerGain', 'Top Performer (Gewinn)'), value: topWinner ? topWinner.name : '-', sub: topWinner ? `+${safeFCur(topWinner.diff)} (+${topWinner.pct.toFixed(1)}%)` : '-', color: '#10b981' },
+            { label: safeT(t, 'kpiWeakestPosition', 'Schwächster Posten'), value: topLoser ? topLoser.name : '-', sub: topLoser ? `${safeFCur(topLoser.diff)} (${topLoser.pct.toFixed(1)}%)` : '-', color: '#ef4444' },
+            { label: safeT(t, 'kpiSumGainsVsLosses', 'Summe Gewinne vs. Verluste'), value: `+${safeFCur(totalGained)}`, sub: safeT(t, 'descLossesSub', 'Verluste: -{val}').replace('{val}', safeFCur(totalLost)), color: '#3b82f6' },
+            { label: safeT(t, 'kpiNetFlowChange', 'Netto-Saldo (Wertveränderung)'), value: `${netFlow >= 0 ? '+' : ''}${safeFCur(netFlow)}`, sub: safeT(t, 'descProfitFactorShort', 'PF: {pf}').replace('{pf}', profitFactor.toFixed(2)), color: netFlow >= 0 ? '#10b981' : '#f59e0b' }
         ];
 
         let chartsData = [];
@@ -185,9 +190,9 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
         const tableBody = flows.map(f => [
             f.name,
             getAcName(f.class),
-            fCur(f.start),
-            fCur(f.end),
-            `${f.diff >= 0 ? '+' : ''}${fCur(f.diff)}`,
+            safeFCur(f.start),
+            safeFCur(f.end),
+            `${f.diff >= 0 ? '+' : ''}${safeFCur(f.diff)}`,
             `${f.pct >= 0 ? '+' : ''}${f.pct.toFixed(2)} %`
         ]);
 
@@ -248,7 +253,7 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
         window.removeEventListener('triggerPdfExport', handlePdfExport);
         window.removeEventListener('triggerPdfBatchExport', handleBatchExport);
     };
-  }, [flows, dateRange, fCur, t, repTitle, repSub, data, topWinner, topLoser, totalGained, totalLost, netFlow, profitFactor]);
+  }, [flows, dateRange, safeFrom, safeTo, locale, baseCur, fCur, t, repTitle, repSub, data, topWinner, topLoser, totalGained, totalLost, netFlow, profitFactor]);
 
   if (flows.length === 0) {
     return (
@@ -280,7 +285,7 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
             <div className="text-xs font-bold mt-2 truncate">
                 {topWinner ? (
                     <span className="text-emerald-600 dark:text-emerald-400">
-                        +{fCur(topWinner.diff)} <span className="opacity-75 font-normal">(+{topWinner.pct.toFixed(1)}%)</span>
+                        +{safeFCur(topWinner.diff)} <span className="opacity-75 font-normal">(+{topWinner.pct.toFixed(1)}%)</span>
                     </span>
                 ) : (
                     <span className="text-gray-400">{safeT(t, 'noGains', 'Keine Gewinner')}</span>
@@ -299,7 +304,7 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
             <div className="text-xs font-bold mt-2 truncate">
                 {topLoser ? (
                     <span className="text-rose-600 dark:text-rose-400">
-                        {fCur(topLoser.diff)} <span className="opacity-75 font-normal">({topLoser.pct.toFixed(1)}%)</span>
+                        {safeFCur(topLoser.diff)} <span className="opacity-75 font-normal">({topLoser.pct.toFixed(1)}%)</span>
                     </span>
                 ) : (
                     <span className="text-gray-400">{safeT(t, 'noLosses', 'Keine Verluste')}</span>
@@ -313,10 +318,10 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                 {safeT(t, 'labelGainLossSumHeader', 'GEWINN- / VERLUSTSUMME')}
             </div>
             <div className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white truncate">
-                +{fCur(totalGained)}
+                +{safeFCur(totalGained)}
             </div>
             <div className="text-xs text-rose-600 dark:text-rose-400 mt-2 font-medium">
-                {safeT(t, 'descLossesSub', 'Verluste: -{val}').replace('{val}', fCur(totalLost))}
+                {safeT(t, 'descLossesSub', 'Verluste: -{val}').replace('{val}', safeFCur(totalLost))}
             </div>
          </div>
 
@@ -335,7 +340,7 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                 </span>
             </div>
             <div className={`text-lg sm:text-2xl font-black truncate ${netFlow >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                {netFlow >= 0 ? '+' : ''}{fCur(netFlow)}
+                {netFlow >= 0 ? '+' : ''}{safeFCur(netFlow)}
             </div>
             <div className="text-xs text-gray-400 mt-2 truncate">
                 {safeT(t, 'descProfitFactorLong', 'Profit Factor: {pf} (Gewinne/Verluste)').replace('{pf}', profitFactor.toFixed(2))}
@@ -362,7 +367,7 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                         label: safeT(t, 'valueChange', 'Wertveränderung'),
                         data: topSplitFlows.map(f => f.diff),
                         backgroundColor: topSplitFlows.map(f => f.isPos ? '#10b981' : '#ef4444'),
-                        valueFormatter: (val) => `${val > 0 ? '+' : ''}${fCur(val)}`
+                        valueFormatter: (val) => `${val > 0 ? '+' : ''}${safeFCur(val)}`
                     }]}
                     height="100%" 
                     options={{
@@ -392,7 +397,7 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                         label: safeT(t, 'labelClassBalance', 'Klassen-Saldo'),
                         data: classFlows.map(c => c.value),
                         backgroundColor: classFlows.map(c => c.value >= 0 ? '#3b82f6' : '#f59e0b'),
-                        valueFormatter: (val) => `${val > 0 ? '+' : ''}${fCur(val)}`
+                        valueFormatter: (val) => `${val > 0 ? '+' : ''}${safeFCur(val)}`
                     }]}
                     height="100%" 
                     options={{
@@ -487,10 +492,10 @@ const TopFlowReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTree
                                       {getAcName(f.class)}
                                   </span>
                               </td>
-                              <td className="p-2.5 sm:p-4 whitespace-nowrap text-right text-gray-500">{fCur(f.start)}</td>
-                              <td className="p-2.5 sm:p-4 whitespace-nowrap text-right font-bold text-slate-800 dark:text-slate-200">{fCur(f.end)}</td>
+                              <td className="p-2.5 sm:p-4 whitespace-nowrap text-right text-gray-500">{safeFCur(f.start)}</td>
+                              <td className="p-2.5 sm:p-4 whitespace-nowrap text-right font-bold text-slate-800 dark:text-slate-200">{safeFCur(f.end)}</td>
                               <td className={`p-4 text-right font-bold ${f.isPos ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                  {f.diff >= 0 ? '+' : ''}{fCur(f.diff)}
+                                  {f.diff >= 0 ? '+' : ''}{safeFCur(f.diff)}
                               </td>
                               <td className={`p-4 text-right font-bold ${f.isPos ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                                   {f.pct >= 0 ? '+' : ''}{f.pct.toFixed(2)} %

@@ -12,6 +12,20 @@ const { getAssetValueAtDate = () => 0, generateMonthEnds = (s,e) => [s,e] } = Da
 const ReportHeader = safeRequire('../ReportHeader.jsx') || (({title, subtitle}) => <div className="mb-8 border-b pb-4"><h2 className="text-3xl font-extrabold">{title}</h2><p>{subtitle}</p></div>);
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center">Chart fehlt</div>);
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
+const loadJurisMod = (keySuffix, relPath) => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const keys = Object.keys(window.__FinSPAModules);
+      const found = keys.find(k => k === keySuffix || k.endsWith('/' + keySuffix));
+      if (found && typeof window.require === 'function') return window.require(found);
+    }
+  } catch (e) {}
+  return safeRequire(relPath);
+};
+const JurisdictionRegistry = (typeof window !== 'undefined' && window.FinBundleJurisdictions)
+  || loadJurisMod('jurisdictions/JurisdictionRegistry.js', '../../jurisdictions/JurisdictionRegistry.js');
+const PensionCalculator = (typeof window !== 'undefined' && window.FinBundlePensionCalculator)
+  || loadJurisMod('jurisdictions/PensionCalculator.js', '../../jurisdictions/PensionCalculator.js');
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
@@ -39,6 +53,48 @@ const subtractMonthsSafe = (dateInput, months) => {
   const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
   target.setDate(Math.min(base.getDate(), maxDay));
   return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
+};
+const subtractDaysIso = (dateInput, days = 1) => {
+  const d = dateInput instanceof Date ? new Date(dateInput.getTime()) : parseIsoLocal(dateInput);
+  d.setDate(d.getDate() - days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+// Liefert den chronologisch allerersten Stichtags-Saldo (= Erstguthaben), sofern vor diesem Datum
+// noch keine Buchungen auf dem Asset existieren. Alle nachfolgenden Stichtagssalden sind effektive
+// Marktwerte zum jeweiligen Stichtag und verändern das investierte Kapital nicht.
+const getInitialBalanceEntry = (asset, maxDate = null) => {
+  if (!asset || !Array.isArray(asset.balances) || asset.balances.length === 0) return null;
+  const validBalances = asset.balances
+    .filter(b => b && b.date && (!maxDate || String(b.date) <= String(maxDate)))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  if (validBalances.length === 0) return null;
+  const firstDate = validBalances[0].date;
+  const hasEarlierBooking = (asset.bookings || []).some(
+    bk => bk && !bk._isAutoValuation && bk.date && String(bk.date) < String(firstDate)
+  );
+  if (hasEarlierBooking) return null;
+  const sameDay = validBalances.filter(b => b.date === firstDate);
+  return sameDay[sameDay.length - 1];
+};
+const assetUsesSharePricing = (asset) => {
+  if (!asset) return false;
+  const ac = String(asset.assetClass || '').toLowerCase();
+  if (!['pension_fund', 'pension_3a_fund'].includes(ac)) return false;
+  return Number(asset.shares) > 0 || (asset.bookings || []).some(b => Number(b.shares) > 0);
+};
+// Exakt analog DataEngine.getBookingFlow: Eine Umbuchung/Transfer ist standardmässig ein ABFLUSS (Ausgang),
+// ausser Unterkategorie oder Kommentar kennzeichnen sie explizit als Eingang/Gutschrift.
+const isIncomingTransferBooking = (bk) => {
+  const bType = String(bk?.type || '').toLowerCase().trim();
+  if (bType !== 'umbuchung' && bType !== 'transfer') return false;
+  const sub = String(bk?.subCategory || bk?.category || '').toLowerCase().trim();
+  const comment = String(bk?.comment || '').toLowerCase().trim();
+  return (
+    sub.includes('eingang') ||
+    comment.includes('gutschrift') ||
+    comment.includes('übertrag von') ||
+    comment.includes('kontoübertrag von')
+  );
 };
 
 // Offizielle Schweizer Säule-3a-Höchstabzüge (BSV / ESTV, inkl. Erhöhung per 01.01.2027)
@@ -148,10 +204,62 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
   const pillar2Assets = useMemo(() => pensionAssets.filter(a => a.assetClass === 'pension_cash'), [pensionAssets]);
   const pillar3Assets = useMemo(() => pensionAssets.filter(a => ['pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed', 'pension_fund'].includes(a.assetClass)), [pensionAssets]);
 
+  const uiLang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  const activeJurisdiction = useMemo(() => (
+    JurisdictionRegistry?.getActiveJurisdiction ? JurisdictionRegistry.getActiveJurisdiction(data?.settings) : null
+  ), [data?.settings?.homeCountry]);
+  const countryCode = activeJurisdiction?.code || data?.settings?.homeCountry || 'CH';
+  const isCH = countryCode === 'CH';
+
+  const jurisdictionPension = useMemo(() => {
+    if (!PensionCalculator?.computeJurisdictionPensionSummary || !activeJurisdiction) return null;
+    return PensionCalculator.computeJurisdictionPensionSummary({
+      pack: activeJurisdiction,
+      activeAssets: pensionAssets,
+      referenceDateStr: todayStr,
+      settings: { ...(data?.settings || {}), employmentStatus, annualNetIncome },
+      baseCurrency,
+      lang: uiLang
+    });
+  }, [activeJurisdiction, pensionAssets, todayStr, data?.settings, employmentStatus, annualNetIncome, baseCurrency, uiLang]);
+
+  const getPensionClassTitle = (cls) => {
+    const fallbackMap = {
+      'pension_cash': safeT(t, 'acPensionCash', 'Pensionskasse (2. Säule)'),
+      'pension_3a_cash': safeT(t, 'acPension3aCash', '3a Sparkonto'),
+      'pension_3a_fund': safeT(t, 'acPension3aFund', '3a Wertschriftenfonds'),
+      'pension_3a_managed': safeT(t, 'acPension3aManaged', '3a Verwaltetes Depot'),
+      'pension_fund': safeT(t, 'acPensionFund', 'Vorsorgefonds')
+    };
+    const fb = fallbackMap[cls] || cls;
+    if (!isCH && JurisdictionRegistry?.getAssetClassLabel && activeJurisdiction) {
+      return JurisdictionRegistry.getAssetClassLabel(activeJurisdiction, cls, uiLang, fb);
+    }
+    return fb;
+  };
+
+  const parseNumSafe = (v) => {
+      if (typeof v === 'number') return isFinite(v) ? v : 0;
+      if (v === null || v === undefined || v === '') return 0;
+      const n = parseFloat(String(v).replace(/['\s\u00A0]/g, '').replace(',', '.'));
+      return isFinite(n) ? n : 0;
+  };
+
+  const extractBookingYear = (dateStr) => {
+      const s = String(dateStr || '').trim();
+      const isoM = s.match(/^(\d{4})[-/.]/);
+      if (isoM) return Number(isoM[1]);
+      const chM = s.match(/^\d{1,2}[./-]\d{1,2}[./-](\d{4})$/);
+      if (chM) return Number(chM[1]);
+      return NaN;
+  };
+
   const {
     pillar3aNewMoneyYTD,
     remaining3aRoom,
+    overpayment3a,
     pct3aUsed,
+    pct3aDisplay,
     gapYearsList,
     totalHistoricalGaps,
     maxBuyInThisYear,
@@ -159,48 +267,186 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
   } = useMemo(() => {
       const depositsByYear = {};
 
+      // 1. Alle internen 3a-Abflüsse erfassen (Auszahlung, Verkauf, ausgehende Umbuchung z.B. Transfer/Sonstiges
+      //    oder Umbuchung Ausgang ab 3a-Konto Richtung 3a-Fondsdepot), um Doppelzählungen sauber zu verhindern.
+      const pillar3Outflows = [];
+      const remainingOutflowPoolByYear = {};
+
       pillar3Assets.forEach(asset => {
           const isForeign = asset.currency && asset.currency !== baseCurrency;
+          const initBalCutoff = getInitialBalanceEntry(asset, todayStr)?.date || '1970-01-01';
           (asset.bookings || []).forEach(bk => {
-              if (bk._isAutoValuation || !bk.date || bk.date.length < 4) return;
+              if (bk._isAutoValuation || !bk.date || bk.date <= initBalCutoff || bk.date > todayStr) return;
+              const bType = String(bk.type || '').toLowerCase().trim();
+              const isOutgoingTransfer = (bType === 'umbuchung' || bType === 'transfer') && !isIncomingTransferBooking(bk);
 
-              const bType = String(bk.type || '');
-              if (bType === 'Split' || bType === 'Wertanpassung') return;
-              const sub = String(bk.subCategory || bk.category || '').toLowerCase();
-              const comment = String(bk.comment || '').toLowerCase();
-
-              const isInternalShift = 
-                  sub.includes('zins') || 
-                  sub.includes('dividende') || 
-                  sub.includes('umbuchung') || 
-                  sub.includes('übertrag') || 
-                  sub.includes('transfer');
-
-              if (isInternalShift) return;
-
-              const isRegularDeposit = (bType === 'Einzahlung');
-              const isDirectFundDeposit = (bType === 'Kauf') && (
-                  sub.includes('direkteinzahlung') || 
-                  sub.includes('neugeld') || 
-                  sub.includes('einzahlung') ||
-                  sub.includes('nachzahlung') ||
-                  sub.includes('einkauf') ||
-                  comment.includes('#neugeld') ||
-                  comment.includes('#nachzahlung')
-              );
-
-              if (isRegularDeposit || isDirectFundDeposit) {
-                  const yr = Number(bk.date.substring(0, 4));
-                  const amt = Number(bk.amount || 0);
-                  const rate = isForeign ? (parseFloat(String(bk.bookingExchangeRate || asset.exchangeRate || 1).replace(',', '.')) || 1) : 1;
-                  depositsByYear[yr] = (depositsByYear[yr] || 0) + (amt * rate);
+              if (bType === 'auszahlung' || bType === 'verkauf' || isOutgoingTransfer) {
+                  const amt = Math.abs(parseNumSafe(bk.amount));
+                  if (amt <= 0) return;
+                  const yr = extractBookingYear(bk.date);
+                  const rate = isForeign ? (parseNumSafe(bk.bookingExchangeRate || asset.exchangeRate) || 1) : 1;
+                  const amtBase = amt * rate;
+                  pillar3Outflows.push({
+                      assetId: asset.id,
+                      bookingId: bk.id,
+                      year: yr,
+                      dateMs: parseIsoLocal(bk.date).getTime(),
+                      amountBase: amtBase,
+                      used: false
+                  });
+                  if (isFinite(yr) && yr >= 1970) {
+                      remainingOutflowPoolByYear[yr] = (remainingOutflowPoolByYear[yr] || 0) + amtBase;
+                  }
               }
           });
       });
 
+      const consumeOutflow = (outflowObj) => {
+          outflowObj.used = true;
+          if (isFinite(outflowObj.year) && remainingOutflowPoolByYear[outflowObj.year] !== undefined) {
+              remainingOutflowPoolByYear[outflowObj.year] = Math.max(0, remainingOutflowPoolByYear[outflowObj.year] - outflowObj.amountBase);
+          }
+      };
+
+      const matchInternal3aOutflow = (assetId, bk, amtBase) => {
+          const bkMs = parseIsoLocal(bk.date).getTime();
+          // A) Direkte Verknüpfung über linkedBookingId mit einem anderen 3a-Asset
+          if (bk.linkedBookingId) {
+              const direct = pillar3Outflows.find(
+                  o => !o.used && o.assetId !== assetId && o.bookingId === bk.linkedBookingId
+              );
+              if (direct) {
+                  consumeOutflow(direct);
+                  return true;
+              }
+          }
+          // B) Zeitnahe 1:1 Gegenbuchung (±10 Tage, gleicher Betrag ±2% / min. CHF 10) auf einem anderen 3a-Asset
+          const tol = Math.max(10, amtBase * 0.02);
+          const fuzzy = pillar3Outflows.find(
+              o => !o.used && o.assetId !== assetId && Math.abs(o.dateMs - bkMs) <= 10 * 86400000 && Math.abs(o.amountBase - amtBase) <= tol
+          );
+          if (fuzzy) {
+              consumeOutflow(fuzzy);
+              return true;
+          }
+          return false;
+      };
+
+      // 2. Echte 3a-Neugeld-Einzahlungen je Jahr aufsummieren — streng OHNE Stichtags-Salden (balances).
+      //    Pass A: Einzahlungen & explizit eingehende Umbuchungen; Pass B: Fondskäufe (gegen 3a-Abfluss-Pool geprüft).
+      const pendingFundBuys = [];
+
+      pillar3Assets.forEach(asset => {
+          const isForeign = asset.currency && asset.currency !== baseCurrency;
+          const initBalCutoff = getInitialBalanceEntry(asset, todayStr)?.date || '1970-01-01';
+
+          (asset.bookings || []).forEach(bk => {
+              if (bk._isAutoValuation || !bk.date || bk.date <= initBalCutoff || bk.date > todayStr) return;
+
+              const yr = extractBookingYear(bk.date);
+              if (!isFinite(yr) || yr < 1970) return;
+
+              const bType = String(bk.type || '').toLowerCase().trim();
+              if (['split', 'wertanpassung', 'gebühr', 'gebuehr', 'zinszahlung', 'dividende', 'ausschüttung', 'auszahlung', 'verkauf'].includes(bType)) return;
+
+              const sub = String(bk.subCategory || bk.category || '').toLowerCase().trim();
+              const comment = String(bk.comment || '').toLowerCase().trim();
+
+              // Reine Erträge / Wiederanlagen sind kein steuerbares 3a-Neugeld
+              const isYieldOrReinvest =
+                  sub.includes('zins') ||
+                  sub.includes('dividende') ||
+                  sub.includes('ausschüttung') ||
+                  sub.includes('performance') ||
+                  sub.includes('marktbewertung') ||
+                  sub.includes('rendite') ||
+                  sub.includes('reinvest');
+              if (isYieldOrReinvest) return;
+
+              // Explizite 3a-Anbieterwechsel / interne 3a-Überträge ausschliessen
+              const isExplicit3aProviderSwitch =
+                  sub.includes('3a-übertrag') ||
+                  sub.includes('3a übertrag') ||
+                  sub.includes('übertrag 3a') ||
+                  sub.includes('anbieterwechsel') ||
+                  sub.includes('stiftungswechsel') ||
+                  sub.includes('depotübertrag') ||
+                  sub.includes('freizügigkeit') ||
+                  sub.includes('saldovortrag') ||
+                  comment.includes('#intern') ||
+                  comment.includes('#3a-übertrag') ||
+                  comment.includes('#anbieterwechsel');
+              if (isExplicit3aProviderSwitch) return;
+
+              const isEinzahlung = (bType === 'einzahlung');
+              const isIncomingTransfer = isIncomingTransferBooking(bk);
+              const isKauf = (bType === 'kauf');
+
+              if (!isEinzahlung && !isIncomingTransfer && !isKauf) return;
+
+              const amt = Math.abs(parseNumSafe(bk.amount));
+              if (amt <= 0) return;
+              const rate = isForeign ? (parseNumSafe(bk.bookingExchangeRate || asset.exchangeRate) || 1) : 1;
+              const amtBase = amt * rate;
+
+              const isExplicitNewMoney =
+                  sub.includes('3a beitrag') ||
+                  sub.includes('direkteinzahlung') ||
+                  sub.includes('neugeld') ||
+                  sub.includes('nachzahlung') ||
+                  sub.includes('einkauf') ||
+                  comment.includes('#neugeld') ||
+                  comment.includes('#nachzahlung');
+
+              if (isKauf) {
+                  pendingFundBuys.push({ assetId: asset.id, bk, yr, amtBase, isExplicitNewMoney });
+                  return;
+              }
+
+              // Einzahlung / eingehende Umbuchung: nur ausschliessen, wenn echte 3a->3a-Gegenbuchung vorliegt
+              if (!isExplicitNewMoney && matchInternal3aOutflow(asset.id, bk, amtBase)) {
+                  return;
+              }
+
+              depositsByYear[yr] = (depositsByYear[yr] || 0) + amtBase;
+          });
+      });
+
+      // Pass B: Fondskäufe (Kauf auf pension_3a_fund / pension_fund) — nur zählen, wenn explizit als Neugeld
+      //         markiert oder nicht aus internen 3a-Kontoabflüssen (z.B. Konto Fondssparplan 3a / Vorsorgekonto) finanziert.
+      pendingFundBuys.forEach(({ assetId, bk, yr, amtBase, isExplicitNewMoney }) => {
+          if (isExplicitNewMoney) {
+              depositsByYear[yr] = (depositsByYear[yr] || 0) + amtBase;
+              return;
+          }
+          // Stufe 1: Exakter / zeitnaher 1:1 Match gegen einen 3a-Abfluss
+          if (matchInternal3aOutflow(assetId, bk, amtBase)) {
+              return;
+          }
+          // Stufe 2: Abgleich gegen den verbleibenden Jahres-Abfluss-Pool der 3a-Konten
+          //          (fängt aufgeteilte oder zeitverzögerte Fondskäufe ab 3a-Konto zuverlässig ab)
+          const remPool = remainingOutflowPoolByYear[yr] || 0;
+          if (remPool > 0) {
+              const poolWithTolerance = remPool * 1.02 + 5;
+              if (amtBase <= poolWithTolerance) {
+                  remainingOutflowPoolByYear[yr] = Math.max(0, remPool - amtBase);
+                  return;
+              }
+              const unfundedExcess = amtBase - remPool;
+              remainingOutflowPoolByYear[yr] = 0;
+              if (unfundedExcess > 5) {
+                  depositsByYear[yr] = (depositsByYear[yr] || 0) + unfundedExcess;
+              }
+              return;
+          }
+          depositsByYear[yr] = (depositsByYear[yr] || 0) + amtBase;
+      });
+
       const ytdDeposits = depositsByYear[currentCalendarYear] || 0;
       const remaining = Math.max(0, maxPillar3aLimit - ytdDeposits);
-      const pct = maxPillar3aLimit > 0 ? Math.min(100, (ytdDeposits / maxPillar3aLimit) * 100) : 0;
+      const overpayment = Math.max(0, ytdDeposits - maxPillar3aLimit);
+      const pctRaw = maxPillar3aLimit > 0 ? (ytdDeposits / maxPillar3aLimit) * 100 : 0;
+      const pct = Math.min(100, pctRaw);
 
       // Nachträglicher Einkauf (ab Steuerjahr 2026 für Beitragslücken ab 2025, max. 10 Jahre zurück)
       const gaps = [];
@@ -223,13 +469,15 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
       return {
           pillar3aNewMoneyYTD: ytdDeposits,
           remaining3aRoom: remaining,
+          overpayment3a: overpayment,
           pct3aUsed: pct,
+          pct3aDisplay: pctRaw,
           gapYearsList: gaps,
           totalHistoricalGaps: sumGaps,
           maxBuyInThisYear: maxBuyIn,
           isOrdinaryFull: remaining <= 0.01
       };
-  }, [pillar3Assets, currentCalendarYear, maxPillar3aLimit, maxBuyInCapYear, employmentStatus, annualNetIncome, data?.settings, baseCurrency]);
+  }, [pillar3Assets, currentCalendarYear, todayStr, maxPillar3aLimit, maxBuyInCapYear, employmentStatus, annualNetIncome, data?.settings, baseCurrency]);
 
   const earliestDate = useMemo(() => {
       if (dateRange?.from) return dateRange.from;
@@ -241,24 +489,68 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
       return minD;
   }, [dateRange?.from, pensionAssets]);
 
+  // Berechnet das investierte Kapital & die Erträge für alle Vorsorgeklassen konsistent nach dem Erstguthaben-Prinzip:
+  // - Der chronologisch erste Stichtagssaldo = Erstguthaben (investiertes Startkapital)
+  // - Alle nachfolgenden Stichtagssalden = effektiver Marktwert zum Stichtag (verändern investiertes Kapital NICHT)
+  // - Nur echte Ein-/Auszahlungen strikt nach dem Erstguthaben-Datum verändern das investierte Kapital
   const calculateCumulativeStats = (asset, targetDate) => {
-      const investedInBase = DataEngine.getInvestedCapitalAtDate ? DataEngine.getInvestedCapitalAtDate(asset, targetDate, activeAssets, baseCurrency) : 0;
       const isForeign = asset.currency && asset.currency !== baseCurrency;
-      const fallbackRate = isForeign ? (parseFloat(String(asset.exchangeRate || 1).replace(',', '.')) || 1) : 1;
-      
+      const fallbackRate = isForeign ? (parseNumSafe(asset.exchangeRate) || 1) : 1;
+
+      const initBal = getInitialBalanceEntry(asset, targetDate);
+      let investedRaw = 0;
+      let cutoffDate = '1970-01-01';
+      let applicableRate = fallbackRate;
+
+      if (initBal) {
+          investedRaw = parseNumSafe(initBal.amount);
+          cutoffDate = initBal.date;
+          if (isForeign && parseNumSafe(initBal.bookingExchangeRate) > 0 && parseNumSafe(initBal.bookingExchangeRate) !== 1) {
+              applicableRate = parseNumSafe(initBal.bookingExchangeRate);
+          }
+      }
+
       let yieldsBase = 0;
-      (asset.bookings || []).forEach(bk => {
-          if (bk._isAutoValuation || bk.type === 'Split') return;
-          if (bk.date && bk.date <= targetDate) {
-              const bkRate = isForeign
-                ? (parseFloat(String(bk.bookingExchangeRate || asset.exchangeRate || 1).replace(',', '.')) || fallbackRate)
-                : 1;
-              if (bk.type === 'Dividende') yieldsBase += Number(bk.amount || 0) * bkRate;
-              if (bk.type === 'Einzahlung' && bk.subCategory === 'Zinsen') yieldsBase += Number(bk.amount || 0) * bkRate;
-              if (bk.type === 'Zinszahlung' && Number(bk.amount || 0) > 0) yieldsBase += Number(bk.amount || 0) * bkRate;
+      const sortedBookings = [...(asset.bookings || [])]
+          .filter(bk => bk && !bk._isAutoValuation && bk.date && bk.date <= targetDate)
+          .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+      sortedBookings.forEach(bk => {
+          if (bk.date <= cutoffDate) return;
+          const bType = String(bk.type || '').toLowerCase().trim();
+          if (bType === 'split' || bType === 'wertanpassung' || bType === 'gebühr' || bType === 'gebuehr') return;
+
+          const bkRate = isForeign
+            ? (parseNumSafe(bk.bookingExchangeRate || asset.exchangeRate) || fallbackRate)
+            : 1;
+          if (isForeign && parseNumSafe(bk.bookingExchangeRate) > 0 && parseNumSafe(bk.bookingExchangeRate) !== 1) {
+              applicableRate = parseNumSafe(bk.bookingExchangeRate);
+          }
+
+          const sub = String(bk.subCategory || bk.category || '').toLowerCase().trim();
+          const comment = String(bk.comment || '').toLowerCase().trim();
+          const amtRaw = Math.abs(parseNumSafe(bk.amount));
+          const amtBase = amtRaw * bkRate;
+
+          if (bType === 'dividende' || bType === 'ausschüttung') {
+              yieldsBase += amtBase;
+          } else if (bType === 'zinszahlung' && parseNumSafe(bk.amount) > 0) {
+              yieldsBase += amtBase;
+          } else if (bType === 'einzahlung' && (sub.includes('zins') || sub.includes('dividende') || sub.includes('ausschüttung'))) {
+              yieldsBase += amtBase;
+          } else if (bType === 'kauf' || bType === 'einzahlung') {
+              investedRaw += amtRaw;
+          } else if (bType === 'verkauf' || bType === 'auszahlung') {
+              investedRaw -= amtRaw;
+          } else if (bType === 'umbuchung' || bType === 'transfer') {
+              const isIn = isIncomingTransferBooking(bk);
+              investedRaw += isIn ? amtRaw : -amtRaw;
           }
       });
-      
+
+      const finalRate = !isForeign ? 1 : ((targetDate >= getLocalTodayStr() && parseNumSafe(asset.exchangeRate) > 0) ? parseNumSafe(asset.exchangeRate) : (applicableRate || 1));
+      const investedInBase = investedRaw * finalRate;
+
       return { 
           invested: investedInBase, 
           yields: yieldsBase, 
@@ -267,11 +559,14 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
   };
 
   const calculatePeriodicStats = (asset, startDate, targetDate) => {
-      const hasHistoryBeforeStart = (asset.balances || []).some(b => b.date <= startDate) || 
-                                    (asset.bookings || []).some(b => b.date <= startDate);
+      // Stichtag unmittelbar vor Periodenbeginn (z.B. 31.12. Vorjahr bei Start 01.01.),
+      // damit das Erstguthaben am 31.12. als Startwert dient und Buchungen am 01.01. sauber als Zugang zählen.
+      const priorStart = subtractDaysIso(startDate, 1);
+      const hasHistoryBeforeStart = (asset.balances || []).some(b => b && b.date && b.date <= priorStart) || 
+                                    (asset.bookings || []).some(b => b && !b._isAutoValuation && b.date && b.date <= priorStart);
       
-      const actualStart = hasHistoryBeforeStart ? (getAssetValueAtDate(asset, startDate, activeAssets, baseCurrency) || 0) : 0;
-      const cumStart = calculateCumulativeStats(asset, startDate);
+      const actualStart = hasHistoryBeforeStart ? (getAssetValueAtDate(asset, priorStart, activeAssets, baseCurrency) || 0) : 0;
+      const cumStart = calculateCumulativeStats(asset, priorStart);
       const cumTarget = calculateCumulativeStats(asset, targetDate);
 
       return { 
@@ -283,7 +578,10 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
 
   const { monthlyDataPoints, currentStats } = useMemo(() => {
       let monthlyDates = generateMonthEnds(earliestDate, todayStr);
-      if (!monthlyDates.includes(earliestDate)) monthlyDates.push(earliestDate);
+      const earliestMonthPrefix = String(earliestDate || '').substring(0, 7);
+      if (earliestDate && !monthlyDates.some(d => String(d).startsWith(earliestMonthPrefix))) {
+          monthlyDates.push(earliestDate);
+      }
       if (!monthlyDates.includes(todayStr)) monthlyDates.push(todayStr);
       
       monthlyDates = [...new Set(monthlyDates)].sort((a, b) => a.localeCompare(b));
@@ -303,7 +601,7 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
               const act = getAssetValueAtDate(asset, targetDate, activeAssets, baseCurrency);
               
               let pp = act - stats.invested;
-              if (['pension_cash', 'pension_3a_cash', 'pension_3a_managed'].includes(asset.assetClass)) pp -= stats.yields;
+              if (!assetUsesSharePricing(asset)) pp -= stats.yields;
 
               p2Invested += stats.invested;
               p2Yields += stats.yields;
@@ -319,7 +617,7 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
               const act = getAssetValueAtDate(asset, targetDate, activeAssets, baseCurrency);
               
               let pp = act - stats.invested;
-              if (['pension_cash', 'pension_3a_cash', 'pension_3a_managed'].includes(asset.assetClass)) pp -= stats.yields;
+              if (!assetUsesSharePricing(asset)) pp -= stats.yields;
 
               p3Invested += stats.invested;
               p3Yields += stats.yields;
@@ -359,11 +657,11 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
       }
 
       const cStats = {
-          pension_cash: { invested: 0, actual: 0, yields: 0, delta: 0 },
-          pension_3a_cash: { invested: 0, actual: 0, yields: 0, delta: 0 },
-          pension_3a_fund: { invested: 0, actual: 0, yields: 0, delta: 0 },
-          pension_3a_managed: { invested: 0, actual: 0, yields: 0, delta: 0 },
-          pension_fund: { invested: 0, actual: 0, yields: 0, delta: 0 }
+          pension_cash: { invested: 0, actual: 0, yields: 0, delta: 0, priceProfit: 0 },
+          pension_3a_cash: { invested: 0, actual: 0, yields: 0, delta: 0, priceProfit: 0 },
+          pension_3a_fund: { invested: 0, actual: 0, yields: 0, delta: 0, priceProfit: 0 },
+          pension_3a_managed: { invested: 0, actual: 0, yields: 0, delta: 0, priceProfit: 0 },
+          pension_fund: { invested: 0, actual: 0, yields: 0, delta: 0, priceProfit: 0 }
       };
 
       pensionAssets.forEach(asset => {
@@ -371,11 +669,14 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
               ? calculateCumulativeStats(asset, todayStr)
               : calculatePeriodicStats(asset, earliestDate, todayStr);
           const act = getAssetValueAtDate(asset, todayStr, activeAssets, baseCurrency);
+          let pp = act - stats.invested;
+          if (!assetUsesSharePricing(asset)) pp -= stats.yields;
           if (cStats[asset.assetClass]) {
               cStats[asset.assetClass].invested += stats.invested;
               cStats[asset.assetClass].yields += stats.yields;
               cStats[asset.assetClass].delta += stats.delta || 0;
               cStats[asset.assetClass].actual += act;
+              cStats[asset.assetClass].priceProfit += pp;
           }
       });
 
@@ -395,7 +696,10 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
 
       return years.map(yr => {
           const yNum = Number(yr);
-          const startD = yNum === Number(years[0]) ? earliestDate : `${yNum - 1}-12-31`;
+          const periodStartIso = (yNum === Number(years[0]) && earliestDate > `${yr}-01-01`) ? earliestDate : `${yr}-01-01`;
+          // Startwert ist der Bestand unmittelbar VOR Periodenbeginn (z.B. 31.12. Vorjahr),
+          // damit Buchungen am 01.01. nicht gleichzeitig im Startwert UND in den Einzahlungen gezählt werden.
+          const startD = subtractDaysIso(periodStartIso, 1);
           const endD = (yr === `${currentCalendarYear}`) ? todayStr : `${yr}-12-31`;
 
           let startVal = 0;
@@ -403,32 +707,57 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
           let yearDeposits = 0;
           let yearYields = 0;
 
+          let externalFundYields = 0;
+
           pensionAssets.forEach(a => {
-              startVal += getAssetValueAtDate(a, startD, activeAssets, baseCurrency);
+              const assetStartVal = getAssetValueAtDate(a, startD, activeAssets, baseCurrency);
+              startVal += assetStartVal;
               endVal += getAssetValueAtDate(a, endD, activeAssets, baseCurrency);
+              const isForeign = a.currency && a.currency !== baseCurrency;
+              const usesShares = assetUsesSharePricing(a);
+
+              // Der chronologisch erste Stichtags-Saldo ist das Erstguthaben (Anfangsbestand).
+              // Fällt er erstmals in dieses Jahr, zählt er zum Startwert (nicht als Einzahlung und nicht als Kursgewinn).
+              // Alle weiteren Stichtagssalden sind effektive Marktwerte und fliessen ausschliesslich über endVal als Wertzuwachs ein.
+              const initBal = getInitialBalanceEntry(a, endD);
+              let bookingCutoff = startD;
+              if (initBal && initBal.date > startD && initBal.date <= endD) {
+                  const balRate = isForeign ? (parseNumSafe(initBal.bookingExchangeRate || a.exchangeRate) || 1) : 1;
+                  startVal += parseNumSafe(initBal.amount) * balRate;
+                  bookingCutoff = initBal.date;
+              }
 
               (a.bookings || []).forEach(bk => {
-                  if (!bk._isAutoValuation && bk.type !== 'Split' && bk.date && bk.date.startsWith(yr)) {
-                      const sub = String(bk.subCategory || bk.category || '').toLowerCase();
-                      const bType = String(bk.type || '');
-                      const isYield = bType === 'Dividende' || sub.includes('zins');
-                      
-                      const rate = parseFloat(String(bk.bookingExchangeRate || a.exchangeRate || 1).replace(',', '.'));
-                      const amt = Number(bk.amount || 0) * rate;
+                  if (!bk._isAutoValuation && String(bk.type || '').toLowerCase() !== 'split' && bk.date && bk.date > bookingCutoff && bk.date <= endD) {
+                      const sub = String(bk.subCategory || bk.category || '').toLowerCase().trim();
+                      const comment = String(bk.comment || '').toLowerCase().trim();
+                      const bType = String(bk.type || '').toLowerCase().trim();
+                      const isYield =
+                          bType === 'dividende' ||
+                          bType === 'ausschüttung' ||
+                          bType === 'zinszahlung' ||
+                          (bType === 'einzahlung' && (sub.includes('zins') || sub.includes('dividende') || sub.includes('ausschüttung')));
+
+                      const rate = isForeign ? (parseNumSafe(bk.bookingExchangeRate || a.exchangeRate) || 1) : 1;
+                      const amt = Math.abs(parseNumSafe(bk.amount)) * rate;
 
                       if (isYield) {
                           yearYields += amt;
-                      } else if (bType === 'Einzahlung' || (bType === 'Kauf' && sub.includes('direkteinzahlung'))) {
+                          if (usesShares) externalFundYields += amt;
+                      } else if (bType === 'einzahlung' || bType === 'kauf') {
                           yearDeposits += amt;
-                      } else if (bType === 'Auszahlung') {
+                      } else if (bType === 'auszahlung' || bType === 'verkauf') {
                           yearDeposits -= amt;
+                      } else if (bType === 'umbuchung' || bType === 'transfer') {
+                          const isIn = isIncomingTransferBooking(bk);
+                          yearDeposits += isIn ? amt : -amt;
                       }
                   }
               });
           });
 
           const netGain = endVal - startVal - yearDeposits;
-          const totalAnnualReturn = netGain + yearYields;
+          const totalAnnualReturn = netGain + externalFundYields;
           
           const baseCap = startVal + (yearDeposits / 2);
           const annualPerformancePct = baseCap > 0 ? (totalAnnualReturn / baseCap) * 100 : 0;
@@ -444,24 +773,45 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
               performancePct: annualPerformancePct
           };
       });
-  }, [monthlyDataPoints, earliestDate, todayStr, currentCalendarYear, pensionAssets, activeAssets]);
+  }, [monthlyDataPoints, earliestDate, todayStr, currentCalendarYear, pensionAssets, activeAssets, baseCurrency]);
 
 
 
-  const repTitle = safeT(t, 'repPensionTitle', "Vorsorge & Pensionskasse");
-  const employmentStatusLabel = employmentStatus === 'self_employed'
-    ? safeT(t, 'labelSelfEmployedShort', 'Selbstständig (ohne PK)')
-    : safeT(t, 'labelEmployedShort', 'Angestellt (mit PK)');
-  const repSub = `${safeT(t, 'statusAsOf', 'Stichtag:')} ${formatIsoDate(todayStr, locale)} | ${employmentStatusLabel} | ${safeT(t, 'kpiPillar3aNewMoneyYear', 'Säule 3a Neugeld {year}').replace('{year}', currentCalendarYear)}: ${fCur(pillar3aNewMoneyYTD, baseCurrency)} / max. ${fCur(maxPillar3aLimit, baseCurrency)}`;
+  const dynRepLabels = (JurisdictionRegistry && typeof JurisdictionRegistry.getReportLabels === 'function')
+    ? JurisdictionRegistry.getReportLabels(activeJurisdiction || countryCode, uiLang, t)
+    : {
+        pensionTitle: safeT(t, 'repPensionTitle', 'Vorsorge & Pensionskasse'),
+        chartTitle: safeT(t, 'titleHistTrackPillar2And3', 'Historischer Verlauf 2. und 3. Säule'),
+        series1: safeT(t, 'colPillar2', 'Pensionskasse (2. Säule)'),
+        series2: safeT(t, 'colPillar3a', 'Säule 3a (Vorsorge)'),
+        col1Short: 'PK',
+        col2Short: '3a'
+      };
+  const repTitle = isCH ? safeT(t, 'repPensionTitle', 'Vorsorge & Pensionskasse') : dynRepLabels.pensionTitle;
+  const activeStatusObj = !isCH && jurisdictionPension?.employmentOptions
+    ? jurisdictionPension.employmentOptions.find(o => o.id === jurisdictionPension.effectiveStatus)
+    : null;
+  const employmentStatusLabel = isCH
+    ? (employmentStatus === 'self_employed' ? safeT(t, 'labelSelfEmployedShort', 'Selbstständig (ohne PK)') : safeT(t, 'labelEmployedShort', 'Angestellt (mit PK)'))
+    : (activeStatusObj?.label || countryCode);
+  const pdfPaidVal = isCH ? pillar3aNewMoneyYTD : (jurisdictionPension?.primaryBucket?.paid ?? 0);
+  const pdfMaxVal = isCH ? maxPillar3aLimit : (jurisdictionPension?.primaryBucket?.limit ?? 0);
+  const pdfRemVal = isCH ? remaining3aRoom : (jurisdictionPension?.primaryBucket?.remaining ?? 0);
+  const pdfPctVal = isCH ? pct3aUsed : (jurisdictionPension?.primaryBucket?.pctUsed ?? 0);
+  const pdfYearLbl = isCH ? currentCalendarYear : (jurisdictionPension?.taxYearBounds?.taxYearId || currentCalendarYear);
+  const pdfBucketLbl = isCH
+    ? safeT(t, 'kpiPillar3aNewMoneyYear', `Säule 3a Neugeld ${currentCalendarYear}`).replace('{year}', currentCalendarYear)
+    : `${jurisdictionPension?.primaryBucket?.name || 'Vorsorge'} (${pdfYearLbl})`;
+  const repSub = `${safeT(t, 'statusAsOf', 'Stichtag:')} ${formatIsoDate(todayStr, locale)} | ${employmentStatusLabel} | ${pdfBucketLbl}: ${fCur(pdfPaidVal, baseCurrency)} / max. ${fCur(pdfMaxVal, baseCurrency)}`;
 
   useEffect(() => {
     const buildReportData = async () => {
         const transCalcMethod = calcMethod === 'cumulative' ? safeT(t, 'calcCumulative', 'Kumuliert') : safeT(t, 'calcPeriodic', 'Zeitraum-isoliert');
         
         const kpis = [
-            { label: safeT(t, 'kpiPensionWealthTotal', 'Vorsorgevermögen Gesamt'), value: fCur(latestData.actual, baseCurrency), sub: `PK: ${fCur(latestP2.actual, baseCurrency)} | 3a: ${fCur(latestP3.actual, baseCurrency)}`, color: '#2563eb' },
-            { label: safeT(t, 'kpiPillar3aNewMoneyYear', `Säule 3a Neugeld ${currentCalendarYear}`).replace('{year}', currentCalendarYear), value: fCur(pillar3aNewMoneyYTD, baseCurrency), sub: `${pct3aUsed.toFixed(1)}% / max. ${fCur(maxPillar3aLimit, baseCurrency)}`, color: '#10b981' },
-            { label: safeT(t, 'kpiPillar3aRemaining', 'Verbleibend Säule 3a'), value: fCur(remaining3aRoom, baseCurrency), sub: safeT(t, 'descRemainingRoomYear', `Restlicher Spielraum ${currentCalendarYear}`).replace('{year}', currentCalendarYear), color: remaining3aRoom > 0 ? '#f59e0b' : '#10b981' },
+            { label: safeT(t, 'kpiPensionWealthTotal', 'Vorsorgevermögen Gesamt'), value: fCur(latestData.actual, baseCurrency), sub: `${dynRepLabels.col1Short}: ${fCur(latestP2.actual, baseCurrency)} | ${dynRepLabels.col2Short}: ${fCur(latestP3.actual, baseCurrency)}`, color: '#2563eb' },
+            { label: pdfBucketLbl, value: fCur(pdfPaidVal, baseCurrency), sub: `${pdfPctVal.toFixed(1)}% / max. ${fCur(pdfMaxVal, baseCurrency)}`, color: '#10b981' },
+            { label: isCH ? safeT(t, 'kpiPillar3aRemaining', 'Verbleibend Säule 3a') : `${safeT(t, 'descRemainingRoomYear', 'Restlicher Spielraum {year}').replace('{year}', pdfYearLbl)}`, value: fCur(pdfRemVal, baseCurrency), sub: safeT(t, 'descRemainingRoomYear', `Restlicher Spielraum ${pdfYearLbl}`).replace('{year}', pdfYearLbl), color: pdfRemVal > 0 ? '#f59e0b' : '#10b981' },
             { label: `${safeT(t, 'labelTotalReturn', 'Total Return')} (${transCalcMethod})`, value: `${latestData.profit >= 0 ? '+' : ''}${fCur(latestData.profit, baseCurrency)}`, sub: `ROI: ${latestData.roi.toFixed(2)}%`, color: latestData.profit >= 0 ? '#6366f1' : '#ef4444' }
         ];
 
@@ -557,7 +907,7 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
       <div className="max-w-6xl px-4 md:px-8 pb-12">
         <div className="bg-gray-50 dark:bg-slate-900 border-2 border-dashed border-gray-300 dark:border-slate-700 rounded-xl p-10 text-center text-gray-500">
           <Icon name="Info" size={32} className="mx-auto mb-3 opacity-50"/>
-          <p>{safeT(t, 'msgNoPensionAssetsFound', 'Keine Pensionskassen oder Säule 3a Konten im Portfolio gefunden.')}</p>
+          <p>{isCH ? safeT(t, 'msgNoPensionAssetsFound', 'Keine Pensionskassen oder Säule 3a Konten im Portfolio gefunden.') : safeT(t, 'msgNoPensionAssetsGeneric', 'Keine Vorsorge- oder Rentenkonten im Portfolio gefunden.')}</p>
         </div>
       </div>
     );
@@ -568,30 +918,54 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
       
       <div className="print-hide flex flex-col gap-3 bg-slate-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl p-4 mb-6 shadow-sm">
          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
-           {/* Erwerbsstatus (Angestellt mit PK vs. Selbstständig ohne PK) */}
+           {/* Länder-Vorsorgesystem & Status-Auswahl (RC10 Multi-Länder) */}
            <div className="flex flex-wrap items-center gap-2.5">
              <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
                <Icon name="Shield" size={14} className="text-emerald-500" />
-               {safeT(t, 'label3aStatusPrefix', 'Säule 3a Status')} ({currentCalendarYear}):
+               <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-mono text-[10px] text-slate-700 dark:text-slate-200">
+                 {activeJurisdiction?.flag || ''} {countryCode}
+               </span>
+               {isCH
+                 ? `${safeT(t, 'label3aStatusPrefix', 'Säule 3a Status')} (${currentCalendarYear}):`
+                 : `${jurisdictionPension?.systemName || countryCode} (${jurisdictionPension?.taxYearBounds?.taxYearId || currentCalendarYear}):`}
              </span>
-             <div className="flex bg-gray-200/70 dark:bg-slate-800 p-0.5 rounded-lg border dark:border-slate-700 text-xs font-semibold">
-               <button
-                 type="button"
-                 onClick={() => handleEmploymentStatusChange('employed')}
-                 className={`px-3 py-1 rounded-md transition-all cursor-pointer ${employmentStatus === 'employed' ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs font-bold' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}
-               >
-                 {safeT(t, 'labelEmployedShort', 'Angestellt (mit PK)')}
-               </button>
-               <button
-                 type="button"
-                 onClick={() => handleEmploymentStatusChange('self_employed')}
-                 className={`px-3 py-1 rounded-md transition-all cursor-pointer ${employmentStatus === 'self_employed' ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs font-bold' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}
-               >
-                 {safeT(t, 'labelSelfEmployedShort', 'Selbstständig (ohne PK)')}
-               </button>
-             </div>
 
-             {employmentStatus === 'self_employed' && (
+             {isCH ? (
+               <div className="flex bg-gray-200/70 dark:bg-slate-800 p-0.5 rounded-lg border dark:border-slate-700 text-xs font-semibold">
+                 <button
+                   type="button"
+                   onClick={() => handleEmploymentStatusChange('employed')}
+                   className={`px-3 py-1 rounded-md transition-all cursor-pointer ${employmentStatus === 'employed' ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs font-bold' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}
+                 >
+                   {safeT(t, 'labelEmployedShort', 'Angestellt (mit PK)')}
+                 </button>
+                 <button
+                   type="button"
+                   onClick={() => handleEmploymentStatusChange('self_employed')}
+                   className={`px-3 py-1 rounded-md transition-all cursor-pointer ${employmentStatus === 'self_employed' ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs font-bold' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}
+                 >
+                   {safeT(t, 'labelSelfEmployedShort', 'Selbstständig (ohne PK)')}
+                 </button>
+               </div>
+             ) : (
+               <div className="flex flex-wrap bg-gray-200/70 dark:bg-slate-800 p-0.5 rounded-lg border dark:border-slate-700 text-xs font-semibold">
+                 {(jurisdictionPension?.employmentOptions || []).map((opt, oi) => {
+                   const active = jurisdictionPension?.effectiveStatus === opt.id;
+                   return (
+                     <button
+                       key={opt.id}
+                       type="button"
+                       onClick={() => handleEmploymentStatusChange(opt.id)}
+                       className={`px-3 py-1 rounded-md transition-all cursor-pointer ${active ? (oi === 0 ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs font-bold' : 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs font-bold') : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}
+                     >
+                       {opt.label}
+                     </button>
+                   );
+                 })}
+               </div>
+             )}
+
+             {isCH && employmentStatus === 'self_employed' && (
                <div className="flex items-center gap-1.5 text-xs">
                  <span className="text-gray-500 dark:text-gray-400 font-semibold">{safeT(t, 'labelNetIncomeShort', 'Netto-Eink.')}:</span>
                  <input
@@ -644,33 +1018,55 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
             <div className="font-black text-lg sm:text-2xl text-slate-900 dark:text-white truncate">
                {fCur(latestData.actual, baseCurrency)}
             </div>
-            <div className="text-xs text-gray-400 mt-2">
-               PK: {fCur(latestP2.actual, baseCurrency)} | 3a: {fCur(latestP3.actual, baseCurrency)}
+            <div className="text-xs text-gray-400 mt-2 truncate">
+               {isCH
+                 ? `PK: ${fCur(latestP2.actual, baseCurrency)} | 3a: ${fCur(latestP3.actual, baseCurrency)}`
+                 : `${getPensionClassTitle('pension_cash').split(' ')[0]}: ${fCur(latestP2.actual, baseCurrency)} | ${jurisdictionPension?.primaryBucket?.name || countryCode}: ${fCur(latestP3.actual, baseCurrency)}`}
             </div>
          </div>
 
-         <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3.5 sm:p-6 rounded-2xl shadow-sm border-b-4 border-b-emerald-500 overflow-hidden">
-            <div className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-2 flex items-center justify-between">
-               <span className="flex items-center gap-1.5">
-                  <Icon name="Calendar" size={14} className="text-emerald-500"/>
-                  {safeT(t, 'labelPillar3aNewMoneyHeader', '3A NEUGELD {year}').replace('{year}', currentCalendarYear)}
-               </span>
-               <span className="text-[10px] font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded">
-                  {pct3aUsed.toFixed(1)}%
-               </span>
-            </div>
-            <div className="font-black text-lg sm:text-2xl text-emerald-600 dark:text-emerald-400 truncate">
-               {fCur(pillar3aNewMoneyYTD, baseCurrency)}
-            </div>
-            
-            <div className="w-full h-1.5 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2">
-               <div className="h-full bg-emerald-500 rounded-full transition-all duration-500" style={{ width: `${pct3aUsed}%` }}></div>
-            </div>
-            <div className="text-[11px] text-gray-400 mt-1 flex justify-between">
-               <span>{safeT(t, 'labelPillar3aRoomMax', 'Max: {val}').replace('{val}', fCur(maxPillar3aLimit, baseCurrency))}</span>
-               <span className="font-medium text-slate-600 dark:text-slate-300">{safeT(t, 'labelPillar3aRoomRest', 'Rest: {val}').replace('{val}', fCur(remaining3aRoom, baseCurrency))}</span>
-            </div>
-         </div>
+         {(() => {
+            const kpiPaid = isCH ? pillar3aNewMoneyYTD : (jurisdictionPension?.primaryBucket?.paid ?? 0);
+            const kpiMax = isCH ? maxPillar3aLimit : (jurisdictionPension?.primaryBucket?.limit ?? 0);
+            const kpiRem = isCH ? remaining3aRoom : (jurisdictionPension?.primaryBucket?.remaining ?? 0);
+            const kpiOver = isCH ? overpayment3a : (jurisdictionPension?.primaryBucket?.overpayment ?? 0);
+            const kpiPctUsed = isCH ? pct3aUsed : (jurisdictionPension?.primaryBucket?.pctUsed ?? 0);
+            const kpiPctDisp = isCH ? pct3aDisplay : (jurisdictionPension?.primaryBucket?.pctDisplay ?? 0);
+            const kpiTitle = isCH
+              ? safeT(t, 'labelPillar3aNewMoneyHeader', '3A NEUGELD {year}').replace('{year}', currentCalendarYear)
+              : `${jurisdictionPension?.primaryBucket?.name || 'Vorsorge'} (${jurisdictionPension?.taxYearBounds?.taxYearId || currentCalendarYear})`;
+            return (
+              <div className={`bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3.5 sm:p-6 rounded-2xl shadow-sm border-b-4 overflow-hidden ${kpiOver > 0.01 ? 'border-b-amber-500' : 'border-b-emerald-500'}`}>
+                <div className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-2 flex items-center justify-between gap-1">
+                   <span className="flex items-center gap-1.5 truncate">
+                      <Icon name="Calendar" size={14} className={kpiOver > 0.01 ? 'text-amber-500 shrink-0' : 'text-emerald-500 shrink-0'}/>
+                      <span className="truncate">{kpiTitle}</span>
+                   </span>
+                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${kpiOver > 0.01 ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400' : 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400'}`}>
+                      {kpiPctDisp.toFixed(1)}%
+                   </span>
+                </div>
+                <div className={`font-black text-lg sm:text-2xl truncate ${kpiOver > 0.01 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                   {fCur(kpiPaid, baseCurrency)}
+                </div>
+                <div className="w-full h-1.5 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2">
+                   <div className={`h-full rounded-full transition-all duration-500 ${kpiOver > 0.01 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${kpiPctUsed}%` }}></div>
+                </div>
+                <div className="text-[11px] text-gray-400 mt-1 flex justify-between gap-2">
+                   <span>{safeT(t, 'labelPillar3aRoomMax', 'Max: {val}').replace('{val}', fCur(kpiMax, baseCurrency))}</span>
+                   {kpiOver > 0.01 ? (
+                     <span className="font-bold text-amber-600 dark:text-amber-400">
+                       {safeT(t, 'labelPillar3aOverpaid', 'Überzahlung: +{val}').replace('{val}', fCur(kpiOver, baseCurrency))}
+                     </span>
+                   ) : (
+                     <span className="font-medium text-slate-600 dark:text-slate-300">
+                       {safeT(t, 'labelPillar3aRoomRest', 'Rest: {val}').replace('{val}', fCur(kpiRem, baseCurrency))}
+                     </span>
+                   )}
+                </div>
+              </div>
+            );
+         })()}
 
          <div className={`border p-6 rounded-2xl shadow-sm overflow-hidden ${latestData.priceProfit >= 0 ? 'bg-green-50/50 border-green-200 dark:bg-green-900/20 dark:border-green-800' : 'bg-red-50/50 border-red-200 dark:bg-red-900/20'}`}>
             <div className="text-xs font-bold uppercase tracking-wider mb-2 text-green-800 dark:text-green-300 flex items-center gap-2">
@@ -699,8 +1095,49 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
          </div>
       </div>
 
-      {/* Säule 3a Nachzahlungs- & Beitragslücken-Check (ab 2026 für Lücken ab 2025, max. kleine 3a pro Jahr) */}
-      {currentCalendarYear >= 2026 && gapYearsList.length > 0 && (
+      {/* Multi-Topf-Übersicht für Länder mit parallelen Vorsorge-/Steuertöpfen (z.B. UK ISA+SIPP, US 401k+IRA, FR PER+PEA) */}
+      {!isCH && jurisdictionPension && jurisdictionPension.buckets.length > 1 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+          {jurisdictionPension.buckets.map(b => (
+            <div key={b.id} className={`bg-white dark:bg-slate-900 border rounded-2xl p-4 shadow-xs ${b.overpayment > 0.01 ? 'border-amber-300 dark:border-amber-800' : 'border-gray-200 dark:border-slate-800'}`}>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                  <Icon name="Target" size={13} className="text-blue-500" />
+                  <span>{b.name}</span>
+                  <span className="text-[10px] font-mono font-normal text-gray-400">
+                    {b.isLifetimeCap ? '(Total)' : `(${jurisdictionPension.taxYearBounds.taxYearId})`}
+                  </span>
+                </span>
+                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${b.overpayment > 0.01 ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400' : 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'}`}>
+                  {b.pctDisplay.toFixed(1)}%
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 mb-2">
+                <span className="font-black text-lg font-mono text-slate-900 dark:text-white">{fCur(b.paid, baseCurrency)}</span>
+                <span className="text-xs font-mono text-gray-500">
+                  {safeT(t, 'labelPillar3aRoomMax', 'Max: {val}').replace('{val}', fCur(b.limit, baseCurrency))}
+                </span>
+              </div>
+              <div className="w-full h-1.5 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div className={`h-full rounded-full transition-all duration-500 ${b.overpayment > 0.01 ? 'bg-amber-500' : 'bg-blue-600'}`} style={{ width: `${b.pctUsed}%` }}></div>
+              </div>
+              <div className="mt-1.5 flex justify-between text-[11px] text-gray-400">
+                <span>{jurisdictionPension.taxYearBounds.from} → {jurisdictionPension.taxYearBounds.to}</span>
+                {b.overpayment > 0.01 ? (
+                  <span className="font-bold text-amber-600 dark:text-amber-400">+{fCur(b.overpayment, baseCurrency)}</span>
+                ) : (
+                  <span className="font-semibold text-slate-600 dark:text-slate-300">
+                    {safeT(t, 'labelPillar3aRoomRest', 'Rest: {val}').replace('{val}', fCur(b.remaining, baseCurrency))}
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Säule 3a Nachzahlungs- & Beitragslücken-Check (nur CH, ab 2026 für Lücken ab 2025, max. kleine 3a pro Jahr) */}
+      {isCH && currentCalendarYear >= 2026 && gapYearsList.length > 0 && (
         <div className="bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl p-4 sm:p-5 mb-6 shadow-xs">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -742,22 +1179,13 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
             const stats = currentStats[cls];
             if (stats.invested === 0 && stats.actual === 0 && stats.yields === 0) return null;
             
-            let priceProfit = stats.actual - stats.invested;
-            if (['pension_cash', 'pension_3a_cash', 'pension_3a_managed'].includes(cls)) {
-                priceProfit -= stats.yields;
-            }
+            const priceProfit = stats.priceProfit !== undefined ? stats.priceProfit : (stats.actual - stats.invested);
             
             const totalProfit = priceProfit + stats.yields;
             const roi = stats.invested > 0 ? (totalProfit / stats.invested) * 100 : 0;
             const isPos = totalProfit >= 0;
             
-            const titleMap = { 
-                'pension_cash': safeT(t, 'acPensionCash', 'Pensionskasse (2. Säule)'), 
-                'pension_3a_cash': safeT(t, 'acPension3aCash', '3a Sparkonto'), 
-                'pension_3a_fund': safeT(t, 'acPension3aFund', '3a Wertschriftenfonds'),
-                'pension_3a_managed': safeT(t, 'acPension3aManaged', '3a Verwaltetes Depot'),
-                'pension_fund': safeT(t, 'acPensionFund', 'Vorsorgefonds')
-            };
+            const catTitle = getPensionClassTitle(cls);
             const iconMap = { 'pension_cash': 'Building', 'pension_3a_cash': 'Lock', 'pension_3a_fund': 'TrendingUp', 'pension_3a_managed': 'Activity', 'pension_fund': 'TrendingUp' };
 
             return (
@@ -766,7 +1194,7 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
                         <div className="p-2 bg-blue-50 dark:bg-blue-900/30 rounded-lg text-blue-600 dark:text-blue-400">
                            <Icon name={iconMap[cls]} size={16} />
                         </div>
-                        <span className="truncate text-sm">{titleMap[cls]}</span>
+                        <span className="truncate text-sm" title={catTitle}>{catTitle}</span>
                     </div>
                     <div className="space-y-2.5 text-xs flex-1">
                         <div className="flex justify-between items-center">
@@ -795,10 +1223,10 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
          
          <div 
             className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-6 shadow-sm chart-export-block"
-            data-pdf-title={safeT(t, 'titleHistTrackPillar2And3', 'Historischer Verlauf 2. und 3. Säule')}
+            data-pdf-title={isCH ? safeT(t, 'titleHistTrackPillar2And3', 'Historischer Verlauf 2. und 3. Säule') : dynRepLabels.chartTitle}
          >
              <h3 className="font-bold text-lg mb-6 flex items-center gap-2 text-slate-800 dark:text-slate-200">
-                 <Icon name="TrendingUp" className="text-blue-500" /> {safeT(t, 'titleHistTrackPillar2And3', 'Historischer Verlauf 2. und 3. Säule')}
+                 <Icon name="TrendingUp" className="text-blue-500" /> {isCH ? safeT(t, 'titleHistTrackPillar2And3', 'Historischer Verlauf 2. und 3. Säule') : dynRepLabels.chartTitle}
              </h3>
              <div style={{ width: '100%', height: '300px' }}>
                  <UniversalChart 
@@ -807,13 +1235,13 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
                      labels={chartLabelsMonths}
                      datasets={[
                          {
-                             name: safeT(t, 'colPillar2', 'Pensionskasse (2. Säule)'),
+                             name: isCH ? safeT(t, 'colPillar2', 'Pensionskasse (2. Säule)') : dynRepLabels.series1,
                              data: monthlyDataPoints.map(d => d.p2.actual),
                              backgroundColor: '#2563eb', 
                              valueFormatter: fCur
                          },
                          {
-                             name: safeT(t, 'colPillar3a', 'Säule 3a (Vorsorge)'),
+                             name: isCH ? safeT(t, 'colPillar3a', 'Säule 3a (Vorsorge)') : dynRepLabels.series2,
                              data: monthlyDataPoints.map(d => d.p3.actual),
                              backgroundColor: '#10b981', 
                              valueFormatter: fCur
@@ -931,10 +1359,10 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
                    <thead className="text-xs text-gray-500 uppercase bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 sticky top-0 z-10 shadow-sm">
                       <tr>
                          <th className="px-6 py-4">{safeT(t, 'colMonth', 'Monat')}</th>
-                         <th className="px-4 py-4 text-right">{safeT(t, 'colPillar2Invested', 'PK Inv.')}</th>
-                         <th className="px-4 py-4 text-right">{safeT(t, 'colPillar2Value', 'PK Wert')}</th>
-                         <th className="px-4 py-4 text-right">{safeT(t, 'colPillar3Invested', '3a Inv.')}</th>
-                         <th className="px-4 py-4 text-right">{safeT(t, 'colPillar3Value', '3a Wert')}</th>
+                         <th className="px-4 py-4 text-right">{isCH ? safeT(t, 'colPillar2Invested', 'PK Inv.') : `${dynRepLabels.col1Short} ${safeT(t, 'colShortInv', 'Inv.')}`}</th>
+                         <th className="px-4 py-4 text-right">{isCH ? safeT(t, 'colPillar2Value', 'PK Wert') : `${dynRepLabels.col1Short} ${safeT(t, 'colShortVal', 'Wert')}`}</th>
+                         <th className="px-4 py-4 text-right">{isCH ? safeT(t, 'colPillar3Invested', '3a Inv.') : `${dynRepLabels.col2Short} ${safeT(t, 'colShortInv', 'Inv.')}`}</th>
+                         <th className="px-4 py-4 text-right">{isCH ? safeT(t, 'colPillar3Value', '3a Wert') : `${dynRepLabels.col2Short} ${safeT(t, 'colShortVal', 'Wert')}`}</th>
                          <th className="px-4 py-4 text-right">{safeT(t, 'colTotalInvested', 'Total Inv.')}</th>
                          <th className="px-4 py-4 text-right">{safeT(t, 'colTotalValue', 'Total Wert')}</th>
                          <th className="px-4 py-4 text-right">{safeT(t, 'labelPriceProfit', 'Kursgewinn')}</th>

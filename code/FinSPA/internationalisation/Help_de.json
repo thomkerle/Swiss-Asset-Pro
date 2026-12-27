@@ -1,6 +1,6 @@
 {
   "title": "Benutzerhandbuch",
-  "version": "1.0.0 RC8 (2027-ready)",
+  "version": "1.0.0 RC10 (2027-ready)",
   "sections": [
     {
       "id": "intro",
@@ -9,21 +9,22 @@
       "content": [
         {
           "type": "h4",
-          "text": "Willkommen bei FinBundle Pro (RC8)"
+          "text": "Willkommen bei FinBundle Pro (RC10)"
         },
         {
           "type": "badges",
           "items": [
             "Local-First",
+            "6 Länder (CH/DE/FR/IT/UK/US)",
             "4 Sprachen (DE/EN/FR/IT)",
-            "Light & Dark Mode",
-            "2027-ready",
-            "Desktop & Android"
+            "Privacy Mode",
+            "Desktop & Android Fast-Boot",
+            "2027-ready"
           ]
         },
         {
           "type": "p",
-          "text": "FinBundle Pro ist eine moderne Desktop-, Tablet- und Mobile-Anwendung für ganzheitliches Wealth Management, Liquiditätsmonitoring, Schweizer Vorsorge- & Steuerplanung sowie regelbasierte Budgetierung – vollständig lokal ohne Cloud-Zwang."
+          "text": "FinBundle Pro ist eine moderne Desktop-, Tablet- und Mobile-Anwendung für ganzheitliches Wealth Management, Liquiditätsmonitoring, Schweizer Vorsorge- & Steuerplanung, regelbasierte Budgetierung sowie KI-gestützte Dokumenten- und Depotanalyse – vollständig lokal ohne Cloud-Zwang."
         },
         {
           "type": "svg",
@@ -32,14 +33,18 @@
         },
         {
           "type": "h5",
-          "text": "Das 3-Spalten-Layout"
+          "text": "Das 3-Spalten-Layout & Statusleiste"
         },
         {
           "type": "list",
           "items": [
-            "**Strukturbaum (Links):** Organisieren Sie Banken, Broker, Kategorien und Assets. Mit einklappbarem Schnellzugriff (Angepinnte Assets), Gruppierung, Sortierung, Währungs-Toggle und Drag & Drop.",
-            "**Arbeitsbereich (Mitte):** Die interaktive Schaltzentrale für Buchungsjournale, 3-Wege-Sparklines, das erweiterte Bank-Dashboard, 15 Finanzberichte, Budget-Analyse und den KI Copilot.",
-            "**Eigenschaftseditor (Rechts):** Direkte Stammdatenbearbeitung (Währung, Wechselkurs, Ticker/ISIN, Kreditkarten-Limite, Splits, Forward Yield & Anpinnen) mit automatischem Speichern."
+            "**Strukturbaum (Links):** Organisieren Sie Banken, Broker, Kategorien und Assets. Mit einklappbarem Schnellzugriff (Pins), Watchlist, Firmen-/Banklogos, Stichtags-Zeitmaschine, Gruppierung, Sortierung, Währungs-Toggle und Drag & Drop.",
+            "**Arbeitsbereich (Mitte):** Die interaktive Schaltzentrale für Buchungsjournale (inkl. Quick-Add), 3-Wege-Sparklines, das erweiterte Bank-Dashboard, 15 Finanzberichte, Budget-Analyse, KI Copilot und den optionalen Trading Agent.",
+            "**Eigenschaftseditor (Rechts):** Direkte Stammdaten- und Buchungsnachkorrektur (Währung, FX-Kurs, Ticker/ISIN, Firmenlogo, Kreditkarten-Limite, CH-Gebühren, Splits, Forward Yield, PK-Ausweisprofil & Instituts-Gebührenprofil) mit automatischem Speichern.",
+            "**Menü- & Statusleiste:** Enthält einen frei wählbaren **FX-Sparkline („Spike“)** für beliebige Währungspaare (`USD/CHF`, `EUR/CHF`, `EUR/USD`, Tausch `⇄`) sowie einen offline-sicheren **API-Systemstatus** (Frankfurter FX, EODHD, Alpha Vantage, Cloud-KIs & lokales Ollama).",
+            "**Überarbeitete Menüleiste & macOS-Fensterbuttons:** Klare FinTech-Titelleiste mit kompaktem Brand-Block, direktem **Diskret-/Privacy-Toggle (`Lock`/`Eye`)** sowie einheitlichen Fensterbuttons (Minimieren, Maximieren, Schliessen) rechts auf Windows **und** macOS.",
+            "**Professionalisierter Einstellungsdialog:** Neue linke Icon-Sidebar-Navigation, Augen-Symbol zum Ein-/Ausblenden aller API-Keys, `Esc`-Schliessen sowie länderabhängige Vorsorge-Einstellungen.",
+            "**Direkte Navigation Strukturbaum → Editor:** Ein Klick auf ein Asset, eine Kategorie oder eine Bank im Strukturbaum öffnet ab RC10 aus jeder Ansicht (inkl. KI Copilot, Trading Agent, API LiveEditor oder Plugins) sofort den Bearbeitungsbereich inkl. Eigenschaftseditor."
           ]
         },
         {
@@ -62,20 +67,123 @@
               "Projekt direkt speichern (JSON oder verschlüsseltes ZIP)"
             ],
             [
-              "Doppelklick (Baum)",
-              "Bank, Kategorie oder Asset direkt inline umbenennen"
+              "Strg + Shift + P",
+              "Diskret-Modus (Privacy Mode): Alle Beträge mit `••••` maskieren"
+            ],
+            [
+              "F2 / Doppelklick",
+              "Bank, Kategorie oder Asset im Baum direkt inline umbenennen"
+            ],
+            [
+              "Strg + Klick (Baum)",
+              "Mehrere Assets für eine sofortige Ad-hoc-Zwischensumme markieren"
             ],
             [
               "Esc",
-              "Aktives Modal, Fly-In-Panel oder Vollbild-Widget schliessen"
+              "Aktives Modal, Fly-In-Panel, Hilfe oder Vollbild-Widget schliessen"
             ]
           ]
         }
       ]
     },
     {
+      "id": "jurisdictions",
+      "title": "Länder-Systeme & lokale Steuern (6 Länder)",
+      "icon": "Globe",
+      "content": [
+        {
+          "type": "h4",
+          "text": "Multi-Länder Jurisdiction Engine (CH · DE · FR · IT · UK · US)"
+        },
+        {
+          "type": "badges",
+          "items": [
+            "🇨🇭 Schweiz",
+            "🇩🇪 Deutschland",
+            "🇫🇷 Frankreich",
+            "🇮🇹 Italien",
+            "🇬🇧 United Kingdom",
+            "🇺🇸 USA"
+          ]
+        },
+        {
+          "type": "p",
+          "text": "Seit **Version 1.0.0 RC10** passt FinBundle Pro seine gesamte Applikationslogik automatisch an Ihr gewähltes **Heimatland** an. Unter *Einstellungen → Allgemein → Heimatland / Steuersystem* wählen Sie Ihr Land (inkl. Live-Vorschau von Steuerjahr und Regeln sowie optionaler 1-Klick-Übernahme der Landeswährung)."
+        },
+        {
+          "type": "svg",
+          "diagram": "jurisdictions_matrix",
+          "caption": "Die 6 integrierten Länder-Packs in FinBundle Pro RC10 (Renten, Steuerjahr, Handelsgebühren & PII-Schutz)"
+        },
+        {
+          "type": "h5",
+          "text": "Übersicht der 6 integrierten Länder-Packs"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Land",
+            "Steuerjahr",
+            "Vorsorge- / Rentensystem",
+            "Wertschriften-Kosten & Steuerwächter"
+          ],
+          "rows": [
+            [
+              "🇨🇭 Schweiz (CH)",
+              "01.01. – 31.12.",
+              "BVG / PK & Säule 3a (2026: CHF 7'258 / 2027: 7'373 + Nachzahlung)",
+              "Courtage, Stempelsteuer (0.075%/0.15%), 35% VSt & ESTV 6M-Wächter"
+            ],
+            [
+              "🇩🇪 Deutschland (DE)",
+              "01.01. – 31.12.",
+              "GRV / bAV & Basisrente (Rürup 2026: 30'826 € / 61'652 €)",
+              "Ordergebühr, Handelsplatz (keine Stempelsteuer), 26.375% AbgSt & Sparer-Pauschbetrag (1'000 / 2'000 €)"
+            ],
+            [
+              "🇫🇷 Frankreich (FR)",
+              "01.01. – 31.12.",
+              "Retraite, PER (Jahres-Plafond) & PEA (150'000 € Gesamtlimit)",
+              "Courtage, frz. TTF (0.3%/0.4%), 30% PFU Flat Tax & 5-Jahres-PEA-Regel"
+            ],
+            [
+              "🇮🇹 Italien (IT)",
+              "01.01. – 31.12.",
+              "INPS / TFR & Fondo Pensione / PIP (ab 2026: 5'300 € p.a.)",
+              "Commissioni, IFTT Tobin Tax, 26% Imposta sostitutiva (12.5% BTP) & 0.2% Bollo"
+            ],
+            [
+              "🇬🇧 UK (UK)",
+              "06.04. – 05.04.",
+              "Workplace Pension, ISA (£20'000) & SIPP (£60'000 + 3J Carry-Forward)",
+              "Dealing Charge, 0.5% SDRT Stamp Duty, £500 Div.- / £3'000 CGT-Freibetrag & 30d Bed-&-Breakfast"
+            ],
+            [
+              "🇺🇸 USA (US)",
+              "01.01. – 31.12.",
+              "401(k) ($24'500 / $25'500) & Trad./Roth IRA ($7'500, +Catch-up 50+/60–63)",
+              "$0-Brokerage, SEC/FINRA Fees, Long-Term Capital Gains (>1J) & 30-Tage Wash-Sale Rule"
+            ]
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "Was sich beim Länderwechsel automatisch anpasst"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Dynamische Menüs & Report-Titel:** Der Vorsorge-Report im Menü *Reports* und im Report-Header wechselt automatisch (z. B. *Säule 3a & PK Performance* in CH → *Altersvorsorge & Rürup* in DE → *ISA & SIPP Performance* in UK → *401(k) & IRA Performance* in US). Bei UK zeigt der Steuer-Report automatisch das britische Steuerjahr (`06.04.–05.04.`).",
+            "**Lokaler Wertschriftenhandel:** In der Transaktionsmaske (`+ Transaktion`) und im Eigenschaftseditor erscheinen exakt die lokalen Kostenfelder und 1-Klick-Steuersatz-Presets Ihres Landes. Bei einem Kauf in Deutschland entfällt z. B. die Schweizer Stempelsteuer komplett.",
+            "**Vorsorge-Asset-Klassen & Einstellungsdialog:** Strukturbaum, Asset-Dialog, Eigenschaftseditor und *Einstellungen → Benutzer & PDF* zeigen automatisch die lokalen Vorsorgebezeichnungen und Status-Karten (z. B. *Alleinstehend / Verheiratet* in DE, *Under 50 / 50+ / 60–63* in US) – bei 100 % Rückwärtskompatibilität bestehender Projektdateien.",
+            "**Trading Agent & PDF-Datenschutz:** Bank-/Broker-Presets, der Steuerwächter und der lokale PII-Filter im PDF-Scanner (AHV, US SSN, UK NINO, IT Codice Fiscale, FR NIR, DE Steuer-ID) passen sich nahtlos an."
+          ]
+        }
+      ]
+    },
+    {
       "id": "treeview",
-      "title": "Strukturbaum & Schnellzugriff",
+      "title": "Strukturbaum, Logos & Zeitmaschine",
       "icon": "FolderOpen",
       "content": [
         {
@@ -84,7 +192,7 @@
         },
         {
           "type": "p",
-          "text": "Der überarbeitete Strukturbaum passt sich flexibel an grosse Portfolios an und ermöglicht sekundenschnellen Zugriff auf wichtige Konten und Wertschriften."
+          "text": "Der Strukturbaum skaliert mühelos auf grosse Multi-Bank-Portfolios und bietet neben Pins, Gruppierung und Firmenlogos eine historische Stichtags-Zeitmaschine sowie eine virtuelle Watchlist."
         },
         {
           "type": "svg",
@@ -94,27 +202,30 @@
         {
           "type": "list",
           "items": [
-            "**Angepinnter Schnellzugriff:** Heften Sie häufig genutzte Konten oder Depots per Pin-Icon, Rechtsklick oder Drag & Drop ganz oben an. Die Reihenfolge lässt sich per Drag & Drop frei umsortieren.",
-            "**Gruppierung & Sortierung:** Schalten Sie die Baumansicht flexibel zwischen **Bank**, **Anlageklasse** und **Währung** um und sortieren Sie **Manuell**, nach **Wert ↓** oder **A–Z**.",
-            "**Quick-Filter & Suche:** Filtern Sie mit einem Klick nach **Konten**, **Wertschriften** oder **Liquiden Mitteln** und sehen Sie im Footer direkt die gefilterte Treffer-Summe.",
-            "**Währungs-Toggle:** Wechseln Sie direkt im Baum zwischen **Originalwährung** je Asset und einheitlicher Darstellung in der **Basiswährung** (CHF/EUR/USD/GBP).",
-            "**Warn- & Sync-Indikatoren:** Zeigt hohe Kreditkarten-Auslastungen farblich an und signalisiert über das Sync-Alter, wenn API-Börsenkurse aktualisiert werden sollten."
+            "**Angepinnter Schnellzugriff:** Heften Sie häufig genutzte Konten oder Depots per Pin-Icon, Rechtsklick oder Drag & Drop ganz oben an und sortieren Sie die Reihenfolge frei um.",
+            "**Firmen- & Banklogos (Offline-Cache):** Aktien-, ETF-, Krypto- und Institutslogos werden automatisch geladen (Elbstream / EODHD / optional Logo.dev) und als lokale **64×64 PNGs** im Projekt gecacht – oder im Eigenschaftseditor per Domain-Suche bzw. eigenem PNG/SVG-Upload ergänzt.",
+            "**Virtuelle Watchlist:** Markieren Sie Wertschriften im PropertyEditor als **Watchlist** – sie erscheinen separat im Baum mit aktuellem Kurs, zählen aber mit **CHF 0** zum Gesamtvermögen und stehen direkt dem Trading Agent zur Verfügung.",
+            "**Stichtags-Zeitmaschine (Kalender-Icon):** Betrachten Sie sämtliche Konten- und Depotwerte im Baum per beliebigem historischem Stichtag (z. B. `31.12.2025` oder `31.12.2026`).",
+            "**Gruppierung, Sortierung & Quick-Filter:** Wechseln Sie zwischen **Bank**, **Anlageklasse** und **Währung**, sortieren Sie **Manuell / Wert ↓ / A–Z** und nutzen Sie Filter-Chips (**Wertschr.**, **Konten**, **FX**, **Liquide**).",
+            "**Drag & Drop & Multi-Select:** Ziehen Sie ein Asset auf ein anderes Asset, um direkt eine **Umbuchung** vorzubereiten, oder markieren Sie mehrere Assets mit **Strg + Klick** für eine sofortige Zwischensumme im Footer.",
+            "**Währungs-Toggle & Warn-Badges:** Umschaltung zwischen **Originalwährung** und **Basiswährung**, farbliche Kreditkarten-Auslastungswarnung ab 80 % sowie Indikator für veraltete API-Kurse.",
+            "**Strukturbaum im API LiveEditor & lokale Klassen:** Über den Strukturbaum-Button im Header des API LiveEditors lässt sich der Baum jederzeit einblenden. Bei Gruppierung nach Asset-Klasse erscheinen automatisch die lokalen Vorsorgebezeichnungen Ihres gewählten Heimatlands."
           ]
         }
       ]
     },
     {
       "id": "bookings_splits",
-      "title": "Buchungen, Splits & Kreditkarten",
+      "title": "Buchungen, lokale Gebühren, Splits & Karten",
       "icon": "CreditCard",
       "content": [
         {
           "type": "h4",
-          "text": "Präzise Buchungslogik & Fremdwährungen"
+          "text": "Präzise Buchungslogik, Schweizer Spesen & Nachkorrektur"
         },
         {
           "type": "p",
-          "text": "FinBundle Pro bildet sowohl klassische Kontobewegungen als auch komplexe Wertschriften- und Kreditkartenvorgänge historisch exakt ab."
+          "text": "FinBundle Pro bildet Kontobewegungen, Wertschriftenkäufe nach Schweizer Verhältnissen, Aktiensplits, Fremdwährungen und Kreditkarten historisch exakt ab."
         },
         {
           "type": "svg",
@@ -122,84 +233,154 @@
           "caption": "Aktiensplit-Mechanik (wertneutral) und Kreditkarten-Limit & Ausgleich"
         },
         {
+          "type": "h5",
+          "text": "Schweizer Wertschriften-Gebühren & Verrechnungskonto"
+        },
+        {
           "type": "list",
           "items": [
-            "**Aktiensplits, Reverse-Splits & Spin-offs:** Über den Buchungstyp **Split** (Presets `1:2`, `1:4`, `1:5`, `1:10`, `10:1` inkl. Live-Vorschau) werden Stückzahl und historischer Kurs wertneutral skaliert – ohne Performance-Verfälschung.",
-            "**Bidirektionale Fremdwährungs-Eingabe:** Geben Sie Beträge, Kurse, Gebühren, Steuern oder Stichtags-Salden wahlweise in der **Asset-Währung** oder der **App-Basiswährung** ein – die Gegenrechnung erfolgt live.",
-            "**Kreditkarten-Management:** Erfassen Sie Kartenausgaben gegen eine definierte **Kreditlimite**, verfolgen Sie die Auslastung in Prozent und gleichen Sie Monatsabrechnungen direkt über das verknüpfte Girokonto aus.",
-            "**3-Wege-Sparklines & Bank-Dashboard:** Vergleichen Sie bei jedem Wertpapier **Börse (Kurs)**, **Absolut (+Div.)** und **Kombi (beide Kurven)**. Auf Bank-Ebene zeigen 4 KPI-Karten, 4 Allokations-Tabs und ein historischer Verlauf die gesamte Instituts-Performance."
+            "**Sauberer Kurswert & separate Gebührenbuchungen:** Beim **Kauf** oder **Verkauf** wird der reine Kurswert (`Stücke × Kurs`) als Hauptbuchung erfasst. Alle optional ausgefüllten Schweizer Kostenfelder – **Courtage**, **Stempelsteuer** (1-Klick-Presets: `0 %`, `CH 0.075 %`, `Ausl. 0.15 %`), **Sonstige Gebühren** (SIX/Börse/FX) sowie bei Dividenden **Quellen-/Verrechnungssteuer** (`CH 35 %`, `US 15 %`, `US 30 %`, `DE 26.4 %`) – werden automatisch als eigene `Gebühr`-Buchungen auf dem Asset verbucht.",
+            "**Optionales Verrechnungskonto:** Wählen Sie direkt beim Kauf, Verkauf, bei Dividenden oder beim Kreditkarten-Ausgleich ein Bank-/Cash-Konto, um die effektive Netto-Belastung bzw. Gutschrift (inkl. Spesen) automatisch gegenzubuchen.",
+            "**Quick-Add Inline-Zeile:** Über den **Quick**-Button in der Asset-Toolbar erfassen Sie einfache Buchungen direkt inline ohne Dialog.",
+            "**Dynamische Länder-Gebühren (RC10):** Die Transaktionskosten-Karte (`TradeCostSection`) und die Nachkorrektur im Eigenschaftseditor passen Felder, 1-Klick-Steuersatz-Presets und erzeugte `Gebühr`-Unterkategorien automatisch an Ihr Heimatland an (CH Stempelsteuer & 35% VSt, DE Ordergebühr & 26.375% Abgeltungssteuer ohne Stempelsteuer, FR TTF & 30% PFU, IT IFTT & 26%, UK 0.5% SDRT, US SEC/FINRA)."
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "Splits, Fremdwährungen, Kreditkarten & Nachkorrektur"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Aktiensplits, Reverse-Splits & Spin-offs:** Über den Buchungstyp **Split** (Presets `1:2`, `1:4`, `1:5`, `1:10`, `10:1` inkl. Live-Vorschau) werden Stückzahl und historischer Kurs wertneutral skaliert.",
+            "**Bidirektionale Fremdwährungs-Eingabe:** Geben Sie Beträge, Kurse, Spesen oder Stichtags-Salden wahlweise in der **Asset-Währung** oder der **App-Basiswährung** ein – die Gegenrechnung erfolgt live inkl. historischem FX-Abruf.",
+            "**Kreditkarten-Management:** Erfassen Sie Kartenausgaben gegen eine **Kreditlimite**, verfolgen Sie die Auslastung in Prozent und gleichen Sie Monatsabrechnungen direkt über das verknüpfte Girokonto aus.",
+            "**Vollständige Nachkorrektur im Eigenschaftseditor:** Korrigieren Sie jede bestehende Buchung direkt rechts im PropertyEditor – inkl. aller Buchungstypen (`Gebühr`, `Zinszahlung`, `Schulderhöhung`), CH-Gebühren-Nachpflege mit Abgleich-Button, `= Stk×Kurs`-Neuberechnung, FX-Refresh per Datum, Tagessortierung (`Order`), **Verschieben in ein anderes Konto** und direktem Löschen.",
+            "**3-Wege-Sparklines & Kennzahlenleiste:** Wertpapiere zeigen **Ø Einstandspreis**, **Break-Even (nach Dividenden)**, **Yield-on-Cost (YoC)**, unrealisierten G/V sowie die umschaltbare Sparkline (**Börse**, **Absolut +Div.**, **Kombi**)."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recurring_bookings",
+      "title": "Automatische Buchungen (Daueraufträge)",
+      "icon": "RefreshCw",
+      "content": [
+        {
+          "type": "h4",
+          "text": "Daueraufträge & Sparpläne automatisch am Stichtag buchen"
+        },
+        {
+          "type": "p",
+          "text": "Mit den automatischen Buchungen erfassen Sie wiederkehrende Lohnzahlungen, Mieten, Säule-3a-Daueraufträge, Kreditkarten-Ausgleiche oder Wertschriften-Sparpläne einmalig – FinBundle Pro bucht sie am jeweiligen Stichtag automatisch ein."
+        },
+        {
+          "type": "svg",
+          "diagram": "recurring_and_fees",
+          "caption": "Automatische Buchungsintervalle am Stichtag & Schweizer Wertschriften-Kostensplit"
+        },
+        {
+          "type": "h5",
+          "text": "Intervalle & Tagesregeln"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**8 flexible Intervalle:** `Täglich`, `Werktags (Mo–Fr)`, `Wöchentlich`, `Alle 2 Wochen`, `Monatlich`, `Vierteljährlich`, `Halbjährlich` und `Jährlich`.",
+            "**Präzise Monatsregeln:** Wählen Sie bei monatlichen/mehr-monatlichen Regeln zwischen **Bestimmter Tag im Monat (1–31)** (mit automatischer Anpassung an kurze Monate wie 28./29. Februar), **Anfangs Monat (immer am 1.)** oder **Ende Monat (immer letzter Kalendertag: 28./29./30./31.)**.",
+            "**Automatische Ausführung am App-Stichtag:** Beim Start der App, beim Öffnen eines Projekts sowie bei einem Datumswechsel prüft die `RecurringBookingEngine` alle aktiven Regeln und bucht fällige Termine bis zum aktuellen Datum automatisch nach.",
+            "**Doppelbuchungsschutz & Gegenkonto:** Jede ausgeführte Instanz erhält einen eindeutigen Schlüssel (`recurringInstanceKey`), sodass keine Buchung doppelt erzeugt wird. Optionale Gegenbuchungen (z. B. Dauer-Umbuchung) und Sparplan-Spesen (Courtage/Stempelsteuer) werden automatisch mitausgeführt."
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "Einrichten & Verwalten"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Direkt beim Buchen:** Aktivieren Sie im Buchungsdialog ganz unten **Als automatische Buchung einrichten** – inklusive Live-Vorschau der nächsten 3 Ausführungstermine und optionalem Enddatum.",
+            "**Zentrale Verwaltung:** Über *Ansichten → Automatische Buchungen* oder den **Auto**-Button direkt in der Toolbar jedes Assets können Sie alle Regeln pausieren, bearbeiten, löschen oder sofort auf fällige Termine prüfen."
           ]
         }
       ]
     },
     {
       "id": "fly_in",
-      "title": "Command Center & Mitteilungen",
+      "title": "Command Center, Slash-Befehle & Mitteilungen",
       "icon": "Zap",
       "content": [
         {
           "type": "h4",
-          "text": "Schnellzugriff-Cockpit & Intelligence Hub"
+          "text": "Schnellzugriff-Cockpit, Quick-Agent & Intelligence Hub"
         },
         {
           "type": "p",
-          "text": "Über die schwebende Leiste rechts oder **Strg + K** (**Cmd + K**) starten Sie die globale Suche und häufige Aktionen. Oben rechts informiert die **Mitteilungszentrale** über Marktbewegungen und Aktivitäten."
+          "text": "Über die Quick-Agent-Leiste oben, das Fly-In-Cockpit rechts oder **Strg + K** (**Cmd + K**) steuern Sie Suche, Schnellbuchungen, Slash-Befehle und Benachrichtigungen zentral."
         },
         {
           "type": "list",
           "items": [
-            "**Globale Suche:** Durchsucht in Echtzeit alle Assets, Ticker, ISINs, Banknamen, Buchungstexte, `#Tags`, Beträge, Budget-Posten, Berichte und Plugins.",
-            "**Smart Action Guard:** Erkennt automatisch das aktive Konto im Baum und öffnet mit einem Klick die passende Buchungs- oder Kartenmaske.",
-            "**Börsen-Radar (10-Min-Takt):** Vergleicht Buchungskurse mit Live-EODHD-Daten und markiert signifikante Gewinner/Verlierer ab ≥ 5% Bewegung.",
-            "**Buchungs-Audit & Verlauf:** Zeigt kürzlich erfasste Buchungen sowie die zuletzt besuchten 10 Ansichten zum direkten Zurückspringen."
+            "**Globale Suche (Strg + K):** Durchsucht in Echtzeit alle Assets, Ticker, ISINs, Banknamen, Buchungstexte, `#Tags`, Beträge, Budget-Posten, Berichte und Plugins – ohne 20er-Trefferlimit und mit Live-Summenbalken.",
+            "**Diskret-Modus (Strg + Shift + P oder `/privacy`):** Maskiert sämtliche Beträge und Salden in der Oberfläche mit `••••` – ideal beim Präsentieren oder Arbeiten unterwegs.",
+            "**Slash-Commands in der Copilot-Leiste:** Tippen Sie `/sync` (Live-Kurs aktualisieren), `/tax` (Steuerreport), `/budget`, `/live` (API LiveEditor), `/ai` (Copilot), `/agent` (Trading Agent), `/overview` oder `/privacy`.",
+            "**Börsen-Radar & Mitteilungszentrale:** Vergleicht Buchungskurse im 10-Min-Takt mit Live-EODHD-Daten, meldet signifikante Bewegungen ab ≥ 5 % sowie Kurs-Alarme (Unter-/Obergrenze aus dem PropertyEditor) und listet die letzten 10 besuchten Ansichten."
           ]
         },
         {
           "type": "infoBox",
-          "text": "Tipp: Drücken Sie jederzeit 'Esc', um das Fly-In-Cockpit oder die Mitteilungszentrale sofort wieder zu schliessen."
+          "text": "Tipp: Drücken Sie jederzeit 'Esc', um die globale Suche, das Fly-In-Cockpit oder die Mitteilungszentrale sofort wieder zu schliessen."
         }
       ]
     },
     {
       "id": "bank_import",
-      "title": "Bank-Import & KI PDF-Scanner",
+      "title": "Bank-Import & Multimodaler PDF-/Bild-Scanner",
       "icon": "Upload",
       "content": [
         {
           "type": "h4",
-          "text": "Automatisierter Kontoauszugs- & Beleg-Import"
+          "text": "Kontoauszüge, Bilder, Screenshots & Vorsorgeausweise einlesen"
         },
         {
           "type": "p",
-          "text": "Importieren Sie strukturierte Bankdateien über den Universal-Assistenten oder extrahieren Sie Buchungen direkt aus PDF-Kontoauszügen und Kreditkartenabrechnungen."
+          "text": "Importieren Sie strukturierte Bankdateien (CSV, CAMT.053, MT940) oder nutzen Sie den grundlegend überarbeiteten **multimodalen KI PDF- & Bild-Scanner**, der neben Kontoauszügen neu auch **Screenshots, Fotos, Wertschriftenabrechnungen und Schweizer Pensionskassen- / Säule-3a-Ausweise** ausliest."
+        },
+        {
+          "type": "svg",
+          "diagram": "pdf_multimodal_scanner",
+          "caption": "Multimodaler Scanner: PDF/Bilder/Clipboard → Weg A (Lokales OCR) oder Weg B (Schwärzen + Vision-KI) → 4 Profile"
+        },
+        {
+          "type": "h5",
+          "text": "1. Multimodaler KI PDF-, Bild- & Ausweis-Scanner"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Flexible Eingabeformate:** Unterstützt digitale und gescannte **PDFs** (3-Stufen-Leser: Textschicht + **AcroForm-Formularfelder** + automatisches **2.0× High-Res Canvas-Rendering** bei Scans oder beschädigten Schrift-CMaps), **Bilddateien (PNG, JPG, WebP, BMP)** sowie direktes Einfügen von Screenshots aus der **Zwischenablage (`Strg + V`)**.",
+            "**4 automatische Dokumentprofile:** Erkennt und extrahiert gezielt **Kontoauszüge & Kreditkartenabrechnungen**, **Wertschriften- & Dividendenabrechnungen**, **Schweizer Pensionskassenausweise (2. Säule / BVG)** sowie **Säule-3a-Ausweise**.",
+            "**Weg A – 100 % lokales Browser-OCR (Tesseract.js):** Liest gescannte PDFs und Screenshots komplett lokal im Browser (`deu+fra+ita+eng`) aus. Der mehrstufige **Privacy-Sanitizer** maskiert danach automatisch IBANs, Schweizer AHV-Nummern (`756.xxxx.xxxx.xx`), Geburtsdaten, Versicherten-/Policen-Nummern, Personennamen, Arbeitgeber, Adressen, Telefonnummern und Institutsnamen, bevor der anonymisierte Text an lokale (Ollama) oder Cloud-KI geht.",
+            "**Weg B – Visueller Schwärzungs-Editor + Vision-KI:** Über das integrierte **Visual Blackout Canvas** übermalen Sie direkt auf den Seitenbildern sensible Bereiche (Name, Adresse, AHV, Logo) mit schwarzen Balken (inkl. Rückgängig/Löschen), bevor die geschwärzten Bilder an eine multimodale Vision-KI gesendet werden.",
+            "**Direkte PK-Ausweis-Übernahme (`pensionProfile`):** Bei Pensionskassen- und 3a-Ausweisen werden Altersguthaben, BVG-Obligatorium, Überobligatorium, 1e-Zusatzkonten, max. Einkaufspotenzial, WEF-Vorbezug, Umwandlungssatz, projizierte Rente und AN-/AG-Beiträge strukturiert geprüft und direkt im `pensionProfile` des gewählten Vorsorgekontos gespeichert.",
+            "**Multi-Länder PII-Schutz & RC10-Design:** Der lokale Datenschutz-Filter und das PII-Audit maskieren zusätzlich zur Schweizer AHV (`756.xxxx.xxxx.xx`) auch **US SSN**, **UK NINO**, **IT Codice Fiscale**, **FR NIR** sowie **DE Steuer-IDs / TINs**."
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "2. Universal-Import-Assistent (CSV, CAMT.053, MT940) & Parqet"
         },
         {
           "type": "svg",
           "diagram": "import_pipeline",
-          "caption": "Sicherer Import-Workflow mit lokalem Privacy-Sanitizer & Duplikat-Schutz"
-        },
-        {
-          "type": "h5",
-          "text": "Universal-Import-Assistent (CSV, CAMT.053, MT940)"
+          "caption": "Bankdatei-Import mit lokalem Privacy-Filter & Smart-Duplikat-Schutz"
         },
         {
           "type": "list",
           "items": [
             "**CAMT.053 (ISO 20022 XML) & MT940 (.sta/.txt):** Vollautomatische Erkennung von Valuta, Betrag, Währung, Gegenpartei und Verwendungszweck.",
-            "**Flexibles CSV-Mapping:** Einstellbares Trennzeichen, Zeichensatz (UTF-8 / ISO-8859-1 / Windows-1252), Vorzeichenlogik sowie optionale Spalten für Kategorie, Notiz und Wechselkurs.",
+            "**Flexibles CSV-Mapping & Parqet-Import:** Einstellbares Trennzeichen, Zeichensatz (`UTF-8` / `ISO-8859-1` / `Windows-1252`), Vorzeichenlogik sowie direkter Parqet-CSV-Import unter *Datei → Importieren*.",
             "**Smart-Duplikat-Schutz:** Frequenzbasierter Abgleich gegen bestehende Kontobuchungen – mehrfache identische Buchungen am selben Tag (z. B. zwei SBB-Tickets) innerhalb derselben Datei blockieren sich niemals gegenseitig."
-          ]
-        },
-        {
-          "type": "h5",
-          "text": "KI Beleg-Scanner (PDF)"
-        },
-        {
-          "type": "list",
-          "items": [
-            "**Räumliche Layout-Rekonstruktion:** Erkennt Spalten wie Belastungen vs. Gutschriften exakt anhand ihrer PDF-Koordinaten.",
-            "**Lokaler Privacy-Sanitizer (editierbar):** Maskiert vor jedem Cloud-Versand automatisch IBANs, Schweizer AHV-Nummern (`756.xxxx.xxxx.xx`), E-Mails, Kartennummern, Adressen, Telefonnummern sowie Benutzer- und Banknamen.",
-            "**Einzel- & Sammelübernahme:** Bearbeiten Sie erkannte Zeilen, ordnen Sie Dividenden einem Ursprungs-Depot zu und übernehmen Sie Buchungen einzeln oder gesammelt."
           ]
         }
       ]
@@ -268,26 +449,79 @@
       ]
     },
     {
-      "id": "live_editor",
-      "title": "API LiveEditor & Marktdaten",
-      "icon": "Cloud",
+      "id": "trading_agent",
+      "title": "FinBundle Trading Agent (KI)",
+      "icon": "TrendingUp",
       "content": [
         {
           "type": "h4",
-          "text": "Börsenkurse, Indikatoren & Fundamentaldaten"
+          "text": "Kostenbewusster Cloud-KI Depot-, Strategie- & Watchlist-Berater"
         },
         {
           "type": "p",
-          "text": "Der API LiveEditor bündelt alle börsengehandelten Wertschriften (Aktien, ETFs, Fonds, Krypto) in einer zentralen Ansicht mit Live-Synchronisation."
+          "text": "Der optionale **FinBundle Trading Agent** analysiert Ihr bestehendes Depot, Ihre Watchlist und optionale EODHD-Marktdaten unter strikter Berücksichtigung realer Schweizer Bank- und Brokergebühren sowie steuerlicher Kriterien."
+        },
+        {
+          "type": "svg",
+          "diagram": "trading_agent",
+          "caption": "Trading-Agent-Pipeline: Depot/Watchlist → Cloud-KI (Privacy Shield) → Lokale Gebühren- & ESTV-Prüfung → Human-in-the-Loop"
+        },
+        {
+          "type": "h5",
+          "text": "Aktivierung & Voraussetzungen (Opt-In)"
         },
         {
           "type": "list",
           "items": [
-            "**Inline-Ticker & ISIN-Auflösung:** Tragen Sie Ticker-Symbole (z. B. `AAPL.US`, `NESN.SW`) direkt im Grid ein oder lösen Sie ISINs automatisch auf.",
-            "**Bulk-Synchronisation:** Aktualisiert aktuelle EOD-Kurse und Wechselkurse gesammelt über **EODHD**, **Alpha Vantage** und die **Frankfurter FX-API**.",
-            "**Sparkline-Umschalter:** Wechseln Sie in der Tabelle zwischen **Spikes: Börse** (reiner Kursverlauf) und **Absolut (+Div.)**.",
-            "**Fundamentaldaten:** Zeigt Dividendenrendite, Ex-Tag, KGV (P/E), Gewinn je Aktie (EPS), 52-Wochen-Spanne, Marktkapitalisierung und Sektor.",
-            "**Performance Analyser:** Vergleicht Titel relativ (%) oder absolut, rendert OHLC-Candlesticks und bietet technische Indikatoren inkl. **SMA 50/200**, **EMA 20** und **Bollinger Bands (20, ±2σ)**."
+            "**Opt-In aktivieren:** Schalten Sie den Agent unter *Einstellungen → KI-Assistent → FinBundle Trading Agent aktivieren* frei. Danach ist er über *Ansichten → Trading Agent (KI)* oder per Slash-Befehl `/agent` erreichbar.",
+            "**API-Keys:** Benötigt mindestens einen **Cloud-KI API-Key** (Google Gemini, OpenAI GPT-6 oder Anthropic Claude 5.5). Ein **EODHD API-Key** (*Einstellungen → Allgemein*) ist optional, liefert aber technische Indikatoren (SMA, RSI, 52W-Spanne) für deutlich präzisere Analysen.",
+            "**Instituts-Gebührenprofile pflegen:** Klicken Sie links im Baum auf eine Bank oder einen Broker und konfigurieren Sie im Eigenschaftseditor unter **Trading Agent: Gebührenprofil** reale Konditionen – per 1-Klick-Preset (**CH Bank 45+**, **Broker 1–10**, **Read-Only** für Vorsorge) oder individuell (Min./Max.-Courtage, Courtage %, CH-Stempelsteuer, FX-Spread %, Mindest-Ordervolumen).",
+            "**Session-Cache & löschbare Projekt-History (RC10):** Eingeholte KI-Empfehlungen, Parameter und Marktdaten gehen beim Ansichts-Wechsel nicht mehr verloren. Jede Analyse wird zusätzlich im Projekt (`tradingAgentHistory`, bis zu 20 Einträge) gespeichert und lässt sich über die Verlaufsleiste umschalten, einzeln löschen oder komplett leeren.",
+            "**Länderbewusste Broker-Presets & Steuerwächter:** Bank-/Broker-Presets im Eigenschaftseditor und der Steuerwächter passen sich Ihrem Heimatland an (z. B. *CH ESTV 6M*, *DE Abgeltungssteuer & Verlusttopf*, *UK 30d Bed-&-Breakfast*, *US 1J LTCG & 30d Wash-Sale*)."
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "Die 3 Arbeitsbereiche & Schweizer Schutzmechanismen"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**1. Agent & Analyse:** Wählen Sie Mandat (*Portfolio optimieren*, *Watchlist & Neueinstiege*, *Dividenden-Ausbau*, *Maximaler Gewinn*, *Kapitalschutz*), Risikoprofil, Zeithorizont, optionales Zusatzbudget und max. Gebühren-Drag (z. B. `1.25 %`).",
+            "**2. Watchlist & Universum:** Bezieht bestehende Depotpositionen, im Baum als **Watchlist** oder mit 0 Stück markierte Titel, frei ergänzbare externe Watchlist-Kandidaten sowie optional offene Marktvorschläge ein.",
+            "**3. Paper-Trading Log:** Speichern Sie KI-Vorschläge im Paper-Log, um deren reale Kursentwicklung später objektiv gegen Buy & Hold zu messen.",
+            "**Deterministische Gebühren-Gegenprüfung:** FinBundle berechnet die geschätzten Handelskosten jeder Empfehlung lokal anhand Ihres Institutsprofils nach, warnt vor zu teuren Kleinorders bei Hausbanken und zeigt konkrete Kostenvorteile über einen günstigeren Broker auf.",
+            "**Schweizer ESTV 6-Monate-Wächter:** Prüft Haltedauer und Kriterien zur Abgrenzung steuerfreier privater Kapitalgewinne vom gewerbsmässigen Wertschriftenhandel.",
+            "**Human-in-the-Loop:** Der Agent führt niemals automatisch echte Orders aus. Jede Empfehlung können Sie **simulieren**, im **Paper-Log** sichern, in die **Watchlist** übernehmen oder als **Buchung vorbereiten**."
+          ]
+        },
+        {
+          "type": "warningBox",
+          "text": "Wichtiger KI-Hinweis: Alle Analysen und Vorschläge des Trading Agents sind KI-generiert, stellen keine Anlage-, Finanz-, Steuer- oder Rechtsberatung dar und bilden nicht zwingend eine optimale Lösung. Prüfen Sie jede Entscheidung eigenverantwortlich vor einer Order bei Ihrem Institut."
+        }
+      ]
+    },
+    {
+      "id": "live_editor",
+      "title": "API LiveEditor, FX-Spike & Marktdaten",
+      "icon": "Cloud",
+      "content": [
+        {
+          "type": "h4",
+          "text": "Börsenkurse, wählbarer FX-Spike & Offline-Status"
+        },
+        {
+          "type": "p",
+          "text": "Der API LiveEditor bündelt alle börsengehandelten Wertschriften (Aktien, ETFs, Fonds, Krypto) in einer zentralen Ansicht mit Live-Synchronisation und technischer Analyse."
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Wählbarer FX-Sparkline („Spike“) in der Menüleiste:** Klicken Sie oben rechts auf das Währungspaar (z. B. `USD/CHF ▾`), um Schnellwahl-Paare (`USD`, `EUR`, `GBP`, `JPY`, `CAD`, `AUD`, `CHF`), Cross-Paare (`EUR/USD`, `GBP/USD`, `GBP/EUR`) oder beliebige eigene Kombinationen inkl. Tausch (`⇄`) und **Auto**-Modus auszuwählen. Im Offline-Modus erscheint ein klares `OFFLINE`-Badge.",
+            "**Offline-sicherer API-Systemstatus (Statusleiste):** Prüft beim Start und bei Verbindungswechsel (`online`/`offline`) ohne Browser-Cache, ob Frankfurter FX, EODHD, Alpha Vantage, Cloud-KIs und lokales Ollama erreichbar sind.",
+            "**Inline-Ticker, ISIN-Auflösung & Bulk-Sync:** Tragen Sie Ticker-Symbole (`AAPL.US`, `NESN.SW`) direkt im Grid ein, lösen Sie ISINs auf und synchronisieren Sie EOD-Kurse gesammelt über **EODHD**, **Alpha Vantage** und **Frankfurter FX**.",
+            "**Fundamentaldaten & Performance Analyser:** Zeigt Dividendenrendite, Ex-Tag, KGV (P/E), EPS, 52W-Spanne, Marktkapitalisierung, OHLC-Candlesticks sowie **SMA 50/200**, **EMA 20** und **Bollinger Bands (20, ±2σ)**.",
+            "**Strukturbaum-Toggle & Privacy Mode (RC10):** Über den Strukturbaum-Button links oben im LiveEditor-Header blenden Sie den Navigationsbaum direkt neben dem Data Grid ein oder aus; ein Klick auf ein Asset wechselt unmittelbar in den Editor. Bei aktivem Diskret-Modus werden alle Beträge maskiert."
           ]
         }
       ]
@@ -348,16 +582,16 @@
     },
     {
       "id": "pillar3a_2027",
-      "title": "Vorsorge & Säule 3a (2027)",
+      "title": "Vorsorge, Rentensysteme & Säule 3a (6 Länder)",
       "icon": "Lock",
       "content": [
         {
           "type": "h4",
-          "text": "Schweizer Vorsorge – bereit für 2027"
+          "text": "Schweizer Vorsorge – 2. Säule, PK-Ausweis & Säule 3a (2027)"
         },
         {
           "type": "p",
-          "text": "FinBundle Pro berücksichtigt automatisch die offiziellen Schweizer BSV/ESTV-Maximalbeträge (inkl. Erhöhung ab 2027), Ihren Erwerbsstatus sowie den nachträglichen 3a-Einkauf."
+          "text": "FinBundle Pro berücksichtigt automatisch die offiziellen Schweizer BSV/ESTV-Maximalbeträge (inkl. Erhöhung ab 2027), Ihren Erwerbsstatus, den nachträglichen 3a-Einkauf sowie strukturierte Pensionskassenausweise."
         },
         {
           "type": "svg",
@@ -396,16 +630,18 @@
         {
           "type": "list",
           "items": [
-            "**Erwerbsstatus in den Einstellungen:** Wählen Sie unter *Einstellungen → Benutzer & PDF* zwischen **Angestellt (mit PK)** und **Selbstständig (ohne PK)** inkl. optionalem Netto-Erwerbseinkommen für die 20%-Berechnung oder manuellem Override.",
-            "**Saubere Trennung 2. Säule / 3a / 3b:** Pensionskasse (`pension_cash`, `pension_fund`) und Säule 3a (`pension_3a_*`) werden als gebundenes, steuerfreies Vorsorgekapital geführt; Säule 3b zählt separat als freies Privatvermögen.",
-            "**Nachträglicher 3a-Einkauf:** Sobald der ordentliche Jahresbeitrag voll einbezahlt ist, zeigt der Vorsorge-Report das mögliche Nachzahlungspotenzial für offene Beitragslücken ab 2025 an."
+            "**Erwerbsstatus in den Einstellungen:** Wählen Sie unter *Einstellungen → Benutzer & PDF* zwischen **Angestellt (mit PK)** und **Selbstständig (ohne PK)** inkl. optionalem Netto-Erwerbseinkommen (20%-Grenze) oder manuellem Override.",
+            "**Saubere 3a-Neugeld-Logik:** Zum steuerlichen **3A Neugeld** zählen ausschliesslich echte Neugeld-Buchungen (`Einzahlung`, `Kauf`, externe `Umbuchung Eingang` ab Privatkonto) – **Stichtags-Salden (`balances`)** und interne 3a-zu-3a-Überträge bleiben steuerlich korrekt aussen vor. Bei Überschreitung der Jahreslimite warnt die KPI-Karte als **Überzahlung**.",
+            "**PK- & Vorsorge-Ausweisdaten (`pensionProfile`):** Lesen Sie Ihren Pensionskassenausweis über den KI PDF-/Bild-Scanner ein oder pflegen Sie Altersguthaben, BVG-Obligatorium, Überobligatorium, 1e-Plan, max. PK-Einkauf, WEF-Vorbezug, Umwandlungssatz und projizierte Rente direkt im Eigenschaftseditor.",
+            "**Nachträglicher 3a-Einkauf:** Sobald der ordentliche Jahresbeitrag voll einbezahlt ist, zeigt der Vorsorge-Report das mögliche Nachzahlungspotenzial für offene Beitragslücken ab 2025 an.",
+            "**Multi-Länder-Rentensysteme & parallele Töpfe (RC10):** Ausserhalb der Schweiz zeigt der Vorsorge-Report automatisch die lokalen Rentensysteme, Status-Optionen und – bei UK (*ISA £20k + SIPP £60k*), USA (*401(k) $24.5k/$25.5k + Trad./Roth IRA $7.5k inkl. Catch-up 50+/60–63*) sowie Frankreich (*PER + PEA 150k €*) – eine eigene Multi-Topf-Leiste mit getrennten Fortschrittsbalken. Menüeintrag, Diagramm-Legende und Monatsspalten passen sich dynamisch an."
           ]
         }
       ]
     },
     {
       "id": "tax_guide",
-      "title": "Steuerdeklaration & VSt (35%)",
+      "title": "Steuerdeklaration, Steuerjahr & Länder-Steuern",
       "icon": "FileText",
       "content": [
         {
@@ -422,7 +658,8 @@
             "**Steuerbares Reinvermögen:** Bankguthaben, Wertschriften, Krypto und Liegenschaften abzüglich Hypotheken und offener Kreditkartenschulden.",
             "**Vorsorgeabzug (Säule 3a):** Summiert das im Steuerjahr einbezahlte 3a-Neugeld (inkl. allfälliger Nachzahlungen) automatisch bis zum gesetzlichen Maximum.",
             "**Steuerfreie Vorsorge:** Weist Säule 2 und Säule 3a transparent in einem separaten Block als steuerbefreites Kapital aus.",
-            "**Verrechnungssteuer-Guthaben:** Schätzt automatisch den 35%-Rückforderungsanspruch auf deklarierte Dividenden- und Zinserträge."
+            "**Verrechnungssteuer-Guthaben:** Schätzt automatisch den 35%-Rückforderungsanspruch auf deklarierte Dividenden- und Zinserträge.",
+            "**Multi-Länder Steuer-Report (RC10):** Bei Wahl von **UK** rechnet der Steuer-Report automatisch im britischen Steuerjahr (`06.04.–05.04.`, z. B. `2026/27`). Für **DE**, **FR**, **IT**, **UK** und **US** erscheint eine eigene Steuer-Kennzahlen-Box (z. B. DE Sparer-Pauschbetrag & geschätzte 26.375% Abgeltungssteuer, UK £500 Dividend / £3'000 CGT Allowance, IT 0.2% Imposta di bollo & 26%, FR 30% PFU, US 1099-DIV / LTCG). Für **CH** bleibt der Stichtag `31.12.` inkl. 35% VSt-Rückforderung unverändert."
           ]
         }
       ]
@@ -452,7 +689,8 @@
             "**Wants (Ziel: max. 30%):** Lifestyle, Freizeit, Gastronomie und Abonnements.",
             "**Effective Savings (Ziel: min. 20%):** Fixe Sparpläne (z. B. 3a, ETF) plus Ihr frei verfügbarer monatlicher Puffer.",
             "**Soll-vs.-Ist-Abgleich:** Stellt geplante Monatswerte dem realen Monatsdurchschnitt Ihrer Kontobuchungen gegenüber.",
-            "**5-Jahres-Opportunitätskosten & Kündigungsfristen:** Zeigt im Budget-Editor den 5-Jahres-Effekt (bei 6% p.a.) jeder Position und speichert Vertragsnotizen sowie Kündigungsfristen."
+            "**5-Jahres-Opportunitätskosten & Kündigungsfristen:** Zeigt im Budget-Editor den 5-Jahres-Effekt (bei 6% p.a.) jeder Position und speichert Vertragsnotizen sowie Kündigungsfristen.",
+            "**Überarbeiteter RC10 Budget-Editor:** Einheitlicher Sticky-Header mit `Auto-Save`, **Duplizieren** und Löschen, 2-Spalten-Arbeitsbereich mit direktem **Budget-Gruppen-Wechsel** (*Einnahme / Ausgabe / Abo*), **6 Frequenzen** (inkl. *Alle 2 Wochen*), visuellen Anteils-Balken, 10-Jahres-Projektion (inkl. 6%-Opportunitätswert) und Schnellwechsel-Liste für Posten derselben Gruppe."
           ]
         }
       ]
@@ -487,24 +725,26 @@
     },
     {
       "id": "security",
-      "title": "Sicherheit & AES-256 Datenschutz",
+      "title": "Sicherheit, Offline-Modus & AES-256",
       "icon": "Shield",
       "content": [
         {
           "type": "h4",
-          "text": "Konsequenter Local-First Datenschutz"
+          "text": "Konsequenter Local-First Datenschutz & Offline-Betrieb"
         },
         {
           "type": "p",
-          "text": "Ihre Finanzdaten gehören ausschliesslich Ihnen. FinBundle Pro speichert alle Projektdateien lokal auf Ihrem Gerät – ohne Account-Zwang, ohne zentrale Cloud und ohne Tracking."
+          "text": "Ihre Finanzdaten gehören ausschliesslich Ihnen. FinBundle Pro läuft vollständig offline-fähig und speichert alle Projektdateien lokal auf Ihrem Gerät – ohne Account-Zwang, ohne zentrale Cloud und ohne Tracking."
         },
         {
           "type": "list",
           "items": [
-            "**Klartext (JSON):** Transparentes, menschenlesbares Standardformat für schnelle Sicherungen und eigene Skripte.",
-            "**Verschlüsseltes ZIP (AES-256):** Starke Verschlüsselung des gesamten Projekts mit Ihrem persönlichen PIN.",
-            "**Zero-Knowledge Privacy Shield:** Sowohl im KI Copilot (ID-Anonymisierung) als auch im PDF-Scanner (Maskierung von IBAN, AHV, Adressen) bleiben persönliche Identifikatoren geschützt.",
-            "**Auto-Save & Migration:** Änderungen werden fortlaufend lokal zwischengespeichert und ältere Projektstände beim Öffnen automatisch auf das aktuelle Schema migriert."
+            "**Klartext (JSON) & Verschlüsseltes ZIP (AES-256):** Wählen Sie zwischen offenem JSON oder starker AES-256-Verschlüsselung mit Ihrem persönlichen PIN.",
+            "**Dreifacher KI-Datenschutz:** 1) **ID-Anonymisierung** im KI Copilot & Trading Agent (keine Klarnamen an Cloud-APIs), 2) **100 % lokales OCR (Tesseract.js) + PII-Textfilter** im PDF-Scanner (Weg A) und 3) **Visual Blackout Canvas** zum lokalen Schwärzen von Belegbildern vor Vision-KI-Anfragen (Weg B).",
+            "**Diskret-Modus (`Strg + Shift + P`):** Blendet alle Geldbeträge sofort mit `••••` aus.",
+            "**Strenger Offline-Status & Auto-Save:** Bei fehlender Internetverbindung melden der API-Systemstatus und der FX-Spike zuverlässig `Offline` (ohne veraltete Cache-Antworten), während lokales Ollama, alle Reports, Daueraufträge und das lokale OCR nahtlos weiterarbeiten.",
+            "**Durchgehender Diskret-Modus (`Strg + Shift + P` oder Menüleisten-Button):** Maskiert ab RC10 konsistent **alle** Beträge in Strukturbaum, Statusleiste, Mobile-Leiste, allen 15 Reports, Budget, LiveEditor, globaler Suche sowie in **allen Diagrammen** (Y-Achsen, Tooltips & Datenlabels in ECharts, Chart.js und Plotly) mit `••••` – während der PDF-Gesamtexport weiterhin vollständig druckt.",
+            "**Android Fast-Boot & IndexedDB Transpile-Cache (RC10):** `index.html` speichert kompilierte Module nach dem ersten Start lokal in IndexedDB, lädt reine `.js`- und ausgelagerte i18n-`.json`-Dateien direkt ohne Babel und startet Folge-Starts auf Android und Desktop in Sekundenbruchteilen (bei Bedarf mit `?nocache=1` umgehbar)."
           ]
         },
         {

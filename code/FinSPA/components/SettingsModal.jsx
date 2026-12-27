@@ -1,15 +1,40 @@
 const React = require('react');
 const Icon = require('./Icons.jsx');
 
+const loadJurisdictionRegistry = () => {
+    try {
+        if (typeof window !== 'undefined' && window.FinBundleJurisdictions) return window.FinBundleJurisdictions;
+        if (typeof window !== 'undefined' && window.__FinSPAModules) {
+            const keys = Object.keys(window.__FinSPAModules);
+            const found = keys.find(k => k === 'jurisdictions/JurisdictionRegistry.js' || k.endsWith('/JurisdictionRegistry.js'));
+            if (found && typeof window.require === 'function') return window.require(found);
+        }
+    } catch (e) {}
+    try { return require('../jurisdictions/JurisdictionRegistry.js'); } catch (e) { return null; }
+};
+const JurisdictionRegistry = loadJurisdictionRegistry();
+
 const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBookingCategories, t }) => {
-    const { useState } = React;
+    const { useState, useEffect } = React;
     const [activeTab, setActiveTab] = useState('user');
+    const [visibleKeys, setVisibleKeys] = useState({});
 
     const safeT = (key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
+
+    useEffect(() => {
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setModalObj(null);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [setModalObj]);
+
+    const toggleKeyVisibility = (k) => setVisibleKeys(prev => ({ ...prev, [k]: !prev[k] }));
     
     const [localSettings, setLocalSettings] = useState(() => {
         const initial = JSON.parse(JSON.stringify(data.settings || {}));
         
+        if (!initial.homeCountry) initial.homeCountry = 'CH';
         if (!initial.userName) initial.userName = '';
         if (!initial.pdfCompanyName) initial.pdfCompanyName = 'FINBUNDLE PRO';
         if (!initial.pdfSubtitle) initial.pdfSubtitle = 'ENTERPRISE ASSET MANAGEMENT & REPORTING';
@@ -216,33 +241,136 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
             'pension_cash': 'acPensionCash', 'pension_3a_cash': 'acPension3aCash', 'pension_3a_fund': 'acPension3aFund',
             'managed_fund': 'acManagedFund', 'pension_3a_managed': 'acPension3aManaged'
         };
-        return titleMap[asset.id] ? safeT(titleMap[asset.id], asset.name) : asset.name;
+        const baseName = titleMap[asset.id] ? safeT(titleMap[asset.id], asset.name) : asset.name;
+        const hc = localSettings.homeCountry || 'CH';
+        if (hc !== 'CH' && JurisdictionRegistry?.getAssetClassLabel) {
+            const uiLang = (typeof window !== 'undefined' && window.__finbundleLang) || localSettings.language || 'de';
+            return JurisdictionRegistry.getAssetClassLabel(hc, asset.id, uiLang, baseName);
+        }
+        return baseName;
     };
 
-    const TabButton = ({ id, label }) => (
-        <button 
-            className={`pb-3 font-bold text-sm transition-colors whitespace-nowrap ${activeTab === id ? 'border-b-2 border-blue-500 text-blue-600 dark:text-blue-400' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`} 
-            onClick={() => setActiveTab(id)}
-        >
-            {label}
-        </button>
-    );
+    const navTabs = [
+        { id: 'user', label: safeT('tabUser', 'Benutzer & PDF'), icon: 'User' },
+        { id: 'general', label: safeT('tabGeneral', 'Allgemein & Sicherheit'), icon: 'Sliders' },
+        { id: 'ai', label: safeT('tabAI', 'KI-Assistent'), icon: 'Cpu' },
+        { id: 'categories', label: safeT('tabCategories', 'Kategorien'), icon: 'List' },
+        { id: 'assets', label: safeT('tabAssets', 'Asset-Klassen'), icon: 'Layers' }
+    ];
+
+    const renderSecretField = (fieldKey, value, onChangeFn, placeholder, compact = false) => {
+        const isShown = Boolean(visibleKeys[fieldKey]);
+        return (
+            <div className="relative max-w-lg">
+                <input
+                    type={isShown ? 'text' : 'password'}
+                    value={value}
+                    onChange={onChangeFn}
+                    placeholder={placeholder}
+                    className={`w-full ${compact ? 'p-2 pr-9 text-xs' : 'p-2.5 pr-10 text-sm'} border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 font-mono text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500`}
+                />
+                <button
+                    type="button"
+                    onClick={() => toggleKeyVisibility(fieldKey)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                    title={isShown ? 'Hide' : 'Show'}
+                >
+                    <Icon name={isShown ? 'EyeOff' : 'Eye'} size={15} />
+                </button>
+            </div>
+        );
+    };
 
     return (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-3xl border border-gray-200 dark:border-slate-700 overflow-hidden flex flex-col h-[650px] max-h-[90vh]">
-                <div className="flex justify-between items-center p-4 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 shrink-0">
-                    <h3 className="font-bold text-lg flex items-center gap-2"><Icon name="Settings" /> {safeT('fileSettings', 'Einstellungen')}</h3>
-                    <button onClick={() => setModalObj(null)} className="text-gray-400 hover:text-gray-600 dark:hover:text-white"><Icon name="X" size={20}/></button>
+        <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[100] p-3 sm:p-4 animate-fade-in"
+            onClick={() => setModalObj(null)}
+        >
+            <div
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-4xl border border-gray-200 dark:border-slate-700 overflow-hidden flex flex-col h-[700px] max-h-[90vh]"
+                onClick={(e) => e.stopPropagation()}
+            >
+                {/* Einheitlicher professioneller App-Header */}
+                <div className="flex justify-between items-center px-5 py-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/20 shrink-0">
+                            <Icon name="Settings" size={18} />
+                        </div>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <h3 className="font-black text-base sm:text-lg tracking-tight text-slate-900 dark:text-white leading-none">
+                                    {safeT('fileSettings', 'Einstellungen')}
+                                </h3>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
+                                    RC10
+                                </span>
+                            </div>
+                            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 truncate">
+                                FinBundle PRO • {navTabs.find(nt => nt.id === activeTab)?.label}
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setModalObj(null)}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        title={safeT('btnClose', 'Schliessen')}
+                    >
+                        <Icon name="X" size={18} />
+                    </button>
                 </div>
-                <div className="flex border-b border-gray-200 dark:border-slate-700 px-4 pt-2 gap-6 bg-white dark:bg-slate-900 shrink-0 overflow-x-auto custom-scrollbar">
-                    <TabButton id="user" label={safeT('tabUser', 'Benutzer & PDF')} />
-                    <TabButton id="categories" label={safeT('tabCategories', 'Kategorien')} />
-                    <TabButton id="assets" label={safeT('tabAssets', 'Asset-Klassen')} />
-                    <TabButton id="ai" label={safeT('tabAI', 'KI-Assistent')} />
-                    <TabButton id="general" label={safeT('tabGeneral', 'Allgemein & Sicherheit')} />
+
+                {/* Mobile Horizontal Tabs (< md) */}
+                <div className="flex md:hidden border-b border-gray-200 dark:border-slate-800 px-3 py-2 gap-1.5 bg-white dark:bg-slate-900 shrink-0 overflow-x-auto">
+                    {navTabs.map(nt => (
+                        <button
+                            key={nt.id}
+                            type="button"
+                            onClick={() => setActiveTab(nt.id)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                activeTab === nt.id
+                                    ? 'bg-blue-600 text-white shadow-xs'
+                                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800'
+                            }`}
+                        >
+                            <Icon name={nt.icon} size={13} />
+                            <span>{nt.label}</span>
+                        </button>
+                    ))}
                 </div>
-                <div className="p-6 flex-1 overflow-y-auto custom-scrollbar">
+
+                {/* Hauptbereich: Linke Icon-Sidebar (Desktop) + Scrollbarer Inhalt */}
+                <div className="flex flex-1 min-h-0 overflow-hidden">
+                    <aside className="hidden md:flex flex-col w-56 shrink-0 border-r border-gray-200 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-950/40 p-3 space-y-1">
+                        {navTabs.map(nt => {
+                            const isAct = activeTab === nt.id;
+                            return (
+                                <button
+                                    key={nt.id}
+                                    type="button"
+                                    onClick={() => setActiveTab(nt.id)}
+                                    className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2.5 transition-all cursor-pointer ${
+                                        isAct
+                                            ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/20'
+                                            : 'text-slate-600 dark:text-slate-400 hover:bg-gray-200/60 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                                    }`}
+                                >
+                                    <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${isAct ? 'bg-white/20 text-white' : 'bg-gray-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
+                                        <Icon name={nt.icon} size={13} />
+                                    </div>
+                                    <span className="truncate">{nt.label}</span>
+                                </button>
+                            );
+                        })}
+                        <div className="mt-auto pt-3 border-t border-gray-200/80 dark:border-slate-800 px-2 text-[10px] text-gray-400 space-y-1">
+                            <div className="font-mono font-bold text-slate-500 dark:text-slate-400">
+                                {localSettings.homeCountry || 'CH'} • {localSettings.baseCurrency || 'CHF'}
+                            </div>
+                            <div>Local-First • AES-256</div>
+                        </div>
+                    </aside>
+
+                    <div className="p-5 sm:p-6 flex-1 overflow-y-auto finspa-scrollbar bg-white dark:bg-slate-900">
                     
                     {activeTab === 'user' && (
                         <div className="space-y-6">
@@ -283,93 +411,185 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                 />
                             </div>
 
-                            {/* Vorsorge & Säule 3a Erwerbsstatus (2027-fähig) */}
-                            <div className="pt-5 border-t border-gray-200 dark:border-slate-700 space-y-4">
-                                <div>
-                                    <h4 className="font-bold text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                                        <Icon name="Shield" size={15} className="text-emerald-500" />
-                                        {safeT('settingsPillar3aTitle', 'Vorsorge & Säule 3a (Erwerbsstatus)')}
-                                    </h4>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                                        {safeT('settingsPillar3aDesc', 'Bestimmt automatisch den gesetzlichen Schweizer Säule-3a-Maximalbetrag im Vorsorge- und Steuer-Report (inkl. Erhöhung ab 2027).')}
-                                    </p>
-                                </div>
+                            {/* Länderbewusste Vorsorge- & Steuerstatus-Sektion (RC10 — CH, DE, FR, IT, UK, US) */}
+                            {(() => {
+                                const uiLang = (typeof window !== 'undefined' && window.__finbundleLang) || localSettings.language || 'de';
+                                const hc = localSettings.homeCountry || 'CH';
+                                const activePack = JurisdictionRegistry?.getJurisdictionPack ? JurisdictionRegistry.getJurisdictionPack(hc) : null;
+                                const isCH = hc === 'CH';
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
-                                    <button
-                                        type="button"
-                                        onClick={() => setLocalSettings({...localSettings, employmentStatus: 'employed'})}
-                                        className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                                            (localSettings.employmentStatus || 'employed') === 'employed'
-                                                ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500 ring-1 ring-blue-500'
-                                                : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-blue-300'
-                                        }`}
-                                    >
-                                        <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
-                                            <span>{safeT('labelEmployedWithPk', 'Angestellt (mit Pensionskasse)')}</span>
-                                            {(localSettings.employmentStatus || 'employed') === 'employed' && <Icon name="CheckCircle" size={14} className="text-blue-600" />}
-                                        </div>
-                                        <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 font-mono">
-                                            2026: CHF 7'258 • 2027: CHF 7'373
-                                        </div>
-                                    </button>
+                                if (isCH || !activePack) {
+                                    return (
+                                        <div className="pt-5 border-t border-gray-200 dark:border-slate-700 space-y-4">
+                                            <div>
+                                                <h4 className="font-bold text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                                                    <Icon name="Shield" size={15} className="text-emerald-500" />
+                                                    <span>{safeT('settingsPillar3aTitle', 'Vorsorge & Säule 3a (Erwerbsstatus)')}</span>
+                                                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">🇨🇭 CH</span>
+                                                </h4>
+                                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                                    {safeT('settingsPillar3aDesc', 'Bestimmt automatisch den gesetzlichen Schweizer Säule-3a-Maximalbetrag im Vorsorge- und Steuer-Report (inkl. Erhöhung ab 2027).')}
+                                                </p>
+                                            </div>
 
-                                    <button
-                                        type="button"
-                                        onClick={() => setLocalSettings({...localSettings, employmentStatus: 'self_employed'})}
-                                        className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                                            localSettings.employmentStatus === 'self_employed'
-                                                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-1 ring-emerald-500'
-                                                : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-emerald-300'
-                                        }`}
-                                    >
-                                        <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
-                                            <span>{safeT('labelSelfEmployedNoPk', 'Selbstständig (ohne Pensionskasse)')}</span>
-                                            {localSettings.employmentStatus === 'self_employed' && <Icon name="CheckCircle" size={14} className="text-emerald-600" />}
-                                        </div>
-                                        <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 font-mono">
-                                            20% Eink. • max. 2026: 36'288 / 2027: 36'864
-                                        </div>
-                                    </button>
-                                </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setLocalSettings({...localSettings, employmentStatus: 'employed'})}
+                                                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                                        (localSettings.employmentStatus || 'employed') === 'employed'
+                                                            ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500 ring-1 ring-blue-500'
+                                                            : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-blue-300'
+                                                    }`}
+                                                >
+                                                    <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
+                                                        <span>{safeT('labelEmployedWithPk', 'Angestellt (mit Pensionskasse)')}</span>
+                                                        {(localSettings.employmentStatus || 'employed') === 'employed' && <Icon name="CheckCircle" size={14} className="text-blue-600" />}
+                                                    </div>
+                                                    <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 font-mono">
+                                                        2026: CHF 7'258 • 2027: CHF 7'373
+                                                    </div>
+                                                </button>
 
-                                {localSettings.employmentStatus === 'self_employed' && (
-                                    <div className="max-w-sm">
-                                        <label className="block font-bold mb-1.5 text-xs text-gray-700 dark:text-gray-300">
-                                            {safeT('labelAnnualNetIncome', 'Netto-Erwerbseinkommen p.a. (optional, für 20%-Grenze)')}
-                                        </label>
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            step="1000"
-                                            className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-sm"
-                                            value={localSettings.annualNetIncome ?? ''}
-                                            placeholder={safeT('placeholderNetIncome3a', 'z.B. 120000 (leer = gesetzl. Maximum)')}
-                                            onChange={e => setLocalSettings({...localSettings, annualNetIncome: e.target.value === '' ? '' : Number(e.target.value)})}
-                                        />
-                                        {Number(localSettings.annualNetIncome) > 0 && (
-                                            <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-mono font-semibold">
-                                                20%: CHF {Math.round(Number(localSettings.annualNetIncome) * 0.2).toLocaleString('de-CH')} → 2027 Max: CHF {Math.min(Math.round(Number(localSettings.annualNetIncome) * 0.2), 36864).toLocaleString('de-CH')}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setLocalSettings({...localSettings, employmentStatus: 'self_employed'})}
+                                                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                                        localSettings.employmentStatus === 'self_employed'
+                                                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-1 ring-emerald-500'
+                                                            : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-emerald-300'
+                                                    }`}
+                                                >
+                                                    <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
+                                                        <span>{safeT('labelSelfEmployedNoPk', 'Selbstständig (ohne Pensionskasse)')}</span>
+                                                        {localSettings.employmentStatus === 'self_employed' && <Icon name="CheckCircle" size={14} className="text-emerald-600" />}
+                                                    </div>
+                                                    <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 font-mono">
+                                                        20% Eink. • max. 2026: 36'288 / 2027: 36'864
+                                                    </div>
+                                                </button>
+                                            </div>
+
+                                            {localSettings.employmentStatus === 'self_employed' && (
+                                                <div className="max-w-sm">
+                                                    <label className="block font-bold mb-1.5 text-xs text-gray-700 dark:text-gray-300">
+                                                        {safeT('labelAnnualNetIncome', 'Netto-Erwerbseinkommen p.a. (optional, für 20%-Grenze)')}
+                                                    </label>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        step="1000"
+                                                        className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-sm"
+                                                        value={localSettings.annualNetIncome ?? ''}
+                                                        placeholder={safeT('placeholderNetIncome3a', 'z.B. 120000 (leer = gesetzl. Maximum)')}
+                                                        onChange={e => setLocalSettings({...localSettings, annualNetIncome: e.target.value === '' ? '' : Number(e.target.value)})}
+                                                    />
+                                                    {Number(localSettings.annualNetIncome) > 0 && (
+                                                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-mono font-semibold">
+                                                            20%: CHF {Math.round(Number(localSettings.annualNetIncome) * 0.2).toLocaleString('de-CH')} → 2027 Max: CHF {Math.min(Math.round(Number(localSettings.annualNetIncome) * 0.2), 36864).toLocaleString('de-CH')}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            <div className="max-w-sm">
+                                                <label className="block font-bold mb-1.5 text-xs text-gray-700 dark:text-gray-300">
+                                                    {safeT('labelCustom3aOverride', 'Manuelles 3a-Jahreslimit (optional, überschreibt BSV-Tabelle)')}
+                                                </label>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step="100"
+                                                    className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
+                                                    value={localSettings.pillar3aMaxLimit ?? ''}
+                                                    placeholder={safeT('placeholderAutoBsvLimit', 'Leer lassen für automatische BSV-Jahrestabelle')}
+                                                    onChange={e => setLocalSettings({...localSettings, pillar3aMaxLimit: e.target.value === '' ? '' : Number(e.target.value)})}
+                                                />
+                                            </div>
+                                        </div>
+                                    );
+                                }
+
+                                // Dynamische Anzeige für DE, FR, IT, UK, US (KEIN Schweizer 3a mehr!)
+                                const locLbl = (o, fb = '') => JurisdictionRegistry?.getLocalizedLabel ? JurisdictionRegistry.getLocalizedLabel(o, uiLang, fb) : fb;
+                                const sysTitle = locLbl(activePack.pension?.systemName, activePack.code);
+                                const sysSummary = locLbl(activePack.summary, '');
+                                const taxYrLbl = locLbl(activePack.taxYear?.label, '');
+                                const opts = activePack.pension?.employmentOptions || [];
+                                const validIds = opts.map(o => o.id);
+                                const activeStatusId = validIds.includes(localSettings.employmentStatus) ? localSettings.employmentStatus : (validIds[0] || 'employed');
+                                const buckets = activePack.pension?.buckets || [];
+
+                                const formatOptionLimits = (optId) => {
+                                    return buckets.map(b => {
+                                        const bName = locLbl(b.name, b.id);
+                                        const cur = b.currency || activePack.defaultCurrency || '';
+                                        const l26 = Number(b.limitsByYear?.[2026]?.[optId] ?? b.limitsByYear?.[2026]?.employed ?? 0);
+                                        const l27 = Number(b.limitsByYear?.[2027]?.[optId] ?? b.limitsByYear?.[2027]?.employed ?? l26);
+                                        const shortName = bName.split('(')[0].trim();
+                                        if (l26 === l27) {
+                                            return `${shortName}: ${cur} ${l26.toLocaleString('de-CH')}`;
+                                        }
+                                        return `${shortName}: 2026 ${cur} ${l26.toLocaleString('de-CH')} · 2027 ${cur} ${l27.toLocaleString('de-CH')}`;
+                                    }).join(' | ');
+                                };
+
+                                return (
+                                    <div className="pt-5 border-t border-gray-200 dark:border-slate-700 space-y-4">
+                                        <div>
+                                            <h4 className="font-bold text-sm text-slate-800 dark:text-slate-100 flex flex-wrap items-center gap-2">
+                                                <Icon name="Shield" size={15} className="text-emerald-500" />
+                                                <span>{sysTitle}</span>
+                                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300">
+                                                    {activePack.flag} {activePack.code} · {taxYrLbl}
+                                                </span>
+                                            </h4>
+                                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
+                                                {sysSummary}
                                             </p>
-                                        )}
-                                    </div>
-                                )}
+                                        </div>
 
-                                <div className="max-w-sm">
-                                    <label className="block font-bold mb-1.5 text-xs text-gray-700 dark:text-gray-300">
-                                        {safeT('labelCustom3aOverride', 'Manuelles 3a-Jahreslimit (optional, überschreibt BSV-Tabelle)')}
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="100"
-                                        className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
-                                        value={localSettings.pillar3aMaxLimit ?? ''}
-                                        placeholder={safeT('placeholderAutoBsvLimit', 'Leer lassen für automatische BSV-Jahrestabelle')}
-                                        onChange={e => setLocalSettings({...localSettings, pillar3aMaxLimit: e.target.value === '' ? '' : Number(e.target.value)})}
-                                    />
-                                </div>
-                            </div>
+                                        <div className={`grid grid-cols-1 ${opts.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 max-w-2xl`}>
+                                            {opts.map((opt, idx) => {
+                                                const isSelected = activeStatusId === opt.id;
+                                                return (
+                                                    <button
+                                                        key={opt.id}
+                                                        type="button"
+                                                        onClick={() => setLocalSettings({ ...localSettings, employmentStatus: opt.id })}
+                                                        className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                                            isSelected
+                                                                ? (idx === 0
+                                                                    ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500 ring-1 ring-blue-500'
+                                                                    : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-1 ring-emerald-500')
+                                                                : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-blue-300'
+                                                        }`}
+                                                    >
+                                                        <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between gap-1">
+                                                            <span>{locLbl(opt.label, opt.id)}</span>
+                                                            {isSelected && <Icon name="CheckCircle" size={14} className={idx === 0 ? 'text-blue-600 shrink-0' : 'text-emerald-600 shrink-0'} />}
+                                                        </div>
+                                                        <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5 font-mono leading-snug">
+                                                            {formatOptionLimits(opt.id)}
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        <div className="p-3 rounded-xl bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700/80 text-[11px] text-gray-500 dark:text-gray-400 max-w-2xl flex items-center justify-between gap-2">
+                                            <span>{safeT('settingsPensionCountryHint', 'Die Vorsorge-Höchstbeträge und Steuerregeln passen sich automatisch an dein unter „Allgemein“ gewähltes Heimatland an.')}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveTab('general')}
+                                                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 font-bold text-[10px] hover:border-blue-400 cursor-pointer shrink-0"
+                                            >
+                                                {safeT('tabGeneral', 'Allgemein')} →
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
                         </div>
                     )}
 
@@ -402,7 +622,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                     <label className="block font-bold mb-2 text-xs text-gray-400 uppercase tracking-wider">{safeT('labelNewCategory', 'Neue Kategorie')}</label>
                                     <div className="flex gap-2">
                                         <input type="text" value={newCatName} onChange={e=>setNewCatName(e.target.value)} placeholder={safeT('placeholderCatName', 'Name...')} className="flex-1 p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-shadow" onKeyDown={e=>e.key==='Enter' && addCategory()}/>
-                                        <button onClick={addCategory} className="bg-gray-800 dark:bg-slate-700 text-white px-4 py-2.5 rounded-lg font-bold text-sm hover:bg-gray-700 dark:hover:bg-slate-600 transition-colors shadow-sm shrink-0">{safeT('btnAdd', 'Hinzufügen')}</button>
+                                        <button onClick={addCategory} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg font-bold text-sm hover:bg-gray-700 dark:hover:bg-slate-600 transition-colors shadow-sm shrink-0">{safeT('btnAdd', 'Hinzufügen')}</button>
                                     </div>
                                 </div>
                             </div>
@@ -469,7 +689,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                         className="flex-1 p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                                         onKeyDown={e=>e.key==='Enter' && addAssetClass()}
                                     />
-                                    <button onClick={addAssetClass} className="bg-gray-800 dark:bg-slate-700 text-white px-4 py-2.5 rounded-lg font-bold text-sm hover:bg-gray-700 dark:hover:bg-slate-600 transition-colors shadow-sm shrink-0">
+                                    <button onClick={addAssetClass} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg font-bold text-sm hover:bg-gray-700 dark:hover:bg-slate-600 transition-colors shadow-sm shrink-0">
                                         {safeT('btnAdd', 'Hinzufügen')}
                                     </button>
                                 </div>
@@ -532,11 +752,11 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                     <>
                                                         <span className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 ${hasCloud ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'}`}>
                                                             <Icon name={hasCloud ? 'CheckCircle' : 'AlertTriangle'} size={12} />
-                                                            {hasCloud ? 'Cloud-KI Key bereit' : 'Mind. 1 Cloud-KI Key unten erforderlich'}
+                                                            {hasCloud ? safeT('settingsTaCloudKeyReady', 'Cloud-KI Key bereit') : safeT('settingsTaCloudKeyRequired', 'Mind. 1 Cloud-KI Key unten erforderlich')}
                                                         </span>
                                                         <span className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 ${hasEodhd ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'}`}>
                                                             <Icon name={hasEodhd ? 'CheckCircle' : 'Info'} size={12} />
-                                                            {hasEodhd ? 'EODHD Marktdaten bereit' : 'EODHD Key optional (Tab Allgemein)'}
+                                                            {hasEodhd ? safeT('settingsTaEodhdReady', 'EODHD Marktdaten bereit') : safeT('settingsTaEodhdOptional', 'EODHD Key optional (Tab Allgemein)')}
                                                         </span>
                                                     </>
                                                 );
@@ -545,7 +765,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
 
                                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                                             <div>
-                                                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Standard-Mandat</label>
+                                                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">{safeT('settingsTaDefaultMandate', 'Standard-Mandat')}</label>
                                                 <select
                                                     value={localSettings.tradingAgentDefaults?.mandate || 'optimize'}
                                                     onChange={e => setLocalSettings({
@@ -554,15 +774,15 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                     })}
                                                     className="w-full p-2 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs"
                                                 >
-                                                    <option value="optimize">Portfolio optimieren</option>
-                                                    <option value="watchlist_entry">Watchlist & Neueinstiege</option>
-                                                    <option value="dividends">Dividenden-Ausbau</option>
-                                                    <option value="max_return">Maximaler Gewinn</option>
-                                                    <option value="defensive">Kapitalschutz</option>
+                                                    <option value="optimize">{safeT('taMandateOptimize', 'Portfolio optimieren')}</option>
+                                                    <option value="watchlist_entry">{safeT('taMandateWatchlist', 'Watchlist & Neueinstiege')}</option>
+                                                    <option value="dividends">{safeT('taMandateDividends', 'Dividenden-Ausbau')}</option>
+                                                    <option value="max_return">{safeT('taMandateMaxReturn', 'Maximaler Gewinn')}</option>
+                                                    <option value="defensive">{safeT('taMandateDefensive', 'Kapitalschutz')}</option>
                                                 </select>
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Max. Gebühren-Drag (%)</label>
+                                                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">{safeT('settingsTaMaxFeeDrag', 'Max. Gebühren-Drag (%)')}</label>
                                                 <input
                                                     type="number"
                                                     step="0.25"
@@ -587,7 +807,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                         })}
                                                         className="accent-amber-600"
                                                     />
-                                                    <span className="text-[11px] font-semibold truncate">ESTV 6M-Wächter</span>
+                                                    <span className="text-[11px] font-semibold truncate">{safeT('settingsTaEstvGuard', 'ESTV 6M-Wächter')}</span>
                                                 </label>
                                             </div>
                                         </div>
@@ -626,7 +846,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                             className="w-full sm:w-1/2 p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                                             onKeyDown={e=>e.key==='Enter' && addAiModel()}
                                         />
-                                        <button onClick={addAiModel} className="bg-gray-800 dark:bg-slate-700 text-white px-4 py-2.5 rounded-lg font-bold text-sm hover:bg-gray-700 dark:hover:bg-slate-600 transition-colors shadow-sm shrink-0">
+                                        <button onClick={addAiModel} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg font-bold text-sm hover:bg-gray-700 dark:hover:bg-slate-600 transition-colors shadow-sm shrink-0">
                                             {safeT('btnAdd', 'Hinzufügen')}
                                         </button>
                                     </div>
@@ -634,7 +854,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                 </div>
 
                                 <div>
-                                    <h4 className="font-bold mb-2 text-xs text-indigo-500 uppercase tracking-wider flex items-center gap-2">
+                                    <h4 className="font-bold mb-2 text-xs text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center gap-2">
                                         <Icon name="Cloud" size={14} /> {safeT('labelCloudAi', 'Externe Cloud-KIs (Anonymisiert)')}
                                     </h4>
                                     <p className="text-xs text-gray-500 dark:text-gray-400 mb-5">
@@ -644,37 +864,19 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                     <div className="space-y-4">
                                         <div className="bg-slate-50 dark:bg-slate-800/50 p-4 border border-gray-200 dark:border-slate-700 rounded-xl">
                                             <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">{safeT('keyOpenAiApiKey', 'OpenAI API-Key (ChatGPT)')}</label>
-                                            <input 
-                                                type="password" 
-                                                value={localSettings.aiApiKeys?.openai || ''}
-                                                onChange={e => updateApiKey('openai', e.target.value)}
-                                                placeholder="sk-..." 
-                                                className="w-full max-w-lg p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                                            />
+                                            {renderSecretField('openai', localSettings.aiApiKeys?.openai || '', e => updateApiKey('openai', e.target.value), 'sk-...')}
                                             <p className="text-[10px] text-gray-400 mt-1">{safeT('descOpenAiApiKey', 'Aktiviert aktuelle OpenAI-Modelle wie GPT-6.2 Sol, GPT-6.1 Terra und GPT-6 Luna im Beleg-Scanner.')}</p>
                                         </div>
 
                                         <div className="bg-slate-50 dark:bg-slate-800/50 p-4 border border-gray-200 dark:border-slate-700 rounded-xl">
                                             <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">{safeT('keyGeminiApiKey', 'Google Gemini API-Key')}</label>
-                                            <input 
-                                                type="password" 
-                                                value={localSettings.aiApiKeys?.gemini || ''}
-                                                onChange={e => updateApiKey('gemini', e.target.value)}
-                                                placeholder="AIza..." 
-                                                className="w-full max-w-lg p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                                            />
+                                            {renderSecretField('gemini', localSettings.aiApiKeys?.gemini || '', e => updateApiKey('gemini', e.target.value), 'AIza...')}
                                             <p className="text-[10px] text-gray-400 mt-1">{safeT('descGeminiApiKey', 'Aktiviert aktuelle Google-Modelle wie Gemini Helium, Gemini 4 Hydrogen/Neon und Gemini 3.8 Flash im Beleg-Scanner.')}</p>
                                         </div>
 
                                         <div className="bg-slate-50 dark:bg-slate-800/50 p-4 border border-gray-200 dark:border-slate-700 rounded-xl">
                                             <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">{safeT('keyAnthropicApiKey', 'Anthropic API-Key (Claude)')}</label>
-                                            <input 
-                                                type="password" 
-                                                value={localSettings.aiApiKeys?.anthropic || ''}
-                                                onChange={e => updateApiKey('anthropic', e.target.value)}
-                                                placeholder="sk-ant-..." 
-                                                className="w-full max-w-lg p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                                            />
+                                            {renderSecretField('anthropic', localSettings.aiApiKeys?.anthropic || '', e => updateApiKey('anthropic', e.target.value), 'sk-ant-...')}
                                             <p className="text-[10px] text-gray-400 mt-1">{safeT('descAnthropicApiKey', 'Aktiviert aktuelle Anthropic-Modelle wie Claude Sonnet 5.5, Haiku 5.5 und Opus 5.5 im Beleg-Scanner.')}</p>
                                         </div>
                                     </div>
@@ -686,15 +888,73 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
 
                     {activeTab === 'general' && (
                         <div className="space-y-8">
-                            <div className="space-y-4 max-w-sm">
-                                <div>
-                                    <label className="block font-bold mb-2 text-sm text-gray-700 dark:text-gray-300">{safeT('labelBaseCurrency', 'Basiswährung')}</label>
-                                    <select className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent text-sm outline-none focus:ring-2 focus:ring-blue-500" value={localSettings.baseCurrency||'CHF'} onChange={e=>setLocalSettings({...localSettings, baseCurrency: e.target.value})}>
-                                        <option className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">CHF</option>
-                                        <option className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">USD</option>
-                                        <option className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">EUR</option>
-                                    </select>
-                                </div>
+                            <div className="space-y-5">
+                                {(() => {
+                                    const uiLang = (typeof window !== 'undefined' && window.__finbundleLang) || localSettings.language || 'de';
+                                    const countries = JurisdictionRegistry?.listJurisdictions ? JurisdictionRegistry.listJurisdictions(uiLang) : [
+                                        { code: 'CH', flag: '🇨🇭', name: 'Schweiz', defaultCurrency: 'CHF', taxYearLabel: '01.01.–31.12.', summary: '' },
+                                        { code: 'DE', flag: '🇩🇪', name: 'Deutschland', defaultCurrency: 'EUR', taxYearLabel: '01.01.–31.12.', summary: '' },
+                                        { code: 'FR', flag: '🇫🇷', name: 'France', defaultCurrency: 'EUR', taxYearLabel: '01.01.–31.12.', summary: '' },
+                                        { code: 'IT', flag: '🇮🇹', name: 'Italia', defaultCurrency: 'EUR', taxYearLabel: '01.01.–31.12.', summary: '' },
+                                        { code: 'UK', flag: '🇬🇧', name: 'United Kingdom', defaultCurrency: 'GBP', taxYearLabel: '06.04.–05.04.', summary: '' },
+                                        { code: 'US', flag: '🇺🇸', name: 'United States', defaultCurrency: 'USD', taxYearLabel: '01.01.–31.12.', summary: '' }
+                                    ];
+                                    const activeCountry = countries.find(c => c.code === (localSettings.homeCountry || 'CH')) || countries[0];
+                                    const currencyMismatch = activeCountry && activeCountry.defaultCurrency && (localSettings.baseCurrency || 'CHF') !== activeCountry.defaultCurrency;
+
+                                    return (
+                                        <div className="p-4 rounded-xl bg-gray-50/80 dark:bg-slate-800/40 border border-gray-200 dark:border-slate-800 space-y-3">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                <div>
+                                                    <label className="block font-bold mb-1.5 text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+                                                        <Icon name="Globe" size={12} className="text-blue-500" />
+                                                        <span>{safeT('labelHomeCountry', 'Heimatland / Steuersystem')}</span>
+                                                    </label>
+                                                    <select
+                                                        className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500"
+                                                        value={localSettings.homeCountry || 'CH'}
+                                                        onChange={e => setLocalSettings({ ...localSettings, homeCountry: e.target.value })}
+                                                    >
+                                                        {countries.map(c => (
+                                                            <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.code} · {c.defaultCurrency})</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label className="block font-bold mb-1.5 text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">{safeT('labelBaseCurrency', 'Basiswährung')}</label>
+                                                    <select className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500" value={localSettings.baseCurrency||'CHF'} onChange={e=>setLocalSettings({...localSettings, baseCurrency: e.target.value})}>
+                                                        <option value="CHF">CHF</option>
+                                                        <option value="EUR">EUR</option>
+                                                        <option value="USD">USD</option>
+                                                        <option value="GBP">GBP</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            {activeCountry && activeCountry.summary && (
+                                                <div className="p-3 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/50 text-xs text-slate-700 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="space-y-0.5 min-w-0 flex-1">
+                                                        <div className="font-bold text-blue-800 dark:text-blue-300 flex items-center gap-2">
+                                                            <span>{activeCountry.flag} {activeCountry.name}</span>
+                                                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300">
+                                                                {safeT('labelTaxYear', 'Steuerjahr')}: {activeCountry.taxYearLabel}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">{activeCountry.summary}</p>
+                                                    </div>
+                                                    {currencyMismatch && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setLocalSettings({ ...localSettings, baseCurrency: activeCountry.defaultCurrency })}
+                                                            className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer shrink-0"
+                                                        >
+                                                            {safeT('btnApplyCountryCurrency', 'Landeswährung übernehmen')} ({activeCountry.defaultCurrency})
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
                                 <div className="flex flex-col gap-2 mt-4">
                                     <label className="text-sm font-bold text-gray-700 dark:text-slate-300">
                                         {safeT('settingsChartEngine', 'Standard Chart-Engine')}
@@ -744,7 +1004,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                             </div>
 
                             <div className="border-t border-gray-200 dark:border-slate-700 pt-6">
-                                <h4 className="font-bold mb-2 text-xs text-indigo-500 uppercase tracking-wider flex items-center gap-2">
+                                <h4 className="font-bold mb-2 text-xs text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center gap-2">
                                     <Icon name="Database" size={14} /> {safeT('labelFinApi', 'Finanz-APIs (Marktdaten)')}
                                 </h4>
                                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-5">
@@ -754,25 +1014,13 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                 <div className="space-y-4">
                                     <div className="bg-slate-50 dark:bg-slate-800/50 p-4 border border-gray-200 dark:border-slate-700 rounded-xl">
                                         <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">{safeT('keyEodhdApiKey', 'EODHD API-Key (EOD Historical Data)')}</label>
-                                        <input 
-                                            type="password" 
-                                            value={localSettings.finApiKeys?.eodhd || ''}
-                                            onChange={e => updateFinApiKey('eodhd', e.target.value)}
-                                            placeholder="65a..." 
-                                            className="w-full max-w-lg p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                                        />
+                                        {renderSecretField('eodhd', localSettings.finApiKeys?.eodhd || '', e => updateFinApiKey('eodhd', e.target.value), '65a...')}
                                         <p className="text-[10px] text-gray-400 mt-1">{safeT('descEodhdApiKey', 'Erlaubt den Abruf von weltweiten End-of-Day Kursen via eodhd.com.')}</p>
                                     </div>
 
                                     <div className="bg-slate-50 dark:bg-slate-800/50 p-4 border border-gray-200 dark:border-slate-700 rounded-xl">
                                         <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">{safeT('keyAlphaVantageApiKey', 'Alpha Vantage API-Key')}</label>
-                                        <input 
-                                            type="password" 
-                                            value={localSettings.finApiKeys?.alphavantage || ''}
-                                            onChange={e => updateFinApiKey('alphavantage', e.target.value)}
-                                            placeholder="ALPH..." 
-                                            className="w-full max-w-lg p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                                        />
+                                        {renderSecretField('alphavantage', localSettings.finApiKeys?.alphavantage || '', e => updateFinApiKey('alphavantage', e.target.value), 'ALPH...')}
                                         <p className="text-[10px] text-gray-400 mt-1">{safeT('descAlphaVantageApiKey', 'Erlaubt den Abruf von Aktienkursen via alphavantage.co (Max 25 Aufrufe/Tag im Free-Tier).')}</p>
                                     </div>
 
@@ -812,13 +1060,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                             <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
                                                 {safeT('keyLogoDevApiKey', 'Logo.dev Publishable Key (Optional)')}
                                             </label>
-                                            <input 
-                                                type="password" 
-                                                value={localSettings.finApiKeys?.logodev || ''}
-                                                onChange={e => updateFinApiKey('logodev', e.target.value)}
-                                                placeholder="pk_..." 
-                                                className="w-full max-w-lg p-2 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 text-xs outline-none focus:ring-2 focus:ring-indigo-500"
-                                            />
+                                            {renderSecretField('logodev', localSettings.finApiKeys?.logodev || '', e => updateFinApiKey('logodev', e.target.value), 'pk_...', true)}
                                             <p className="text-[10px] text-gray-400 mt-1">
                                                 {safeT('descLogoDevApiKey', 'Aktien-, ETF- & Krypto-Logos werden automatisch via Elbstream Logo API (ohne Key) & EODHD geladen und lokal als 64×64 PNG gecacht. Ein kostenloser Logo.dev-Key erweitert optional die Trefferquote für Banken & Nischenwerte.')}
                                             </p>
@@ -854,11 +1096,15 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                             </div>
                         </div>
                     )}
+                    </div>
                 </div>
                 
-                <div className="p-4 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex justify-end gap-3 shrink-0">
-                    <button onClick={() => setModalObj(null)} className="px-5 py-2.5 text-gray-600 font-medium hover:bg-gray-200 rounded-lg dark:text-gray-300 dark:hover:bg-slate-700 text-sm transition-colors">{safeT('btnCancel', 'Abbrechen')}</button>
-                    <button onClick={handleSaveSettings} className="px-5 py-2.5 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 text-sm shadow-md transition-colors">{safeT('btnSaveSettings', 'Einstellungen speichern')}</button>
+                <div className="px-5 py-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex items-center justify-between gap-3 shrink-0">
+                    <span className="text-[11px] font-mono text-gray-400 hidden sm:inline">FinBundle PRO v1.0.0 RC10 • Esc</span>
+                    <div className="flex items-center gap-2.5 ml-auto">
+                        <button type="button" onClick={() => setModalObj(null)} className="px-4 py-2 text-slate-700 dark:text-slate-200 font-bold bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 rounded-lg text-xs sm:text-sm transition-colors cursor-pointer">{safeT('btnCancel', 'Abbrechen')}</button>
+                        <button type="button" onClick={handleSaveSettings} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs sm:text-sm shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"><Icon name="Check" size={14} /><span>{safeT('btnSaveSettings', 'Einstellungen speichern')}</span></button>
+                    </div>
                 </div>
             </div>
         </div>

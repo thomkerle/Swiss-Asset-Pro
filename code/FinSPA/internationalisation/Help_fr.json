@@ -1,6 +1,6 @@
 {
   "title": "Manuel d'utilisation",
-  "version": "1.0.0 RC8 (prêt pour 2027)",
+  "version": "1.0.0 RC10 (prêt pour 2027)",
   "sections": [
     {
       "id": "intro",
@@ -9,21 +9,22 @@
       "content": [
         {
           "type": "h4",
-          "text": "Bienvenue dans FinBundle Pro (RC8)"
+          "text": "Bienvenue dans FinBundle Pro (RC10)"
         },
         {
           "type": "badges",
           "items": [
             "Local-First",
-            "4 langues (DE/EN/FR/IT)",
-            "Mode Clair & Sombre",
-            "Prêt pour 2027",
-            "Desktop & Android"
+            "6 Pays (CH/DE/FR/IT/UK/US)",
+            "4 Langues (DE/EN/FR/IT)",
+            "Mode Privé",
+            "Desktop & Android Fast-Boot",
+            "Prêt 2027"
           ]
         },
         {
           "type": "p",
-          "text": "FinBundle Pro est une application moderne (ordinateur, tablette et mobile) dédiée à la gestion patrimoniale globale, au suivi de liquidité, à la prévoyance et fiscalité suisses ainsi qu'à la budgétisation — entièrement en local sans dépendance au Cloud."
+          "text": "FinBundle Pro est une application moderne (ordinateur, tablette et mobile) dédiée à la gestion patrimoniale globale, au suivi de liquidité, à la prévoyance et fiscalité suisses, au budget et à l'analyse documentaire/boursière par IA — entièrement en local sans dépendance au Cloud."
         },
         {
           "type": "svg",
@@ -32,14 +33,18 @@
         },
         {
           "type": "h5",
-          "text": "La disposition en 3 colonnes"
+          "text": "Disposition en 3 colonnes & Barre d'état"
         },
         {
           "type": "list",
           "items": [
-            "**Arborescence (Gauche) :** Organisez banques, courtiers, catégories imbriquées et actifs. Inclut l'accès rapide épinglé, le regroupement, le tri, le sélecteur de devise et le glisser-déposer.",
-            "**Espace de travail (Centre) :** Centre de commande pour les journaux d'écritures, sparklines 3 modes, tableau de bord bancaire avancé, 15 rapports financiers, budget et Copilote IA.",
-            "**Éditeur de propriétés (Droite) :** Modification directe des données de base (devise, taux FX, ticker/ISIN, limite de carte, splits, dividende attendu & épinglage) avec sauvegarde automatique."
+            "**Arborescence (Gauche) :** Organisez banques, courtiers, catégories et actifs. Inclut l'accès rapide épinglé, la Watchlist, les logos d'entreprises/banques, la machine à remonter le temps (date de référence), le regroupement, le tri, la bascule de devise et le glisser-déposer.",
+            "**Espace de travail (Centre) :** Centre de commande pour les journaux (avec saisie rapide Quick-Add), sparklines 3 modes, vue bancaire avancée, 15 rapports financiers, budget, Copilote IA et Trading Agent optionnel.",
+            "**Éditeur de propriétés (Droite) :** Modification des données de base et correction complète des écritures (devise, FX, ticker/ISIN, logo, limite carte, frais suisses, splits, profil LPP & profil de courtage bancaire) avec sauvegarde automatique.",
+            "**Barre de menu & statut :** Intègre une **Sparkline FX personnalisable** pour toute paire de devises (`USD/CHF`, `EUR/CHF`, `EUR/USD`, inversion `⇄`) ainsi qu'un **moniteur d'état des API** fiable hors ligne (Frankfurter FX, EODHD, Alpha Vantage, IA Cloud & Ollama local).",
+            "**Barre de menu modernisée & boutons macOS :** En-tête FinTech épuré avec bouton direct **Mode Privé (`Lock`/`Eye`)** et boutons de fenêtre unifiés (Réduire, Agrandir, Fermer) à droite sur Windows **et** macOS.",
+            "**Paramètres professionnalisés :** Barre latérale d'icônes à gauche, bouton œil pour afficher/masquer les clés API, fermeture via `Échap` et paramètres de prévoyance adaptés au pays.",
+            "**Navigation directe Arborescence → Éditeur :** Un clic sur un actif, une catégorie ou une banque dans l'arborescence ouvre immédiatement l'éditeur depuis n'importe quelle vue (Copilote IA, Trading Agent, API LiveEditor ou Plugins)."
           ]
         },
         {
@@ -62,8 +67,16 @@
               "Enregistrer le projet immédiatement (JSON ou ZIP crypté)"
             ],
             [
-              "Double-clic (Arbre)",
+              "Ctrl + Shift + P",
+              "Mode discret (Privacy Mode) : masquer tous les montants par `••••`"
+            ],
+            [
+              "F2 / Double-clic",
               "Renommer une banque, catégorie ou un actif en ligne"
+            ],
+            [
+              "Ctrl + Clic (Arbre)",
+              "Sélection multiple d'actifs pour un sous-total instantané"
             ],
             [
               "Échap",
@@ -74,8 +87,103 @@
       ]
     },
     {
+      "id": "jurisdictions",
+      "title": "Packs Pays & Fiscalité locale (6 pays)",
+      "icon": "Globe",
+      "content": [
+        {
+          "type": "h4",
+          "text": "Moteur Multi-Pays Jurisdiction Engine (CH · DE · FR · IT · UK · US)"
+        },
+        {
+          "type": "badges",
+          "items": [
+            "🇨🇭 Suisse",
+            "🇩🇪 Allemagne",
+            "🇫🇷 France",
+            "🇮🇹 Italie",
+            "🇬🇧 Royaume-Uni",
+            "🇺🇸 États-Unis"
+          ]
+        },
+        {
+          "type": "p",
+          "text": "Depuis la **version 1.0.0 RC10**, FinBundle Pro adapte automatiquement toute sa logique métier à votre **pays de résidence**. Sous *Paramètres → Général → Pays de résidence / Système fiscal*, sélectionnez votre pays avec aperçu instantané de l'année fiscale, des règles et bouton d'adoption de la devise locale."
+        },
+        {
+          "type": "svg",
+          "diagram": "jurisdictions_matrix",
+          "caption": "Les 6 packs pays intégrés dans FinBundle Pro RC10 (Retraite, année fiscale, frais boursiers & filtre PII)"
+        },
+        {
+          "type": "h5",
+          "text": "Aperçu des 6 packs pays intégrés"
+        },
+        {
+          "type": "table",
+          "headers": [
+            "Pays",
+            "Année fiscale",
+            "Système de prévoyance / retraite",
+            "Frais titres & garde fiscale"
+          ],
+          "rows": [
+            [
+              "🇨🇭 Suisse (CH)",
+              "01.01 – 31.12",
+              "LPP / 2e pilier & Pilier 3a (2026 : CHF 7'258 / 2027 : 7'373 + rachat)",
+              "Courtage, droit de timbre (0.075%/0.15%), impôt anticipé 35 % & garde AFC 6M"
+            ],
+            [
+              "🇩🇪 Allemagne (DE)",
+              "01.01 – 31.12",
+              "GRV / bAV & Basisrente (Rürup 2026 : 30'826 € / 61'652 €)",
+              "Frais d'ordre, place boursière (sans timbre), impôt 26.375 % & abattement 1'000 / 2'000 €"
+            ],
+            [
+              "🇫🇷 France (FR)",
+              "01.01 – 31.12",
+              "Retraite, PER (plafond annuel) & PEA (plafond 150'000 €)",
+              "Courtage, TTF française (0.3%/0.4%), PFU Flat Tax 30 % & règle PEA 5 ans"
+            ],
+            [
+              "🇮🇹 Italie (IT)",
+              "01.01 – 31.12",
+              "INPS / TFR & Fondo Pensione / PIP (5'300 €/an dès 2026)",
+              "Commissions, taxe Tobin IFTT, Imposta sostitutiva 26 % (BTP 12.5 %) & Bollo 0.2 %"
+            ],
+            [
+              "🇬🇧 UK (UK)",
+              "06.04 – 05.04",
+              "Workplace Pension, ISA (£20'000) & SIPP (£60'000 + report 3 ans)",
+              "Dealing Charge, 0.5 % SDRT Stamp Duty, abattements £500 / £3'000 & Bed & Breakfast 30j"
+            ],
+            [
+              "🇺🇸 USA (US)",
+              "01.01 – 31.12",
+              "401(k) ($24'500 / $25'500) & Trad./Roth IRA ($7'500 + catch-up 50+)",
+              "Courtage $0, frais SEC/FINRA, Long-Term Capital Gains (>1 an) & Wash-Sale 30j"
+            ]
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "Ce qui s'adapte automatiquement lors du changement de pays"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Menus et titres de rapports dynamiques :** L'entrée du rapport de prévoyance dans le menu *Rapports* et les en-têtes s'adaptent immédiatement (ex. *Performance PER & PEA* en FR, *ISA & SIPP* au UK, *401(k) & IRA* aux US). Au Royaume-Uni, le rapport fiscal bascule sur l'année fiscale `06.04 – 05.04`.",
+            "**Négociation locale de titres :** Le formulaire de transaction et l'éditeur de propriétés affichent les champs de frais et préréglages fiscaux exacts de votre pays (TTF/PFU en FR, SDRT au UK, SEC/FINRA aux US, sans droit de timbre en DE).",
+            "**Classes d'actifs prévoyance & Paramètres :** L'arborescence, la création d'actifs et *Paramètres → Utilisateur & PDF* affichent les intitulés et statuts locaux tout en restant 100 % rétrocompatibles avec les projets existants.",
+            "**Trading Agent & Protection PII PDF :** Préréglages courtiers locaux, garde fiscale et filtre PII multi-pays (AVS, US SSN, UK NINO, IT Codice Fiscale, FR NIR, DE Steuer-ID) s'ajustent automatiquement."
+          ]
+        }
+      ]
+    },
+    {
       "id": "treeview",
-      "title": "Arborescence & Accès Rapide",
+      "title": "Arborescence, Logos & Date de référence",
       "icon": "FolderOpen",
       "content": [
         {
@@ -84,7 +192,7 @@
         },
         {
           "type": "p",
-          "text": "L'arborescence améliorée s'adapte aux grands portefeuilles et offre un accès instantané à vos comptes et titres essentiels."
+          "text": "L'arborescence s'adapte aux grands portefeuilles multi-banques et intègre des logos hors ligne, une Watchlist virtuelle ainsi qu'une machine à remonter le temps par date de référence."
         },
         {
           "type": "svg",
@@ -95,26 +203,28 @@
           "type": "list",
           "items": [
             "**Accès rapide épinglé :** Épinglez vos comptes favoris en haut par clic, menu contextuel ou glisser-déposer et réorganisez-les librement.",
-            "**Regroupement & Tri :** Basculez entre **Banque**, **Classe d'actifs** et **Devise** et triez **Manuellement**, par **Valeur ↓** ou **A–Z**.",
-            "**Filtres rapides & Recherche :** Filtrez en un clic par **Comptes**, **Titres** ou **Liquidités** avec somme filtrée en pied de panneau.",
-            "**Bascule de devise :** Alternez entre la **devise d'origine** de chaque actif et la **devise de base** unifiée (CHF/EUR/USD/GBP).",
-            "**Alertes & Synchro :** Signale une forte utilisation de carte de crédit ainsi que l'ancienneté de la dernière synchronisation des cours API."
+            "**Logos d'entreprises & banques (Cache hors ligne) :** Chargement automatique (Elbstream / EODHD / Logo.dev optionnel) et mise en cache locale en **PNG 64×64** dans le projet — ou personnalisation par domaine / import PNG ou SVG.",
+            "**Watchlist virtuelle :** Marquez un titre en **Watchlist** dans l'éditeur de propriétés pour suivre son cours sans l'inclure dans votre fortune nette (directement exploitable par le Trading Agent).",
+            "**Machine à remonter le temps (Icône calendrier) :** Affichez tous les soldes de l'arborescence à n'importe quelle date historique (p. ex. `31.12.2025`).",
+            "**Regroupement, Tri & Filtres :** Basculez entre **Banque**, **Classe d'actifs** et **Devise**, triez (**Manuel / Valeur ↓ / A–Z**) et filtrez (**Titres**, **Comptes**, **FX**, **Liquidités**).",
+            "**Virement par glisser-déposer & Multi-sélection :** Glissez un actif sur un autre pour préparer un **virement**, ou utilisez **Ctrl + Clic** pour afficher un sous-total instantané en pied de panneau.",
+            "**Arborescence dans l'API LiveEditor & classes locales :** Affichez l'arborescence directement depuis l'en-tête de l'API LiveEditor. Le regroupement par classe d'actifs affiche les intitulés de prévoyance propres au pays choisi."
           ]
         }
       ]
     },
     {
       "id": "bookings_splits",
-      "title": "Écritures, Splits & Cartes de crédit",
+      "title": "Écritures, Frais locaux, Splits & Cartes",
       "icon": "CreditCard",
       "content": [
         {
           "type": "h4",
-          "text": "Logique comptable précise & multi-devises"
+          "text": "Comptabilité précise, frais boursiers suisses & corrections"
         },
         {
           "type": "p",
-          "text": "FinBundle Pro gère les opérations bancaires classiques, les divisions d'actions, les devises étrangères et les cycles de cartes de crédit avec une exactitude historique."
+          "text": "FinBundle Pro gère les opérations bancaires, les transactions sur titres selon les usages suisses, les divisions d'actions, les devises étrangères et les cartes de crédit."
         },
         {
           "type": "svg",
@@ -122,84 +232,153 @@
           "caption": "Division d'actions neutre en valeur et cycle limite/règlement carte de crédit"
         },
         {
+          "type": "h5",
+          "text": "Frais sur titres suisses & Compte de règlement"
+        },
+        {
           "type": "list",
           "items": [
-            "**Splits, Reverse-Splits & Spin-offs :** Le type **Split** (préréglages `1:2`, `1:4`, `1:5`, `1:10`, `10:1` avec aperçu) ajuste automatiquement parts et cours sans fausser la performance.",
-            "**Saisie FX bidirectionnelle :** Saisissez montants, cours, frais, impôts ou soldes dans la **devise de l'actif** ou la **devise de base** avec conversion en temps réel.",
-            "**Cartes de crédit :** Suivez vos dépenses face à la **limite de crédit**, visualisez le taux d'utilisation et réglez le décompte mensuel depuis le compte bancaire lié.",
-            "**Sparklines 3 modes & Vue Banque :** Comparez **Bourse (Cours)**, **Absolu (+Div.)** et **Combo** sur chaque titre, plus 4 cartes KPI et 4 onglets d'allocation par établissement."
+            "**Valeur boursière nette & écritures de frais séparées :** Lors d'un **Achat** ou d'une **Vente**, l'écriture principale comptabilise la valeur pure (`Parts × Cours`). Les champs optionnels remplis – **Courtage**, **Droit de timbre fédéral** (préréglages `0 %`, `CH 0.075 %`, `Étranger 0.15 %`), **Autres frais** et **Impôt anticipé / à la source** sur dividendes (`CH 35 %`, `US 15 %`, `US 30 %`) – génèrent automatiquement des écritures de frais (`Gebühr`) distinctes sur l'actif.",
+            "**Compte de règlement optionnel :** Associez un compte espèces lors d'un achat, d'une vente, d'un dividende ou d'un règlement de carte pour comptabiliser automatiquement le débit ou crédit net.",
+            "**Ligne Quick-Add :** Le bouton **Quick** permet d'enregistrer une écriture simple directement dans le tableau sans ouvrir de fenêtre.",
+            "**Frais boursiers locaux dynamiques (RC10) :** La carte de coûts (`TradeCostSection`) et l'éditeur de propriétés adaptent champs, préréglages fiscaux et sous-catégories de frais à votre pays (CH droit de timbre & IA 35 %, DE sans timbre & 26.375 %, FR TTF & PFU 30 %, IT IFTT & 26 %, UK SDRT 0.5 %, US SEC/FINRA)."
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "Splits, FX, Cartes & Corrections dans l'éditeur de propriétés"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Splits, Reverse-Splits & Spin-offs :** Le type **Split** (`1:2`, `1:4`, `1:5`, `1:10`, `10:1` avec aperçu) ajuste parts et cours de façon neutre en valeur.",
+            "**Saisie FX bidirectionnelle :** Saisissez dans la **devise de l'actif** ou la **devise de base** avec conversion live et récupération du taux historique.",
+            "**Corrections complètes après saisie :** Modifiez chaque écriture dans l'éditeur de propriétés – tous les types (`Frais`, `Intérêts`, `Hausse dette`), synchronisation des frais suisses, recalcul `= Parts×Cours`, actualisation FX par date, ordre journalier, **déplacement vers un autre compte** et suppression directe.",
+            "**Sparklines 3 modes & Indicateurs titres :** Prix moyen d'achat, Break-Even (après dividendes), Yield-on-Cost (YoC) et P/L latent."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recurring_bookings",
+      "title": "Écritures automatiques (Ordres permanents)",
+      "icon": "RefreshCw",
+      "content": [
+        {
+          "type": "h4",
+          "text": "Exécuter automatiquement ordres permanents & plans d'épargne"
+        },
+        {
+          "type": "p",
+          "text": "Configurez une seule fois salaires, loyers, versements 3a, règlements de carte ou plans d'épargne ETF — FinBundle Pro les comptabilise automatiquement à leur date d'échéance."
+        },
+        {
+          "type": "svg",
+          "diagram": "recurring_and_fees",
+          "caption": "Intervalles d'écritures automatiques & ventilation des frais boursiers suisses"
+        },
+        {
+          "type": "h5",
+          "text": "Intervalles & Règles calendaires"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**8 intervalles :** `Quotidien`, `Jours ouvrables (Lun–Ven)`, `Hebdomadaire`, `Toutes les 2 semaines`, `Mensuel`, `Trimestriel`, `Semestriel` et `Annuel`.",
+            "**Jours d'exécution précis :** Choisissez un **Jour fixe (1–31)** (ajusté aux mois courts comme le 28/29 février), **Début de mois (le 1er)** ou **Fin de mois (dernier jour : 28/29/30/31)**.",
+            "**Exécution automatique à la date de l'application :** Au démarrage, à l'ouverture d'un projet et au changement de jour, `RecurringBookingEngine` comptabilise toutes les échéances dues jusqu'à aujourd'hui.",
+            "**Anti-doublons & contreparties :** Chaque instance porte une clé unique (`recurringInstanceKey`) garantissant l'absence de doublons, avec prise en charge optionnelle du compte de contrepartie et des frais récurrents."
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "Création & Gestion"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Depuis le formulaire d'écriture :** Cochez **Configurer comme écriture automatique** avec aperçu des 3 prochaines dates et date de fin optionnelle.",
+            "**Gestionnaire central :** Ouvrez *Vues → Écritures automatiques* ou le bouton **Auto** de chaque actif pour mettre en pause, modifier, supprimer ou vérifier les échéances."
           ]
         }
       ]
     },
     {
       "id": "fly_in",
-      "title": "Centre de commande & Notifications",
+      "title": "Centre de commande, Commandes / & Alertes",
       "icon": "Zap",
       "content": [
         {
           "type": "h4",
-          "text": "Cockpit Fly-In & Intelligence Hub"
+          "text": "Cockpit Fly-In, Quick-Agent & Intelligence Hub"
         },
         {
           "type": "p",
-          "text": "Ouvrez le cockpit via l'onglet droit ou **Ctrl + K** (**Cmd + K**). Le **Centre de notifications** en haut à droite surveille vos cours et votre activité récente."
+          "text": "Pilotez recherche globale, saisies rapides, commandes slash et alertes de marché via la barre supérieure, le cockpit droit ou **Ctrl + K** (**Cmd + K**)."
         },
         {
           "type": "list",
           "items": [
-            "**Recherche globale :** Recherche instantanée dans tous les actifs, tickers, ISIN, banques, libellés, `#Tags`, montants, postes budgétaires, rapports et plugins.",
-            "**Smart Action Guard :** Identifie le compte actif dans l'arbre et ouvre directement le bon formulaire d'écriture.",
-            "**Radar Boursier (cycle 10 min) :** Compare les cours comptabilisés aux cours EODHD en direct et signale les variations ≥ 5%.",
-            "**Audit & Historique :** Affiche les écritures récentes ainsi que les 10 derniers éléments consultés."
+            "**Recherche globale (Ctrl + K) :** Recherche illimitée dans tous les actifs, tickers, ISIN, banques, libellés, `#Tags`, montants, budgets, rapports et plugins avec barre de totaux.",
+            "**Mode discret (Ctrl + Shift + P ou `/privacy`) :** Masque instantanément tous les montants par `••••`.",
+            "**Commandes Slash :** Saisissez `/sync`, `/tax`, `/budget`, `/live`, `/ai`, `/agent`, `/overview` ou `/privacy` directement dans la barre Copilot.",
+            "**Radar boursier & Notifications :** Compare les cours comptables aux cours EODHD toutes les 10 minutes, signale les mouvements ≥ 5 % ainsi que vos seuils d'alerte de cours et conserve les 10 dernières vues."
           ]
         },
         {
           "type": "infoBox",
-          "text": "Astuce : Appuyez sur 'Échap' à tout moment pour refermer immédiatement le cockpit ou les notifications."
+          "text": "Astuce : Appuyez sur 'Échap' à tout moment pour refermer immédiatement la recherche globale, le cockpit ou les notifications."
         }
       ]
     },
     {
       "id": "bank_import",
-      "title": "Import bancaire & Scanner PDF IA",
+      "title": "Import bancaire & Scanner PDF/Image IA",
       "icon": "Upload",
       "content": [
         {
           "type": "h4",
-          "text": "Importation automatisée de relevés & justificatifs"
+          "text": "Relevés bancaires, Images, Captures & Certificats de prévoyance"
         },
         {
           "type": "p",
-          "text": "Importez vos fichiers bancaires structurés via l'assistant universel ou extrayez automatiquement les opérations de vos relevés PDF."
+          "text": "Importez vos fichiers structurés (CSV, CAMT.053, MT940) ou utilisez le nouveau **Scanner multimodal PDF & Images IA**, capable d'extraire non seulement des relevés bancaires mais aussi des **captures d'écran, photos, avis de bourse et certificats LPP / 3a suisses**."
+        },
+        {
+          "type": "svg",
+          "diagram": "pdf_multimodal_scanner",
+          "caption": "Scanner multimodal : PDF/Images/Presse-papiers → Voie A (OCR local) ou Voie B (Caviardage + Vision IA) → 4 profils"
+        },
+        {
+          "type": "h5",
+          "text": "1. Scanner multimodal PDF, Images & Certificats IA"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Entrée multi-format :** Prend en charge les **PDF** numériques ou scannés (lecteur 3 étapes : texte + **champs de formulaire AcroForm** + **rendu Canvas 2.0×** pour scans/CMaps défectueuses), les **images (PNG, JPG, WebP, BMP)** et le collage direct depuis le **presse-papiers (`Ctrl + V`)**.",
+            "**4 profils de documents automatiques :** Détecte et extrait les **relevés bancaires & cartes de crédit**, **avis de titres & dividendes**, **certificats de caisse de pension (2e pilier / LPP)** et **attestations Pilier 3a**.",
+            "**Voie A – OCR 100 % local dans le navigateur (Tesseract.js) :** Extrait le texte des scans et captures entièrement en local (`deu+fra+ita+eng`), puis applique l'**anonymiseur PII local** (IBAN, numéro AVS `756.xxxx.xxxx.xx`, date de naissance, n° de police/d'assuré, noms, employeur, adresses) avant tout traitement IA.",
+            "**Voie B – Caviardage visuel + Vision IA :** Dessinez directement sur l'image des bandeaux noirs opaques (*Visual Blackout Canvas* avec Annuler/Effacer) pour masquer les zones sensibles avant l'envoi vers une IA Vision multimodale.",
+            "**Import direct de certificats LPP (`pensionProfile`) :** Enregistre avoir de vieillesse, part obligatoire/surobligatoire, plan 1e, potentiel de rachat, retrait EPL, taux de conversion, rente projetée et cotisations employé/employeur directement dans le profil du compte de prévoyance.",
+            "**Protection PII multi-pays & design RC10 :** En plus de l'AVS suisse (`756.xxxx.xxxx.xx`), l'anonymiseur local masque automatiquement les **NIR français**, **US SSN**, **UK NINO**, **Codice Fiscale IT** et **Steuer-ID DE**."
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "2. Assistant universel (CSV, CAMT.053, MT940) & Parqet"
         },
         {
           "type": "svg",
           "diagram": "import_pipeline",
-          "caption": "Flux d'importation sécurisé avec anonymiseur local et filtre anti-doublons"
-        },
-        {
-          "type": "h5",
-          "text": "Assistant universel (CSV, CAMT.053, MT940)"
+          "caption": "Flux d'importation bancaire avec anonymiseur local et filtre anti-doublons"
         },
         {
           "type": "list",
           "items": [
             "**CAMT.053 (ISO 20022 XML) & MT940 (.sta/.txt) :** Lecture automatique des dates de valeur, montants, devises, contreparties et références.",
-            "**Mappage CSV flexible :** Séparateur, encodage (UTF-8 / ISO-8859-1 / Windows-1252), signes (+/-) et colonnes optionnelles catégorie, note et taux de change.",
-            "**Anti-doublons intelligent :** Contrôle par fréquence contre le compte cible – plusieurs opérations identiques le même jour dans le même fichier ne se bloquent jamais mutuellement."
-          ]
-        },
-        {
-          "type": "h5",
-          "text": "Scanner de reçus PDF (IA)"
-        },
-        {
-          "type": "list",
-          "items": [
-            "**Reconstruction spatiale :** Préserve l'alignement des colonnes Débit/Crédit à partir des coordonnées PDF.",
-            "**Anonymiseur local éditable :** Masque automatiquement IBAN, numéros AVS (`756.xxxx.xxxx.xx`), e-mails, numéros de carte, adresses, téléphones et noms avant tout envoi Cloud.",
-            "**Application unitaire ou groupée :** Corrigez chaque ligne, associez les dividendes à un dépôt source et appliquez en un clic."
+            "**Mappage CSV flexible & Parqet :** Séparateur, encodage (`UTF-8` / `ISO-8859-1` / `Windows-1252`), signes (+/-) et import direct Parqet CSV.",
+            "**Anti-doublons intelligent :** Contrôle par fréquence évitant que plusieurs transactions identiques le même jour dans un même fichier ne se bloquent."
           ]
         }
       ]
@@ -268,26 +447,78 @@
       ]
     },
     {
-      "id": "live_editor",
-      "title": "API LiveEditor & Données de marché",
-      "icon": "Cloud",
+      "id": "trading_agent",
+      "title": "FinBundle Trading Agent (IA)",
+      "icon": "TrendingUp",
       "content": [
         {
           "type": "h4",
-          "text": "Cours boursiers, indicateurs & fondamentaux"
+          "text": "Conseiller IA Cloud conscient des frais (Dépôt & Watchlist)"
         },
         {
           "type": "p",
-          "text": "L'API LiveEditor centralise l'ensemble de vos titres cotés (actions, ETF, fonds, crypto) avec synchronisation en direct."
+          "text": "Le module optionnel **FinBundle Trading Agent** analyse votre portefeuille, votre Watchlist et les indicateurs EODHD en tenant compte des frais réels de vos banques/courtiers suisses et des règles fiscales."
+        },
+        {
+          "type": "svg",
+          "diagram": "trading_agent",
+          "caption": "Pipeline Trading Agent : Dépôt/Watchlist → IA Cloud (Privacy Shield) → Contrôle Frais & AFC → Human-in-the-Loop"
+        },
+        {
+          "type": "h5",
+          "text": "Activation & Prérequis (Opt-In)"
         },
         {
           "type": "list",
           "items": [
-            "**Édition inline & résolution ISIN :** Renseignez les tickers (`AAPL.US`, `NESN.SW`) directement dans la grille ou résolvez les ISIN automatiquement.",
-            "**Synchronisation groupée :** Met à jour les cours EOD et taux de change via **EODHD**, **Alpha Vantage** et **Frankfurter API**.",
-            "**Sparklines commutables :** Alternez entre **Pics : Bourse** et **Absolu (+Div.)**.",
-            "**Fondamentaux :** Rendement du dividende, date ex-dividende, PER, BPA, fourchette 52 semaines, capitalisation et secteur.",
-            "**Analyseur de performance :** Comparaisons relatives (%) ou absolues, chandeliers OHLC et indicateurs **SMA 50/200**, **EMA 20** et **Bandes de Bollinger (20, ±2σ)**."
+            "**Activation Opt-In :** Activez le module dans *Paramètres → Assistant IA → Activer le Trading Agent*, puis ouvrez-le via *Vues → Trading Agent (IA)* ou `/agent`.",
+            "**Clés API :** Requiert au moins une **clé IA Cloud** (Google Gemini, OpenAI GPT-6 ou Anthropic Claude 5.5). Une clé **EODHD** (*Paramètres → Général*) ajoute les indicateurs techniques (SMA, RSI, plage 52S).",
+            "**Profils de frais par établissement :** Sélectionnez une banque/un courtier dans l'arborescence et configurez son profil dans l'éditeur de propriétés (préréglages **Banque CH 45+**, **Courtier 1–10**, **Lecture seule** pour la prévoyance, courtage min/max/%, timbre fédéral, spread FX).",
+            "**Cache de session & historique supprimable (RC10) :** Les recommandations IA et données de marché restent en mémoire lors des changements de vue et sont enregistrées dans le projet (`tradingAgentHistory`, jusqu'à 20 analyses) avec barre de sélection et suppression unitaire ou globale.",
+            "**Préréglages courtiers & garde fiscale par pays :** Les profils bancaires et la garde fiscale s'adaptent automatiquement (*FR PFU 30 % & PEA 5 ans*, *CH AFC 6 mois*, *UK Bed & Breakfast 30j*, *US LTCG 1 an & Wash-Sale*)."
+          ]
+        },
+        {
+          "type": "h5",
+          "text": "Les 3 onglets & Garde-fous suisses"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**1. Agent & Analyse :** Définissez mandat, profil de risque, horizon, budget additionnel et seuil maximal de frais (p. ex. `1.25 %`).",
+            "**2. Watchlist & Univers :** Intègre vos positions actuelles, les titres en **Watchlist** (0 part), des candidats externes et des suggestions de marché optionnelles.",
+            "**3. Paper-Trading Log :** Enregistrez des idées pour évaluer objectivement leur évolution face au Buy & Hold.",
+            "**Contre-vérification locale des frais & Garde AFC 6 mois :** Recalcule les frais réels localement, signale les petits ordres trop coûteux en banque traditionnelle, propose un courtier moins cher et vérifie la durée de détention (critère AFC de 6 mois).",
+            "**Human-in-the-Loop :** Aucun ordre n'est jamais exécuté automatiquement ; chaque idée peut être **simulée**, ajoutée au **Paper-Log**, mise en **Watchlist** ou **préparée comme écriture**."
+          ]
+        },
+        {
+          "type": "warningBox",
+          "text": "Avertissement IA important : Les recommandations du Trading Agent sont générées par IA, ne constituent pas un conseil financier, fiscal ou juridique et ne sont pas nécessairement optimales. Vérifiez toujours chaque décision avant toute exécution."
+        }
+      ]
+    },
+    {
+      "id": "live_editor",
+      "title": "API LiveEditor, Sparkline FX & Marché",
+      "icon": "Cloud",
+      "content": [
+        {
+          "type": "h4",
+          "text": "Cours boursiers, Sparkline FX au choix & Statut hors ligne"
+        },
+        {
+          "type": "p",
+          "text": "L'API LiveEditor centralise vos titres cotés (actions, ETF, fonds, crypto) avec synchronisation en direct et analyse technique."
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Sparkline FX personnalisable (barre de menu) :** Cliquez sur la paire de devises (p. ex. `USD/CHF ▾`) pour choisir des paires rapides, des paires croisées (`EUR/USD`, `GBP/USD`, `GBP/EUR`) ou toute combinaison libre avec inversion (`⇄`) et mode **Auto**. Affiche un badge `OFFLINE` sans connexion.",
+            "**Statut système des API fiable hors ligne :** Vérifie sans cache navigateur la disponibilité de Frankfurter FX, EODHD, Alpha Vantage, IA Cloud et Ollama local avec mise à jour instantanée lors des changements de réseau.",
+            "**Tickers inline, résolution ISIN & Synchro groupée :** Mettez à jour vos cours EOD et taux FX via **EODHD**, **Alpha Vantage** et **Frankfurter FX**.",
+            "**Fondamentaux & Analyseur de performance :** Dividende, date ex-dividende, PER, BPA, plage 52S, chandeliers OHLC ainsi que **SMA 50/200**, **EMA 20** et **Bandes de Bollinger (20, ±2σ)**.",
+            "**Bouton Arborescence & Mode Privé (RC10) :** Le bouton dédié dans l'en-tête de l'API LiveEditor affiche/masque l'arborescence à côté du Data Grid, et le mode privé masque tous les montants."
           ]
         }
       ]
@@ -348,16 +579,16 @@
     },
     {
       "id": "pillar3a_2027",
-      "title": "Prévoyance & Pilier 3a (2027)",
+      "title": "Prévoyance, Systèmes de retraite & Pilier 3a (6 pays)",
       "icon": "Lock",
       "content": [
         {
           "type": "h4",
-          "text": "Prévoyance suisse – prêt pour 2027"
+          "text": "Prévoyance suisse – 2e pilier, certificat LPP & Pilier 3a (2027)"
         },
         {
           "type": "p",
-          "text": "FinBundle Pro applique automatiquement les plafonds légaux OFAS/AFC du pilier 3a (hausse 2027 incluse), votre statut professionnel et les règles de rachat rétroactif."
+          "text": "FinBundle Pro applique automatiquement les plafonds légaux OFAS/AFC du pilier 3a (hausse 2027 incluse), votre statut professionnel, le rachat rétroactif et les certificats de caisse de pension."
         },
         {
           "type": "svg",
@@ -396,16 +627,18 @@
         {
           "type": "list",
           "items": [
-            "**Statut professionnel :** Configurez **Salarié (avec LPP)** ou **Indépendant (sans LPP)** dans *Paramètres → Utilisateur & PDF*, avec revenu net annuel optionnel (plafond 20%) ou limite manuelle.",
-            "**Séparation 2e pilier / 3a / 3b :** La caisse de pension et le pilier 3a sont suivis comme capital lié exonéré d'impôts ; le pilier 3b est comptabilisé séparément comme fortune libre.",
-            "**Rachat rétroactif 3a :** Une fois la cotisation annuelle ordinaire versée en totalité, le rapport indique votre potentiel de rachat pour les lacunes dès 2025."
+            "**Statut professionnel :** Configurez **Salarié (avec LPP)** ou **Indépendant (sans LPP)** dans *Paramètres → Utilisateur & PDF*, avec revenu net annuel optionnel (plafond 20 %) ou limite manuelle.",
+            "**Calcul exact de l'argent frais 3a :** Seuls les véritables versements (`Einzahlung`, `Kauf`, virements bancaires externes) comptent pour la déduction 3a — les **soldes de référence (`balances`)** et transferts internes 3a-vers-3a sont exclus à juste titre. Un dépassement est signalé en ambre.",
+            "**Données du certificat LPP (`pensionProfile`) :** Importez votre certificat via le Scanner PDF/Image IA ou saisissez les valeurs LPP directement dans l'éditeur de propriétés.",
+            "**Rachat rétroactif 3a :** Dès que la cotisation ordinaire annuelle est versée en entier, le rapport affiche votre potentiel de rachat pour les lacunes dès 2025.",
+            "**Systèmes de retraite multi-pays & plafonds parallèles (RC10) :** Hors Suisse, le rapport de prévoyance adapte automatiquement statuts, libellés, graphiques et colonnes — avec barres doubles pour **FR** (*PER + PEA 150k €*), **UK** (*ISA £20k + SIPP £60k*) et **US** (*401(k) + IRA*)."
           ]
         }
       ]
     },
     {
       "id": "tax_guide",
-      "title": "Déclaration fiscale & IA (35%)",
+      "title": "Déclaration fiscale, Année fiscale & Impôts locaux",
       "icon": "FileText",
       "content": [
         {
@@ -422,7 +655,8 @@
             "**Fortune nette imposable :** Comptes bancaires, titres, crypto et immeubles moins dettes hypothécaires et soldes de cartes de crédit.",
             "**Déduction prévoyance (3a) :** Additionne automatiquement vos nouveaux versements 3a (rachats inclus) jusqu'au plafond légal.",
             "**Prévoyance exonérée :** Présente le 2e pilier et le pilier 3a séparément comme capital exonéré en phase d'épargne.",
-            "**Impôt anticipé (35%) :** Estime automatiquement votre droit au remboursement sur les dividendes et intérêts déclarés."
+            "**Impôt anticipé (35%) :** Estime automatiquement votre droit au remboursement sur les dividendes et intérêts déclarés.",
+            "**Rapport fiscal multi-pays (RC10) :** Au **Royaume-Uni**, le rapport calcule sur l'année fiscale `06.04 – 05.04`. Pour **FR**, **DE**, **IT**, **UK** et **US**, un encadré fiscal résume les indicateurs clés (PFU 30 % en FR, abattement DE, Bollo 0.2 % IT, abattements UK, 1099-DIV US)."
           ]
         }
       ]
@@ -452,7 +686,8 @@
             "**Envies (max. 30%) :** Mode de vie, loisirs, restaurants et abonnements.",
             "**Épargne effective (min. 20%) :** Plans d'épargne fixes (3a, ETF) plus votre marge mensuelle libre.",
             "**Comparaison Plan vs Réel :** Confronte vos montants planifiés à la moyenne mensuelle réelle de vos comptes.",
-            "**Coût d'opportunité 5 ans & Préavis :** Calcule l'effet sur 5 ans (à 6% p.a.) par poste et suit vos notes et délais de résiliation."
+            "**Coût d'opportunité 5 ans & Préavis :** Calcule l'effet sur 5 ans (à 6% p.a.) par poste et suit vos notes et délais de résiliation.",
+            "**Éditeur de budget RC10 repensé :** En-tête fixe avec `Auto-Save`, **Dupliquer** et Supprimer, mise en page 2 colonnes avec **changement de groupe direct** (*Revenu / Dépense / Abonnement*), **6 fréquences** (dont *Toutes les 2 sem.*), barres de part, projection sur 10 ans et accès rapide aux autres postes."
           ]
         }
       ]
@@ -487,24 +722,26 @@
     },
     {
       "id": "security",
-      "title": "Sécurité & Cryptage AES-256",
+      "title": "Sécurité, Mode Hors Ligne & AES-256",
       "icon": "Shield",
       "content": [
         {
           "type": "h4",
-          "text": "Confidentialité stricte Local-First"
+          "text": "Confidentialité stricte Local-First & Fonctionnement Hors Ligne"
         },
         {
           "type": "p",
-          "text": "Vos données financières vous appartiennent exclusivement. FinBundle Pro enregistre tous les projets en local sur votre appareil — sans compte obligatoire, sans cloud central et sans suivi."
+          "text": "Vos données financières vous appartiennent exclusivement. FinBundle Pro fonctionne intégralement hors ligne et enregistre tous vos projets localement — sans compte obligatoire ni suivi."
         },
         {
           "type": "list",
           "items": [
-            "**Texte clair (JSON) :** Format ouvert et lisible pour des sauvegardes rapides.",
-            "**ZIP crypté (AES-256) :** Chiffrement robuste de tout le projet protégé par votre code PIN personnel.",
-            "**Bouclier Zero-Knowledge :** L'anonymisation par ID (Copilote IA) et le masquage local (Scanner PDF) protègent vos données personnelles.",
-            "**Sauvegarde auto & Migration :** Persistance locale en continu et migration automatique des anciens projets à l'ouverture."
+            "**JSON clair & ZIP crypté (AES-256) :** Choisissez un JSON lisible ou un chiffrement AES-256 protégé par votre code PIN.",
+            "**Triple bouclier IA :** 1) **Anonymisation par ID** (Copilote & Trading Agent), 2) **OCR 100 % local (Tesseract.js) + filtre PII** dans le Scanner PDF (Voie A) et 3) **Visual Blackout Canvas** pour caviarder les images avant envoi Vision IA (Voie B).",
+            "**Mode discret (`Ctrl + Shift + P`) :** Masque tous les montants par `••••`.",
+            "**Détection hors ligne stricte :** Sans Internet, le moniteur d'API et la Sparkline FX indiquent immédiatement `Offline` (sans faux positifs du cache), tandis qu'Ollama local, les 15 rapports, les ordres permanents et l'OCR local restent pleinement opérationnels.",
+            "**Mode Privé global (`Ctrl + Shift + P` ou barre de menu) :** Masque tous les montants par `••••` dans l'arborescence, la barre d'état, les 15 rapports, le budget, le LiveEditor, la recherche et **tous les graphiques** (ECharts, Chart.js, Plotly), tout en gardant les exports PDF lisibles.",
+            "**Démarrage rapide Android & Cache IndexedDB (RC10) :** `index.html` met en cache les modules compilés dans IndexedDB et évite Babel pour les `.js` purs et les dictionnaires `.json`, accélérant drastiquement les démarrages suivants (`?nocache=1` pour forcer le rechargement)."
           ]
         },
         {
