@@ -11,6 +11,25 @@ const { getAssetValueAtDate = () => 0, generateMonthEnds = (s,e) => [s,e] } = Da
 
 const ReportHeader = safeRequire('../ReportHeader.jsx') || (({title, subtitle}) => <div className="mb-8 border-b pb-4"><h2 className="text-3xl font-extrabold">{title}</h2><p>{subtitle}</p></div>);
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center">Chart fehlt</div>);
+const loadSvgCharts = () => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x.endsWith('ReportSvgCharts.jsx'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('./ReportSvgCharts.jsx'); } catch (e) { return {}; }
+};
+const ReportSvgCharts = loadSvgCharts() || {};
+const PerformanceEngine = (() => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x === 'utils/PerformanceEngine.js' || x.endsWith('/PerformanceEngine.js'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('../../utils/PerformanceEngine.js'); } catch (e) { return (typeof window !== 'undefined' && window.FinBundlePerformance) || null; }
+})();
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
@@ -25,11 +44,17 @@ const parseIsoLocal = (isoStr) => {
   return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
 };
 const getActiveLocale = (data) => {
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.getEffectiveLocale === 'function') {
+    return window.FinBundleFormat.getEffectiveLocale(data?.settings || null);
+  }
   const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
   return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
 };
 const formatIsoDate = (isoStr, locale = 'de-CH') => {
   if (!isoStr || isoStr === '-') return '-';
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.formatDate === 'function') {
+    return window.FinBundleFormat.formatDate(isoStr);
+  }
   const d = parseIsoLocal(isoStr);
   return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
 };
@@ -245,6 +270,20 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
 
   const latestData = monthlyDataPoints[monthlyDataPoints.length - 1]?.total || { invested: 0, actual: 0, delta: 0, priceProfit: 0, profit: 0, priceRoi: 0, roi: 0 };
 
+  const perfMetrics = useMemo(() => {
+    if (!PerformanceEngine || typeof PerformanceEngine.computePortfolioPerformanceMetrics !== 'function' || securitiesAssets.length === 0) {
+      return { xirrPct: null, twrCumPct: null, twrAnnPct: null, totalPriceEffectBase: latestData.priceProfit || 0, totalFxEffectBase: 0, totalDividendEffectBase: latestData.yields || 0, foreignAssetsCount: 0, byAssetId: {} };
+    }
+    return PerformanceEngine.computePortfolioPerformanceMetrics({
+      assets: securitiesAssets,
+      allAssets: activeAssets,
+      startDate: calcMethod === 'periodic' ? earliestDate : null,
+      endDate: todayStr,
+      baseCurrency,
+      DataEngine
+    });
+  }, [securitiesAssets, activeAssets, calcMethod, earliestDate, todayStr, baseCurrency, latestData.priceProfit, latestData.yields]);
+
   const repTitle = safeT(t, 'titleSecuritiesReport', "Wertschriften & Portfolio Performance");
   const repSub = safeT(t, 'subSecuritiesReport', `Aktien, Fonds/ETFs & Managed Accounts per {date}`).replace('{date}', formatIsoDate(todayStr, locale));
 
@@ -256,7 +295,7 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
             { label: safeT(t, 'marketValueEnd', 'Marktwert Gesamt'), value: fCur(latestData.actual, baseCurrency), sub: safeT(t, 'descActivePositionsTotal', `{count} Positionen aktiv`).replace('{count}', securitiesAssets.length), color: '#2563eb' },
             { label: safeT(t, 'labelNetInvested', 'Netto Investiert'), value: fCur(latestData.invested, baseCurrency), sub: safeT(t, 'descCalcMethodSub', `{method} berechnet`).replace('{method}', transCalcMethod), color: '#64748b' },
             { label: safeT(t, 'labelPriceProfit', 'Kursgewinn'), value: `${latestData.priceProfit >= 0 ? '+' : ''}${fCur(latestData.priceProfit, baseCurrency)}`, sub: `${latestData.priceRoi >= 0 ? '+' : ''}${safeT(t, 'descPriceRoiSub', `{roi}% Kurs-ROI`).replace('{roi}', latestData.priceRoi.toFixed(2))}`, color: latestData.priceProfit >= 0 ? '#10b981' : '#ef4444' },
-            { label: safeT(t, 'labelTotalReturnDiv', 'Total Return (inkl. Div)'), value: `${latestData.profit >= 0 ? '+' : ''}${fCur(latestData.profit, baseCurrency)}`, sub: `ROI: ${latestData.roi.toFixed(2)}% (+${fCur(latestData.yields, baseCurrency)} Div)`, color: latestData.profit >= 0 ? '#6366f1' : '#f59e0b' }
+            { label: safeT(t, 'labelTotalReturnDiv', 'Total Return (inkl. Div)'), value: `${latestData.profit >= 0 ? '+' : ''}${fCur(latestData.profit, baseCurrency)}`, sub: `TWR: ${perfMetrics.twrCumPct !== null ? `${perfMetrics.twrCumPct > 0 ? '+' : ''}${perfMetrics.twrCumPct.toFixed(1)}%` : '—'} | XIRR: ${perfMetrics.xirrPct !== null ? `${perfMetrics.xirrPct > 0 ? '+' : ''}${perfMetrics.xirrPct.toFixed(1)}% p.a.` : '—'}`, color: latestData.profit >= 0 ? '#2563eb' : '#f59e0b' }
         ];
 
         let chartsData = [];
@@ -351,7 +390,7 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
         window.removeEventListener('triggerPdfExport', handlePdfExport);
         window.removeEventListener('triggerPdfBatchExport', handleBatchExport);
     };
-  }, [monthlyDataPoints, fCur, t, repTitle, repSub, data, calcMethod, latestData, securitiesAssets.length]);
+  }, [monthlyDataPoints, perfMetrics, fCur, t, repTitle, repSub, data, calcMethod, latestData, securitiesAssets.length]);
 
   const chartLabels = monthlyDataPoints.map(d => {
       const dateObj = parseIsoLocal(d.dateStr);
@@ -441,6 +480,82 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
          </div>
       </div>
 
+      {/* RC14 Welle 3: Bankübliche Renditekennzahlen (TWR / XIRR) & Kurs- vs. Währungseffekt */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5 mb-6">
+        <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
+          <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 flex items-center justify-between">
+            <span>{safeT(t, 'kpiTwrTitle', 'TWR (Zeitgewichtet)')}</span>
+            <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 font-mono text-[9px]">Bank-Std.</span>
+          </div>
+          <div className={`font-black font-mono text-lg sm:text-xl mt-1.5 ${(perfMetrics.twrCumPct ?? 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+            {perfMetrics.twrCumPct !== null ? `${perfMetrics.twrCumPct > 0 ? '+' : ''}${perfMetrics.twrCumPct.toFixed(2)}%` : '—'}
+          </div>
+          <div className="text-[11px] text-gray-400 mt-1 font-mono">
+            {perfMetrics.twrAnnPct !== null
+              ? `${safeT(t, 'lblAnnualized', 'p.a.')}: ${perfMetrics.twrAnnPct > 0 ? '+' : ''}${perfMetrics.twrAnnPct.toFixed(2)}%`
+              : safeT(t, 'hintTwrClean', 'Unabhängig von Ein-/Auszahlungen')}
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
+          <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 flex items-center justify-between">
+            <span>{safeT(t, 'kpiXirrTitle', 'XIRR (Geldgewichtet)')}</span>
+            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[9px]">p.a.</span>
+          </div>
+          <div className={`font-black font-mono text-lg sm:text-xl mt-1.5 ${(perfMetrics.xirrPct ?? 0) >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-rose-600 dark:text-rose-400'}`}>
+            {perfMetrics.xirrPct !== null ? `${perfMetrics.xirrPct > 0 ? '+' : ''}${perfMetrics.xirrPct.toFixed(2)}%` : '—'}
+          </div>
+          <div className="text-[11px] text-gray-400 mt-1">
+            {safeT(t, 'hintXirrMoneyWeighted', 'Effektive Jahresrendite auf dein Kapital')}
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
+          <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            {safeT(t, 'kpiPurePriceEffect', 'Reiner Kurseffekt (Lokal)')}
+          </div>
+          <div className={`font-black font-mono text-lg sm:text-xl mt-1.5 ${perfMetrics.totalPriceEffectBase >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+            {perfMetrics.totalPriceEffectBase > 0 ? '+' : ''}{fCur(perfMetrics.totalPriceEffectBase, baseCurrency)}
+          </div>
+          <div className="text-[11px] text-gray-400 mt-1">
+            {safeT(t, 'hintPurePriceEffect', 'Börsenperformance ohne Wechselkurseinfluss')}
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
+          <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 flex items-center justify-between">
+            <span>{safeT(t, 'kpiFxEffectTitle', 'Währungseffekt (FX)')}</span>
+            <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-mono text-[9px]">{perfMetrics.foreignAssetsCount} FX</span>
+          </div>
+          <div className={`font-black font-mono text-lg sm:text-xl mt-1.5 ${perfMetrics.totalFxEffectBase >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+            {perfMetrics.totalFxEffectBase > 0 ? '+' : ''}{fCur(perfMetrics.totalFxEffectBase, baseCurrency)}
+          </div>
+          <div className="text-[11px] text-gray-400 mt-1">
+            {safeT(t, 'hintFxEffectDesc', 'Einfluss der Fremdwährungs-Wechselkurse')}
+          </div>
+        </div>
+      </div>
+
+      {ReportSvgCharts.AttributionSplitSvg && (Math.abs(perfMetrics.totalPriceEffectBase) > 0.01 || Math.abs(perfMetrics.totalFxEffectBase) > 0.01 || Math.abs(perfMetrics.totalDividendEffectBase) > 0.01) && (
+        <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 mb-6 shadow-xs chart-export-block" data-pdf-title={safeT(t, 'titlePerformanceSplitChart', 'Rendite-Attribution: Kurs vs. Währung vs. Dividenden')}>
+          <h3 className="font-bold text-sm sm:text-base mb-2 text-slate-800 dark:text-slate-200 flex items-center gap-2">
+            <Icon name="Sliders" size={15} className="text-blue-600 dark:text-blue-400" />
+            <span>{safeT(t, 'titlePerformanceSplitChart', 'Rendite-Attribution: Kurs vs. Währung vs. Dividenden')}</span>
+          </h3>
+          <ReportSvgCharts.AttributionSplitSvg
+            title={safeT(t, 'titlePerformanceSplitChart', 'Rendite-Attribution: Kurs vs. Währung vs. Dividenden')}
+            isPrivacyMode={typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode)}
+            formatValue={(v) => fCur(v, baseCurrency)}
+            items={[
+              { label: safeT(t, 'lblAttrPrice', 'Kurseffekt'), value: perfMetrics.totalPriceEffectBase, color: perfMetrics.totalPriceEffectBase >= 0 ? '#10b981' : '#ef4444' },
+              { label: safeT(t, 'lblAttrFx', 'Währungseffekt (FX)'), value: perfMetrics.totalFxEffectBase, color: perfMetrics.totalFxEffectBase >= 0 ? '#0ea5e9' : '#f97316' },
+              { label: safeT(t, 'labelDividends', 'Dividenden'), value: perfMetrics.totalDividendEffectBase, color: '#2563eb' },
+              { label: safeT(t, 'labelTotalReturn', 'Total Return'), value: perfMetrics.totalProfitBase, color: perfMetrics.totalProfitBase >= 0 ? '#059669' : '#dc2626' }
+            ]}
+          />
+        </div>
+      )}
+
       {/* Assetklassen Aufschlüsselung */}
       <h3 className="font-bold text-lg mb-4 text-slate-800 dark:text-slate-200">{safeT(t, 'titleSecuritiesClassesBreakdown', 'Klassenaufschlüsselung (Aktien, Fonds & Verwaltet)')}</h3>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
@@ -492,6 +607,21 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
             );
         })}
       </div>
+
+      {ReportSvgCharts.DivergingBarSvg && positionRows.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 mb-6 shadow-sm chart-export-block" data-pdf-title={safeT(t, 'titleDivergingRoiChart', 'Gewinner vs. Verlierer (ROI %)')}>
+          <h3 className="font-bold text-sm sm:text-base mb-2 text-slate-800 dark:text-slate-200 flex items-center gap-2">
+            <Icon name="BarChart2" size={16} className="text-blue-500" />
+            <span>{safeT(t, 'titleDivergingRoiChart', 'Gewinner vs. Verlierer (ROI %)')}</span>
+          </h3>
+          <ReportSvgCharts.DivergingBarSvg
+            title={safeT(t, 'titleDivergingRoiChart', 'Gewinner vs. Verlierer (ROI %)')}
+            items={positionRows.map(p => ({ label: p.name, value: Number(p.roi || 0) }))}
+            maxRows={10}
+            suffix="%"
+          />
+        </div>
+      )}
 
       {/* Diagramme */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-8 mb-6 sm:mb-8">
@@ -613,18 +743,26 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
                    <th className="px-3 py-3.5 text-center">{safeT(t, 'assetClass', 'Klasse')}</th>
                    <th className="px-4 py-3.5 text-right">{safeT(t, 'labelInvestedHeader', 'Investiert')}</th>
                    <th className="px-4 py-3.5 text-right">{safeT(t, 'labelMarketValueHeader', 'Marktwert')}</th>
-                   <th className="px-4 py-3.5 text-right">{safeT(t, 'labelPriceProfit', 'Kursgewinn')}</th>
-                   <th className="px-4 py-3.5 text-right">{safeT(t, 'labelDividends', 'Dividenden')}</th>
+                   <th className="px-3 py-3.5 text-right">{safeT(t, 'lblAttrPrice', 'Kurseffekt')}</th>
+                   <th className="px-3 py-3.5 text-right">{safeT(t, 'lblAttrFxShort', 'FX-Effekt')}</th>
+                   <th className="px-3 py-3.5 text-right">{safeT(t, 'labelDividends', 'Dividenden')}</th>
+                   <th className="px-3 py-3.5 text-right">XIRR p.a.</th>
                    <th className="px-4 sm:px-6 py-3.5 text-right">{safeT(t, 'labelTotalReturn', 'Total Return')}</th>
                  </tr>
                </thead>
                <tbody className="divide-y divide-gray-100 dark:divide-slate-800 font-mono">
-                 {positionRows.map((p) => (
+                 {positionRows.map((p) => {
+                   const m = perfMetrics.byAssetId?.[p.id] || null;
+                   const pEff = m ? m.priceEffectBase : p.priceProfit;
+                   const fxEff = m ? m.fxEffectBase : 0;
+                   const xirr = m ? m.xirrPct : null;
+                   return (
                    <tr key={p.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/50">
                      <td className="px-4 sm:px-6 py-3 font-sans font-bold text-slate-800 dark:text-slate-200">
                        <div className="flex items-center gap-2">
-                         <span className="truncate max-w-[240px]" title={p.name}>{p.name}</span>
+                         <span className="truncate max-w-[220px]" title={p.name}>{p.name}</span>
                          {p.ticker && <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">{p.ticker}</span>}
+                         {m?.isForeignCurrency && <span className="text-[9px] font-mono px-1 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300">{p.currency}</span>}
                        </div>
                      </td>
                      <td className="px-3 py-3 text-center font-sans">
@@ -632,15 +770,22 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
                      </td>
                      <td className="px-4 py-3 text-right text-slate-500">{fCur(p.invested, baseCurrency)}</td>
                      <td className="px-4 py-3 text-right font-bold text-slate-900 dark:text-white">{fCur(p.actual, baseCurrency)}</td>
-                     <td className={`px-4 py-3 text-right whitespace-nowrap ${p.priceProfit >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600'}`}>
-                       {p.priceProfit > 0 ? '+' : ''}{fCur(p.priceProfit, baseCurrency)}
+                     <td className={`px-3 py-3 text-right whitespace-nowrap ${pEff >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                       {pEff > 0 ? '+' : ''}{fCur(pEff, baseCurrency)}
                      </td>
-                     <td className="px-4 py-3 text-right text-blue-600 dark:text-blue-400 whitespace-nowrap">+{fCur(p.yields, baseCurrency)}</td>
-                     <td className={`px-4 sm:px-6 py-3 text-right font-bold whitespace-nowrap ${p.totalProfit >= 0 ? 'text-indigo-600 dark:text-indigo-400' : 'text-orange-600'}`}>
+                     <td className={`px-3 py-3 text-right whitespace-nowrap ${!m?.isForeignCurrency ? 'text-gray-400' : (fxEff >= 0 ? 'text-sky-600 dark:text-sky-400' : 'text-amber-600 dark:text-amber-400')}`}>
+                       {m?.isForeignCurrency ? `${fxEff > 0 ? '+' : ''}${fCur(fxEff, baseCurrency)}` : '—'}
+                     </td>
+                     <td className="px-3 py-3 text-right text-blue-600 dark:text-blue-400 whitespace-nowrap">+{fCur(p.yields, baseCurrency)}</td>
+                     <td className={`px-3 py-3 text-right font-bold whitespace-nowrap ${xirr === null ? 'text-gray-400' : (xirr >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}`}>
+                       {xirr !== null ? `${xirr > 0 ? '+' : ''}${xirr.toFixed(1)}%` : '—'}
+                     </td>
+                     <td className={`px-4 sm:px-6 py-3 text-right font-bold whitespace-nowrap ${p.totalProfit >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-orange-600'}`}>
                        {p.totalProfit > 0 ? '+' : ''}{fCur(p.totalProfit, baseCurrency)} <span className="text-[11px] opacity-80">({p.roi > 0 ? '+' : ''}{p.roi.toFixed(1)}%)</span>
                      </td>
                    </tr>
-                 ))}
+                   );
+                 })}
                </tbody>
              </table>
            </div>

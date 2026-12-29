@@ -11,6 +11,25 @@ const { getAssetValueAtDate = () => 0, generateMonthEnds = (s,e) => [s,e] } = Da
 
 const ReportHeader = safeRequire('../ReportHeader.jsx') || (({title, subtitle}) => <div className="mb-8 border-b pb-4"><h2 className="text-3xl font-extrabold">{title}</h2><p>{subtitle}</p></div>);
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center">Chart fehlt</div>);
+const loadSvgCharts = () => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x.endsWith('ReportSvgCharts.jsx'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('./ReportSvgCharts.jsx'); } catch (e) { return {}; }
+};
+const ReportSvgCharts = loadSvgCharts() || {};
+const PerformanceEngine = (() => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x === 'utils/PerformanceEngine.js' || x.endsWith('/PerformanceEngine.js'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('../../utils/PerformanceEngine.js'); } catch (e) { return (typeof window !== 'undefined' && window.FinBundlePerformance) || null; }
+})();
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 const loadJurisMod = (keySuffix, relPath) => {
   try {
@@ -39,11 +58,17 @@ const parseIsoLocal = (isoStr) => {
   return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
 };
 const getActiveLocale = (data) => {
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.getEffectiveLocale === 'function') {
+    return window.FinBundleFormat.getEffectiveLocale(data?.settings || null);
+  }
   const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
   return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
 };
 const formatIsoDate = (isoStr, locale = 'de-CH') => {
   if (!isoStr || isoStr === '-') return '-';
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.formatDate === 'function') {
+    return window.FinBundleFormat.formatDate(isoStr);
+  }
   const d = parseIsoLocal(isoStr);
   return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
 };
@@ -210,6 +235,11 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
   ), [data?.settings?.homeCountry]);
   const countryCode = activeJurisdiction?.code || data?.settings?.homeCountry || 'CH';
   const isCH = countryCode === 'CH';
+  const retirementInfo = useMemo(() => (
+    JurisdictionRegistry?.getRetirementInfo
+      ? JurisdictionRegistry.getRetirementInfo(activeJurisdiction || countryCode, data?.settings?.birthDate)
+      : { hasBirthDate: false }
+  ), [activeJurisdiction, countryCode, data?.settings?.birthDate]);
 
   const jurisdictionPension = useMemo(() => {
     if (!PensionCalculator?.computeJurisdictionPensionSummary || !activeJurisdiction) return null;
@@ -684,6 +714,20 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
   }, [earliestDate, todayStr, pillar2Assets, pillar3Assets, pensionAssets, calcMethod, activeAssets, baseCurrency]);
 
   const latestData = monthlyDataPoints[monthlyDataPoints.length - 1]?.total || { invested: 0, actual: 0, delta: 0, priceProfit: 0, profit: 0, priceRoi: 0, roi: 0 };
+
+  const pensionPerfMetrics = useMemo(() => {
+    if (!PerformanceEngine || typeof PerformanceEngine.computePortfolioPerformanceMetrics !== 'function' || pensionAssets.length === 0) {
+      return { xirrPct: null, twrCumPct: null, twrAnnPct: null };
+    }
+    return PerformanceEngine.computePortfolioPerformanceMetrics({
+      assets: pensionAssets,
+      allAssets: activeAssets,
+      startDate: calcMethod === 'periodic' ? earliestDate : null,
+      endDate: todayStr,
+      baseCurrency,
+      DataEngine
+    });
+  }, [pensionAssets, activeAssets, calcMethod, earliestDate, todayStr, baseCurrency]);
   const latestP3 = monthlyDataPoints[monthlyDataPoints.length - 1]?.p3 || { invested: 0, actual: 0 };
   const latestP2 = monthlyDataPoints[monthlyDataPoints.length - 1]?.p2 || { invested: 0, actual: 0 };
 
@@ -916,6 +960,27 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
   return (
     <div className="max-w-7xl px-2.5 sm:px-4 md:px-8 pb-10 sm:pb-12" ref={reportRef}>
       
+      {retirementInfo?.hasBirthDate && (
+        <div className="mb-4 px-4 py-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-slate-800 dark:text-slate-100 font-semibold">
+            <Icon name="Calendar" size={14} className="text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>{safeT(t, 'labelCurrentAge', 'Alter')}: <strong className="font-mono">{retirementInfo.age}</strong></span>
+            <span className="text-gray-400">•</span>
+            <span>
+              {retirementInfo.isRetired
+                ? safeT(t, 'labelRetiredStatus', 'Reguläres Rentenalter erreicht')
+                : `${safeT(t, 'labelYearsToRetirement', 'Bis Pensionierung')} (${retirementInfo.retirementAge}): `}
+              {!retirementInfo.isRetired && <strong className="font-mono text-blue-700 dark:text-blue-300">{retirementInfo.yearsToRetirement} J. ({retirementInfo.retirementYear})</strong>}
+            </span>
+          </div>
+          {countryCode === 'US' && retirementInfo.age >= 50 && (
+            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md">
+              {retirementInfo.age >= 60 && retirementInfo.age <= 63 ? 'US 60–63 Super Catch-up eligible' : 'US 50+ Catch-up eligible'}
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="print-hide flex flex-col gap-3 bg-slate-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl p-4 mb-6 shadow-sm">
          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
            {/* Länder-Vorsorgesystem & Status-Auswahl (RC10 Multi-Länder) */}
@@ -1091,6 +1156,12 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
             </div>
             <div className="text-xs text-indigo-600/70 dark:text-indigo-400/70 mt-2">
                {safeT(t, 'descTotalRoiPercent', 'Gesamtrendite: {roi}%').replace('{roi}', `${latestData.roi > 0 ? '+' : ''}${latestData.roi.toFixed(2)}`)}
+             {(pensionPerfMetrics.xirrPct !== null || pensionPerfMetrics.twrCumPct !== null) && (
+               <div className="mt-1 font-mono text-[10px] opacity-90 flex flex-wrap gap-2">
+                 {pensionPerfMetrics.twrCumPct !== null && <span>TWR: <strong>{pensionPerfMetrics.twrCumPct > 0 ? '+' : ''}{pensionPerfMetrics.twrCumPct.toFixed(1)}%</strong></span>}
+                 {pensionPerfMetrics.xirrPct !== null && <span>XIRR: <strong>{pensionPerfMetrics.xirrPct > 0 ? '+' : ''}{pensionPerfMetrics.xirrPct.toFixed(1)}% p.a.</strong></span>}
+               </div>
+             )}
             </div>
          </div>
       </div>
@@ -1218,6 +1289,53 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
             );
         })}
       </div>
+
+      {ReportSvgCharts.MultiRingSvg && (() => {
+        const ringPct = isCH ? pct3aUsed : (jurisdictionPension?.primaryBucket?.pctUsed ?? 0);
+        const ringPaid = isCH ? pillar3aNewMoneyYTD : (jurisdictionPension?.primaryBucket?.paid ?? 0);
+        const ringMax = isCH ? maxPillar3aLimit : (jurisdictionPension?.primaryBucket?.limit ?? 0);
+        const totalPen = Math.max(0, Number(latestData?.actual || 0));
+        const p2SharePct = totalPen > 0 ? (Math.max(0, Number(latestP2?.actual || 0)) / totalPen) * 100 : 0;
+        const lifePct = retirementInfo?.hasBirthDate
+          ? Math.min(100, Math.max(0, ((Number(retirementInfo.age) - 18) / Math.max(1, Number(retirementInfo.retirementAge) - 18)) * 100))
+          : 0;
+        const rings = [
+          {
+            pct: Math.min(100, ringPct),
+            color: '#10b981',
+            label: isCH ? `Säule 3a (${currentCalendarYear})` : (jurisdictionPension?.primaryBucket?.name || countryCode),
+            valueText: `${fCur(ringPaid, baseCurrency)} / ${fCur(ringMax, baseCurrency)} (${ringPct.toFixed(0)}%)`
+          },
+          {
+            pct: Math.min(100, p2SharePct),
+            color: '#2563eb',
+            label: isCH ? '2. Säule / PK Anteil' : `${dynRepLabels.col1Short} Anteil`,
+            valueText: `${fCur(latestP2?.actual || 0, baseCurrency)} (${p2SharePct.toFixed(0)}%)`
+          }
+        ];
+        if (retirementInfo?.hasBirthDate) {
+          rings.push({
+            pct: lifePct,
+            color: '#6366f1',
+            label: `${safeT(t, 'labelRetirementHorizon', 'Ansparphase bis')} ${retirementInfo.retirementAge}`,
+            valueText: retirementInfo.isRetired ? safeT(t, 'labelRetiredStatus', 'Erreicht') : `${retirementInfo.age} J. (${retirementInfo.yearsToRetirement} J. offen)`
+          });
+        }
+        return (
+          <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 mb-6 shadow-sm chart-export-block" data-pdf-title={safeT(t, 'titlePensionMultiRing', 'Vorsorge-Fortschrittsringe')}>
+            <h3 className="font-bold text-sm sm:text-base mb-2 text-slate-800 dark:text-slate-200 flex items-center gap-2">
+              <Icon name="Target" size={16} className="text-emerald-500" />
+              <span>{safeT(t, 'titlePensionMultiRing', 'Vorsorge-Fortschrittsringe (Vektor-SVG)')}</span>
+            </h3>
+            <ReportSvgCharts.MultiRingSvg
+              title={safeT(t, 'titlePensionMultiRing', 'Vorsorge-Fortschrittsringe')}
+              rings={rings}
+              centerValue={`${Math.min(100, ringPct).toFixed(0)}%`}
+              centerSub={safeT(t, 'labelAnnualCapShort', 'Jahreslimit')}
+            />
+          </div>
+        );
+      })()}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-8 mb-6 sm:mb-8">
          

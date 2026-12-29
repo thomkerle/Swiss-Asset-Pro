@@ -16,6 +16,16 @@ const ReportHeader = safeRequire('../ReportHeader.jsx') || window.ReportHeader |
 ));
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center text-gray-500">UniversalChart fehlt</div>);
 const DataEngine = safeRequire('../../data/DataEngine.jsx') || window.__FinSPAModules?.['data/DataEngine.jsx']?.exports || window.DataEngine || {};
+const loadBudgetSvgCharts = () => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x.endsWith('ReportSvgCharts.jsx'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('../reports/ReportSvgCharts.jsx'); } catch (e) { return {}; }
+};
+const ReportSvgCharts = loadBudgetSvgCharts() || {};
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const { getAllAssets = () => [], getNormalizedBookings = () => [] } = DataEngine;
@@ -27,6 +37,7 @@ const getLocalTodayStr = () => {
 
 const getActiveLocale = (data) => {
   const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+  if (typeof window !== 'undefined' && window.FinBundleFormat?.getEffectiveLocale) return window.FinBundleFormat.getEffectiveLocale(data?.settings || null);
   return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
 };
 
@@ -600,6 +611,22 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
                             dotColor: '#10b981'
                         })}
                     </div>
+
+                    {ReportSvgCharts.BulletChartSvg && incomesMonthly > 0 && (
+                        <div className="mt-5 pt-4 border-t border-gray-100 dark:border-slate-800 chart-export-block" data-pdf-title={`${activeRule.label} Bullet Chart`}>
+                            <div className="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-2">
+                                {safeT('titleBudgetBulletSvg', 'Druckfähiges Benchmark Bullet-Chart (Vektor-SVG)')}
+                            </div>
+                            <ReportSvgCharts.BulletChartSvg
+                                title={`${activeRule.label} Benchmark`}
+                                rows={[
+                                    { label: safeT('ruleNeedsShort', 'Needs'), actualPct: pct(needsMonthly), targetPct: activeRule.needs, color: pct(needsMonthly) > activeRule.needs ? '#ef4444' : '#475569' },
+                                    { label: safeT('ruleWantsShort', 'Wants'), actualPct: pct(wantsMonthly), targetPct: activeRule.wants, color: pct(wantsMonthly) > activeRule.wants ? '#f97316' : '#f59e0b' },
+                                    { label: safeT('ruleSavingsShort', 'Savings'), actualPct: pct(effectiveSavingsMonthly), targetPct: activeRule.savings, color: '#10b981' }
+                                ]}
+                            />
+                        </div>
+                    )}
 
                     {/* Soll-vs.-Ist Kurzabgleich aus echten Buchungen */}
                     <div className="mt-6 pt-4 border-t border-gray-100 dark:border-slate-800">

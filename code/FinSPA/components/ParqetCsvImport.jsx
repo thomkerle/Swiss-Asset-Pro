@@ -1,181 +1,223 @@
 /**
- * Konvertiert Zahlenstrings aus der parqet-CSV (z.B. "36,29" oder "1.000,50") in valide Floats
+ * @file ParqetCsvImport.jsx
+ * @description Robuster Parqet.de CSV-Importer für FinBundle PRO RC14.
+ * Unterstützt Semikolon- & Komma-Trennzeichen, RFC-4180 Anführungszeichen, UTF-8 BOM,
+ * ISIN/WKN-Übernahme, FX-Kurse, Gebühren, Steuern/Quellensteuer sowie alle Parqet-Typen
+ * (Buy, Sell, Dividend, TransferIn, TransferOut, Interest, Tax, Fee).
  */
+
 const parseParqetNum = (val) => {
-  if (!val) return 0;
-  // Entfernt Tausenderpunkte und ersetzt das Komma durch einen Punkt
-  const cleaned = String(val).replace(/\./g, '').replace(',', '.');
-  return parseFloat(cleaned) || 0;
+  if (val === null || val === undefined || val === '') return 0;
+  let s = String(val).trim().replace(/^["']|["']$/g, '');
+  if (!s) return 0;
+  s = s.replace(/\s+/g, '');
+  if (s.includes(',') && s.includes('.')) {
+    if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  } else if (s.includes(',')) {
+    s = s.replace(',', '.');
+  }
+  const n = parseFloat(s);
+  return isFinite(n) ? n : 0;
 };
 
-/**
- * Konvertiert das parqet Datumsformat (DD.MM.YYYY) in das Standard-ISO-Format (YYYY-MM-DD)
- */
 const parseParqetDate = (dateStr) => {
   if (!dateStr) return new Date().toISOString().split('T')[0];
-  const parts = String(dateStr).split('.');
+  const s = String(dateStr).trim().replace(/^["']|["']$/g, '').split('T')[0].split(' ')[0];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const parts = s.split('.');
   if (parts.length === 3) {
-    return `${parts[2]}-${parts[1]}-${parts[0]}`; // YYYY-MM-DD
+    return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
   }
-  return dateStr;
+  const sl = s.split('/');
+  if (sl.length === 3 && sl[2].length === 4) {
+    return `${sl[2]}-${sl[1].padStart(2, '0')}-${sl[0].padStart(2, '0')}`;
+  }
+  return s;
 };
 
-/**
- * Importiert den CSV-String aus einem parqet-Export und transformiert ihn in die AssetPro-Struktur
- * @param {string} csvContent - Der rohe Textinhalt der parqet CSV-Datei
- * @param {function} t - Die Übersetzungsfunktion
- * @returns {Array} Banken-Struktur für das Datenmodell
- */
+const parseCsvRowsRfc = (text, delim) => {
+  const clean = String(text || '').replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQ = false;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    const next = clean[i + 1];
+    if (inQ) {
+      if (ch === '"' && next === '"') { cell += '"'; i++; }
+      else if (ch === '"') { inQ = false; }
+      else { cell += ch; }
+    } else {
+      if (ch === '"') { inQ = true; }
+      else if (ch === delim) { row.push(cell.trim()); cell = ''; }
+      else if (ch === '\r' && next === '\n') { row.push(cell.trim()); rows.push(row); row = []; cell = ''; i++; }
+      else if (ch === '\n' || ch === '\r') { row.push(cell.trim()); rows.push(row); row = []; cell = ''; }
+      else { cell += ch; }
+    }
+  }
+  if (row.length > 0 || cell.trim() !== '') {
+    row.push(cell.trim());
+    rows.push(row);
+  }
+  return rows.filter(r => r.some(c => c !== ''));
+};
+
 const importParqetCSV = (csvContent, t) => {
   if (!csvContent) return [];
 
-  const lines = csvContent.split('\n');
-  if (lines.length < 2) return [];
+  const firstLine = String(csvContent).replace(/^\uFEFF/, '').split(/\r?\n/)[0] || '';
+  const delim = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ';' : ',';
+  const rows = parseCsvRowsRfc(csvContent, delim);
+  if (rows.length < 2) return [];
 
-  // Header analysieren, um flexibel auf Spaltenindizes zuzugreifen
-  const header = lines[0].trim().split(';');
+  const header = rows[0];
   const colIdx = {};
   header.forEach((col, index) => {
-    colIdx[col.trim()] = index;
+    colIdx[String(col || '').trim().toLowerCase()] = index;
   });
 
   const assetsMap = {};
 
-  // Zeilen verarbeiten (Header überspringen)
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
-    const columns = line.split(';');
-    
-    // Hilfsfunktion zum sicheren Auslesen der Spaltenwerte
-    const getValue = (colName) => {
-      const idx = colIdx[colName];
-      return idx !== undefined ? columns[idx] : '';
+  for (let i = 1; i < rows.length; i++) {
+    const columns = rows[i];
+    const getValue = (...colNames) => {
+      for (const name of colNames) {
+        const idx = colIdx[name.toLowerCase()];
+        if (idx !== undefined && columns[idx] !== undefined && columns[idx] !== '') {
+          return String(columns[idx]).trim();
+        }
+      }
+      return '';
     };
 
-    const holdingName = getValue('holdingname');
+    const holdingName = getValue('holdingname', 'name');
     const holdingNickname = getValue('holdingnickname');
-    const identifier = getValue('identifier');
-    const currency = getValue('currency') || 'CHF';
+    const identifier = getValue('identifier', 'isin');
+    const wkn = getValue('wkn');
+    const assetTypeRaw = getValue('assettype').toLowerCase();
+    const currency = (getValue('currency', 'originalcurrency') || 'EUR').toUpperCase().slice(0, 3);
     const csvType = getValue('type');
+    const notes = getValue('notes', 'note');
+    const brokerName = getValue('broker');
 
-    // Eindeutigen Asset-Key bestimmen (Identifier bevorzugt, sonst Name)
-    let assetId = identifier || holdingNickname || holdingName;
-    if (!assetId) continue;
+    const assetKey = identifier || holdingNickname || holdingName;
+    if (!assetKey) continue;
 
-    // Bereinigter Anzeigename für deine App
-    const resolvedName = holdingName || holdingNickname || (t ? t('parqetUnknownAsset') : 'Unbekanntes Asset');
+    const resolvedName = holdingName || holdingNickname || identifier || (t ? t('parqetUnknownAsset') : 'Unbekanntes Asset');
+    const isIsin = /^[A-Z]{2}[A-Z0-9]{10}$/i.test(identifier);
 
-    // Falls das Asset in diesem Import-Durchlauf noch nicht existiert, initialisieren
-    if (!assetsMap[assetId]) {
+    if (!assetsMap[assetKey]) {
       let assetClass = 'stock';
       const lowerName = resolvedName.toLowerCase();
-      const lowerNickname = holdingNickname.toLowerCase();
+      const lowerNick = holdingNickname.toLowerCase();
 
-      // Klassifizierung anhand deiner TreeView.jsx AssetClasses
-      if (lowerName.includes('etf') || lowerName.includes('fund') || lowerName.includes('fonds')) {
+      if (assetTypeRaw.includes('crypto') || lowerName.includes('bitcoin') || lowerName.includes('ethereum')) {
+        assetClass = 'crypto';
+      } else if (assetTypeRaw.includes('etf') || assetTypeRaw.includes('fund') || lowerName.includes('etf') || lowerName.includes('fund') || lowerName.includes('fonds') || lowerName.includes('ishares') || lowerName.includes('vanguard')) {
         assetClass = 'fund';
-      } else if (lowerNickname === 'axa - p' || lowerName.includes('sparkonto') || lowerName.includes('wallet')) {
+      } else if (assetTypeRaw.includes('cash') || lowerNick === 'axa - p' || lowerName.includes('sparkonto') || lowerName.includes('wallet') || lowerName.includes('verrechnungskonto') || lowerName.includes('cash')) {
         assetClass = 'cash';
       }
 
-      assetsMap[assetId] = {
-        id: `ast_${assetId.toLowerCase().replace(/[^a-z0-9]/g, '_')}`,
+      assetsMap[assetKey] = {
+        id: `ast_pq_${assetKey.toLowerCase().replace(/[^a-z0-9]/g, '_')}`,
         name: resolvedName,
         type: 'asset',
-        currency: currency,
+        isin: isIsin ? identifier.toUpperCase() : '',
+        wkn: wkn || '',
+        currency,
         exchangeRate: 1.0,
         isLiquid: assetClass === 'cash',
         isArchived: false,
-        assetClass: assetClass,
+        assetClass,
         balances: [],
         bookings: []
       };
     }
 
-    const currentAsset = assetsMap[assetId];
-
-    // parqet-Typen auf deine Buchungskategorien (DataEngine.jsx) mappen
+    const currentAsset = assetsMap[assetKey];
+    const typeNorm = csvType.toLowerCase();
     let bookingType = 'Einzahlung';
     let subCategory = 'Sonstiges';
 
-    switch (csvType) {
-      case 'Buy':
-        bookingType = 'Kauf';
-        subCategory = 'Investition';
-        break;
-      case 'Dividend':
-        bookingType = 'Dividende';
-        subCategory = 'Ausschüttung';
-        break;
-      case 'Sell':
-        bookingType = 'Verkauf';
-        subCategory = 'Teilverkauf';
-        break;
-      case 'TransferIn':
-        bookingType = 'Einzahlung';
-        subCategory = resolvedName.toLowerCase().includes('lohn') ? 'Lohn' : 'Sonstiges';
-        break;
-      case 'TransferOut':
-        bookingType = 'Auszahlung';
-        subCategory = 'Sonstiges';
-        break;
-      case 'Interest':
-        bookingType = 'Einzahlung';
-        subCategory = 'Zinsen';
-        break;
-      default:
-        bookingType = 'Einzahlung';
-        subCategory = 'Sonstiges';
+    if (typeNorm === 'buy' || typeNorm === 'savingsplan') {
+      bookingType = 'Kauf';
+      subCategory = 'Investition';
+    } else if (typeNorm === 'sell') {
+      bookingType = 'Verkauf';
+      subCategory = 'Teilverkauf';
+    } else if (typeNorm === 'dividend') {
+      bookingType = 'Dividende';
+      subCategory = 'Ausschüttung';
+    } else if (typeNorm === 'transferin' || typeNorm === 'deposit') {
+      bookingType = 'Einzahlung';
+      subCategory = resolvedName.toLowerCase().includes('lohn') ? 'Lohn' : 'Umbuchung Eingang';
+    } else if (typeNorm === 'transferout' || typeNorm === 'withdrawal') {
+      bookingType = 'Auszahlung';
+      subCategory = 'Umbuchung Ausgang';
+    } else if (typeNorm === 'interest') {
+      bookingType = 'Zinszahlung';
+      subCategory = 'Zinsen';
+    } else if (typeNorm === 'fee' || typeNorm === 'tax') {
+      bookingType = 'Gebühr';
+      subCategory = typeNorm === 'tax' ? 'Quellen-/Verrechnungssteuer' : 'Transaktionsgebühr';
     }
 
-    // Buchungs-Objekt erstellen
+    const rawAmt = Math.abs(parseParqetNum(getValue('amount')));
+    const fxVal = parseParqetNum(getValue('fxrate'));
+    const commentParts = [notes, brokerName ? `Broker: ${brokerName}` : ''].filter(Boolean);
+
     const bookingItem = {
-      id: `bk_parqet_${i}_${Math.random().toString(36).substr(2, 5)}`,
-      date: parseParqetDate(getValue('date')),
+      id: `bk_parqet_${i}_${Math.random().toString(36).slice(2, 7)}`,
+      date: parseParqetDate(getValue('date', 'datetime')),
       type: bookingType,
-      subCategory: subCategory,
-      amount: parseParqetNum(getValue('amount'))
+      subCategory,
+      comment: commentParts.join(' | '),
+      amount: rawAmt,
+      bookingExchangeRate: fxVal > 0 ? fxVal : 1
     };
 
-    // Zusätzliche Wertpapier-Details mappen, falls vorhanden
-    if (['Buy', 'Sell', 'Dividend'].includes(csvType)) {
-      const shares = parseParqetNum(getValue('shares'));
-      const price = parseParqetNum(getValue('price'));
-      const fee = parseParqetNum(getValue('fee'));
-      const tax = parseParqetNum(getValue('tax'));
+    const shares = Math.abs(parseParqetNum(getValue('shares')));
+    const price = Math.abs(parseParqetNum(getValue('price')));
+    const fee = Math.abs(parseParqetNum(getValue('fee')));
+    const tax = Math.abs(parseParqetNum(getValue('tax')));
 
-      if (shares > 0) bookingItem.shares = shares;
-      if (price > 0) bookingItem.price = price;
-      if (fee > 0) bookingItem.fees = fee;
-      if (tax > 0) bookingItem.taxes = tax;
+    if (shares > 0) bookingItem.shares = shares;
+    if (price > 0) {
+      bookingItem.price = price;
+      currentAsset.price = price;
+    }
+    if (fee > 0) {
+      bookingItem.fees = fee;
+      if (['Kauf', 'Verkauf'].includes(bookingType)) bookingItem.courtage = fee;
+    }
+    if (tax > 0) {
+      bookingItem.taxes = tax;
+      if (bookingType === 'Dividende') bookingItem.withholdingTax = tax;
     }
 
     currentAsset.bookings.push(bookingItem);
   }
 
-  // Assets in Cash und Wertpapiere aufteilen
   const cashAssets = [];
   const securityAssets = [];
 
   Object.values(assetsMap).forEach(asset => {
-    // Chronologisch nach Datum sortieren
-    asset.bookings.sort((a, b) => new Date(a.date) - new Date(b.date));
-    
-    if (asset.isLiquid) {
-      cashAssets.push(asset);
-    } else {
-      securityAssets.push(asset);
-    }
+    asset.bookings.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    if (asset.assetClass === 'cash') cashAssets.push(asset);
+    else securityAssets.push(asset);
   });
 
-  // Strukturierte Kategorien aufbauen, damit TreeView.jsx es rendern kann
   const categories = [];
   if (cashAssets.length > 0) {
     categories.push({
-      id: 'cat_parqet_cash',
-      name: t ? t('parqetCatCash') : 'parqet Konten & Liquidität',
+      id: `cat_parqet_cash_${Date.now()}`,
+      name: (t && t('parqetCatCash') !== 'parqetCatCash') ? t('parqetCatCash') : 'Parqet Konten & Liquidität',
       type: 'category',
       isArchived: false,
       children: cashAssets
@@ -183,19 +225,20 @@ const importParqetCSV = (csvContent, t) => {
   }
   if (securityAssets.length > 0) {
     categories.push({
-      id: 'cat_parqet_securities',
-      name: t ? t('parqetCatSecurities') : 'parqet Depot & Wertpapiere',
+      id: `cat_parqet_sec_${Date.now()}`,
+      name: (t && t('parqetCatSecurities') !== 'parqetCatSecurities') ? t('parqetCatSecurities') : 'Parqet Depot & Wertpapiere',
       type: 'category',
       isArchived: false,
       children: securityAssets
     });
   }
 
-  // Rückgabe als parqet-Bankknoten
+  if (categories.length === 0) return [];
+
   return [
     {
-      id: 'bank_parqet_import',
-      name: t ? t('parqetBankName') : 'parqet Import-Depot',
+      id: `bank_parqet_${Date.now()}`,
+      name: (t && t('parqetBankName') !== 'parqetBankName') ? t('parqetBankName') : 'Parqet.de Import-Depot',
       type: 'bank',
       isArchived: false,
       children: categories
@@ -203,6 +246,6 @@ const importParqetCSV = (csvContent, t) => {
   ];
 };
 
-module.exports = { 
-  importParqetCSV: importParqetCSV 
+module.exports = {
+  importParqetCSV
 };

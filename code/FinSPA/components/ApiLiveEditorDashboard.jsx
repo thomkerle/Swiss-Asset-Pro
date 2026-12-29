@@ -11,6 +11,7 @@ const ApiSyncEngine = safeRequire('.././api/ApiSyncEngine.jsx') || { fetchAssetP
 const DataEngine = safeRequire('../data/DataEngine.jsx') || {};
 const LogoService = safeRequire('../api/LogoService.js') || safeRequire('./../api/LogoService.js') || (typeof window !== 'undefined' && window.LogoService) || null;
 const AssetLogo = safeRequire('./AssetLogo.jsx') || safeRequire('../components/AssetLogo.jsx') || (typeof window !== 'undefined' && window.AssetLogo) || null;
+const WorkspaceHeader = safeRequire('./WorkspaceHeader.jsx') || (typeof window !== 'undefined' && window.__FinSPAModules?.['components/WorkspaceHeader.jsx']?.exports) || null;
 
 const { 
     getAllAssets = () => [], 
@@ -36,7 +37,8 @@ const formatCompactNumber = (number) => {
     return n.toLocaleString('de-CH');
 };
 
-const editorCache = {
+const createFreshEditorCache = (sessionId = null) => ({
+    projectSessionId: sessionId || (typeof window !== 'undefined' && window.__finbundleProjectSessionId) || 'default',
     activeTab: 'grid',
     selectedAssets: new Set(),
     searchTerm: '',
@@ -51,7 +53,18 @@ const editorCache = {
     historyChartData: null,
     intradayChartData: null,
     expandedFundamentals: {}
+});
+
+const editorCache = createFreshEditorCache();
+
+const resetEditorCache = (nextSessionId = null) => {
+    const fresh = createFreshEditorCache(nextSessionId);
+    Object.keys(fresh).forEach(k => { editorCache[k] = fresh[k]; });
 };
+
+if (typeof window !== 'undefined') {
+    window.__finbundleResetLiveEditorCache = resetEditorCache;
+}
 
 // Hilfsfunktion für überlaufsichere Monatsberechnung (2027-sicher)
 const subtractMonthsSafe = (baseDate, months) => {
@@ -263,7 +276,11 @@ const calculateBollingerBands = (data, periods = 20, multiplier = 2) => {
     return { middle, upper, lower };
 };
 
-const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTreeVisible, setIsTreeVisible }) => {
+const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setModalObj, setSelectedNode, setActiveReport, setViewMode, isTreeVisible, setIsTreeVisible }) => {
+    const currentProjSess = (typeof window !== 'undefined' && window.__finbundleProjectSessionId) || 'default';
+    if (editorCache.projectSessionId !== currentProjSess) {
+        resetEditorCache(currentProjSess);
+    }
     const [activeTab, setActiveTab] = useState(editorCache.activeTab); 
     const [selectedAssets, setSelectedAssets] = useState(editorCache.selectedAssets);
     const [isSyncing, setIsSyncing] = useState(false);
@@ -413,34 +430,114 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
         else setSelectedAssets(new Set());
     };
 
-    const handleInlineUpdate = (assetId, field, value) => {
+    const [loadingFundId, setLoadingFundId] = useState(null);
+    const eodhdPlan = data?.settings?.eodhdPlan || 'auto';
+    const setEodhdPlan = (nextPlan) => {
+        if (ApiSyncEngine) ApiSyncEngine._fundamentalsUnavailable = false;
+        updateTreeData({
+            settings: {
+                ...(data?.settings || {}),
+                eodhdPlan: nextPlan
+            }
+        });
+        if (showToast) showToast(`${safeT(t, 'labelEodhdPlan', 'EODHD Abo-Stufe')}: ${nextPlan}`, 'info');
+    };
+
+    // Atomares Mehrfeld-Update (verhindert Überschreiben von forwardYield durch payoutMonths!)
+    const handleInlineUpdateMulti = (assetId, updatesObj) => {
+        if (!updatesObj || typeof updatesObj !== 'object') return;
         const updateRecursive = (nodes) => nodes.map(n => {
-            if (n.id === assetId) return { ...n, [field]: value };
+            if (n.id === assetId) return { ...n, ...updatesObj };
             if (n.children) return { ...n, children: updateRecursive(n.children) };
             return n;
         });
         updateTreeData({ banks: updateRecursive(data.banks) });
     };
 
-    const handleToggleFundamentals = async (asset) => {
-        if (expandedFundamentals[asset.id]) {
+    const handleInlineUpdate = (assetId, field, value) => {
+        handleInlineUpdateMulti(assetId, { [field]: value });
+    };
+
+    const formatDateLocal = (isoStr) => {
+        if (!isoStr || isoStr === '-') return '-';
+        if (typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) {
+            return window.FinBundleFormat.formatDate(isoStr, data?.settings || {});
+        }
+        return isoStr;
+    };
+
+    const handleToggleFundamentals = async (asset, forceRefresh = false) => {
+        if (!forceRefresh && expandedFundamentals[asset.id]) {
             const newExp = { ...expandedFundamentals };
             delete newExp[asset.id];
             setExpandedFundamentals(newExp);
             return;
         }
-        
+
         if (!asset.ticker) {
             showToast(safeT(t, 'msgNeedsTickerForFund', 'Bitte zuerst einen Ticker eintragen.'), 'warning');
             return;
         }
 
-        const fundData = await ApiSyncEngine.fetchFundamentals({ ticker: asset.ticker, finKeys });
-        
-        if (fundData) {
-            setExpandedFundamentals({ ...expandedFundamentals, [asset.id]: fundData });
-        } else {
-            showToast(safeT(t, 'msgFundFetchFailed', 'Konnte keine Fundamentaldaten abrufen (API-Limit?).'), 'error');
+        setLoadingFundId(asset.id);
+        try {
+            const latestP = getLatestPriceInfo(asset)?.price || asset.price || 0;
+            const fundData = await ApiSyncEngine.fetchFundamentals({
+                ticker: asset.ticker,
+                finKeys,
+                currentPrice: latestP,
+                eodhdPlan,
+                forceRefresh
+            });
+
+            if (fundData) {
+                setExpandedFundamentals(prev => ({ ...prev, [asset.id]: fundData }));
+                if (forceRefresh && showToast) {
+                    showToast(`${asset.ticker}: ${safeT(t, 'msgAllWorldRefreshed', 'All-World-Profil & Dividendenhistorie neu geladen.')}`, 'success');
+                }
+            } else {
+                showToast(safeT(t, 'msgFundFetchFailed', 'Konnte keine Daten für diesen Ticker abrufen (Ticker/Key/Limit prüfen).'), 'error');
+            }
+        } catch (err) {
+            showToast(`${safeT(t, 'msgFundFetchFailed', 'Abruf fehlgeschlagen:')} ${err.message}`, 'error');
+        } finally {
+            setLoadingFundId(null);
+        }
+    };
+
+    const handleBulkFetchAllWorld = async () => {
+        if (!hasKeys || !finKeys.eodhd) {
+            showToast(safeT(t, 'toastReqEodhdLive', 'Für das All-World-Profil wird ein EODHD API-Key benötigt.'), 'error');
+            return;
+        }
+        const targets = selectedAssets.size > 0
+            ? filteredAssets.filter(a => selectedAssets.has(a.id) && a.ticker)
+            : filteredAssets.filter(a => a.ticker).slice(0, 12);
+        if (targets.length === 0) return;
+
+        setIsFetchingMetrics(true);
+        let nextExp = { ...expandedFundamentals };
+        let loaded = 0;
+        try {
+            for (const asset of targets) {
+                setLoadingFundId(asset.id);
+                const latestP = getLatestPriceInfo(asset)?.price || asset.price || 0;
+                const d = await ApiSyncEngine.fetchFundamentals({
+                    ticker: asset.ticker,
+                    finKeys,
+                    currentPrice: latestP,
+                    eodhdPlan
+                }).catch(() => null);
+                if (d) {
+                    nextExp[asset.id] = d;
+                    loaded++;
+                }
+            }
+            setExpandedFundamentals(nextExp);
+            showToast(`${loaded} ${safeT(t, 'msgAllWorldBatchDone', 'All-World-Profile & Dividendenhistorien geladen.')}`, loaded > 0 ? 'success' : 'info');
+        } finally {
+            setLoadingFundId(null);
+            setIsFetchingMetrics(false);
         }
     };
 
@@ -509,33 +606,53 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
             return;
         }
 
-        const assetsToFetch = filteredAssets.filter(a => selectedAssets.has(a.id) && a.ticker);
+        const assetsToFetch = (selectedAssets.size > 0
+            ? filteredAssets.filter(a => selectedAssets.has(a.id) && a.ticker)
+            : filteredAssets.filter(a => a.ticker));
         if (assetsToFetch.length === 0) return;
 
         setIsFetchingMetrics(true);
         let newMetrics = { ...liveMetrics };
 
-        for (const asset of assetsToFetch) {
-            try {
-                const rtJson = await ApiSyncEngine.fetchCached(`https://eodhd.com/api/real-time/${asset.ticker}?api_token=${finKeys.eodhd}&fmt=json`, 5);
-                
-                if (rtJson && rtJson.close !== undefined && rtJson.close !== 'NA') {
-                    newMetrics[asset.id] = {
-                        price: Number(rtJson.close),
-                        change: Number(rtJson.change || 0),
-                        change_p: Number(rtJson.change_p || 0),
-                        volume: Number(rtJson.volume || 0)
-                    };
+        try {
+            if (typeof ApiSyncEngine.fetchRealTimeBatch === 'function') {
+                const batchMap = await ApiSyncEngine.fetchRealTimeBatch({
+                    tickers: assetsToFetch.map(a => a.ticker),
+                    finKeys,
+                    ttlMinutes: 5
+                });
+                assetsToFetch.forEach(asset => {
+                    const keyTk = String(asset.ticker || '').trim().toUpperCase();
+                    const q = batchMap[keyTk];
+                    if (q && q.price > 0) {
+                        newMetrics[asset.id] = {
+                            price: q.price,
+                            change: q.change || 0,
+                            change_p: q.change_p || 0,
+                            volume: q.volume || 0
+                        };
+                    }
+                });
+            } else {
+                for (const asset of assetsToFetch) {
+                    try {
+                        const rtJson = await ApiSyncEngine.fetchCached(`https://eodhd.com/api/real-time/${asset.ticker}?api_token=${finKeys.eodhd}&fmt=json`, 5);
+                        if (rtJson && rtJson.close !== undefined && rtJson.close !== 'NA') {
+                            newMetrics[asset.id] = {
+                                price: Number(rtJson.close),
+                                change: Number(rtJson.change || 0),
+                                change_p: Number(rtJson.change_p || 0),
+                                volume: Number(rtJson.volume || 0)
+                            };
+                        }
+                    } catch (e) {}
                 }
-            } catch (e) {
-                console.warn(`Fehler beim Live-Fetch für ${asset.ticker}`, e);
             }
-            await new Promise(r => setTimeout(r, 200));
+        } finally {
+            setLiveMetrics(newMetrics);
+            setIsFetchingMetrics(false);
+            showToast(safeT(t, 'toastLiveMetricsUpdated', 'Live-Marktdaten aktualisiert & Intraday-Snapshot gecacht.'), 'success');
         }
-
-        setLiveMetrics(newMetrics);
-        setIsFetchingMetrics(false);
-        showToast(safeT(t, 'toastLiveMetricsUpdated', 'Live-Marktdaten aktualisiert.'), 'success');
     };
 
     const handleBulkLogoSync = async () => {
@@ -761,24 +878,33 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                         const allAvailableDates = [...new Set(validPoints.map(p => p.datetime.split(' ')[0]))].sort();
                         const lastTradingDay = allAvailableDates[allAvailableDates.length - 1];
                         intraDataPoints = validPoints.filter(p => p.datetime.startsWith(lastTradingDay));
+                        if (typeof ApiSyncEngine.saveIntradaySeries === 'function') {
+                            ApiSyncEngine.saveIntradaySeries(asset.ticker, intraDataPoints);
+                        }
                     }
                 }
 
+                // Fallback für $19.99 EODHD All-World Abo: aktuellen Live-Quote abrufen, lokal als Snapshot cachen & gesamten Tagesverlauf aus Cache laden!
                 if (intraDataPoints.length === 0) {
                     try {
                         const rtJson = await ApiSyncEngine.fetchCached(urlRealTime, 5);
-                        if (rtJson && rtJson.close !== undefined && rtJson.close !== 'NA') {
-                            const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
-                            intraDataPoints = [{
-                                datetime: nowStr,
-                                open: Number(rtJson.open || rtJson.close),
+                        if (rtJson && rtJson.close !== undefined && rtJson.close !== 'NA' && typeof ApiSyncEngine.recordIntradayPoint === 'function') {
+                            ApiSyncEngine.recordIntradayPoint(asset.ticker, {
+                                open: Number(rtJson.open || rtJson.previousClose || rtJson.close),
                                 high: Number(rtJson.high || rtJson.close),
                                 low: Number(rtJson.low || rtJson.close),
-                                close: Number(rtJson.close)
-                            }];
+                                close: Number(rtJson.close),
+                                previousClose: Number(rtJson.previousClose || 0)
+                            });
                         }
                     } catch (rtErr) {
-                        console.warn("Intraday RT Fallback fehlgeschlagen:", rtErr);
+                        console.warn("Intraday RT Snapshot fehlgeschlagen:", rtErr);
+                    }
+                    if (typeof ApiSyncEngine.getIntradayPoints === 'function') {
+                        const cachedIntra = ApiSyncEngine.getIntradayPoints(asset.ticker);
+                        if (cachedIntra && Array.isArray(cachedIntra.points) && cachedIntra.points.length > 0) {
+                            intraDataPoints = cachedIntra.points;
+                        }
                     }
                 }
 
@@ -872,46 +998,51 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
         setIsLoadingCharts(false);
     };
 
+    const apiStatusLabel = hasKeys
+        ? safeT(t, 'wsApiConnected', 'API verbunden')
+        : safeT(t, 'wsApiMissing', 'API-Key fehlt');
+
     return (
-        <div className="p-8 h-full bg-white dark:bg-slate-950 flex flex-col finspa-scrollbar relative">
-            <div className="flex flex-wrap justify-between items-end gap-4 border-b border-gray-200 dark:border-slate-800 pb-5 mb-6 shrink-0">
-                <div className="flex items-start gap-3">
-                    {typeof setIsTreeVisible === 'function' && (
+        <div className="h-full bg-gray-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col overflow-hidden">
+            {WorkspaceHeader && (
+                <WorkspaceHeader
+                    data={data}
+                    activeView="liveEditor"
+                    iconName="Cloud"
+                    accentTitle="LiveEditor"
+                    badge={hasKeys ? (finKeys?.eodhd ? 'EODHD • API' : 'Alpha Vantage') : apiStatusLabel}
+                    subtitle={safeT(t, 'subLiveEditor', 'Zentrale Verwaltung und Live-Abgleich aller börsengehandelten Assets.')}
+                    isTreeVisible={isTreeVisible}
+                    setIsTreeVisible={setIsTreeVisible}
+                    setViewMode={setViewMode}
+                    setActiveReport={setActiveReport}
+                    setSelectedNode={setSelectedNode}
+                    setModalObj={setModalObj}
+                    t={t}
+                    tabs={[
+                        { id: 'grid', label: safeT(t, 'liveEditorTabGrid', 'Data Grid'), icon: 'List', active: activeTab === 'grid', onClick: () => setActiveTab('grid') },
+                        { id: 'charts', label: safeT(t, 'liveEditorTabCharts', 'Chart Vergleiche'), icon: 'TrendingUp', active: activeTab === 'charts', onClick: () => setActiveTab('charts') }
+                    ]}
+                    controls={
                         <button
                             type="button"
-                            onClick={() => setIsTreeVisible(!isTreeVisible)}
-                            className={`mt-1 px-2.5 py-2 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
-                                isTreeVisible
-                                    ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400'
-                                    : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
+                            onClick={() => setModalObj && setModalObj({ type: 'settings' })}
+                            className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                hasKeys
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70'
+                                    : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70'
                             }`}
-                            title={isTreeVisible ? safeT(t, 'titleHideTree', 'Strukturbaum ausblenden') : safeT(t, 'titleShowTree', 'Strukturbaum einblenden')}
+                            title={safeT(t, 'fileSettings', 'Einstellungen')}
                         >
-                            <Icon name="FolderOpen" size={15} />
-                            <span className="hidden sm:inline">{safeT(t, 'tree', 'Strukturbaum')}</span>
+                            <span className={`w-1.5 h-1.5 rounded-full ${hasKeys ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                            <span>{apiStatusLabel}</span>
                         </button>
-                    )}
-                    <div>
-                        <h2 className="text-2xl sm:text-3xl font-black flex items-center gap-3 text-slate-900 dark:text-white">
-                            <div className="p-2 bg-blue-50 dark:bg-blue-900/30 rounded-xl border border-blue-200/70 dark:border-blue-800/50">
-                                <Icon name="Cloud" className="text-blue-600 dark:text-blue-400" size={22}/>
-                            </div>
-                            {safeT(t, 'titleLiveEditor', 'API LiveEditor')}
-                        </h2>
-                        <p className="text-gray-500 text-xs sm:text-sm mt-1.5">{safeT(t, 'subLiveEditor', 'Zentrale Verwaltung und Live-Abgleich aller börsengehandelten Assets.')}</p>
-                    </div>
-                </div>
+                    }
+                />
+            )}
 
-                <div className="flex gap-2">
-                    <button type="button" onClick={() => setActiveTab('grid')} className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer ${activeTab === 'grid' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600'}`}>
-                        <Icon name="List" size={15}/> {safeT(t, 'liveEditorTabGrid', 'Data Grid')}
-                    </button>
-                    <button type="button" onClick={() => setActiveTab('charts')} className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer ${activeTab === 'charts' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600'}`}>
-                        <Icon name="TrendingUp" size={15}/> {safeT(t, 'liveEditorTabCharts', 'Chart Vergleiche')}
-                    </button>
-                </div>
-            </div>
-
+            {/* BODY */}
+            <div className="flex-1 overflow-y-auto finspa-scrollbar p-4 sm:p-6 flex flex-col min-h-0">
             {!hasKeys && (
                 <div className="mb-6 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 p-4 rounded-xl flex items-start gap-3 shrink-0">
                     <Icon name="AlertTriangle" className="text-amber-600 dark:text-amber-500 shrink-0 mt-0.5" />
@@ -924,38 +1055,46 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
 
             {activeTab === 'grid' && (
                 <div className="flex-1 flex flex-col min-h-0">
-                    <div className="flex justify-between items-center bg-gray-50 dark:bg-slate-800/50 p-4 border border-b-0 border-gray-200 dark:border-slate-700 rounded-t-xl shrink-0">
-                        <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap justify-between items-center gap-2.5 bg-gray-50 dark:bg-slate-900 p-3.5 border border-b-0 border-gray-200 dark:border-slate-800 rounded-t-xl shrink-0">
+                        <div className="flex flex-wrap items-center gap-2">
                             <div className="relative">
-                                <Icon name="Search" size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                                <input 
-                                    type="text" 
-                                    placeholder={safeT(t, 'liveEditorSearchPlaceholder', 'Assets durchsuchen...')} 
-                                    value={searchTerm} 
+                                <Icon name="Search" size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                                <input
+                                    type="text"
+                                    placeholder={safeT(t, 'liveEditorSearchPlaceholder', 'Assets durchsuchen...')}
+                                    value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
-                                    className="pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 text-slate-800 dark:text-slate-200"
+                                    className="pl-8 pr-3 py-1.5 w-48 sm:w-56 text-xs bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
                                 />
                             </div>
 
-                            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-                                <input 
-                                    type="checkbox" 
-                                    checked={onlyValidTickers} 
-                                    onChange={(e) => setOnlyValidTickers(e.target.checked)} 
-                                    className="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5"
+                            <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={onlyValidTickers}
+                                    onChange={(e) => setOnlyValidTickers(e.target.checked)}
+                                    className="rounded text-blue-600 focus:ring-blue-500 w-3.5 h-3.5"
                                 />
                                 {safeT(t, 'liveEditorOnlyTicker', 'Nur mit Ticker')}
                             </label>
-                            
-                            <span className="text-sm font-bold text-gray-700 dark:text-gray-300 ml-2">
-                                {selectedAssets.size} / {filteredAssets.length} {safeT(t, 'liveEditorMarked', 'markiert')}
-                            </span>
-                            
-                            <div className="flex items-center bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[11px] font-bold">
+
+                            <select
+                                value={eodhdPlan}
+                                onChange={(e) => setEodhdPlan(e.target.value)}
+                                className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                                title={safeT(t, 'titleEodhdPlanSelect', 'EODHD Abo-Stufe wählen (vermeidet unnötige 403-Calls auf /api/fundamentals/)')}
+                            >
+                                <option value="auto">EODHD: Auto</option>
+                                <option value="allworld">All-World ($19.99)</option>
+                                <option value="intraday">Intraday ($29.99)</option>
+                                <option value="fundamentals">Fundamentals ($59.99)</option>
+                            </select>
+
+                            <div className="inline-flex items-center bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[11px] font-bold">
                                 <button
                                     type="button"
                                     onClick={() => setSparklineMode('market')}
-                                    className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${sparklineMode === 'market' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                                    className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${sparklineMode === 'market' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-800 dark:hover:text-gray-200'}`}
                                     title={safeT(t, 'titleSparklineMarket', 'Reine Börsenkurs-Performance')}
                                 >
                                     {safeT(t, 'sparklineMarketBtn', 'Spikes: Börse')}
@@ -963,20 +1102,38 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                                 <button
                                     type="button"
                                     onClick={() => setSparklineMode('total')}
-                                    className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${sparklineMode === 'total' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-700 dark:hover:text-gray-200'}`}
+                                    className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${sparklineMode === 'total' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-800 dark:hover:text-gray-200'}`}
                                     title={safeT(t, 'titleSparklineTotal', 'Absolute Performance inkl. kumulierter Dividenden')}
                                 >
                                     {safeT(t, 'sparklineTotalBtn', 'Absolut (+Div.)')}
                                 </button>
                             </div>
+                        </div>
 
-                            <button 
-                                onClick={fetchLiveMetrics} 
-                                disabled={isFetchingMetrics || selectedAssets.size === 0 || !hasKeys}
-                                className="flex items-center gap-2 text-xs bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 hover:bg-gray-100 dark:hover:bg-slate-700 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-mono font-bold text-gray-500 dark:text-gray-400 mr-1">
+                                {selectedAssets.size} / {filteredAssets.length} {safeT(t, 'liveEditorMarked', 'markiert')}
+                            </span>
+
+                            <button
+                                type="button"
+                                onClick={fetchLiveMetrics}
+                                disabled={isFetchingMetrics || !hasKeys}
+                                className="flex items-center gap-1.5 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45"
                             >
-                                {isFetchingMetrics ? <Icon name="Loader" className="animate-spin" size={14}/> : <Icon name="Activity" size={14}/>}
-                                {safeT(t, 'btnLoadLiveMetrics', 'Marktdaten (Live) laden')}
+                                {isFetchingMetrics ? <Icon name="Loader" className="animate-spin" size={13}/> : <Icon name="Activity" size={13}/>}
+                                <span>{safeT(t, 'btnLoadLiveMetrics', 'Live-Kurse')}</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={handleBulkFetchAllWorld}
+                                disabled={isFetchingMetrics || !finKeys?.eodhd}
+                                className="flex items-center gap-1.5 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45"
+                                title={safeT(t, 'titleBulkAllWorld', 'Lädt EODHD All-World-Profile, Dividendenhistorie, Splits, RSI & SMA')}
+                            >
+                                <Icon name="DollarSign" size={13} />
+                                <span>{safeT(t, 'btnLoadAllWorldBatch', 'Div. & Profile')}</span>
                             </button>
 
                             {LogoService && (
@@ -984,21 +1141,23 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                                     type="button"
                                     onClick={handleBulkLogoSync}
                                     disabled={isSyncingLogos || filteredAssets.length === 0}
-                                    className="flex items-center gap-1.5 text-xs bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer disabled:opacity-50"
-                                    title="Lädt fehlende Firmen- & Banklogos (Elbstream / EODHD / Logo.dev) in den lokalen Offline-Cache"
+                                    className="flex items-center gap-1.5 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45"
+                                    title={safeT(t, 'titleBulkLogos', 'Lädt fehlende Firmen- & Banklogos in den lokalen Offline-Cache')}
                                 >
-                                    <Icon name={isSyncingLogos ? 'Loader' : 'Sparkles'} className={isSyncingLogos ? 'animate-spin' : ''} size={13} />
-                                    <span>{isSyncingLogos ? `Logos ${logoSyncProgress}` : (selectedAssets.size > 0 ? 'Logos (Markierte)' : 'Alle Logos laden')}</span>
+                                    <Icon name={isSyncingLogos ? 'Loader' : 'Image'} className={isSyncingLogos ? 'animate-spin' : ''} size={13} />
+                                    <span>{isSyncingLogos ? `${logoSyncProgress}` : (selectedAssets.size > 0 ? safeT(t, 'btnLogosSelected', 'Logos (Mark.)') : safeT(t, 'btnLogosAll', 'Logos'))}</span>
                                 </button>
                             )}
+
+                            <button
+                                type="button"
+                                onClick={handleBulkSync}
+                                disabled={isSyncing || selectedAssets.size === 0 || !hasKeys}
+                                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-colors ${isSyncing || selectedAssets.size === 0 || !hasKeys ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-800 dark:text-slate-500 border border-gray-200 dark:border-slate-700' : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'}`}
+                            >
+                                {isSyncing ? <><Icon name="Loader" className="animate-spin" size={14}/> {safeT(t, 'btnSyncRunning', 'Sync läuft...')}</> : <><Icon name="RefreshCw" size={14}/> {safeT(t, 'btnBulkSync', 'Markierte aktualisieren')}</>}
+                            </button>
                         </div>
-                        <button 
-                            onClick={handleBulkSync} 
-                            disabled={isSyncing || selectedAssets.size === 0 || !hasKeys}
-                            className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-bold shadow-sm transition-all ${isSyncing || selectedAssets.size === 0 || !hasKeys ? 'bg-gray-300 text-gray-500 cursor-not-allowed dark:bg-slate-700 dark:text-gray-400' : 'bg-indigo-600 hover:bg-indigo-700 text-white hover:shadow-md'}`}
-                        >
-                            {isSyncing ? <><Icon name="Loader" className="animate-spin" size={16}/> {safeT(t, 'btnSyncRunning', 'Sync läuft...')}</> : <><Icon name="RefreshCw" size={16}/> {safeT(t, 'btnBulkSync', 'Markierte aktualisieren')}</>}
-                        </button>
                     </div>
 
                     <div className="flex-1 overflow-auto border border-gray-200 dark:border-slate-700 rounded-b-xl finspa-scrollbar">
@@ -1006,7 +1165,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                             <thead className="bg-gray-100 dark:bg-slate-800 sticky top-0 z-10 shadow-sm">
                                 <tr>
                                     <th className="p-3 w-10 border-b border-gray-200 dark:border-slate-700">
-                                        <input type="checkbox" checked={selectedAssets.size === filteredAssets.length && filteredAssets.length > 0} onChange={handleSelectAll} className="w-4 h-4 text-indigo-600 rounded cursor-pointer" />
+                                        <input type="checkbox" checked={selectedAssets.size === filteredAssets.length && filteredAssets.length > 0} onChange={handleSelectAll} className="w-4 h-4 text-blue-600 rounded cursor-pointer" />
                                     </th>
                                     <th className="p-3 font-bold text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-slate-700">{safeT(t, 'colAssetName', 'Asset Name')}</th>
                                     <th className="p-3 font-bold text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-slate-700">{safeT(t, 'colTicker', 'Ticker (API)')}</th>
@@ -1026,9 +1185,9 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                                     
                                     return (
                                         <React.Fragment key={asset.id}>
-                                            <tr className={`hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors ${isSelected ? 'bg-indigo-50/30 dark:bg-indigo-900/10' : ''}`}>
+                                            <tr className={`hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors ${isSelected ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''}`}>
                                                 <td className="p-3 text-center">
-                                                    <input type="checkbox" checked={isSelected} onChange={() => toggleAssetSelection(asset.id)} className="w-4 h-4 text-indigo-600 rounded cursor-pointer" />
+                                                    <input type="checkbox" checked={isSelected} onChange={() => toggleAssetSelection(asset.id)} className="w-4 h-4 text-blue-600 rounded cursor-pointer" />
                                                 </td>
                                                 <td className="p-3">
                                                     <div className="flex items-center gap-2.5">
@@ -1056,14 +1215,21 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                                                         value={asset.ticker || ''} 
                                                         onChange={e => handleInlineUpdate(asset.id, 'ticker', e.target.value.toUpperCase())}
                                                         placeholder="z.B. AAPL.US"
-                                                        className="w-28 p-1.5 text-xs font-mono uppercase bg-transparent border border-gray-300 dark:border-slate-600 rounded hover:bg-white dark:hover:bg-slate-800 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                                                        className="w-28 p-1.5 text-xs font-mono uppercase bg-transparent border border-gray-300 dark:border-slate-600 rounded hover:bg-white dark:hover:bg-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
                                                     />
-                                                    <button 
-                                                        onClick={() => handleToggleFundamentals(asset)} 
-                                                        className={`p-1.5 rounded transition-colors ${isFundExpanded ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-400' : 'bg-gray-100 text-gray-400 hover:text-indigo-500 dark:bg-slate-800'}`}
-                                                        title={safeT(t, 'btnShowFundamentals', 'Fundamentaldaten & Dividenden anzeigen')}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleToggleFundamentals(asset)}
+                                                        disabled={loadingFundId === asset.id}
+                                                        className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
+                                                            isFundExpanded
+                                                                ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                                                                : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
+                                                        }`}
+                                                        title={safeT(t, 'btnShowFundamentals', 'All-World-Profil, Dividendenhistorie & Kennzahlen anzeigen')}
                                                     >
-                                                        <Icon name="Info" size={14} />
+                                                        <Icon name={loadingFundId === asset.id ? 'Loader' : 'BarChart2'} size={13} className={loadingFundId === asset.id ? 'animate-spin' : ''} />
+                                                        <span className="hidden lg:inline">{safeT(t, 'btnDetailsShort', 'Profil')}</span>
                                                     </button>
                                                 </td>
                                                 <td className="p-3 text-right">
@@ -1126,82 +1292,242 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                                                 <td className="p-3">
                                                     {isApi ? (
                                                         <span className="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 px-2 py-1 rounded text-xs font-bold font-mono">
-                                                            <Icon name="Check" size={12}/> {date}
+                                                            <Icon name="Check" size={12}/> {formatDateLocal(date)}
                                                         </span>
                                                     ) : (
-                                                        <span className="text-xs text-gray-400 italic">Nie (Manuell: {date})</span>
+                                                        <span className="text-xs text-gray-400 italic">Nie (Manuell: {formatDateLocal(date)})</span>
                                                     )}
                                                 </td>
                                             </tr>
-                                            {isFundExpanded && (
-                                                <tr className="bg-indigo-50/40 dark:bg-indigo-900/10 border-b border-indigo-100 dark:border-indigo-800/30 shadow-inner">
-                                                    <td colSpan="7" className="p-4 px-10">
-                                                        <div className="flex flex-wrap gap-8 items-center">
-                                                            <div className="flex flex-col">
-                                                                <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{safeT(t, 'fundDivYield', 'Div. Rendite')}</span>
-                                                                <div className="flex items-center gap-2">
-                                                                    <span className="font-bold text-sm text-slate-800 dark:text-slate-200">
-                                                                        {fundData.yield ? (Number(fundData.yield) * 100).toFixed(2) + '%' : '-'}
+                                            {isFundExpanded && (() => {
+                                                const rawY = Number(fundData.yield || 0);
+                                                const yieldPct = rawY > 0 ? Number((rawY > 1 ? rawY : rawY * 100).toFixed(2)) : 0;
+                                                const curAssetYield = Number(asset.forwardYield || 0);
+                                                const isYieldApplied = yieldPct > 0 && Math.abs(curAssetYield - yieldPct) < 0.05;
+                                                const divHistory = Array.isArray(fundData.dividendHistory) ? fundData.dividendHistory : [];
+                                                const splitHistory = Array.isArray(fundData.splitHistory) ? fundData.splitHistory : [];
+                                                const h52 = Number(fundData.high52 || 0);
+                                                const l52 = Number(fundData.low52 || 0);
+                                                const curP = Number(fundData.lastClose || metrics?.price || price || 0);
+                                                const rangePct = (h52 > l52 && curP > 0) ? Math.max(0, Math.min(100, ((curP - l52) / (h52 - l52)) * 100)) : null;
+
+                                                const svgDivs = divHistory.slice(0, 12).reverse();
+                                                const maxSvgDiv = Math.max(0.0001, ...svgDivs.map(d => Number(d.value || 0)));
+
+                                                return (
+                                                <tr className="bg-gray-50/90 dark:bg-slate-900/90 border-b border-gray-200 dark:border-slate-800">
+                                                    <td colSpan="7" className="p-4 sm:p-5">
+                                                        <div className="bg-white dark:bg-slate-950/70 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 space-y-4 shadow-xs">
+                                                            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-slate-800">
+                                                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                                                    <span className="font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                                                                        <Icon name="Globe" size={14} className="text-blue-600 dark:text-blue-400" />
+                                                                        <span>{fundData.source === 'eodhd_fundamentals' ? 'EODHD Fundamentals + All-World' : (fundData.source === 'alphavantage' ? 'Alpha Vantage Overview' : 'EODHD All-World Profil ($19.99)')}</span>
                                                                     </span>
-                                                                    {Number(fundData.yield) > 0 && (
+                                                                    {fundData.endpointsOk?.eod && <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">EOD ✓ ({fundData.eodCount || 0}T)</span>}
+                                                                    {fundData.endpointsOk?.div && <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">Dividenden ✓ ({divHistory.length})</span>}
+                                                                    {fundData.endpointsOk?.splits && <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-[10px] font-bold text-blue-700 dark:text-blue-300">Splits ✓ ({splitHistory.length})</span>}
+                                                                    {fundData.yieldBasisNote && <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-800 text-[10px] font-mono text-gray-500">Basis: {fundData.yieldBasisNote}</span>}
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleFundamentals(asset, true)}
+                                                                    disabled={loadingFundId === asset.id}
+                                                                    className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                                                                >
+                                                                    <Icon name={loadingFundId === asset.id ? 'Loader' : 'RefreshCw'} size={12} className={loadingFundId === asset.id ? 'animate-spin' : ''} />
+                                                                    <span>{safeT(t, 'btnReloadLive', 'Neu laden')}</span>
+                                                                </button>
+                                                            </div>
+
+                                                            {Array.isArray(fundData.errors) && fundData.errors.length > 0 && (
+                                                                <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-800 dark:text-amber-300 font-mono">
+                                                                    {fundData.errors.join(' | ')}
+                                                                </div>
+                                                            )}
+
+                                                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+                                                                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 col-span-2 sm:col-span-1 lg:col-span-2 flex flex-col justify-between gap-2">
+                                                                    <div>
+                                                                        <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{safeT(t, 'fundDivYield', 'Div. Rendite (TTM)')}</div>
+                                                                        <div className="flex items-baseline gap-2 mt-0.5">
+                                                                            <span className="font-mono font-black text-base text-slate-900 dark:text-white">
+                                                                                {yieldPct > 0 ? `${yieldPct.toFixed(2)}%` : '—'}
+                                                                            </span>
+                                                                            {fundData.ttmDividend > 0 && (
+                                                                                <span className="text-[10px] font-mono text-gray-500">
+                                                                                    ({fundData.ttmDividend.toFixed(3)} {asset.currency}/Stk.)
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                    {yieldPct > 0 && (
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => {
-                                                                                const pct = Number((Number(fundData.yield) * 100).toFixed(2));
-                                                                                handleInlineUpdate(asset.id, 'forwardYield', pct);
-                                                                                if (showToast) showToast(`${asset.name}: ${safeT(t, 'msgYieldApplied', 'Erwartete Dividendenrendite übernommen')} (${pct}%)`, 'success');
+                                                                                const updates = { forwardYield: yieldPct };
+                                                                                if (Array.isArray(fundData.payoutMonths) && fundData.payoutMonths.length > 0) {
+                                                                                    updates.payoutMonths = fundData.payoutMonths.join(',');
+                                                                                }
+                                                                                if (fundData.inferredInterval) {
+                                                                                    updates.payoutFrequency = fundData.inferredInterval;
+                                                                                }
+                                                                                if (fundData.exDate) {
+                                                                                    updates.exDividendDate = fundData.exDate;
+                                                                                }
+                                                                                handleInlineUpdateMulti(asset.id, updates);
+                                                                                if (showToast) {
+                                                                                    const mTxt = updates.payoutMonths ? ` • Mt: ${updates.payoutMonths}` : '';
+                                                                                    showToast(`${asset.name}: ${safeT(t, 'msgYieldApplied', 'Dividendenrendite übernommen')} (${yieldPct.toFixed(2)}%${mTxt})`, 'success');
+                                                                                }
                                                                             }}
-                                                                            className="px-2 py-0.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold cursor-pointer transition-colors"
-                                                                            title={safeT(t, 'titleApplyYieldToAsset', 'In Dividenden-Prognose des Assets übernehmen')}
+                                                                            className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                                                                                isYieldApplied
+                                                                                    ? 'bg-emerald-600 text-white'
+                                                                                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                                                                            }`}
                                                                         >
-                                                                            {safeT(t, 'btnApplyYield', 'Übernehmen')}
+                                                                            <Icon name="Check" size={12} />
+                                                                            <span>
+                                                                                {isYieldApplied
+                                                                                    ? `${safeT(t, 'lblYieldSaved', 'Übernommen')} (${curAssetYield.toFixed(2)}%)`
+                                                                                    : safeT(t, 'btnApplyYieldAndMonths', 'Rendite & Monate übernehmen')}
+                                                                            </span>
                                                                         </button>
                                                                     )}
                                                                 </div>
+
+                                                                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
+                                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{safeT(t, 'fundExDate', 'Letztes Ex-Datum')}</div>
+                                                                    <div className="font-mono font-bold text-sm text-slate-800 dark:text-slate-100 mt-1">{formatDateLocal(fundData.exDate)}</div>
+                                                                    {fundData.payoutMonths?.length > 0 && (
+                                                                        <div className="text-[10px] font-mono text-gray-500 mt-0.5 truncate" title={fundData.payoutMonths.join(', ')}>
+                                                                            Mt: {fundData.payoutMonths.join(', ')}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+
+                                                                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
+                                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{safeT(t, 'fund52W', '52W Tief / Hoch')}</div>
+                                                                    <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-100 mt-1">
+                                                                        {h52 > 0 && l52 > 0 ? `${l52.toFixed(2)} – ${h52.toFixed(2)}` : '—'}
+                                                                    </div>
+                                                                    {rangePct !== null && (
+                                                                        <div className="mt-2">
+                                                                            <div className="h-1.5 w-full bg-gray-200 dark:bg-slate-700 rounded-full relative">
+                                                                                <div className="h-full bg-blue-600 rounded-full" style={{ width: `${rangePct}%` }} />
+                                                                                <span className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-slate-900 dark:bg-white border-2 border-blue-500" style={{ left: `calc(${rangePct}% - 5px)` }} />
+                                                                            </div>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+
+                                                                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
+                                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">RSI (14) / 1J</div>
+                                                                    <div className="font-mono font-black text-sm text-slate-800 dark:text-slate-100 mt-1">
+                                                                        {fundData.rsi14 !== null && fundData.rsi14 !== undefined ? Number(fundData.rsi14).toFixed(1) : '—'}
+                                                                    </div>
+                                                                    {fundData.return1Y !== null && fundData.return1Y !== undefined && (
+                                                                        <div className={`text-[11px] font-mono font-bold mt-0.5 ${fundData.return1Y >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                                                            1J: {fundData.return1Y >= 0 ? '+' : ''}{Number(fundData.return1Y).toFixed(1)}%
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+
+                                                                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
+                                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">SMA 50 / 200</div>
+                                                                    <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-100 mt-1">
+                                                                        {fundData.sma50 ? Number(fundData.sma50).toFixed(2) : '—'} / {fundData.sma200 ? Number(fundData.sma200).toFixed(2) : '—'}
+                                                                    </div>
+                                                                    {fundData.lastSplit && (
+                                                                        <div className="text-[10px] font-mono text-gray-500 mt-1 truncate">Split: {fundData.lastSplit}</div>
+                                                                    )}
+                                                                </div>
                                                             </div>
-                                                            <div className="flex flex-col">
-                                                                <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{safeT(t, 'fundExDate', 'Ex-Datum')}</span>
-                                                                <span className="font-mono text-sm text-slate-800 dark:text-slate-200">
-                                                                    {fundData.exDate || '-'}
-                                                                </span>
-                                                            </div>
-                                                            <div className="w-px h-6 bg-indigo-200 dark:bg-indigo-800"></div>
-                                                            <div className="flex flex-col">
-                                                                <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{safeT(t, 'fundPE', 'KGV (P/E)')}</span>
-                                                                <span className="font-bold text-sm text-slate-800 dark:text-slate-200">
-                                                                    {fundData.pe ? Number(fundData.pe).toFixed(2) : '-'}
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex flex-col">
-                                                                <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{safeT(t, 'fundEPS', 'Gewinn (EPS)')}</span>
-                                                                <span className="font-bold text-sm text-slate-800 dark:text-slate-200">
-                                                                    {fundData.eps ? Number(fundData.eps).toFixed(2) : '-'}
-                                                                </span>
-                                                            </div>
-                                                            <div className="w-px h-6 bg-indigo-200 dark:bg-indigo-800"></div>
-                                                            <div className="flex flex-col">
-                                                                <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{safeT(t, 'fundMCap', 'Marktkapitalisierung')}</span>
-                                                                <span className="font-bold text-sm text-slate-800 dark:text-slate-200">
-                                                                    {formatCompactNumber(fundData.mcap)}
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex flex-col">
-                                                                <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{safeT(t, 'fund52W', '52W Hoch / Tief')}</span>
-                                                                <span className="font-bold text-sm text-slate-800 dark:text-slate-200">
-                                                                    {fundData.high52 && fundData.low52 ? `${Number(fundData.high52).toFixed(2)} / ${Number(fundData.low52).toFixed(2)}` : '-'}
-                                                                </span>
-                                                            </div>
-                                                            <div className="w-px h-6 bg-indigo-200 dark:bg-indigo-800"></div>
-                                                            <div className="flex flex-col max-w-[200px]">
-                                                                <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{safeT(t, 'fundSector', 'Sektor / Industrie')}</span>
-                                                                <span className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate" title={`${fundData.sector} / ${fundData.industry}`}>
-                                                                    {fundData.sector || '-'} <span className="font-normal opacity-70">/ {fundData.industry || '-'}</span>
-                                                                </span>
+
+                                                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-gray-100 dark:border-slate-800">
+                                                                <div className="lg:col-span-7">
+                                                                    <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2 flex items-center justify-between">
+                                                                        <span>{safeT(t, 'titleDividendHistory', 'Dividenden-Historie (EODHD /api/div)')}</span>
+                                                                        <span className="font-mono">{divHistory.length} {safeT(t, 'labelEntries', 'Einträge')}</span>
+                                                                    </div>
+                                                                    {divHistory.length === 0 ? (
+                                                                        <div className="p-4 rounded-xl bg-gray-50 dark:bg-slate-900 border border-dashed border-gray-200 dark:border-slate-800 text-xs text-gray-400 text-center">
+                                                                            {safeT(t, 'msgNoDivHistory', 'Keine Dividenden-Historie für diesen Ticker gefunden (z. B. thesaurierender ETF oder Wachstumstitel).')}
+                                                                        </div>
+                                                                    ) : (
+                                                                        <div className="max-h-48 overflow-y-auto finspa-scrollbar border border-gray-200 dark:border-slate-800 rounded-xl">
+                                                                            <table className="w-full text-left text-xs">
+                                                                                <thead className="bg-gray-50 dark:bg-slate-900 sticky top-0 text-[10px] uppercase text-gray-500">
+                                                                                    <tr>
+                                                                                        <th className="py-1.5 px-3">Ex-Datum</th>
+                                                                                        <th className="py-1.5 px-3">Zahltag</th>
+                                                                                        <th className="py-1.5 px-3 text-right">Betrag / Stk.</th>
+                                                                                        <th className="py-1.5 px-3 text-right">Periode</th>
+                                                                                    </tr>
+                                                                                </thead>
+                                                                                <tbody className="divide-y divide-gray-100 dark:divide-slate-800/70 font-mono">
+                                                                                    {divHistory.slice(0, 24).map((d, di) => (
+                                                                                        <tr key={di} className="hover:bg-gray-50 dark:hover:bg-slate-900/50">
+                                                                                            <td className="py-1.5 px-3 text-slate-700 dark:text-slate-200">{formatDateLocal(d.date)}</td>
+                                                                                            <td className="py-1.5 px-3 text-gray-500">{formatDateLocal(d.paymentDate)}</td>
+                                                                                            <td className="py-1.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                                                                                                {Number(d.value).toFixed(4)} {d.currency || asset.currency}
+                                                                                            </td>
+                                                                                            <td className="py-1.5 px-3 text-right text-gray-400 font-sans text-[10px]">{d.period || '—'}</td>
+                                                                                        </tr>
+                                                                                    ))}
+                                                                                </tbody>
+                                                                            </table>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+
+                                                                <div className="lg:col-span-5 flex flex-col justify-between gap-3">
+                                                                    {svgDivs.length > 0 && (
+                                                                        <div className="p-3 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
+                                                                            <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">
+                                                                                {safeT(t, 'titleDivTrendChart', 'Ausschüttungsverlauf (letzte 12)')}
+                                                                            </div>
+                                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96" width="100%" height="96" data-pdf-chart="true" data-pdf-title={`${asset.name} Dividends`}>
+                                                                                {svgDivs.map((dv, idx) => {
+                                                                                    const step = 304 / Math.max(1, svgDivs.length);
+                                                                                    const bw = Math.max(8, step - 6);
+                                                                                    const bh = Math.max(4, (Number(dv.value || 0) / maxSvgDiv) * 64);
+                                                                                    const bx = 8 + idx * step;
+                                                                                    const by = 74 - bh;
+                                                                                    return (
+                                                                                        <g key={idx}>
+                                                                                            <rect x={bx.toFixed(1)} y={by.toFixed(1)} width={bw.toFixed(1)} height={bh.toFixed(1)} rx="3" fill="#10b981" />
+                                                                                            <text x={(bx + bw / 2).toFixed(1)} y="88" textAnchor="middle" fill="#64748b" fontSize="7.5" fontFamily="Arial, sans-serif">
+                                                                                                {String(dv.date || '').slice(2, 7)}
+                                                                                            </text>
+                                                                                        </g>
+                                                                                    );
+                                                                                })}
+                                                                            </svg>
+                                                                        </div>
+                                                                    )}
+
+                                                                    {splitHistory.length > 0 && (
+                                                                        <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 text-[11px]">
+                                                                            <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 mb-1">Splits ({splitHistory.length})</div>
+                                                                            <div className="flex flex-wrap gap-1.5 font-mono">
+                                                                                {splitHistory.slice(0, 6).map((sp, si) => (
+                                                                                    <span key={si} className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                                                                                        {formatDateLocal(sp.date)}: {sp.splitFrom}:{sp.splitTo}
+                                                                                    </span>
+                                                                                ))}
+                                                                            </div>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     </td>
                                                 </tr>
-                                            )}
+                                                );
+                                            })()}
                                         </React.Fragment>
                                     );
                                 })}
@@ -1222,7 +1548,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                 <div className="flex-1 flex flex-col min-h-0 bg-gray-50 dark:bg-slate-900/50 rounded-xl border border-gray-200 dark:border-slate-800 p-6">
                     <div className="flex flex-wrap gap-6 justify-between items-center mb-6">
                         <div>
-                            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2"><Icon name="Activity" className="text-indigo-500"/> {safeT(t, 'titlePerformanceAnalyser', 'Performance Analyser')}</h3>
+                            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2"><Icon name="Activity" className="text-blue-600 dark:text-blue-400"/> {safeT(t, 'titlePerformanceAnalyser', 'Performance Analyser')}</h3>
                             <p className="text-xs text-gray-500 mt-1">{safeT(t, 'subPerformanceAnalyser', 'Historische Daten inkl. Indikatoren und Intraday-Support.')}</p>
                         </div>
                         
@@ -1251,7 +1577,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                             </select>
 
                             <label className="flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 cursor-pointer" title={`Historische Kurse in ${baseCurrency} umrechnen`}>
-                                <input type="checkbox" checked={useBaseFx} onChange={e => setUseBaseFx(e.target.checked)} className="rounded text-indigo-600" />
+                                <input type="checkbox" checked={useBaseFx} onChange={e => setUseBaseFx(e.target.checked)} className="rounded text-blue-600" />
                                 FX: {baseCurrency}
                             </label>
 
@@ -1262,7 +1588,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                                     <button 
                                         key={tf} 
                                         onClick={() => setChartTimeframe(tf)}
-                                        className={`px-3 py-1.5 text-xs font-bold rounded uppercase transition-colors ${chartTimeframe === tf ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-400' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-700'}`}
+                                        className={`px-3 py-1.5 text-xs font-bold rounded-lg uppercase transition-colors cursor-pointer ${chartTimeframe === tf ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-700'}`}
                                     >
                                         {tf}
                                     </button>
@@ -1272,7 +1598,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                             <button 
                                 onClick={fetchChartData}
                                 disabled={isLoadingCharts || selectedAssets.size === 0 || !hasKeys}
-                                className={`ml-2 flex items-center gap-2 px-4 py-1.5 rounded text-xs font-bold transition-all ${isLoadingCharts || selectedAssets.size === 0 || !hasKeys ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-700' : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm'}`}
+                                className={`ml-2 flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-colors ${isLoadingCharts || selectedAssets.size === 0 || !hasKeys ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-700' : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs cursor-pointer'}`}
                             >
                                 {isLoadingCharts ? <Icon name="Loader" className="animate-spin" size={14}/> : <Icon name="Play" size={14}/>} {safeT(t, 'btnRenderChart', 'Rendern')}
                             </button>
@@ -1282,7 +1608,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                     <div className="flex-1 relative overflow-hidden flex flex-col xl:flex-row gap-4">
                         {isLoadingCharts && (
                             <div className="absolute inset-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm z-10 flex flex-col items-center justify-center rounded-xl">
-                                <Icon name="Loader" className="animate-spin text-indigo-500 mb-4" size={32} />
+                                <Icon name="Loader" className="animate-spin text-blue-500 mb-4" size={32} />
                                 <p className="font-bold text-slate-700 dark:text-slate-300">{safeT(t, 'msgLoadingMarketData', 'Lade Marktdaten...')}</p>
                             </div>
                         )}
@@ -1302,7 +1628,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                                     />
                                 ) : (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400">
-                                        <Icon name="BarChart2" size={48} className="mb-4 opacity-20 text-indigo-500"/>
+                                        <Icon name="BarChart2" size={48} className="mb-4 opacity-20 text-blue-500"/>
                                         <p className="text-sm">{safeT(t, 'msgNoHistoryData', 'Keine Historiendaten.')}</p>
                                     </div>
                                 )}
@@ -1324,7 +1650,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                                     />
                                 ) : (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400 text-center px-4">
-                                        <Icon name="Activity" size={48} className="mb-4 opacity-20 text-indigo-500"/>
+                                        <Icon name="Activity" size={48} className="mb-4 opacity-20 text-blue-500"/>
                                         <p className="text-sm font-bold">{safeT(t, 'msgNoIntradayData', 'Keine Intraday-Daten.')}</p>
                                     </div>
                                 )}
@@ -1333,6 +1659,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, isTr
                     </div>
                 </div>
             )}
+            </div>
         </div>
     );
 };

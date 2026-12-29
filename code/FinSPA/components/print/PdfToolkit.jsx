@@ -510,6 +510,48 @@ const PdfToolkit = {
                     ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
                     ctx.drawImage(canvas, 0, 0);
                     chartsData.push({ title: titleFallback, image: tempCanvas.toDataURL('image/png', 1.0) });
+                    continue;
+                } catch (e) {}
+            }
+
+            // 4. RC10 Inline-SVG-Grafik Fallback (z.B. Radar-Charts & Vektor-Diagramme auf weissem HiDPI-Canvas)
+            const svgEl = block.querySelector('svg');
+            if (svgEl) {
+                try {
+                    const rect = svgEl.getBoundingClientRect();
+                    const vb = (svgEl.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+                    const w = Math.max(Math.round(rect.width || 0), (vb.length === 4 && vb[2] > 0) ? Math.round(vb[2]) : 640);
+                    const h = Math.max(Math.round(rect.height || 0), (vb.length === 4 && vb[3] > 0) ? Math.round(vb[3]) : 360);
+                    if (w >= 100 && h >= 70) {
+                        const clone = svgEl.cloneNode(true);
+                        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+                        clone.setAttribute('width', String(w));
+                        clone.setAttribute('height', String(h));
+                        if (!clone.getAttribute('viewBox')) clone.setAttribute('viewBox', `0 0 ${w} ${h}`);
+                        const xml = new XMLSerializer().serializeToString(clone);
+                        const imgUrl = await new Promise((resolve) => {
+                            const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+                            const objUrl = URL.createObjectURL(blob);
+                            const img = new Image();
+                            img.onload = () => {
+                                const c = document.createElement('canvas');
+                                c.width = w * 2;
+                                c.height = h * 2;
+                                const ctx = c.getContext('2d');
+                                ctx.fillStyle = '#ffffff';
+                                ctx.fillRect(0, 0, c.width, c.height);
+                                ctx.scale(2, 2);
+                                ctx.drawImage(img, 0, 0, w, h);
+                                URL.revokeObjectURL(objUrl);
+                                resolve(c.toDataURL('image/png', 1.0));
+                            };
+                            img.onerror = () => { URL.revokeObjectURL(objUrl); resolve(null); };
+                            img.src = objUrl;
+                        });
+                        if (imgUrl) {
+                            chartsData.push({ title: svgEl.getAttribute('data-pdf-title') || titleFallback, image: imgUrl });
+                        }
+                    }
                 } catch (e) {}
             }
         }
@@ -763,7 +805,8 @@ const PdfToolkit = {
 
         const now = new Date();
         const timePart = now.toLocaleTimeString(L.locale, { hour: '2-digit', minute: '2-digit' });
-        const timestampStr = `${now.toLocaleDateString(L.locale)} ${L.atTimeWord} ${timePart}${L.clockSuffix ? ' ' + L.clockSuffix : ''}`;
+        const fmtDateStr = (typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(now, data?.settings || {}) : now.toLocaleDateString(L.locale);
+                const timestampStr = `${fmtDateStr} ${L.atTimeWord} ${timePart}${L.clockSuffix ? ' ' + L.clockSuffix : ''}`;
 
         PdfToolkit.drawFinSpaLogo(doc, (pageWidth / 2) - 50, 85, 1);
 

@@ -78,6 +78,18 @@ const extractBalancedJsonObject = (text) => {
     return lastValidCandidate;
 };
 
+const sanitizeLlmJson = (obj) => {
+    const guard = (typeof window !== 'undefined' && window.FinBundleSecurityGuard) || null;
+    if (guard && typeof guard.sanitizePdfExtraction === 'function' && obj && typeof obj === 'object') {
+        const res = guard.sanitizePdfExtraction(obj);
+        if (res.blockedCount > 0 && typeof window !== 'undefined' && typeof window.showToast === 'function') {
+            window.showToast(`PDF-KI Security-Shield: ${res.blockedCount} verdächtige(s) Element(e) aus KI-Antwort entfernt`, 'warning');
+        }
+        return res.sanitized;
+    }
+    return obj;
+};
+
 const parseJsonFromLlm = (rawContent, safeT) => {
     const _t = safeT || ((_, fb) => fb);
     const cleaned = stripReasoningBlocks(rawContent);
@@ -94,29 +106,29 @@ const parseJsonFromLlm = (rawContent, safeT) => {
 
     for (let i = fencedBlocks.length - 1; i >= 0; i--) {
         try {
-            return JSON.parse(fencedBlocks[i]);
+            return sanitizeLlmJson(JSON.parse(fencedBlocks[i]));
         } catch (e) {
             const inner = extractBalancedJsonObject(fencedBlocks[i]);
-            if (inner) return JSON.parse(inner);
+            if (inner) return sanitizeLlmJson(JSON.parse(inner));
         }
     }
 
     // 2. Direct JSON parse if whole cleaned string is JSON
     try {
-        return JSON.parse(cleaned);
+        return sanitizeLlmJson(JSON.parse(cleaned));
     } catch (e) {}
 
     // 3. Balanced top-level JSON object scanner
     const balanced = extractBalancedJsonObject(cleaned);
     if (balanced) {
-        return JSON.parse(balanced);
+        return sanitizeLlmJson(JSON.parse(balanced));
     }
 
     // 4. Final fallback: first { to last }
     const start = cleaned.indexOf('{');
     const end = cleaned.lastIndexOf('}');
     if (start !== -1 && end !== -1 && end > start) {
-        return JSON.parse(cleaned.substring(start, end + 1));
+        return sanitizeLlmJson(JSON.parse(cleaned.substring(start, end + 1)));
     }
 
     throw new Error(_t('pdfNoJson', 'Kein valides JSON in der Antwort der KI gefunden.'));

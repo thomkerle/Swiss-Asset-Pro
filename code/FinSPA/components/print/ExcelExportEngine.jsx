@@ -296,7 +296,7 @@ const ExcelExportEngine = {
     wsDashboard.getCell('C3').font = { size: 13, italic: true, color: { argb: '64748B' } };
 
     wsDashboard.getCell('C5').value = getText('exclDate', 'Stichtag:');
-    wsDashboard.getCell('D5').value = new Date().toLocaleDateString(locale);
+    wsDashboard.getCell('D5').value = (typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(new Date(), data?.settings || {}) : new Date().toLocaleDateString(locale);
     wsDashboard.getCell('C6').value = getText('exclOwner', 'Inhaber:');
     wsDashboard.getCell('D6').value = data?.settings?.userName || getText('exclDefaultUser', 'Portfolio Inhaber');
     ['C5', 'C6'].forEach(c => { wsDashboard.getCell(c).font = { bold: true, color: { argb: '94A3B8' } }; });

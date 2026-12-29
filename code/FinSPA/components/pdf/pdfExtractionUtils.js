@@ -185,6 +185,10 @@ const sanitizePdfText = (rawText, data, safeT) => {
     replaceCounted(/\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/g, idPlaceholder, 'ahv');
     // FR NIR / Numéro de Sécurité Sociale (15 Ziffern beginnend mit 1 oder 2)
     replaceCounted(/\b[12]\s?\d{2}\s?(?:0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{2}\b/g, idPlaceholder, 'ahv');
+    // ES DNI / NIE (8 Ziffern + Buchstabe oder X/Y/Z + 7 Ziffern + Buchstabe)
+    replaceCounted(/\b(?:[XYZ]\d{7}|\d{8})[-\s]?[A-HJ-NP-TV-Z]\b/g, idPlaceholder, 'ahv');
+    // AT Sozialversicherungsnummer (SVNR mit Kontext)
+    replaceCounted(/((?:SVNR|SV-?Nummer|Sozialversicherungsnummer|Versicherungsnummer)\s*[:.]?\s*)(\d{4}[\s-]?\d{6})/gi, (_, prefix) => `${prefix}${idPlaceholder}`, 'ahv');
     // DE Steuer-ID (11 Ziffern mit Kontext-Label, um Beträge/Depotnummern nicht falsch zu treffen)
     replaceCounted(
         /((?:Steuer-?ID|Steueridentifikationsnummer|IdNr\.?|Identifikationsnummer|TIN|SSN|Tax\s*ID)\s*[:.]?\s*)(\d{2}[\s.-]?\d{3}[\s.-]?\d{3}[\s.-]?\d{3}|\d{3}[\s.-]?\d{2}[\s.-]?\d{4})/gi,
@@ -339,7 +343,8 @@ const auditPiiText = (pagesArray, data, safeT) => {
         /\b\d{3}-\d{2}-\d{4}\b/.test(combined) ||
         /\b[A-CEGHJ-PR-TW-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b/i.test(combined) ||
         /\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/.test(combined) ||
-        /\b[12]\s?\d{2}\s?(?:0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{2}\b/.test(combined)
+        /\b[12]\s?\d{2}\s?(?:0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{2}\b/.test(combined) ||
+        /\b(?:[XYZ]\d{7}|\d{8})[-\s]?[A-HJ-NP-TV-Z]\b/.test(combined)
     ) {
         warnings.push(_t('pdfAuditNationalId', 'Mögliche ungeschwärzte Steuer- oder Sozialversicherungs-ID (SSN/NINO/CF/NIR) erkannt.'));
     }

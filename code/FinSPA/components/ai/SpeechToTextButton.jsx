@@ -26,6 +26,7 @@ const safeRequire = (modPath, fallback = null) => {
 const rawIcon = safeRequire('../Icons.jsx') || safeRequire('./Icons.jsx');
 const Icon = (typeof rawIcon === 'function' ? rawIcon : null) || (({ name, size = 16 }) => <span style={{ fontSize: size }}>[{name}]</span>);
 const FinBundleAgentEngine = safeRequire('../../api/FinBundleAgentEngine.js') || safeRequire('../api/FinBundleAgentEngine.js') || (typeof window !== 'undefined' && window.FinBundleAgentEngine);
+const ProjectSecurityGuard = safeRequire('../../utils/ProjectSecurityGuard.js') || safeRequire('../utils/ProjectSecurityGuard.js') || (typeof window !== 'undefined' && window.FinBundleSecurityGuard) || null;
 
 const resolveLocale = (lang) => {
   const l = String(lang || 'de').toLowerCase().slice(0, 2);
@@ -72,18 +73,31 @@ const SpeechToTextButton = ({
     recognition.lang = resolveLocale(lang);
 
     recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+      const rawTranscript = event.results?.[0]?.[0]?.transcript?.trim();
       setIsListening(false);
-      if (onTranscript && transcript) {
-        onTranscript(transcript, true);
+      if (!rawTranscript) return;
+      const guard = ProjectSecurityGuard || (typeof window !== 'undefined' && window.FinBundleSecurityGuard);
+      let finalTxt = rawTranscript;
+      if (guard && typeof guard.sanitizeVoiceTranscript === 'function') {
+        const check = guard.sanitizeVoiceTranscript(rawTranscript);
+        if (check.blocked) {
+          notify(`${safeT('msgMicSecBlocked', 'Mikrofon-Sicherheitsfilter: Verdächtiger Inhalt bereinigt')} (${check.warning})`, 'warning');
+        }
+        finalTxt = check.safeText;
+      }
+      if (onTranscript && finalTxt) {
+        onTranscript(finalTxt, true);
       }
     };
 
     recognition.onerror = (event) => {
       console.warn('[SpeechToTextButton] Web Speech Fehler:', event.error);
       setIsListening(false);
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      const hasCloudAudioKey = Boolean(data?.settings?.aiApiKeys?.gemini || data?.settings?.aiApiKeys?.openai);
+      if (event.error === 'not-allowed') {
         notify(safeT('errMicPermissionDenied', 'Mikrofonzugriff verweigert. Bitte Browser-/Systemberechtigung prüfen.'), 'error');
+      } else if ((event.error === 'network' || event.error === 'service-not-allowed') && hasCloudAudioKey) {
+        startMediaRecorderFallback();
       }
     };
 
@@ -121,7 +135,7 @@ const SpeechToTextButton = ({
         setIsTranscribing(true);
         try {
           if (!FinBundleAgentEngine) {
-            throw new Error(safeT('errAgentEngineMissing', 'Audio-Transkription erfordert FinBundleAgentEngine & Gemini API-Key.'));
+            throw new Error(safeT('errAgentEngineMissing', 'Audio-Transkription erfordert Gemini oder OpenAI API-Key.'));
           }
           const agent = new FinBundleAgentEngine(data || { banks: [], settings: {} }, updateTreeData);
           const text = await agent.transcribeAudio(blob);
@@ -157,7 +171,13 @@ const SpeechToTextButton = ({
       return;
     }
 
-    // Falls WebView2/Electron oder Web Speech nicht verfügbar → direkt MediaRecorder + Gemini Audio nutzen
+    // Bevorzuge Cloud-STT (Gemini/OpenAI) falls Key hinterlegt & Electron/WebView2; sonst Web Speech API
+    const hasCloudAudioKey = Boolean(data?.settings?.aiApiKeys?.gemini || data?.settings?.aiApiKeys?.openai);
+    const isDesktopHost = typeof window !== 'undefined' && Boolean(window.finspaHostAPI || window.chrome?.webview || (navigator.userAgent && navigator.userAgent.includes('Electron')));
+    if (hasCloudAudioKey && isDesktopHost) {
+      startMediaRecorderFallback();
+      return;
+    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.lang = resolveLocale(lang);

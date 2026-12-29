@@ -1,5 +1,18 @@
 const React = require('react');
 const Icon = require('./Icons.jsx');
+const FormattedDateInput = (() => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x === 'components/FormattedDateInput.jsx' || x.endsWith('/FormattedDateInput.jsx'));
+      if (k && typeof window.require === 'function') {
+        const m = window.require(k);
+        if (m) return m.default || m;
+      }
+    }
+  } catch (e) {}
+  try { const m = require('./FormattedDateInput.jsx'); if (m) return m.default || m; } catch (e) {}
+  return ({ value, onChange, className, disabled }) => <input type="date" value={value || ''} onChange={onChange} className={className} disabled={disabled} />;
+})();
 
 const loadJurisdictionRegistry = () => {
     try {
@@ -36,6 +49,14 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
         
         if (!initial.homeCountry) initial.homeCountry = 'CH';
         if (!initial.userName) initial.userName = '';
+        if (initial.birthDate === undefined) initial.birthDate = '';
+        if (initial.formatLocale === undefined) initial.formatLocale = '';
+        if (!initial.dateFormat) initial.dateFormat = 'auto';
+        if (!initial.currencyFormat) initial.currencyFormat = 'auto';
+        if (!initial.currencyDisplay) initial.currencyDisplay = 'auto';
+        if (!initial.currencyPosition) initial.currencyPosition = 'auto';
+        if (initial.currencyDecimals === undefined) initial.currencyDecimals = '2';
+        if (!initial.eodhdPlan) initial.eodhdPlan = 'auto';
         if (!initial.pdfCompanyName) initial.pdfCompanyName = 'FINBUNDLE PRO';
         if (!initial.pdfSubtitle) initial.pdfSubtitle = 'ENTERPRISE ASSET MANAGEMENT & REPORTING';
         if (!initial.saveMethod) initial.saveMethod = 'plaintext';
@@ -302,7 +323,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                     {safeT('fileSettings', 'Einstellungen')}
                                 </h3>
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
-                                    RC10
+                                    RC14
                                 </span>
                             </div>
                             <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 truncate">
@@ -378,15 +399,52 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                 {safeT('settingsUserDesc', 'Hinterlege hier deinen Namen und passe die Kopfzeilen für das Deckblatt der PDF-Reports an.')}
                             </div>
                             
-                            <div>
-                                <label className="block font-bold mb-2 text-sm text-gray-700 dark:text-gray-300">{safeT('labelOwnerName', 'Name des Inhabers')}</label>
-                                <input 
-                                    type="text" 
-                                    className="w-full max-w-sm p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
-                                    value={localSettings.userName}
-                                    placeholder={safeT('placeholderOwnerName', 'z.B. Max Mustermann')}
-                                    onChange={e => setLocalSettings({...localSettings, userName: e.target.value})}
-                                />
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
+                                <div>
+                                    <label className="block font-bold mb-2 text-sm text-gray-700 dark:text-gray-300">{safeT('labelOwnerName', 'Name des Inhabers')}</label>
+                                    <input 
+                                        type="text" 
+                                        className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
+                                        value={localSettings.userName}
+                                        placeholder={safeT('placeholderOwnerName', 'z.B. Max Mustermann')}
+                                        onChange={e => setLocalSettings({...localSettings, userName: e.target.value})}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-bold mb-2 text-sm text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
+                                        <Icon name="Calendar" size={14} className="text-blue-500" />
+                                        <span>{safeT('labelBirthDate', 'Geburtsdatum (Pensionsplanung)')}</span>
+                                    </label>
+                                    <FormattedDateInput
+                                        settings={localSettings}
+                                        className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-mono text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                                        value={localSettings.birthDate || ''}
+                                        onChange={e => setLocalSettings({...localSettings, birthDate: e.target.value})}
+                                    />
+                                    {(() => {
+                                        const rInfo = JurisdictionRegistry?.getRetirementInfo
+                                            ? JurisdictionRegistry.getRetirementInfo(localSettings.homeCountry || 'CH', localSettings.birthDate)
+                                            : null;
+                                        if (!rInfo?.hasBirthDate) {
+                                            return (
+                                                <p className="text-[11px] text-gray-400 mt-1">
+                                                    {safeT('hintBirthDateOptional', 'Optional: berechnet Alter & Jahre bis zur Pensionierung im Vorsorge-Report.')}
+                                                </p>
+                                            );
+                                        }
+                                        return (
+                                            <div className="mt-1.5 inline-flex flex-wrap items-center gap-2 text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-1 rounded-lg">
+                                                <span>{safeT('labelCurrentAge', 'Alter')}: {rInfo.age}</span>
+                                                <span>•</span>
+                                                <span>
+                                                    {rInfo.isRetired
+                                                        ? safeT('labelRetiredStatus', 'Rentenalter erreicht')
+                                                        : `${safeT('labelYearsToRetirement', 'Bis Pensionierung')} (${rInfo.retirementAge}): ${rInfo.yearsToRetirement} J. (${rInfo.retirementYear})`}
+                                                </span>
+                                            </div>
+                                        );
+                                    })()}
+                                </div>
                             </div>
 
                             <div className="pt-4 border-t border-gray-200 dark:border-slate-700">
@@ -894,6 +952,8 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                     const countries = JurisdictionRegistry?.listJurisdictions ? JurisdictionRegistry.listJurisdictions(uiLang) : [
                                         { code: 'CH', flag: '🇨🇭', name: 'Schweiz', defaultCurrency: 'CHF', taxYearLabel: '01.01.–31.12.', summary: '' },
                                         { code: 'DE', flag: '🇩🇪', name: 'Deutschland', defaultCurrency: 'EUR', taxYearLabel: '01.01.–31.12.', summary: '' },
+                                        { code: 'AT', flag: '🇦🇹', name: 'Österreich', defaultCurrency: 'EUR', taxYearLabel: '01.01.–31.12.', summary: '' },
+                                        { code: 'ES', flag: '🇪🇸', name: 'España', defaultCurrency: 'EUR', taxYearLabel: '01.01.–31.12.', summary: '' },
                                         { code: 'FR', flag: '🇫🇷', name: 'France', defaultCurrency: 'EUR', taxYearLabel: '01.01.–31.12.', summary: '' },
                                         { code: 'IT', flag: '🇮🇹', name: 'Italia', defaultCurrency: 'EUR', taxYearLabel: '01.01.–31.12.', summary: '' },
                                         { code: 'UK', flag: '🇬🇧', name: 'United Kingdom', defaultCurrency: 'GBP', taxYearLabel: '06.04.–05.04.', summary: '' },
@@ -955,6 +1015,167 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                         </div>
                                     );
                                 })()}
+                                {/* RC10: Datums- & Währungsformat (Systemstandard + optionale Anpassung) */}
+                                <div className="p-4 rounded-xl bg-gray-50/80 dark:bg-slate-800/40 border border-gray-200 dark:border-slate-800 space-y-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <h4 className="font-bold text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                                                <Icon name="Sliders" size={14} className="text-blue-600 dark:text-blue-400" />
+                                                <span>{safeT('settingsFormatTitle', 'Datums- & Währungsformat (Anzeige)')}</span>
+                                            </h4>
+                                            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                                                {safeT('settingsFormatDesc', 'Standardmässig wird dein Systemformat verwendet. Alle Felder können optional manuell angepasst werden.')}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setLocalSettings({
+                                                ...localSettings,
+                                                formatLocale: '',
+                                                dateFormat: 'auto',
+                                                currencyFormat: 'auto',
+                                                currencyDisplay: 'auto',
+                                                currencyPosition: 'auto',
+                                                currencyDecimals: '2'
+                                            })}
+                                            className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 cursor-pointer transition-colors"
+                                        >
+                                            {safeT('btnResetSystemDefault', 'Systemstandard')}
+                                        </button>
+                                    </div>
+
+                                    {(() => {
+                                        const fmtLib = (typeof window !== 'undefined' && window.FinBundleFormat) || null;
+                                        const sysLoc = fmtLib?.getSystemLocale ? fmtLib.getSystemLocale() : 'de-CH';
+                                        const sampleCur = fmtLib?.formatCurrency
+                                            ? fmtLib.formatCurrency(1234567.89, localSettings.baseCurrency || 'CHF', localSettings)
+                                            : `1'234'567.89 ${localSettings.baseCurrency || 'CHF'}`;
+                                        const sampleDate = fmtLib?.formatDate
+                                            ? fmtLib.formatDate('2026-12-29', localSettings)
+                                            : '29.12.2026';
+
+                                        return (
+                                            <>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                                                    <div>
+                                                        <label className="block font-bold mb-1 text-[10px] uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                                            {safeT('labelFormatLocale', 'Regionsstandard (Locale)')}
+                                                        </label>
+                                                        <select
+                                                            className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
+                                                            value={localSettings.formatLocale || ''}
+                                                            onChange={e => setLocalSettings({ ...localSettings, formatLocale: e.target.value })}
+                                                        >
+                                                            <option value="">{safeT('optSystemDefault', 'Systemstandard')} ({sysLoc})</option>
+                                                            <option value="de-CH">Deutsch (Schweiz) — de-CH</option>
+                                                            <option value="de-DE">Deutsch (Deutschland) — de-DE</option>
+                                                            <option value="de-AT">Deutsch (Österreich) — de-AT</option>
+                                                            <option value="fr-CH">Français (Suisse) — fr-CH</option>
+                                                            <option value="fr-FR">Français (France) — fr-FR</option>
+                                                            <option value="it-CH">Italiano (Svizzera) — it-CH</option>
+                                                            <option value="it-IT">Italiano (Italia) — it-IT</option>
+                                                            <option value="es-ES">Español (España) — es-ES</option>
+                                                            <option value="en-GB">English (UK) — en-GB</option>
+                                                            <option value="en-US">English (US) — en-US</option>
+                                                        </select>
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block font-bold mb-1 text-[10px] uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                                            {safeT('labelDateFormat', 'Datumsformat')}
+                                                        </label>
+                                                        <select
+                                                            className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
+                                                            value={localSettings.dateFormat || 'auto'}
+                                                            onChange={e => setLocalSettings({ ...localSettings, dateFormat: e.target.value })}
+                                                        >
+                                                            <option value="auto">{safeT('optSystemDefault', 'Systemstandard')}</option>
+                                                            <option value="DD.MM.YYYY">DD.MM.YYYY (29.12.2026)</option>
+                                                            <option value="YYYY-MM-DD">YYYY-MM-DD (2026-12-29)</option>
+                                                            <option value="DD/MM/YYYY">DD/MM/YYYY (29/12/2026)</option>
+                                                            <option value="MM/DD/YYYY">MM/DD/YYYY (12/29/2026)</option>
+                                                            <option value="D. MMM YYYY">D. MMM YYYY (29. Dez 2026)</option>
+                                                        </select>
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block font-bold mb-1 text-[10px] uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                                            {safeT('labelNumberSeparators', 'Tausender-/Dezimaltrenner')}
+                                                        </label>
+                                                        <select
+                                                            className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
+                                                            value={localSettings.currencyFormat || 'auto'}
+                                                            onChange={e => setLocalSettings({ ...localSettings, currencyFormat: e.target.value })}
+                                                        >
+                                                            <option value="auto">{safeT('optSystemDefault', 'Systemstandard')}</option>
+                                                            <option value="apos_dot">1'234.56 (CH)</option>
+                                                            <option value="dot_comma">1.234,56 (DE/AT/IT/ES)</option>
+                                                            <option value="comma_dot">1,234.56 (US/UK)</option>
+                                                            <option value="space_comma">1 234,56 (FR)</option>
+                                                            <option value="space_dot">1 234.56</option>
+                                                        </select>
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block font-bold mb-1 text-[10px] uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                                            {safeT('labelCurrencyDisplay', 'Währungsdarstellung')}
+                                                        </label>
+                                                        <select
+                                                            className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
+                                                            value={localSettings.currencyDisplay || 'auto'}
+                                                            onChange={e => setLocalSettings({ ...localSettings, currencyDisplay: e.target.value })}
+                                                        >
+                                                            <option value="auto">{safeT('optSystemDefault', 'Systemstandard')}</option>
+                                                            <option value="code">{safeT('optCurCode', 'ISO-Code (CHF, EUR, USD)')}</option>
+                                                            <option value="symbol">{safeT('optCurSymbol', 'Symbol (Fr., €, $, £)')}</option>
+                                                        </select>
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block font-bold mb-1 text-[10px] uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                                            {safeT('labelCurrencyPosition', 'Position der Währung')}
+                                                        </label>
+                                                        <select
+                                                            className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
+                                                            value={localSettings.currencyPosition || 'auto'}
+                                                            onChange={e => setLocalSettings({ ...localSettings, currencyPosition: e.target.value })}
+                                                        >
+                                                            <option value="auto">{safeT('optSystemDefault', 'Systemstandard')}</option>
+                                                            <option value="prefix">{safeT('optCurPrefix', 'Vor dem Betrag (CHF 100.00)')}</option>
+                                                            <option value="suffix">{safeT('optCurSuffix', 'Nach dem Betrag (100.00 CHF)')}</option>
+                                                        </select>
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block font-bold mb-1 text-[10px] uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                                            {safeT('labelCurrencyDecimals', 'Nachkommastellen')}
+                                                        </label>
+                                                        <select
+                                                            className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
+                                                            value={localSettings.currencyDecimals ?? '2'}
+                                                            onChange={e => setLocalSettings({ ...localSettings, currencyDecimals: e.target.value })}
+                                                        >
+                                                            <option value="2">2 ({safeT('optDecAlways2', 'z.B. 100.00')})</option>
+                                                            <option value="0">0 ({safeT('optDecWhole', 'Gerundet: 100')})</option>
+                                                            <option value="auto">{safeT('optDecAuto', 'Dynamisch (0–2)')}</option>
+                                                        </select>
+                                                    </div>
+                                                </div>
+
+                                                <div className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                    <span className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-[10px]">
+                                                        {safeT('labelLivePreview', 'Live-Vorschau')}
+                                                    </span>
+                                                    <div className="flex flex-wrap items-center gap-4 font-mono font-bold text-slate-900 dark:text-white">
+                                                        <span>{sampleDate}</span>
+                                                        <span className="text-blue-600 dark:text-blue-400">{sampleCur}</span>
+                                                    </div>
+                                                </div>
+                                            </>
+                                        );
+                                    })()}
+                                </div>
+
                                 <div className="flex flex-col gap-2 mt-4">
                                     <label className="text-sm font-bold text-gray-700 dark:text-slate-300">
                                         {safeT('settingsChartEngine', 'Standard Chart-Engine')}
@@ -990,11 +1211,11 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                         <option value="custom_date">{safeT('reportStartCustom', 'Benutzerdefiniertes Startdatum')}</option>
                                     </select>
                                     {localSettings.reportStartMode === 'custom_date' && (
-                                        <input
-                                            type="date"
+                                        <FormattedDateInput
+                                            settings={localSettings}
                                             value={localSettings.reportStartDate || `${new Date().getFullYear() - 1}-01-01`}
                                             onChange={(e) => setLocalSettings({ ...localSettings, reportStartDate: e.target.value })}
-                                            className="p-2.5 text-sm font-mono rounded-xl border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+                                            className="w-full p-2.5 text-sm font-mono rounded-xl border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
                                         />
                                     )}
                                     <p className="text-xs text-gray-400">
@@ -1100,7 +1321,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                 </div>
                 
                 <div className="px-5 py-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex items-center justify-between gap-3 shrink-0">
-                    <span className="text-[11px] font-mono text-gray-400 hidden sm:inline">FinBundle PRO v1.0.0 RC10 • Esc</span>
+                    <span className="text-[11px] font-mono text-gray-400 hidden sm:inline">FinBundle PRO v1.0.0 RC14 • Esc</span>
                     <div className="flex items-center gap-2.5 ml-auto">
                         <button type="button" onClick={() => setModalObj(null)} className="px-4 py-2 text-slate-700 dark:text-slate-200 font-bold bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 rounded-lg text-xs sm:text-sm transition-colors cursor-pointer">{safeT('btnCancel', 'Abbrechen')}</button>
                         <button type="button" onClick={handleSaveSettings} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs sm:text-sm shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"><Icon name="Check" size={14} /><span>{safeT('btnSaveSettings', 'Einstellungen speichern')}</span></button>

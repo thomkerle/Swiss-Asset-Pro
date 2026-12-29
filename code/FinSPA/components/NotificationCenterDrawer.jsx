@@ -42,6 +42,7 @@ const resolveModuleClass = (pathPart, globalName) => {
 const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setActiveReport, setViewMode, isOpen, onClose, fCur, t }) => {
   const [activeTab, setActiveTab] = useState('movers');
   const [filterMode, setFilterMode] = useState('ALL'); // 'ALL', 'ACTION', 'UP', 'DOWN'
+  const [radarSearch, setRadarSearch] = useState('');
   const [centerData, setCenterData] = useState({ movers: [], fxAlerts: [], recentBookings: [], history: [], actionCount: 0, totalUnread: 0 });
   const [isLoading, setIsLoading] = useState(false);
   const safeT = (key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
@@ -206,10 +207,64 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
     }
   };
 
+  const resolveReportDisplayName = (item) => {
+    const repId = item?.activeReport || (String(item?.id || '').startsWith('rep_') ? String(item.id).slice(4) : null);
+    if (!repId) return item?.name || '';
+    const hc = data?.settings?.homeCountry || 'CH';
+    const uiLang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
+    const jReg = typeof window !== 'undefined' ? window.FinBundleJurisdictions : null;
+    const dynLbls = jReg?.getReportLabels ? jReg.getReportLabels(hc, uiLang, t) : null;
+    const map = {
+      overview: safeT('repOverviewTitle', 'Vermögensübersicht'),
+      allocation: safeT('repAllocTitle', 'Asset Allokation'),
+      liquidity: safeT('repLiqTitle', 'Liquiditätsplanung'),
+      history: safeT('repHistTitle', 'Historische Entwicklung'),
+      tax: dynLbls?.taxMenu || safeT('repTaxTitle', 'Steuer-Report'),
+      categoryFlow: safeT('repCatFlowTitle', 'Kategorie-Flow'),
+      waterfall: safeT('repWaterTitle', 'Wasserfall-Analyse'),
+      passive: safeT('repPassiveTitle', 'Passives Einkommen'),
+      topFlow: safeT('repTopFlowTitle', 'Top Transaktionen'),
+      bookingAnalysis: safeT('repBookAnaTitle', 'Buchungsanalyse'),
+      future: safeT('repFutureTitle', 'Zukunftsprognose'),
+      scenarios: safeT('repScenTitle', 'Szenarien & FIRE'),
+      pension3a: dynLbls?.pensionMenu || safeT('repPenTitle', 'Vorsorge Performance'),
+      securities: safeT('repSecTitle', 'Wertschriften Performance'),
+      dividendCalendar: safeT('repDivCalTitle', 'Dividendenkalender')
+    };
+    return map[repId] || item?.name || repId;
+  };
+
+  const classifyAuditBooking = (b) => {
+    const rawType = String(b?.type || '').toLowerCase().trim();
+    const rawCat = String(b?.category || '').toLowerCase().trim();
+    const rawCom = String(b?.comment || '').toLowerCase().trim();
+    if (rawType === 'split') return { sign: '', tone: 'neutral' };
+    if (['einzahlung', 'dividende', 'ausschüttung', 'zinszahlung', 'kauf', 'abzahlung'].includes(rawType)) {
+      return { sign: '+', tone: 'positive' };
+    }
+    if (rawType === 'wertanpassung') {
+      return Number(b?.amount || 0) >= 0 ? { sign: '+', tone: 'positive' } : { sign: '-', tone: 'negative' };
+    }
+    if (rawType === 'umbuchung' || rawType === 'transfer') {
+      const isIn = rawCat.includes('eingang') || rawCat.includes('dividende') || rawCat.includes('ausschüttung') || rawCom.includes('gutschrift') || rawCom.includes('übertrag von');
+      return isIn ? { sign: '+', tone: 'positive' } : { sign: '-', tone: 'negative' };
+    }
+    // Auch falls Buchungstyp leer/legacy aber Kategorie eindeutig Ausschüttung/Dividende/Zins/Eingang
+    if (!['gebühr', 'gebuehr', 'auszahlung', 'verkauf', 'schulderhöhung'].includes(rawType) && (rawCat.includes('ausschüttung') || rawCat.includes('dividende') || rawCat.includes('zins') || rawCat.includes('eingang'))) {
+      return { sign: '+', tone: 'positive' };
+    }
+    return { sign: '-', tone: 'negative' };
+  };
+
   const displayedTiles = (centerData?.movers || []).filter(m => {
-    if (filterMode === 'ACTION') return m.requiresAction;
-    if (filterMode === 'UP') return m.isUp;
-    if (filterMode === 'DOWN') return !m.isUp;
+    if (filterMode === 'ACTION' && !m.requiresAction) return false;
+    if (filterMode === 'UP' && !m.isUp) return false;
+    if (filterMode === 'DOWN' && m.isUp) return false;
+    const q = radarSearch.trim().toLowerCase();
+    if (q) {
+      const hay = `${m.name || ''} ${m.ticker || ''} ${m.bankName || ''} ${m.currency || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     return true;
   });
 
@@ -400,6 +455,31 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                   </span>
                 </div>
 
+                {/* Börsen-Radar Suchfilter */}
+                <div className="relative flex items-center">
+                  <Icon name="Search" size={13} className="absolute left-3 text-gray-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={radarSearch}
+                    onChange={e => setRadarSearch(e.target.value)}
+                    placeholder={safeT('notifRadarSearchPlaceholder', 'Asset, Ticker oder Bank filtern...')}
+                    className="w-full pl-8 pr-16 py-2 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/50 transition-shadow"
+                  />
+                  {radarSearch && (
+                    <div className="absolute right-2 flex items-center gap-1.5">
+                      <span className="text-[10px] font-mono font-bold text-gray-400">{displayedTiles.length}</span>
+                      <button
+                        type="button"
+                        onClick={() => setRadarSearch('')}
+                        className="p-0.5 rounded-md text-gray-400 hover:text-gray-700 dark:hover:text-white cursor-pointer"
+                        title={safeT('btnReset', 'Zurücksetzen')}
+                      >
+                        <Icon name="X" size={13} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 {displayedTiles.length === 0 ? (
                   <div className="p-8 text-center bg-gray-50 dark:bg-slate-800/80 rounded-2xl border border-dashed border-gray-200 dark:border-slate-800 text-gray-400 text-xs">
                     {centerData.movers.length === 0 
@@ -532,7 +612,20 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {centerData.recentBookings.map((b, idx) => (
+                    {centerData.recentBookings.map((b, idx) => {
+                      const auditInfo = classifyAuditBooking(b);
+                      const badgeCls = auditInfo.tone === 'positive'
+                        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                        : (auditInfo.tone === 'neutral'
+                            ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
+                            : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300');
+                      const amtCls = auditInfo.tone === 'positive'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : (auditInfo.tone === 'neutral'
+                            ? 'text-blue-600 dark:text-blue-400'
+                            : 'text-slate-900 dark:text-slate-100');
+                      const absAmt = Math.abs(Number(b.amount || 0));
+                      return (
                       <div 
                         key={`${b.id || 'b'}_${b.assetId || ''}_${idx}`}
                         onClick={() => handleSelectAssetById(b.assetId)}
@@ -541,9 +634,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                         <div className="min-w-0 pr-2">
                           <div className="font-bold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1.5">
                             <span className="truncate">{b.assetName}</span>
-                            <span className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${
-                              b.type === 'Einzahlung' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                            }`}>
+                            <span className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${badgeCls}`}>
                               {safeT(b.category, b.category)}
                             </span>
                           </div>
@@ -553,12 +644,13 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                         </div>
 
                         <div className="text-right shrink-0 font-mono font-bold">
-                          <span className={b.type === 'Einzahlung' ? 'text-emerald-600' : 'text-slate-900 dark:text-slate-100'}>
-                            {b.type === 'Einzahlung' ? '+' : '-'}{Number(b.amount || 0).toFixed(2)} {b.currency}
+                          <span className={amtCls}>
+                            {auditInfo.tone === 'neutral' ? 'Split' : `${auditInfo.sign}${fCur ? fCur(absAmt, b.currency) : `${absAmt.toFixed(2)} ${b.currency}`}`}
                           </span>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -590,7 +682,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                           </div>
                           <div>
                             <span className="font-bold text-slate-800 dark:text-slate-200 block truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                              {item.name}
+                              {resolveReportDisplayName(item)}
                             </span>
                             <span className="text-[10px] text-gray-400 capitalize">
                               {item.activeReport ? `${safeT('notifTypeReport', 'Bericht')} • ${safeT(item.viewMode, item.viewMode)}` : (item.budgetType ? `${safeT('budget', 'Budget')} • ${safeT(item.budgetType, item.budgetType)}` : (item.assetClass || item.type))}

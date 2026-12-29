@@ -23,11 +23,17 @@ const parseIsoLocal = (isoStr) => {
   return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
 };
 const getActiveLocale = (data) => {
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.getEffectiveLocale === 'function') {
+    return window.FinBundleFormat.getEffectiveLocale(data?.settings || null);
+  }
   const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
   return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
 };
 const formatIsoDate = (isoStr, locale = 'de-CH') => {
   if (!isoStr || isoStr === '-') return '-';
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.formatDate === 'function') {
+    return window.FinBundleFormat.formatDate(isoStr);
+  }
   const d = parseIsoLocal(isoStr);
   return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
 };
@@ -63,14 +69,14 @@ const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, 
     let tStart = 0;
     let tEnd = 0;
 
-    const allPortfolioAssets = typeof getAllAssets === 'function' ? getAllAssets(data?.banks || []).filter(a => !a?.isArchived) : [];
+    const allPortfolioAssets = typeof getAllAssets === 'function' ? getAllAssets(data?.banks || []).filter(a => !a?.isArchived && !a?.isWatchlist) : [];
 
     const traverse = (nodes, currentCatName = labelUncategorized) => {
        (nodes || []).forEach(n => {
           let catName = currentCatName;
           if (n.type === 'category') catName = n.name;
           
-          if (n.type === 'asset' && !n.isArchived) {
+          if (n.type === 'asset' && !n.isArchived && !n.isWatchlist) {
               const startVal = getAssetValueAtDate(n, safeFrom, allPortfolioAssets, baseCurrency);
               const endVal = getAssetValueAtDate(n, safeTo, allPortfolioAssets, baseCurrency);
               const deltaVal = endVal - startVal;

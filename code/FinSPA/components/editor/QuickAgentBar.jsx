@@ -26,14 +26,63 @@ const Icon = loadEditorDep('components/Icons.jsx', '../Icons.jsx') || (({ name }
 const FinBundleAgentEngine = loadEditorDep('api/FinBundleAgentEngine.js', '../../api/FinBundleAgentEngine.js') || (typeof window !== 'undefined' && window.FinBundleAgentEngine) || null;
 const NotificationCenterDrawer = loadEditorDep('components/NotificationCenterDrawer.jsx', '../NotificationCenterDrawer.jsx') || null;
 const ActivityNotificationEngine = loadEditorDep('api/ActivityNotificationEngine.js', '../../api/ActivityNotificationEngine.js') || null;
+const ProjectSecurityGuard = loadEditorDep('utils/ProjectSecurityGuard.js', '../../utils/ProjectSecurityGuard.js') || (typeof window !== 'undefined' && window.FinBundleSecurityGuard) || null;
 
 const SpeechToTextButton = ({ onTranscript, isProcessing = false, showToast, data, updateTreeData, t }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const mediaRecorderRef = useRef(null);
+  const recognitionRef = useRef(null);
   const audioChunksRef = useRef([]);
 
-  const startRecording = async () => {
+  const hasCloudAudioKey = Boolean(data?.settings?.aiApiKeys?.gemini || data?.settings?.aiApiKeys?.openai);
+  const langCode = String((typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de').slice(0, 2).toLowerCase();
+  const speechLocale = ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[langCode] || 'de-CH');
+
+  const startWebSpeech = () => {
+    const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SR) return false;
+    try {
+      const rec = new SR();
+      rec.continuous = false;
+      rec.interimResults = false;
+      rec.lang = speechLocale;
+      rec.onresult = (ev) => {
+        const rawTxt = ev.results?.[0]?.[0]?.transcript?.trim();
+        setIsRecording(false);
+        if (!rawTxt) return;
+        const guard = ProjectSecurityGuard || (typeof window !== 'undefined' && window.FinBundleSecurityGuard);
+        let safeTxt = rawTxt;
+        if (guard && typeof guard.sanitizeVoiceTranscript === 'function') {
+          const check = guard.sanitizeVoiceTranscript(rawTxt);
+          if (check.blocked && showToast) {
+            showToast(`${safeT(t, 'msgMicSecBlocked', 'Mikrofon-Sicherheitsfilter: Verdächtiger Inhalt bereinigt')} (${check.warning})`, 'warning');
+          }
+          safeTxt = check.safeText;
+        }
+        if (safeTxt && onTranscript) onTranscript(safeTxt, true);
+      };
+      rec.onerror = (ev) => {
+        setIsRecording(false);
+        if (ev.error === 'not-allowed') {
+          if (showToast) showToast(safeT(t, 'errMicPermissionDenied', 'Mikrofonzugriff verweigert.'), 'error');
+        } else if (hasCloudAudioKey) {
+          startCloudRecording();
+        } else if (showToast) {
+          showToast(safeT(t, 'errMicNeedsGeminiOrOpenAi', 'Browser-Spracherkennung nicht verfügbar. Bitte Gemini- oder OpenAI-API-Key hinterlegen (Anthropic bietet kein natives Audio).'), 'error');
+        }
+      };
+      rec.onend = () => setIsRecording(false);
+      recognitionRef.current = rec;
+      rec.start();
+      setIsRecording(true);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+
+  const startCloudRecording = async () => {
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error(safeT(t, 'errMicNotSupported', 'getUserMedia wird in dieser Umgebung nicht unterstützt.'));
@@ -55,10 +104,10 @@ const SpeechToTextButton = ({ onTranscript, isProcessing = false, showToast, dat
       };
 
       recorder.onstop = async () => {
-        stream.getTracks().forEach(t => t.stop());
+        stream.getTracks().forEach(tr => tr.stop());
 
         const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
-        if (audioBlob.size < 1000) {
+        if (audioBlob.size < 800) {
           if (showToast) showToast(safeT(t, 'msgRecordingTooShort', 'Aufnahme war zu kurz.'), 'info');
           return;
         }
@@ -96,22 +145,34 @@ const SpeechToTextButton = ({ onTranscript, isProcessing = false, showToast, dat
     }
   };
 
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-    }
-  };
-
   const handleClick = () => {
     if (isRecording) {
-      stopRecording();
-    } else {
-      startRecording();
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      } else if (recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch (e) {}
+      }
+      setIsRecording(false);
+      return;
+    }
+
+    // Cloud-STT (Gemini oder OpenAI) falls Key konfiguriert; sonst Web Speech API Fallback!
+    if (hasCloudAudioKey) {
+      startCloudRecording();
+    } else if (!startWebSpeech()) {
+      if (showToast) {
+        showToast(
+          safeT(t, 'errMicNeedsGeminiOrOpenAi', 'Für die Mikrofon-Transkription bitte einen Google Gemini oder OpenAI API-Key hinterlegen (Anthropic bietet kein natives Audio).'),
+          'info'
+        );
+      }
     }
   };
 
   const busy = isProcessing || isTranscribing;
+  const providerHint = data?.settings?.aiApiKeys?.gemini
+    ? 'Gemini'
+    : (data?.settings?.aiApiKeys?.openai ? 'OpenAI' : 'Browser Web Speech');
 
   return (
     <button
@@ -125,7 +186,9 @@ const SpeechToTextButton = ({ onTranscript, isProcessing = false, showToast, dat
               ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
               : 'bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-slate-700')
       }`}
-      title={isRecording ? safeT(t, 'titleMicStop', "Aufnahme stoppen & transkribieren") : (busy ? safeT(t, 'titleMicTranscribing', "Transkribiere...") : safeT(t, 'titleMicStart', "Spracheingabe starten (Mikrofon)"))}
+      title={isRecording
+        ? safeT(t, 'titleMicStop', 'Aufnahme stoppen & transkribieren')
+        : (busy ? safeT(t, 'titleMicTranscribing', 'Transkribiere...') : `${safeT(t, 'titleMicStart', 'Spracheingabe starten (Mikrofon)')} (${providerHint})`)}
     >
       <Icon name={busy ? "Loader" : (isRecording ? "Square" : "Mic")} size={13} className={busy ? "animate-spin" : ""} />
     </button>
@@ -140,6 +203,17 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
   const [isExpanded, setIsExpanded] = useState(true);
   const [isCenterOpen, setIsCenterOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [agentProvider, setAgentProvider] = useState(() => {
+    try { return localStorage.getItem('finbundle_agent_provider') || 'auto'; } catch (e) { return 'auto'; }
+  });
+  const handleProviderChange = (val) => {
+    setAgentProvider(val);
+    try { localStorage.setItem('finbundle_agent_provider', val); } catch (e) {}
+  };
+  const hasGeminiKey = Boolean(data?.settings?.aiApiKeys?.gemini);
+  const hasOpenAiKey = Boolean(data?.settings?.aiApiKeys?.openai);
+  const hasClaudeKey = Boolean(data?.settings?.aiApiKeys?.anthropic);
+  const hasOllamaModel = Array.isArray(data?.settings?.aiModels) && data.settings.aiModels.length > 0;
 
   const inputRef = useRef(null);
 
@@ -226,7 +300,7 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
     try {
       if (!FinBundleAgentEngine) throw new Error(safeT(t, 'errAgentEngineMissing', "Agent Engine nicht bereit."));
       const agent = new FinBundleAgentEngine(data, updateTreeData);
-      const res = await agent.processUserPrompt(raw);
+      const res = await agent.processUserPrompt(raw, agentProvider);
       if (showToast) showToast(res.textResponse, 'success');
       setPrompt('');
     } catch (err) {
@@ -242,7 +316,7 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
         <div className="flex items-center justify-between gap-2">
           
           <div className="flex items-center gap-1.5 shrink-0">
-            <div className="p-1 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-xs">
+            <div className="p-1 rounded-lg bg-blue-600 text-white shadow-xs">
               <Icon name="Sparkles" size={12} className="text-amber-300" />
             </div>
             <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 hidden md:inline">
@@ -252,6 +326,20 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
 
           {isExpanded ? (
             <div className="flex-1 max-w-4xl flex items-center gap-1.5">
+              {(hasGeminiKey || hasOpenAiKey || hasClaudeKey || hasOllamaModel) && (
+                <select
+                  value={agentProvider}
+                  onChange={e => handleProviderChange(e.target.value)}
+                  className="hidden sm:block h-7 px-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shrink-0"
+                  title={safeT(t, 'titleAgentProviderSelect', 'KI-Modell für Schnellbuchungen & Spracheingabe wählen')}
+                >
+                  <option value="auto">Auto</option>
+                  {hasGeminiKey && <option value="gemini">Gemini</option>}
+                  {hasOpenAiKey && <option value="openai">OpenAI</option>}
+                  {hasClaudeKey && <option value="anthropic">Claude</option>}
+                  {hasOllamaModel && <option value="ollama">Ollama</option>}
+                </select>
+              )}
               <SpeechToTextButton 
                 onTranscript={(spokenText, isFinal) => {
                   setPrompt(spokenText);

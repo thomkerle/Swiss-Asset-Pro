@@ -9,6 +9,16 @@ const Icon = safeRequire('../Icons.jsx') || window.Icon || (({name}) => <span cl
 const { getAssetValueAtDate, generateMonthEnds } = safeRequire('../../data/DataEngine.jsx') || window.DataEngine || {};
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center text-gray-500">UniversalChart fehlt</div>);
 
+const loadSvgCharts = () => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x.endsWith('ReportSvgCharts.jsx'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('./ReportSvgCharts.jsx'); } catch (e) { return {}; }
+};
+const ReportSvgCharts = loadSvgCharts() || {};
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
@@ -23,11 +33,17 @@ const parseIsoLocal = (isoStr) => {
   return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
 };
 const getActiveLocale = (data) => {
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.getEffectiveLocale === 'function') {
+    return window.FinBundleFormat.getEffectiveLocale(data?.settings || null);
+  }
   const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
   return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
 };
 const formatIsoDate = (isoStr, locale = 'de-CH') => {
   if (!isoStr || isoStr === '-') return '-';
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.formatDate === 'function') {
+    return window.FinBundleFormat.formatDate(isoStr);
+  }
   const d = parseIsoLocal(isoStr);
   return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
 };
@@ -363,6 +379,68 @@ const LiquidityReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
                 </div>
              </div>
           </div>
+
+          {(() => {
+            if (!ReportSvgCharts.SemiGaugeSvg) return null;
+            const bItems = [...(data?.budget?.expenses || []), ...(data?.budget?.subscriptions || [])];
+            const mBurn = bItems.reduce((s, it) => {
+              const amt = Number(it.amount || 0);
+              const f = String(it.frequency || 'monthly').toLowerCase();
+              if (f === 'yearly' || f === 'jährlich') return s + amt / 12;
+              if (f === 'semi-annually' || f === 'half-yearly' || f === 'halbjährlich') return s + amt / 6;
+              if (f === 'quarterly' || f === 'vierteljährlich') return s + amt / 3;
+              if (f === 'weekly' || f === 'wöchentlich') return s + (amt * 52) / 12;
+              if (f === 'bi-weekly' || f === 'zweiwöchentlich') return s + (amt * 26) / 12;
+              return s + amt;
+            }, 0);
+            const hasBurn = mBurn > 0 && pureCashTotal > 0;
+            const runwayMonths = hasBurn ? (pureCashTotal / mBurn) : 0;
+            const gaugeVal = hasBurn ? Math.min(12, runwayMonths) : cashPercentOfLiquid;
+            const gaugeMax = hasBurn ? 12 : 100;
+            const isPriv = typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode);
+            const gAccent = hasBurn
+              ? (runwayMonths >= 6 ? '#10b981' : (runwayMonths >= 3 ? '#f59e0b' : '#ef4444'))
+              : '#2563eb';
+            return (
+              <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 mb-6 shadow-sm chart-export-block" data-pdf-title={safeT(t, 'titleRunwayGauge', 'Liquiditäts- & Notgroschen-Runway')}>
+                <div className="flex flex-col md:flex-row items-center gap-4">
+                  <div className="w-full md:w-1/2">
+                    <ReportSvgCharts.SemiGaugeSvg
+                      title={hasBurn ? safeT(t, 'titleRunwayGauge', 'Notgroschen-Runway (Ziel: 6–12 Monate)') : safeT(t, 'labelCashShareLiquid', 'Cash-Anteil an liquider Reserve')}
+                      value={gaugeVal}
+                      min={0}
+                      max={gaugeMax}
+                      centerValue={hasBurn ? `${runwayMonths.toFixed(1)} M` : `${Number(cashPercentOfLiquid || 0).toFixed(0)}%`}
+                      centerSub={hasBurn ? (runwayMonths >= 6 ? safeT(t, 'labelRunwaySolid', 'Komfortabler Puffer') : (runwayMonths >= 3 ? safeT(t, 'labelRunwayOk', 'Solide Basis') : safeT(t, 'labelRunwayLow', 'Aufstocken prüfen'))) : safeT(t, 'labelHardLiquidity', 'Harte Liquidität')}
+                      accentColor={gAccent}
+                      zones={hasBurn
+                        ? [{ upToPct: 25, color: '#ef4444' }, { upToPct: 50, color: '#f59e0b' }, { upToPct: 100, color: '#10b981' }]
+                        : [{ upToPct: 20, color: '#f59e0b' }, { upToPct: 60, color: '#2563eb' }, { upToPct: 100, color: '#10b981' }]}
+                      ticks={hasBurn
+                        ? [{ pct: 0, label: '0M' }, { pct: 25, label: '3M' }, { pct: 50, label: '6M' }, { pct: 100, label: '12M+' }]
+                        : [{ pct: 0, label: '0%' }, { pct: 50, label: '50%' }, { pct: 100, label: '100%' }]}
+                      height={186}
+                    />
+                  </div>
+                  <div className="w-full md:w-1/2 space-y-2 text-xs text-slate-600 dark:text-slate-300">
+                    <h4 className="font-black text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                      <Icon name="Droplet" size={15} className="text-blue-600 dark:text-blue-400" />
+                      <span>{safeT(t, 'titleRunwayGaugeCard', 'Liquiditäts-Check (Vektor-Gauge)')}</span>
+                    </h4>
+                    <p className="leading-relaxed">
+                      {hasBurn
+                        ? safeT(t, 'descRunwayGauge', 'Zeigt, wie viele Monate deine sofort verfügbaren Bar-/Kontomittel deine geplanten Budgetausgaben decken.')
+                        : safeT(t, 'descRunwayGaugeNoBudget', 'Hinterlege Budget-Ausgaben für die exakte Runway-Berechnung in Monaten. Aktuell wird der Cash-Anteil an der liquiden Reserve gezeigt.')}
+                    </p>
+                    <div className="flex flex-wrap gap-2 pt-1 font-mono text-[11px]">
+                      <span className="px-2 py-1 rounded-lg bg-gray-100 dark:bg-slate-800">Cash: <strong>{fCur(pureCashTotal)}</strong></span>
+                      {hasBurn && <span className="px-2 py-1 rounded-lg bg-gray-100 dark:bg-slate-800">{safeT(t, 'colMonthlyNorm', 'Pro Monat')}: <strong>{isPriv ? '••••' : fCur(mBurn)}</strong></span>}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-8 mb-6 sm:mb-10">
             

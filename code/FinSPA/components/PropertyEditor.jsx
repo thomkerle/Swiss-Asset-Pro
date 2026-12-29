@@ -1,5 +1,18 @@
 const React = require('react');
 const Icon = require('./Icons.jsx');
+const FormattedDateInput = (() => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x === 'components/FormattedDateInput.jsx' || x.endsWith('/FormattedDateInput.jsx'));
+      if (k && typeof window.require === 'function') {
+        const m = window.require(k);
+        if (m) return m.default || m;
+      }
+    }
+  } catch (e) {}
+  try { const m = require('./FormattedDateInput.jsx'); if (m) return m.default || m; } catch (e) {}
+  return ({ value, onChange, className, disabled }) => <input type="date" value={value || ''} onChange={onChange} className={className} disabled={disabled} />;
+})();
 
 const getRequire = () => { try { return require; } catch (e) { return () => ({}); } };
 const safeRequire = getRequire();
@@ -28,11 +41,13 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
   const [lastEditedCur, setLastEditedCur] = React.useState('asset'); // 'asset' | 'base'
   const [logoQuery, setLogoQuery] = React.useState('');
   const [isFetchingLogo, setIsFetchingLogo] = React.useState(false);
+  const [isCustomSubCat, setIsCustomSubCat] = React.useState(false);
   const logoUploadRef = React.useRef(null);
 
   React.useEffect(() => {
       setLogoQuery(selectedNode?.logoDomain || selectedNode?.isin || selectedNode?.ticker || '');
-  }, [selectedNode?.id]);
+      setIsCustomSubCat(false);
+  }, [selectedNode?.id, selectedNode?.selectedBooking?.id]);
 
   const renderLogoManagerCard = (targetNode, onPatchNode) => {
       if (!AssetLogo || !LogoService) return null;
@@ -265,7 +280,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           };
           const normM = calcBudgetMonthly(selectedNode.amount, selectedNode.frequency);
           const isPriv = typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode);
-          const fmtB = (v) => isPriv ? `•••• ${bCur}` : `${Number(v || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${bCur}`;
+          const fmtB = (v) => isPriv ? `•••• ${bCur}` : ((typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(v || 0, bCur, data?.settings || {}) : `${Number(v || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${bCur}`);
 
           const handleBudgetPropChange = (key, val) => {
               let foundGroup = null; let foundIdx = -1;
@@ -392,6 +407,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           const stampVal = Math.abs(Number(booking.stampDuty || 0));
           const otherVal = Math.abs(Number(booking.otherFees || 0));
           const whtVal = Math.abs(Number(booking.withholdingTax || 0));
+          const addTaxVal = Math.abs(Number(booking.additionalTaxRetention || 0));
 
           const cleanedBookings = (selectedNode.bookings || []).filter(b => b.linkedBookingId !== booking.id);
           const feeEntries = RecurringBookingEngine.buildSwissFeeBookings({
@@ -401,6 +417,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
             stampDuty: ['Kauf', 'Verkauf'].includes(booking.type) ? stampVal : 0,
             otherFees: otherVal,
             withholdingTax: booking.type === 'Dividende' ? whtVal : 0,
+            additionalTaxRetention: booking.type === 'Dividende' ? addTaxVal : 0,
             bookingExchangeRate: booking.bookingExchangeRate || selectedNode.exchangeRate || 1,
             baseComment: booking.comment || `${booking.type} ${selectedNode.name || ''}`.trim(),
             baseCustomOrder: Number(booking.customOrder || 0),
@@ -409,7 +426,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           });
 
           const totalFeesLegacy = Number((courtageVal + otherVal).toFixed(2));
-          const totalTaxesLegacy = Number((stampVal + whtVal).toFixed(2));
+          const totalTaxesLegacy = Number((stampVal + whtVal + addTaxVal).toFixed(2));
           const updatedMain = {
             ...booking,
             fees: totalFeesLegacy > 0 ? totalFeesLegacy : undefined,
@@ -550,7 +567,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2">
                 <div>
                   <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('date', 'Datum')}</label>
-                  <input type="date" disabled={isAutoVal} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums" value={booking.date || ''} onChange={e => handleBookingPropChange('date', e.target.value)} />
+                  <FormattedDateInput disabled={isAutoVal} settings={data?.settings} className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono tabular-nums" value={booking.date || ''} onChange={e => handleBookingPropChange('date', e.target.value)} />
                 </div>
 
                 {!isBal && (
@@ -874,22 +891,50 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                 );
               })()}
 
-              {/* KATEGORIE (INKL. FREITEXT-MÖGLICHKEIT) & KOMMENTAR (AUCH FÜR SALDEN!) */}
+              {/* KATEGORIE: ECHTES DROPDOWN (SOFORT WÄHLBAR OHNE LÖSCHEN) + OPTIONALE FREITEXT-EINGABE */}
               {!isBal && (
-                <div>
-                  <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('category', 'Kategorie')}</label>
-                  <input
-                    type="text"
-                    list={`prop-cats-${booking.type || 'all'}`}
-                    disabled={isAutoVal}
-                    placeholder={safeT('optOptional', '-- Kategorie wählen oder tippen --')}
-                    className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs"
-                    value={booking.subCategory || ''}
-                    onChange={e => handleBookingPropChange('subCategory', e.target.value)}
-                  />
-                  <datalist id={`prop-cats-${booking.type || 'all'}`}>
-                    {availableSubCategories.map(c => <option key={c} value={c} />)}
-                  </datalist>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold uppercase leading-tight truncate">{safeT('category', 'Kategorie')}</label>
+                    {!isAutoVal && (
+                      <button
+                        type="button"
+                        onClick={() => setIsCustomSubCat(prev => !prev)}
+                        className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        {isCustomSubCat ? safeT('btnBackToList', 'Aus Liste wählen') : safeT('btnCustomCategory', '+ Freitext')}
+                      </button>
+                    )}
+                  </div>
+                  {isCustomSubCat ? (
+                    <input
+                      type="text"
+                      disabled={isAutoVal}
+                      placeholder={safeT('placeholderCustomCat', 'Eigene Kategorie eingeben...')}
+                      className="w-full p-1.5 px-2.5 border border-blue-400 dark:border-blue-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                      value={booking.subCategory || ''}
+                      onChange={e => handleBookingPropChange('subCategory', e.target.value)}
+                    />
+                  ) : (
+                    <select
+                      disabled={isAutoVal}
+                      className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                      value={booking.subCategory || ''}
+                      onChange={e => {
+                        if (e.target.value === '__CUSTOM__') {
+                          setIsCustomSubCat(true);
+                          return;
+                        }
+                        handleBookingPropChange('subCategory', e.target.value);
+                      }}
+                    >
+                      <option value="">{safeT('optOptional', '-- Keine --')}</option>
+                      {availableSubCategories.map(c => (
+                        <option key={c} value={c}>{safeT(c, c)}</option>
+                      ))}
+                      <option value="__CUSTOM__">{safeT('optCustomCategory', '+ Eigene Kategorie eingeben...')}</option>
+                    </select>
+                  )}
                 </div>
               )}
 
@@ -937,7 +982,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                                  let baseFlowAmt = Math.abs(Number(booking.amount) || 0);
                                  if (booking.type === 'Kauf') baseFlowAmt += extraCosts;
                                  else if (booking.type === 'Verkauf') baseFlowAmt = Math.max(0, baseFlowAmt - extraCosts);
-                                 else if (booking.type === 'Dividende') baseFlowAmt = Math.max(0, baseFlowAmt - Number(booking.withholdingTax || 0) - Number(booking.otherFees || 0));
+                                 else if (booking.type === 'Dividende') baseFlowAmt = Math.max(0, baseFlowAmt - Number(booking.withholdingTax || 0) - Number(booking.additionalTaxRetention || 0) - Number(booking.otherFees || 0));
                                  const amountInBaseCurrency = baseFlowAmt * sourceRate;
                                  const isCcSettle = isCreditCard && booking.type === 'Einzahlung';
 
@@ -1655,7 +1700,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                   <div className="flex justify-between font-bold">
                     <span>{safeT('propRebalancing', 'Rebalancing')}: {curPct.toFixed(1)}% / {Number(selectedNode.targetWeight).toFixed(1)}%</span>
                     <span className={`font-mono ${diffVal >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                      {diffVal >= 0 ? '+' : ''}{diffVal.toLocaleString('de-CH', { maximumFractionDigits: 0 })} {baseCur}
+                      {diffVal >= 0 ? '+' : ''}{(typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(diffVal, baseCur, data?.settings || {}, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : `${diffVal.toLocaleString('de-CH', { maximumFractionDigits: 0 })} ${baseCur}`}
                     </span>
                   </div>
                   {diffShares !== null && Math.abs(diffShares) >= 0.05 && (
@@ -1722,7 +1767,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                 </div>
                 <div>
                   <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">{safeT('propMaturityDate', 'Fälligkeit')}</label>
-                  <input type="date" className="w-full p-1.5 px-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-[11px] tabular-nums" value={selectedNode.maturityDate || ''} onChange={e => handlePropChange('maturityDate', e.target.value)} />
+                  <FormattedDateInput compact={true} settings={data?.settings} className="w-full p-1.5 px-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-[11px] font-mono tabular-nums" value={selectedNode.maturityDate || ''} onChange={e => handlePropChange('maturityDate', e.target.value)} />
                 </div>
               </div>
             )}
@@ -1774,8 +1819,9 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                     <div className="grid grid-cols-2 gap-1.5">
                       <div>
                         <label className="block text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-0.5 truncate">{safeT('pkAsOfDate', 'Ausweis-Stichtag')}</label>
-                        <input
-                          type="date"
+                        <FormattedDateInput
+                          compact={true}
+                          settings={data?.settings}
                           className="w-full p-1 px-1.5 border border-teal-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-[11px] font-mono tabular-nums"
                           value={pp.asOfDate || ''}
                           onChange={e => updatePkField('asOfDate', e.target.value)}

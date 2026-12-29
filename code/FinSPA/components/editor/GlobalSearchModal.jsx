@@ -68,6 +68,9 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
 
     const formatChDate = (iso) => {
       if (!iso || typeof iso !== 'string') return '';
+      if (typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) {
+        return window.FinBundleFormat.formatDate(iso, data?.settings || {});
+      }
       const parts = iso.split('-');
       return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : iso;
     };
@@ -354,7 +357,7 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
                     >
                       <div className="min-w-0 pr-3">
                         <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                          <span className="font-mono text-[11px] text-gray-500 shrink-0">{booking.date}</span>
+                          <span className="font-mono text-[11px] text-gray-500 shrink-0">{(typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(booking.date, data?.settings || {}) : (dateFormatted || booking.date)}</span>
                           <span className={`px-1.5 py-0.2 text-[10px] rounded shrink-0 ${isBal ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300' : 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300'}`}>
                             {booking.type}
                           </span>

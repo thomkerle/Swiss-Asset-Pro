@@ -140,7 +140,7 @@ const AboutDialog = ({ setModalObj, t }) => {
                                     FinBundle <span className="text-blue-600 dark:text-blue-400">PRO</span>
                                 </h3>
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
-                                    v1.0.0 RC10
+                                    v1.0.0 RC14
                                 </span>
                             </div>
                             <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 truncate">
@@ -223,11 +223,11 @@ const AboutDialog = ({ setModalObj, t }) => {
 
                                 <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700/80">
                                     <div className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-bold text-xs mb-1">
-                                        <Icon name="Sparkles" size={14} />
-                                        <span>{tr('aboutFeatSwissTitle', 'Schweizer Fokus')}</span>
+                                        <Icon name="Globe" size={14} />
+                                        <span>{tr('aboutFeatMultiCountryTitle', 'International & Vorsorge')}</span>
                                     </div>
                                     <p className="text-[11px] text-gray-600 dark:text-gray-400 leading-snug">
-                                        {tr('aboutFeatSwissDesc', 'PK / BVG, Säule 3a, CH-Stempelsteuer, Multi-Währung & KI-Scanner.')}
+                                        {tr('aboutFeatMultiCountryDesc', '8 Länder (CH, DE, AT, ES, FR, IT, UK, US): lokale Renten, Steuern, Multi-Währung & KI-Scanner.')}
                                     </p>
                                 </div>
                             </div>
@@ -235,7 +235,7 @@ const AboutDialog = ({ setModalObj, t }) => {
                             <div className="rounded-xl border border-gray-200 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-800/40 divide-y divide-gray-200/80 dark:divide-slate-800 text-xs">
                                 <div className="flex items-center justify-between px-4 py-2.5">
                                     <span className="text-gray-500 dark:text-gray-400 font-semibold">{tr('version', 'Version')}</span>
-                                    <span className="font-mono font-bold text-slate-800 dark:text-slate-100">1.0.0 RC10</span>
+                                    <span className="font-mono font-bold text-slate-800 dark:text-slate-100">1.0.0 RC14</span>
                                 </div>
                                 <div className="flex items-center justify-between px-4 py-2.5">
                                     <span className="text-gray-500 dark:text-gray-400 font-semibold">{tr('aboutMetaRuntime', 'Laufzeitumgebung')}</span>
@@ -243,7 +243,7 @@ const AboutDialog = ({ setModalObj, t }) => {
                                 </div>
                                 <div className="flex items-center justify-between px-4 py-2.5">
                                     <span className="text-gray-500 dark:text-gray-400 font-semibold">{tr('aboutMetaAuthor', 'Autor & Copyright')}</span>
-                                    <span className="font-bold text-slate-800 dark:text-slate-100">© {new Date().getFullYear()} {tr('legalImprintTextName', 'Thomas Kerle')}</span>
+                                    <span className="font-bold text-slate-800 dark:text-slate-100">© 2026 – 2027 {tr('legalImprintTextName', 'Thomas Kerle')}</span>
                                 </div>
                                 <div className="flex items-center justify-between px-4 py-2.5">
                                     <span className="text-gray-500 dark:text-gray-400 font-semibold">{tr('aboutMetaOpenSource', 'Open-Source-Komponenten')}</span>
@@ -387,7 +387,7 @@ const AboutDialog = ({ setModalObj, t }) => {
                 <div className="px-5 py-3.5 bg-gray-50 dark:bg-slate-800/50 border-t border-gray-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
                     <span className="text-[11px] text-gray-400 font-medium flex items-center gap-1.5">
                         <Icon name="ShieldCheck" size={13} className="text-emerald-500" />
-                        <span>© {new Date().getFullYear()} {tr('legalImprintTextName', 'Thomas Kerle')}</span>
+                        <span>© 2026 – 2027 {tr('legalImprintTextName', 'Thomas Kerle')}</span>
                     </span>
                     <button
                         type="button"

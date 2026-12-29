@@ -97,17 +97,21 @@ const computeNextOccurrence = (rule, strictlyAfterIso = null) => {
             if (candidate < startIso) {
                 candidate = addMonthsIso(y, m, stepMonths, dayMode, fixedDay);
             }
+        } else if (strictlyAfterIso < startIso) {
+            candidate = computeNextOccurrence(rule, null);
         } else {
-            const refIso = strictlyAfterIso >= startIso ? strictlyAfterIso : startIso;
-            const refObj = parseIsoLocal(refIso);
-            let y = refObj.getFullYear();
-            let m = refObj.getMonth() + 1;
-            candidate = resolveMonthDate(y, m, dayMode, fixedDay);
-            if (candidate <= strictlyAfterIso) {
-                candidate = addMonthsIso(y, m, stepMonths, dayMode, fixedDay);
-            }
-            if (candidate < startIso) {
-                candidate = computeNextOccurrence(rule, null);
+            // Exakt am Startmonat ausrichten, damit Quartals-/Halbjahres-/Jahresregeln nie vom Rhythmus driften
+            const startY = startObj.getFullYear();
+            const startM = startObj.getMonth() + 1;
+            const refObj = parseIsoLocal(strictlyAfterIso);
+            const totalMonthsDiff = (refObj.getFullYear() - startY) * 12 + ((refObj.getMonth() + 1) - startM);
+            let k = Math.max(0, Math.floor(totalMonthsDiff / stepMonths));
+            candidate = addMonthsIso(startY, startM, k * stepMonths, dayMode, fixedDay);
+            let safety = 0;
+            while ((candidate <= strictlyAfterIso || candidate < startIso) && safety < 24) {
+                k += 1;
+                candidate = addMonthsIso(startY, startM, k * stepMonths, dayMode, fixedDay);
+                safety += 1;
             }
         }
     } else if (freq === 'daily') {
@@ -184,6 +188,7 @@ const buildSwissFeeBookings = ({
     stampDuty,
     otherFees,
     withholdingTax,
+    additionalTaxRetention,
     bookingExchangeRate = 1,
     baseComment = '',
     recurringRuleId = undefined,
@@ -240,6 +245,7 @@ const buildSwissFeeBookings = ({
     pushFee(stampDuty, 'stampDuty', 'Stempelsteuer', '#Stempelsteuer');
     pushFee(otherFees, 'otherFees', 'Sonstige Gebühren', '#Gebühren');
     pushFee(withholdingTax, 'withholdingTax', 'Quellen-/Verrechnungssteuer', '#Quellensteuer');
+    pushFee(additionalTaxRetention, 'additionalTaxRetention', 'Zusätzl. Steuerrückbehalt USA', '#SteuerrückbehaltUSA');
 
     return entries;
 };
@@ -336,8 +342,9 @@ const processDueRecurringBookings = (projectData, targetDateStr = null) => {
                 const stampDutyVal = parseNumSafe(rule.stampDuty);
                 const otherFeesVal = parseNumSafe(rule.otherFees);
                 const withholdingTaxVal = parseNumSafe(rule.withholdingTax);
+                const additionalTaxRetentionVal = parseNumSafe(rule.additionalTaxRetention);
                 const totalFees = courtageVal + otherFeesVal;
-                const totalTaxes = stampDutyVal + withholdingTaxVal;
+                const totalTaxes = stampDutyVal + withholdingTaxVal + additionalTaxRetentionVal;
                 const autoTag = rule.comment && String(rule.comment).includes('#Auto')
                     ? rule.comment
                     : `${rule.comment ? `${rule.comment} ` : ''}${rule.name ? `[${rule.name}] ` : ''}#Auto`.trim();
@@ -355,6 +362,7 @@ const processDueRecurringBookings = (projectData, targetDateStr = null) => {
                     stampDuty: stampDutyVal > 0 ? stampDutyVal : undefined,
                     otherFees: otherFeesVal > 0 ? otherFeesVal : undefined,
                     withholdingTax: withholdingTaxVal > 0 ? withholdingTaxVal : undefined,
+                    additionalTaxRetention: additionalTaxRetentionVal > 0 ? additionalTaxRetentionVal : undefined,
                     fees: totalFees > 0 ? Number(totalFees.toFixed(2)) : undefined,
                     taxes: totalTaxes > 0 ? Number(totalTaxes.toFixed(2)) : undefined,
                     bookingExchangeRate: fxRate,
@@ -366,17 +374,23 @@ const processDueRecurringBookings = (projectData, targetDateStr = null) => {
 
                 bookingsToAppendByAsset[asset.id].push(mainBooking);
 
+                const activeJurisdiction = (typeof window !== 'undefined' && window.FinBundleJurisdictions?.getActiveJurisdiction)
+                    ? window.FinBundleJurisdictions.getActiveJurisdiction(projectData?.settings)
+                    : (typeof window !== 'undefined' ? window.__finbundleJurisdiction : null);
                 const feeBookings = buildSwissFeeBookings({
                     parentBookingId: mainId,
                     date: nextDate,
-                    courtage: courtageVal,
-                    stampDuty: stampDutyVal,
+                    courtage: ['Kauf', 'Verkauf'].includes(rule.type) ? courtageVal : 0,
+                    stampDuty: ['Kauf', 'Verkauf'].includes(rule.type) ? stampDutyVal : 0,
                     otherFees: otherFeesVal,
-                    withholdingTax: withholdingTaxVal,
+                    withholdingTax: rule.type === 'Dividende' ? withholdingTaxVal : 0,
+                    additionalTaxRetention: rule.type === 'Dividende' ? additionalTaxRetentionVal : 0,
                     bookingExchangeRate: fxRate,
                     baseComment: rule.name || saveCat || '',
                     recurringRuleId: rule.id,
-                    recurringInstanceKeyPrefix: instKey
+                    recurringInstanceKeyPrefix: instKey,
+                    jurisdiction: activeJurisdiction,
+                    txType: rule.type || saveType
                 });
                 feeBookings.forEach(fb => bookingsToAppendByAsset[asset.id].push(fb));
 
@@ -395,7 +409,7 @@ const processDueRecurringBookings = (projectData, targetDateStr = null) => {
                             : (rule.type === 'Verkauf'
                                 ? Math.max(0, cleanAmount - courtageVal - stampDutyVal - otherFeesVal)
                                 : (rule.type === 'Dividende'
-                                    ? Math.max(0, cleanAmount - withholdingTaxVal - otherFeesVal)
+                                    ? Math.max(0, cleanAmount - withholdingTaxVal - additionalTaxRetentionVal - otherFeesVal)
                                     : cleanAmount));
                         const amountInBase = totalCashFlowAsset * fxRate;
                         const finalTargetAmount = targetRate > 0 ? (amountInBase / targetRate) : amountInBase;
@@ -519,5 +533,6 @@ module.exports = {
     getUpcomingOccurrences,
     formatScheduleSummary,
     buildSwissFeeBookings,
+    buildTradeFeeBookings,
     processDueRecurringBookings
 };

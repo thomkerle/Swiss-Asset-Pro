@@ -5,6 +5,19 @@ const getRequire = () => { try { return require; } catch (e) { return () => ({})
 const safeRequire = getRequire();
 
 const Icon = safeRequire('./Icons.jsx') || (({name}) => <span>[{name}]</span>);
+const FormattedDateInput = (() => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x === 'components/FormattedDateInput.jsx' || x.endsWith('/FormattedDateInput.jsx'));
+      if (k && typeof window.require === 'function') {
+        const m = window.require(k);
+        if (m) return m.default || m;
+      }
+    }
+  } catch (e) {}
+  try { const m = require('./FormattedDateInput.jsx'); if (m) return m.default || m; } catch (e) {}
+  return ({ value, onChange, className, disabled }) => <input type="date" value={value || ''} onChange={onChange} className={className} disabled={disabled} />;
+})();
 const AssetLogo = safeRequire('./AssetLogo.jsx') || (typeof window !== 'undefined' && window.AssetLogo) || null;
 const LogoService = safeRequire('../api/LogoService.js') || safeRequire('../../api/LogoService.js') || (typeof window !== 'undefined' && window.LogoService) || null;
 const RecurringBookingEngine = safeRequire('./RecurringBookingEngine.js') || (typeof window !== 'undefined' && window.RecurringBookingEngine) || {};
@@ -43,6 +56,13 @@ const resolvePdfExporter = () => {
 };
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
+const fmtDateFM = (isoStr, settings) => {
+    if (!isoStr || isoStr === '-') return isoStr || '-';
+    if (typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) {
+        return window.FinBundleFormat.formatDate(isoStr, settings || null);
+    }
+    return isoStr;
+};
 
 const getAvailableBookingTypesForClass = (ac) => {
     if (ac === 'realestate') return ['Wertanpassung', 'Einzahlung', 'Auszahlung', 'Gebühr'];
@@ -151,6 +171,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             const stampInit = src.stampDuty ?? (src.type !== 'Dividende' ? src.taxes : '') ?? '';
             const otherFeesInit = src.otherFees ?? '';
             const whtInit = src.withholdingTax ?? (src.type === 'Dividende' ? src.taxes : '') ?? '';
+            const addTaxInit = src.additionalTaxRetention ?? '';
             return {
                 ...src,
                 type: src.type || initialDefaultType,
@@ -167,6 +188,8 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                 otherFeesBase: otherFeesInit !== '' ? (Number(otherFeesInit) * rNum).toFixed(2) : '',
                 withholdingTax: whtInit,
                 withholdingTaxBase: whtInit !== '' ? (Number(whtInit) * rNum).toFixed(2) : '',
+                additionalTaxRetention: addTaxInit,
+                additionalTaxRetentionBase: addTaxInit !== '' ? (Number(addTaxInit) * rNum).toFixed(2) : '',
                 amount: src.amount ?? '',
                 splitFrom: src.splitFrom ?? 1,
                 splitTo: src.splitTo ?? 2,
@@ -211,6 +234,8 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             otherFeesBase: '',
             withholdingTax: '',
             withholdingTaxBase: '',
+            additionalTaxRetention: '',
+            additionalTaxRetentionBase: '',
             splitFrom: 1,
             splitTo: 2,
             bookingExchangeRate: isForeignCurrency ? (targetAssetNode?.exchangeRate || 1) : 1,
@@ -251,12 +276,14 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                 const sB = parseNum(prev.stampDutyBase);
                 const oB = parseNum(prev.otherFeesBase);
                 const wB = parseNum(prev.withholdingTaxBase);
+                const aTB = parseNum(prev.additionalTaxRetentionBase);
                 if (!isNaN(aB)) next.amount = (aB / newRate).toFixed(2);
                 if (!isNaN(pB)) next.price = (pB / newRate).toFixed(4);
                 if (!isNaN(cB)) next.courtage = (cB / newRate).toFixed(2);
                 if (!isNaN(sB)) next.stampDuty = (sB / newRate).toFixed(2);
                 if (!isNaN(oB)) next.otherFees = (oB / newRate).toFixed(2);
                 if (!isNaN(wB)) next.withholdingTax = (wB / newRate).toFixed(2);
+                if (!isNaN(aTB)) next.additionalTaxRetention = (aTB / newRate).toFixed(2);
             } else {
                 const aA = parseNum(prev.amount);
                 const pA = parseNum(prev.price);
@@ -264,12 +291,14 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                 const sA = parseNum(prev.stampDuty);
                 const oA = parseNum(prev.otherFees);
                 const wA = parseNum(prev.withholdingTax);
+                const aTA = parseNum(prev.additionalTaxRetention);
                 if (!isNaN(aA)) next.amountBase = (aA * newRate).toFixed(2);
                 if (!isNaN(pA)) next.priceBase = (pA * newRate).toFixed(4);
                 if (!isNaN(cA)) next.courtageBase = (cA * newRate).toFixed(2);
                 if (!isNaN(sA)) next.stampDutyBase = (sA * newRate).toFixed(2);
                 if (!isNaN(oA)) next.otherFeesBase = (oA * newRate).toFixed(2);
                 if (!isNaN(wA)) next.withholdingTaxBase = (wA * newRate).toFixed(2);
+                if (!isNaN(aTA)) next.additionalTaxRetentionBase = (aTA * newRate).toFixed(2);
             }
             return next;
         });
@@ -467,9 +496,11 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
 
             const prefix = !item._isBal ? (isPositiveType ? '+' : '-') : '';
             const currency = targetAssetNode?.currency || baseCurrency;
-            const formattedAmount = item.type === 'Split' ? '—' : `${prefix}${displayAmount.toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${currency}`;
+            const _fmtAmt = (v, c) => (typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(v, c, data?.settings || {}) : `${Number(v || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`;
+            const formattedAmount = item.type === 'Split' ? '—' : `${prefix}${_fmtAmt(displayAmount, currency)}`;
 
-            return [item.date, typeLabel, details, formattedAmount];
+            const dispDate = (typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(item.date, data?.settings || {}) : item.date;
+            return [dispDate, typeLabel, details, formattedAmount];
         });
 
         if (tableBody.length === 0) {
@@ -484,10 +515,10 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             });
 
             tableBody.push(["", "", "", ""]);
-            tableBody.push([{ text: safeT(t, 'totalIn', 'Total Ein (+)'), bold: true }, "", "", { text: `+${totalIn.toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${currency}`, bold: true }]);
-            tableBody.push([{ text: safeT(t, 'totalOut', 'Total Aus (-)'), bold: true }, "", "", { text: `-${totalOut.toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${currency}`, bold: true }]);
+            tableBody.push([{ text: safeT(t, 'totalIn', 'Total Ein (+)'), bold: true }, "", "", { text: `+${(typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(totalIn, currency, data?.settings || {}) : totalIn.toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ' + currency}`, bold: true }]);
+            tableBody.push([{ text: safeT(t, 'totalOut', 'Total Aus (-)'), bold: true }, "", "", { text: `-${(typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(totalOut, currency, data?.settings || {}) : totalOut.toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ' + currency}`, bold: true }]);
             const netFlow = totalIn - totalOut; const netPrefix = netFlow >= 0 ? '+' : '';
-            tableBody.push([{ text: safeT(t, 'totalNet', 'Total Netto'), bold: true }, "", "", { text: `${netPrefix}${netFlow.toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${currency}`, bold: true }]);
+            tableBody.push([{ text: safeT(t, 'totalNet', 'Total Netto'), bold: true }, "", "", { text: `${netPrefix}${(typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(netFlow, currency, data?.settings || {}) : netFlow.toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ' + currency}`, bold: true }]);
         }
 
         let filterLabel = safeT(t, 'filterAll', "Alle Buchungen");
@@ -495,10 +526,134 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         if (filterType === 'out') filterLabel = safeT(t, 'filterOut', "Nur Abflüsse/Auszahlungen");
         if (filterType === 'reval') filterLabel = safeT(t, 'filterReval', "Nur Wertanpassungen");
 
+        if ((form.exportFormat || 'pdf') === 'xlsx') {
+            (async () => {
+                try {
+                    if (typeof window !== 'undefined' && !window.ExcelJS) {
+                        await new Promise((resolve, reject) => {
+                            const s = document.createElement('script');
+                            s.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js';
+                            s.onload = resolve;
+                            s.onerror = () => reject(new Error('ExcelJS CDN nicht erreichbar'));
+                            document.head.appendChild(s);
+                        });
+                    }
+                    const currency = targetAssetNode?.currency || baseCurrency;
+                    const safeAssetSlug = String(targetAssetNode.name || 'Journal').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 32);
+                    const fileName = `FinBundle_Journal_${safeAssetSlug}_${new Date().toISOString().split('T')[0]}.xlsx`;
+
+                    if (typeof window !== 'undefined' && window.ExcelJS) {
+                        const wb = new window.ExcelJS.Workbook();
+                        wb.creator = 'FinBundle PRO RC14';
+                        wb.created = new Date();
+                        const ws = wb.addWorksheet(String(targetAssetNode.name || 'Journal').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Journal');
+
+                        ws.addRow([`${safeT(t, 'bookingJournal', 'Buchungsjournal')} – ${targetAssetNode.name}`]);
+                        ws.getRow(1).font = { bold: true, size: 14, color: { argb: 'FF0F172A' } };
+                        ws.addRow([`${safeT(t, 'dateRangeTitle', 'Zeitraum:')} ${fromDate || safeT(t, 'labelBeginning', 'Anfang')} ${safeT(t, 'wordTo', 'bis')} ${toDate || safeT(t, 'labelToday', 'Heute')} | Filter: ${filterLabel} | ${safeT(t, 'currency', 'Währung')}: ${currency}`]);
+                        ws.getRow(2).font = { italic: true, size: 10, color: { argb: 'FF64748B' } };
+                        ws.addRow([]);
+
+                        const hdrRow = ws.addRow([
+                            safeT(t, 'date', 'Datum'),
+                            safeT(t, 'entryType', 'Eintrag'),
+                            safeT(t, 'category', 'Kategorie'),
+                            safeT(t, 'comment', 'Kommentar / Detail'),
+                            safeT(t, 'shares', 'Stücke'),
+                            safeT(t, 'price', 'Kurs'),
+                            `${safeT(t, 'amount', 'Betrag')} (${currency})`
+                        ]);
+                        hdrRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+                        hdrRow.eachCell(cell => {
+                            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+                            cell.alignment = { vertical: 'middle', horizontal: 'left' };
+                        });
+
+                        let totalIn = 0;
+                        let totalOut = 0;
+                        filtered.forEach(item => {
+                            const isPos = ['Einzahlung', 'Kauf', 'Wertanpassung', 'Dividende', 'Abzahlung', 'Zinszahlung'].includes(item.type);
+                            const rawAmt = Number(item.amount || 0);
+                            const signedAmt = item._isBal ? rawAmt : (item.type === 'Split' ? 0 : (item.type === 'Wertanpassung' ? rawAmt : (isPos ? Math.abs(rawAmt) : -Math.abs(rawAmt))));
+                            if (!item._isBal && item.type !== 'Wertanpassung' && item.type !== 'Split') {
+                                if (signedAmt >= 0) totalIn += signedAmt; else totalOut += Math.abs(signedAmt);
+                            }
+                            const row = ws.addRow([
+                                item.date || '',
+                                item._isBal ? safeT(t, 'balanceLabel', 'SALDO') : (item.type || ''),
+                                item._isBal ? safeT(t, 'systemManual', 'System/Manuell') : (item.subCategory || ''),
+                                item.comment || '',
+                                item.shares ? Number(item.shares) : null,
+                                item.price ? Number(item.price) : null,
+                                item.type === 'Split' ? null : signedAmt
+                            ]);
+                            row.getCell(7).numFmt = '#,##0.00';
+                            if (item.shares) row.getCell(5).numFmt = '#,##0.####';
+                            if (item.price) row.getCell(6).numFmt = '#,##0.00##';
+                        });
+
+                        ws.addRow([]);
+                        const rIn = ws.addRow(['', safeT(t, 'totalIn', 'Total Ein (+)'), '', '', '', '', totalIn]);
+                        const rOut = ws.addRow(['', safeT(t, 'totalOut', 'Total Aus (-)'), '', '', '', '', -totalOut]);
+                        const rNet = ws.addRow(['', safeT(t, 'totalNet', 'Total Netto'), '', '', '', '', totalIn - totalOut]);
+                        [rIn, rOut, rNet].forEach(r => {
+                            r.font = { bold: true };
+                            r.getCell(7).numFmt = '#,##0.00';
+                        });
+
+                        ws.columns = [
+                            { width: 13 }, { width: 18 }, { width: 24 }, { width: 42 }, { width: 12 }, { width: 14 }, { width: 18 }
+                        ];
+                        ws.views = [{ state: 'frozen', ySplit: 4 }];
+
+                        const buf = await wb.xlsx.writeBuffer();
+                        const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                        if (typeof window.finbundleSaveOrShare === 'function') {
+                            await window.finbundleSaveOrShare(blob, fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                        } else {
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = fileName;
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                            URL.revokeObjectURL(url);
+                        }
+                        if (window.showToast) window.showToast(safeT(t, 'msgExportExcelSuccess', 'Excel-Export erfolgreich!'), 'success');
+                    } else {
+                        // Offline-Fallback: sauberes UTF-8 CSV für Excel
+                        const csvLines = ['\uFEFFDatum;Eintrag;Detail;Betrag'];
+                        tableBody.forEach(r => {
+                            csvLines.push(r.map(c => `"${String(typeof c === 'object' ? (c.text || '') : (c ?? '')).replace(/"/g, '""')}"`).join(';'));
+                        });
+                        const csvBlob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+                        const csvName = fileName.replace(/\.xlsx$/, '.csv');
+                        if (typeof window.finbundleSaveOrShare === 'function') {
+                            await window.finbundleSaveOrShare(csvBlob, csvName, 'text/csv');
+                        } else {
+                            const a = document.createElement('a');
+                            a.href = URL.createObjectURL(csvBlob);
+                            a.download = csvName;
+                            a.click();
+                        }
+                        if (window.showToast) window.showToast(safeT(t, 'msgExportCsvFallback', 'Als Excel-kompatible CSV exportiert (Offline-Fallback).'), 'info');
+                    }
+                } catch (err) {
+                    console.error('[FormModal] Journal Excel Export Fehler:', err);
+                    if (typeof window !== 'undefined' && window.showToast) {
+                        window.showToast(`${safeT(t, 'msgExportExcelError', 'Fehler beim Excel-Export: ')}${err.message}`, 'error');
+                    }
+                }
+            })();
+            setModalObj(null);
+            return;
+        }
+
         const exporter = resolvePdfExporter();
         exporter.exportReport({
             title: `${safeT(t, 'bookingJournal', 'Buchungsjournal')} - ${targetAssetNode.name}`,
-            subtitle: `${safeT(t, 'dateRangeTitle', 'Zeitraum:')} ${fromDate || safeT(t, 'labelBeginning', 'Anfang')} ${safeT(t, 'wordTo', 'bis')} ${toDate || safeT(t, 'labelToday', 'Heute')} | Filter: ${filterLabel} | ${safeT(t, 'currency', 'Währung')}: ${targetAssetNode.currency || baseCurrency}`,
+            subtitle: `${safeT(t, 'dateRangeTitle', 'Zeitraum:')} ${fromDate ? fmtDateFM(fromDate, data?.settings) : safeT(t, 'labelBeginning', 'Anfang')} ${safeT(t, 'wordTo', 'bis')} ${toDate ? fmtDateFM(toDate, data?.settings) : safeT(t, 'labelToday', 'Heute')} | Filter: ${filterLabel} | ${safeT(t, 'currency', 'Währung')}: ${targetAssetNode.currency || baseCurrency}`,
             tableHeaders,
             tableBody,
             data
@@ -525,6 +680,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             const stampNum = Math.abs(parseNum(form.stampDuty) || 0);
             const otherFeesNum = Math.abs(parseNum(form.otherFees) || 0);
             const whtNum = Math.abs(parseNum(form.withholdingTax) || 0);
+            const addTaxNum = Math.abs(parseNum(form.additionalTaxRetention) || 0);
 
             const newRule = {
                 id: ruleId,
@@ -540,6 +696,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                 stampDuty: stampNum > 0 ? stampNum : undefined,
                 otherFees: otherFeesNum > 0 ? otherFeesNum : undefined,
                 withholdingTax: whtNum > 0 ? whtNum : undefined,
+                additionalTaxRetention: addTaxNum > 0 ? addTaxNum : undefined,
                 bookingExchangeRate: isForeignCurrency ? activeFxRate : 1,
                 targetAssetId: form.targetAssetId || '',
                 frequency: form.recurringFrequency || 'monthly',
@@ -672,8 +829,9 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             const stampDutyVal = Math.abs(parseNum(form.stampDuty) || 0);
             const otherFeesVal = Math.abs(parseNum(form.otherFees) || 0);
             const whtVal = Math.abs(parseNum(form.withholdingTax) || 0);
+            const addTaxVal = Math.abs(parseNum(form.additionalTaxRetention) || 0);
             const totalFeesLegacy = Number((courtageVal + otherFeesVal).toFixed(2));
-            const totalTaxesLegacy = Number((stampDutyVal + whtVal).toFixed(2));
+            const totalTaxesLegacy = Number((stampDutyVal + whtVal + addTaxVal).toFixed(2));
 
             const cleanMainAmount = Number(parseNum(form.amount) || 0);
             const isCreditCardSettlement = targetAssetNode?.assetClass === 'credit_card' && form.type === 'Einzahlung';
@@ -685,7 +843,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             } else if (form.type === 'Verkauf') {
                 cashCounterpartAssetAmount = Math.max(0, Math.abs(cleanMainAmount) - courtageVal - stampDutyVal - otherFeesVal);
             } else if (form.type === 'Dividende') {
-                cashCounterpartAssetAmount = Math.max(0, Math.abs(cleanMainAmount) - whtVal - otherFeesVal);
+                cashCounterpartAssetAmount = Math.max(0, Math.abs(cleanMainAmount) - whtVal - addTaxVal - otherFeesVal);
             }
             const counterpartAmountInBase = cashCounterpartAssetAmount * sourceRate;
             let generatedFeeCount = 0;
@@ -792,6 +950,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                 stampDuty: stampDutyVal > 0 ? stampDutyVal : undefined,
                                 otherFees: otherFeesVal > 0 ? otherFeesVal : undefined,
                                 withholdingTax: whtVal > 0 ? whtVal : undefined,
+                                additionalTaxRetention: addTaxVal > 0 ? addTaxVal : undefined,
                                 fees: totalFeesLegacy > 0 ? totalFeesLegacy : undefined,
                                 taxes: totalTaxesLegacy > 0 ? totalTaxesLegacy : undefined,
                                 bookingExchangeRate: form.bookingExchangeRate ? Number(form.bookingExchangeRate) : 1,
@@ -809,6 +968,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                     stampDuty: ['Kauf', 'Verkauf'].includes(form.type) ? stampDutyVal : 0,
                                     otherFees: otherFeesVal,
                                     withholdingTax: form.type === 'Dividende' ? whtVal : 0,
+                                    additionalTaxRetention: form.type === 'Dividende' ? addTaxVal : 0,
                                     bookingExchangeRate: form.bookingExchangeRate ? Number(form.bookingExchangeRate) : 1,
                                     baseComment: form.comment || `${form.type} ${targetAssetNode?.name || ''}`.trim(),
                                     baseCustomOrder: baseOrder,
@@ -1002,7 +1162,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                     {filteredAsset ? ` – ${filteredAsset.name}` : ''}
                                 </h3>
                                 <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                                    {safeT(t, 'descRecurringSubtitle', 'Daueraufträge & Sparpläne werden am Stichtag automatisch gebucht')} (<span className="font-mono font-bold">{todayIso}</span>).
+                                    {safeT(t, 'descRecurringSubtitle', 'Daueraufträge & Sparpläne werden am Stichtag automatisch gebucht')} (<span className="font-mono font-bold">{fmtDateFM(todayIso, data?.settings)}</span>).
                                 </p>
                             </div>
                         </div>
@@ -1090,16 +1250,16 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                                 </div>
                                                 <div className="text-[11px] text-gray-500 dark:text-gray-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                                                     <span>Asset: <strong className="text-slate-700 dark:text-slate-200">{asset?.name || '(Gelöscht)'}</strong></span>
-                                                    <span>{safeT(t, 'labelNextDueDate', 'Nächster Termin')}: <strong className="font-mono text-emerald-600 dark:text-emerald-400">{nextDue || safeT(t, 'labelEnded', 'Beendet')}</strong></span>
+                                                    <span>{safeT(t, 'labelNextDueDate', 'Nächster Termin')}: <strong className="font-mono text-emerald-600 dark:text-emerald-400">{nextDue ? fmtDateFM(nextDue, data?.settings) : safeT(t, 'labelEnded', 'Beendet')}</strong></span>
                                                     {rule.lastExecutedDate && (
-                                                        <span>{safeT(t, 'labelLastExecuted', 'Zuletzt')}: <span className="font-mono">{rule.lastExecutedDate}</span> ({rule.executionCount || 0}×)</span>
+                                                        <span>{safeT(t, 'labelLastExecuted', 'Zuletzt')}: <span className="font-mono">{fmtDateFM(rule.lastExecutedDate, data?.settings)}</span> ({rule.executionCount || 0}×)</span>
                                                     )}
                                                 </div>
                                             </div>
 
                                             <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
                                                 <span className="font-mono font-black text-sm text-slate-900 dark:text-white">
-                                                    {Number(rule.amount || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {cur}
+                                                    {(typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(rule.amount || 0, cur, data?.settings || {}) : `${Number(rule.amount || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`}
                                                 </span>
                                                 <button
                                                     type="button"
@@ -1167,9 +1327,10 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
     const stampDutyNum = Math.abs(parseNum(form.stampDuty) || 0);
     const otherFeesNum = Math.abs(parseNum(form.otherFees) || 0);
     const whtNum = Math.abs(parseNum(form.withholdingTax) || 0);
+    const addTaxNumPreview = Math.abs(parseNum(form.additionalTaxRetention) || 0);
     const totalSecCosts = ['Kauf', 'Verkauf'].includes(form.type)
         ? (courtageNum + stampDutyNum + otherFeesNum)
-        : (form.type === 'Dividende' ? (whtNum + otherFeesNum) : 0);
+        : (form.type === 'Dividende' ? (whtNum + addTaxNumPreview + otherFeesNum) : 0);
     const netSettlementPreview = form.type === 'Kauf'
         ? (tradeAmountNum + totalSecCosts)
         : Math.max(0, tradeAmountNum - totalSecCosts);
@@ -1268,7 +1429,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                       {form.bulkOperation === 'changeDate' && (
                           <div className="animate-fade-in mt-4">
                               <label className="block font-bold mb-2 text-xs uppercase tracking-wider text-gray-500">{safeT(t, 'labelSetNewDate', 'Neues Datum setzen')}</label>
-                              <input type="date" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-white shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none tabular-nums" value={form.date || ''} onChange={e => setForm({...form, date: e.target.value})} />
+                              <FormattedDateInput settings={data?.settings} className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-white shadow-sm focus:ring-2 focus:ring-blue-500 outline-none font-mono tabular-nums" value={form.date || ''} onChange={e => setForm({...form, date: e.target.value})} />
                           </div>
                       )}
                   </div>
@@ -1282,11 +1443,11 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                       <div className="grid grid-cols-2 gap-3">
                           <div>
                               <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'fromDate', 'Von Datum')}</label>
-                              <input type="date" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent tabular-nums" value={form.fromDate || ''} onChange={e=>setForm({...form, fromDate: e.target.value})}/>
+                              <FormattedDateInput settings={data?.settings} className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent font-mono tabular-nums" value={form.fromDate || ''} onChange={e=>setForm({...form, fromDate: e.target.value})} />
                           </div>
                           <div>
                               <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'toDate', 'Bis Datum')}</label>
-                              <input type="date" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent tabular-nums" value={form.toDate || ''} onChange={e=>setForm({...form, toDate: e.target.value})}/>
+                              <FormattedDateInput settings={data?.settings} className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent font-mono tabular-nums" value={form.toDate || ''} onChange={e=>setForm({...form, toDate: e.target.value})} />
                           </div>
                       </div>
                       <div className="mt-2">
@@ -1297,6 +1458,35 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                               <option value="out">{safeT(t, 'filterOut', 'Nur Abflüsse (Auszahlung, Verkauf, Gebühr...)')}</option>
                               <option value="reval">{safeT(t, 'filterReval', 'Nur Wertanpassungen')}</option>
                           </select>
+                      </div>
+                      <div className="mt-3">
+                          <label className="block font-bold mb-1.5 text-xs uppercase text-gray-500">{safeT(t, 'labelExportFormat', 'Export-Format')}</label>
+                          <div className="grid grid-cols-2 gap-2.5">
+                              <button
+                                  type="button"
+                                  onClick={() => setForm({ ...form, exportFormat: 'pdf' })}
+                                  className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                                      (form.exportFormat || 'pdf') === 'pdf'
+                                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-slate-700 hover:border-blue-400'
+                                  }`}
+                              >
+                                  <Icon name="FileText" size={15} />
+                                  <span>{safeT(t, 'optExportPdf', 'PDF Dokument')}</span>
+                              </button>
+                              <button
+                                  type="button"
+                                  onClick={() => setForm({ ...form, exportFormat: 'xlsx' })}
+                                  className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                                      form.exportFormat === 'xlsx'
+                                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-slate-700 hover:border-emerald-400'
+                                  }`}
+                              >
+                                  <Icon name="FileExcel" size={15} />
+                                  <span>{safeT(t, 'optExportExcel', 'Excel (.xlsx)')}</span>
+                              </button>
+                          </div>
                       </div>
                   </>
               )}
@@ -1322,7 +1512,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                       </div>
                       <div>
                           <label className="block font-bold mb-1">{safeT(t, 'scenarioDate', 'Datum')}</label>
-                          <input type="date" className="w-full p-2 border rounded dark:bg-slate-800 bg-transparent tabular-nums" value={form.date || ''} onChange={e=>setForm({...form, date: e.target.value})}/>
+                          <FormattedDateInput settings={data?.settings} className="w-full p-2 border rounded dark:bg-slate-800 bg-transparent font-mono tabular-nums" value={form.date || ''} onChange={e=>setForm({...form, date: e.target.value})} />
                       </div>
                       <div>
                           <label className="block font-bold mb-1">{safeT(t, 'scenarioImpact', 'Auswirkung')}</label>
@@ -1463,7 +1653,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                       <div className="bg-yellow-50 dark:bg-yellow-900/20 text-yellow-800 dark:text-yellow-400 p-3 rounded-lg border border-yellow-200 dark:border-yellow-900/50 text-xs font-medium">{safeT(t, 'balanceNotice', 'Stichtags-Salden überschreiben historische Buchungen.')}</div>
                       <div>
                           <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'labelBalanceDate', 'Datum')}</label>
-                          <input type="date" className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent tabular-nums" value={form.date} onChange={e=>setForm({...form, date: e.target.value})}/>
+                          <FormattedDateInput settings={data?.settings} className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent font-mono tabular-nums" value={form.date} onChange={e=>setForm({...form, date: e.target.value})} />
                       </div>
                       <div className={`grid gap-3 ${isForeignCurrency ? 'grid-cols-2' : 'grid-cols-1'}`}>
                           <div>
@@ -1586,8 +1776,8 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                   <label className="block font-bold mb-1 text-[10px] uppercase tracking-wider text-gray-500">
                                       {form.isRecurring ? safeT(t, 'labelRecurringStartDate', 'Startdatum (Erste Ausführung)') : safeT(t, 'date', 'Datum')}
                                   </label>
-                                  <input
-                                      type="date"
+                                  <FormattedDateInput
+                                      settings={data?.settings}
                                       className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 tabular-nums text-xs font-mono font-semibold"
                                       value={form.date}
                                       onChange={e => {
@@ -2056,8 +2246,8 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
                                           <div>
                                               <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">{safeT(t, 'labelRecurringEndDate', 'Enddatum (Optional, leer = unbefristet)')}</label>
-                                              <input
-                                                  type="date"
+                                              <FormattedDateInput
+                                                  settings={data?.settings}
                                                   value={form.recurringEndDate || ''}
                                                   onChange={e => setForm({ ...form, recurringEndDate: e.target.value })}
                                                   className="w-full p-2 border border-emerald-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-xs font-mono"
@@ -2067,7 +2257,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                               <div className="p-2 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-emerald-200/70 dark:border-slate-700 text-[10px]">
                                                   <div className="font-bold text-emerald-700 dark:text-emerald-400 uppercase mb-0.5">{safeT(t, 'labelNextDates', 'Nächste Termine:')}</div>
                                                   <div className="font-mono text-slate-700 dark:text-slate-200">
-                                                      {recurringPreviewDates.join(' • ')}
+                                                      {recurringPreviewDates.map(d => fmtDateFM(d, data?.settings)).join(' • ')}
                                                   </div>
                                               </div>
                                           )}
@@ -2096,9 +2286,13 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                     onClick={modalObj.type === 'printAssetBookings' ? handlePrintAssetBookings : handleSave} 
                     className="px-6 py-2.5 text-white font-bold rounded-lg shadow-md transition-all flex items-center gap-2 bg-blue-600 hover:bg-blue-700 cursor-pointer text-xs sm:text-sm"
                 >
-                    {modalObj.type === 'bulkAction'
-                        ? <><Icon name="Check" size={18}/> {safeT(t, 'btnExecute', 'Ausführen')}</>
-                        : <><Icon name="Save" size={18}/> {form.isRecurring ? safeT(t, 'btnSaveRecurring', 'Dauerauftrag speichern') : safeT(t, 'btnSave', 'Speichern')}</>}
+                    {modalObj.type === 'printAssetBookings'
+                        ? (form.exportFormat === 'xlsx'
+                            ? <><Icon name="FileExcel" size={17}/> {safeT(t, 'btnExportExcel', 'Als Excel exportieren')}</>
+                            : <><Icon name="Printer" size={17}/> {safeT(t, 'btnExportPdf', 'Als PDF exportieren')}</>)
+                        : (modalObj.type === 'bulkAction'
+                            ? <><Icon name="Check" size={18}/> {safeT(t, 'btnExecute', 'Ausführen')}</>
+                            : <><Icon name="Save" size={18}/> {form.isRecurring ? safeT(t, 'btnSaveRecurring', 'Dauerauftrag speichern') : safeT(t, 'btnSave', 'Speichern')}</>)}
                 </button>
             </div>
           </div>

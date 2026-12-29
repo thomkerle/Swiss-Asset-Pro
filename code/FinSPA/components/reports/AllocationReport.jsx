@@ -9,6 +9,16 @@ const ReportHeader = safeRequire('../ReportHeader.jsx') || window.ReportHeader |
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center text-gray-500">UniversalChart fehlt</div>);
 const { getAllAssets, getAssetValueAtDate } = safeRequire('../../data/DataEngine.jsx') || window.DataEngine || {};
 
+const loadSvgCharts = () => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x.endsWith('ReportSvgCharts.jsx'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('./ReportSvgCharts.jsx'); } catch (e) { return {}; }
+};
+const ReportSvgCharts = loadSvgCharts() || {};
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
@@ -23,11 +33,17 @@ const parseIsoLocal = (isoStr) => {
   return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
 };
 const getActiveLocale = (data) => {
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.getEffectiveLocale === 'function') {
+    return window.FinBundleFormat.getEffectiveLocale(data?.settings || null);
+  }
   const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
   return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
 };
 const formatIsoDate = (isoStr, locale = 'de-CH') => {
   if (!isoStr || isoStr === '-') return '-';
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.formatDate === 'function') {
+    return window.FinBundleFormat.formatDate(isoStr);
+  }
   const d = parseIsoLocal(isoStr);
   return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
 };
@@ -94,10 +110,10 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
       realestate: { label: safeT(t, 'catMacroRealEstate', safeT(t, 'catRealEstateShort', 'Immobilien & Sachwerte')), value: 0, color: '#f59e0b' }
     };
 
-    const allPortfolioAssets = typeof getAllAssets === 'function' ? getAllAssets(data.banks).filter(a => !a?.isArchived) : [];
+    const allPortfolioAssets = typeof getAllAssets === 'function' ? getAllAssets(data.banks).filter(a => !a?.isArchived && !a?.isWatchlist) : [];
 
     const mappedData = data.banks.map(b => {
-      const assets = (typeof getAllAssets === 'function' ? getAllAssets([b]) : []).filter(a => !a?.isArchived);
+      const assets = (typeof getAllAssets === 'function' ? getAllAssets([b]) : []).filter(a => !a?.isArchived && !a?.isWatchlist);
       let bankVal = 0;
       const bankCurrencies = {};
 
@@ -398,6 +414,40 @@ const AllocationReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, fC
               </div>
             );
           })()}
+
+          {ReportSvgCharts.SemiGaugeSvg && (
+            <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 mb-6 shadow-sm chart-export-block" data-pdf-title={safeT(t, 'labelTop3Concentration', 'Top-3 Konzentration')}>
+              <div className="flex flex-col md:flex-row items-center gap-4">
+                <div className="w-full md:w-1/2">
+                  <ReportSvgCharts.SemiGaugeSvg
+                    title={safeT(t, 'labelTop3Concentration', 'Top-3 Konzentration')}
+                    value={Number(top3Percent || 0)}
+                    min={0}
+                    max={100}
+                    centerValue={`${Number(top3Percent || 0).toFixed(1)}%`}
+                    centerSub={top3Percent > 75 ? safeT(t, 'labelClusterHigh', 'Hohe Konzentration') : (top3Percent > 50 ? safeT(t, 'labelClusterModerate', 'Moderat') : safeT(t, 'labelClusterLow', 'Gut diversifiziert'))}
+                    accentColor={top3Percent > 75 ? '#ef4444' : (top3Percent > 50 ? '#f59e0b' : '#10b981')}
+                    zones={[{ upToPct: 50, color: '#10b981' }, { upToPct: 75, color: '#f59e0b' }, { upToPct: 100, color: '#ef4444' }]}
+                    ticks={[{ pct: 0, label: '0%' }, { pct: 50, label: '50%' }, { pct: 75, label: '75%' }, { pct: 100, label: '100%' }]}
+                    height={186}
+                  />
+                </div>
+                <div className="w-full md:w-1/2 space-y-2 text-xs text-slate-600 dark:text-slate-300">
+                  <h4 className="font-black text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <Icon name="Shield" size={15} className="text-blue-600 dark:text-blue-400" />
+                    <span>{safeT(t, 'titleDiversificationGauge', 'Diversifikations- & Klumpenrisiko-Gauge')}</span>
+                  </h4>
+                  <p className="leading-relaxed">
+                    {safeT(t, 'descDiversificationGauge', 'Misst den Anteil deiner 3 grössten Institute am gesamten Portfolio. Werte unter 50 % gelten als breit über Banken gestreut.')}
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1 font-mono text-[11px]">
+                    <span className="px-2 py-1 rounded-lg bg-gray-100 dark:bg-slate-800">Top 1: <strong>{Number(topBankPercent || 0).toFixed(1)}%</strong> ({topBank?.label || '-'})</span>
+                    <span className="px-2 py-1 rounded-lg bg-gray-100 dark:bg-slate-800">{safeT(t, 'labelInstitutions', 'Institute')}: <strong>{uniqueBanksCount}</strong></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-8 mb-6 sm:mb-10">
             

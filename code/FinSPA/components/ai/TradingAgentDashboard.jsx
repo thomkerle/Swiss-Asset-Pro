@@ -114,7 +114,11 @@ const TradingAgentLogo = ({ className = 'w-full h-full' }) => (
     )
 );
 
-const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveReport, setViewMode, updateTreeData, showToast }) => {
+const WorkspaceHeader = safeRequire('../WorkspaceHeader.jsx') || (typeof window !== 'undefined' && window.__FinSPAModules?.['components/WorkspaceHeader.jsx']?.exports) || null;
+const ProjectSecurityGuard = safeRequire('../../utils/ProjectSecurityGuard.js') || safeRequire('../utils/ProjectSecurityGuard.js') || (typeof window !== 'undefined' && window.FinBundleSecurityGuard) || null;
+const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
+
+const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveReport, setViewMode, updateTreeData, showToast, isTreeVisible, setIsTreeVisible }) => {
   const lang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
   const L = AGENT_I18N[lang] || AGENT_I18N.de;
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
@@ -127,8 +131,10 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
     : { id: 'estv_6m', minHoldingDays: 180, washSaleDays: 0, labelText: L.estvGuardLabel, promptText: '' };
   const todayStr = new Date().toISOString().split('T')[0];
 
+  const currentProjectSessionId = (typeof window !== 'undefined' && window.__finbundleProjectSessionId) || 'default';
   const savedHistoryList = Array.isArray(data?.tradingAgentHistory) ? data.tradingAgentHistory : [];
-  const sessionCache = (typeof window !== 'undefined' && window.__finbundleTradingAgentCache) ? window.__finbundleTradingAgentCache : null;
+  const rawSessionCache = (typeof window !== 'undefined' && window.__finbundleTradingAgentCache) ? window.__finbundleTradingAgentCache : null;
+  const sessionCache = (rawSessionCache && rawSessionCache.projectSessionId === currentProjectSessionId) ? rawSessionCache : null;
   const latestSavedRun = savedHistoryList[0] || null;
 
   const [activeSubTab, setActiveSubTab] = useState(() => sessionCache?.activeSubTab || 'analyzer');
@@ -164,6 +170,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
   useEffect(() => {
     if (typeof window === 'undefined') return;
     window.__finbundleTradingAgentCache = {
+      projectSessionId: currentProjectSessionId,
       activeSubTab, mandate, riskProfile, horizon, extraBudget, maxFeeDragPct,
       estvGuard, includeWatchlist, allowOpenMarket, customDirective, geminiThinkingLevel,
       marketDataMap, marketDataUpdatedAt, activeHistoryId, analysisResult, analysisMeta
@@ -929,7 +936,18 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
         additionalCashBudgetBase: Number(extraBudget || 0),
         maxAllowedFeeDragPct: Number(maxFeeDragPct || 1.25),
         estvHoldingGuardActive: estvGuard,
-        customUserDirective: customDirective.trim() || null,
+        customUserDirective: (() => {
+          const rawDir = customDirective.trim();
+          if (!rawDir) return null;
+          if (ProjectSecurityGuard && typeof ProjectSecurityGuard.sanitizeUserPrompt === 'function') {
+            const check = ProjectSecurityGuard.sanitizeUserPrompt(rawDir, 1200);
+            if (check.blocked && showToast) {
+              showToast(`${safeT(t, 'msgSecPromptSanitized', 'Sicherheitsfilter: Verdächtige Anweisung bereinigt')} (${check.warning})`, 'warning');
+            }
+            return check.safeText || null;
+          }
+          return rawDir;
+        })(),
         totalPortfolioValueBase: portfolioSnapshot.totalActiveNetWorth,
         upcomingScenarios: (data?.scenarios || []).map(s => ({ date: s.date, impact: Number(s.impact || 0) })),
         institutes: anonymizedInstitutes,
@@ -1072,9 +1090,21 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
         rawResponseText = attempt.text;
       }
 
-      const parsed = extractJsonObject(rawResponseText);
-      if (!parsed || !Array.isArray(parsed.recommendations)) {
+      const rawParsed = extractJsonObject(rawResponseText);
+      if (!rawParsed || !Array.isArray(rawParsed.recommendations)) {
         throw new Error(L.errInvalidJson);
+      }
+
+      // 2b. Lokaler Security-Shield: Prüfe & bereinige KI-Trading-Empfehlungen gegen Schadcode / XSS / Prompt-Injection
+      const secAudit = (ProjectSecurityGuard && typeof ProjectSecurityGuard.scanAndSanitizeTradingResponse === 'function')
+        ? ProjectSecurityGuard.scanAndSanitizeTradingResponse(rawParsed)
+        : { sanitized: rawParsed, blockedCount: 0, warningCount: 0, findings: [], status: 'clean' };
+      const parsed = secAudit.sanitized || rawParsed;
+      if (secAudit.blockedCount > 0 && showToast) {
+        showToast(
+          `${safeT(t, 'msgSecTradingBlocked', 'Security-Shield: Verdächtiger Code in KI-Empfehlungen blockiert & bereinigt')} (${secAudit.blockedCount})`,
+          'warning'
+        );
       }
 
       // 3. Lokale deterministische Kosten-, Instituts- & ESTV-Gegenprüfung + De-Anonymisierung
@@ -1190,7 +1220,13 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
           risks: (parsed.portfolioDiagnosis?.risks || []).map(deAnonGlobal),
           feeEfficiencyNotes: (parsed.portfolioDiagnosis?.feeEfficiencyNotes || []).map(deAnonGlobal)
         },
-        recommendations: verifiedRecs
+        recommendations: verifiedRecs,
+        _securityAudit: {
+          status: secAudit.status,
+          blockedCount: secAudit.blockedCount,
+          warningCount: secAudit.warningCount || 0,
+          findings: secAudit.findings || []
+        }
       };
       const finalMetaObj = {
         model: usedModelLabel,
@@ -1234,7 +1270,13 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
   const handleSelectHistoryEntry = (entry) => {
     if (!entry) return;
     setActiveHistoryId(entry.id);
-    setAnalysisResult(entry.analysisResult || null);
+    const histRes = entry.analysisResult || null;
+    if (histRes && ProjectSecurityGuard && typeof ProjectSecurityGuard.scanAndSanitizeTradingResponse === 'function') {
+      const recheck = ProjectSecurityGuard.scanAndSanitizeTradingResponse(histRes);
+      setAnalysisResult({ ...(recheck.sanitized || histRes), _securityAudit: { status: recheck.status, blockedCount: recheck.blockedCount, findings: recheck.findings } });
+    } else {
+      setAnalysisResult(histRes);
+    }
     setAnalysisMeta(entry.analysisMeta || null);
     setSimulatedCardIdx(null);
   };
@@ -1388,7 +1430,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
   };
 
   const sourceBadge = (kind) => {
-    if (kind === 'watchlist') return { label: L.badgeWatchlist, cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300' };
+    if (kind === 'watchlist') return { label: L.badgeWatchlist, cls: 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300' };
     if (kind === 'zero_shares') return { label: L.badgeZeroShares, cls: 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300' };
     if (kind === 'external') return { label: L.badgeExternal, cls: 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' };
     if (kind === 'open_market') return { label: L.badgeOpenMarket, cls: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300' };
@@ -1402,82 +1444,63 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
 
   return (
     <div className="h-full bg-gray-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col overflow-hidden">
-      {/* HEADER (Einheitliches FinBundle Pro App-Design & Logo) */}
-      <header className="shrink-0 px-4 sm:px-6 py-3 border-b border-gray-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md flex flex-wrap justify-between items-center gap-3 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-md shadow-blue-500/20 p-1.5 shrink-0">
-            <TradingAgentLogo className="w-full h-full" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900 dark:text-white leading-none">
-                FinBundle <span className="text-blue-600 dark:text-blue-400">Trading Agent</span>
-              </h1>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
-                {L.badgeCloudHitl}
-              </span>
-            </div>
-            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{L.subtitle}</p>
-          </div>
-        </div>
-
-        {/* Sub-Navigation & Cloud-Modell-Auswahl */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex bg-gray-100 dark:bg-slate-800 p-1 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-bold gap-0.5">
-            {[
-              { id: 'analyzer', label: L.tabAnalyzer, icon: 'Sparkles' },
-              { id: 'watchlist', label: `${L.tabWatchlist} (${portfolioSnapshot.allWatchlistCandidates.length})`, icon: 'Activity' },
-              { id: 'paperlog', label: `${L.tabPaperLog} (${paperLog.length})`, icon: 'Bookmark' }
-            ].map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveSubTab(tab.id)}
-                className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer ${
-                  activeSubTab === tab.id
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-gray-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/60'
-                }`}
-              >
-                <Icon name={tab.icon} size={12} />
-                <span>{tab.label}</span>
-              </button>
-            ))}
-          </div>
-
-          {cloudModels.length > 0 && (
-            <select
-              value={selectedModel}
-              onChange={e => setSelectedModel(e.target.value)}
-              className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[205px]"
-            >
-              {cloudModels.map(m => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
-          )}
-
-          {activeModelObj?.provider === 'gemini' && (
-            <div className="flex items-center bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[11px] font-bold gap-0.5">
-              {[
-                { id: 'LOW', label: L.thinkLow },
-                { id: 'MEDIUM', label: L.thinkMedium },
-                { id: 'HIGH', label: L.thinkHigh }
-              ].map(lvl => (
-                <button
-                  key={lvl.id}
-                  type="button"
-                  onClick={() => setGeminiThinkingLevel(lvl.id)}
-                  className={`px-2 py-1 rounded-md transition-all cursor-pointer ${geminiThinkingLevel === lvl.id ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'}`}
+      {/* EINHEITLICHER WORKSPACE-HEADER (identisch zu API LiveEditor & KI-Copilot) */}
+      {WorkspaceHeader && (
+        <WorkspaceHeader
+          data={data}
+          activeView="tradingAgent"
+          logoNode={<TradingAgentLogo className="w-full h-full" />}
+          accentTitle="Trading Agent"
+          badge={L.badgeCloudHitl}
+          subtitle={L.subtitle}
+          isTreeVisible={isTreeVisible}
+          setIsTreeVisible={setIsTreeVisible}
+          setViewMode={setViewMode}
+          setActiveReport={setActiveReport}
+          setSelectedNode={setSelectedNode}
+          setModalObj={setModalObj}
+          t={t}
+          tabs={[
+            { id: 'analyzer', label: L.tabAnalyzer, icon: 'Sparkles', active: activeSubTab === 'analyzer', onClick: () => setActiveSubTab('analyzer') },
+            { id: 'watchlist', label: `${L.tabWatchlist} (${portfolioSnapshot.allWatchlistCandidates.length})`, icon: 'Activity', active: activeSubTab === 'watchlist', onClick: () => setActiveSubTab('watchlist') },
+            { id: 'paperlog', label: `${L.tabPaperLog} (${paperLog.length})`, icon: 'Bookmark', active: activeSubTab === 'paperlog', onClick: () => setActiveSubTab('paperlog') }
+          ]}
+          controls={
+            <>
+              {cloudModels.length > 0 && (
+                <select
+                  value={selectedModel}
+                  onChange={e => setSelectedModel(e.target.value)}
+                  className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[205px]"
                 >
-                  {lvl.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </header>
+                  {cloudModels.map(m => (
+                    <option key={m.id} value={m.id}>{m.name}</option>
+                  ))}
+                </select>
+              )}
 
+              {activeModelObj?.provider === 'gemini' && (
+                <div className="flex items-center bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[11px] font-bold gap-0.5">
+                  {[
+                    { id: 'LOW', label: L.thinkLow },
+                    { id: 'MEDIUM', label: L.thinkMedium },
+                    { id: 'HIGH', label: L.thinkHigh }
+                  ].map(lvl => (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      onClick={() => setGeminiThinkingLevel(lvl.id)}
+                      className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${geminiThinkingLevel === lvl.id ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'}`}
+                    >
+                      {lvl.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          }
+        />
+      )}
       {/* BODY */}
       <div className="flex-1 overflow-y-auto finspa-scrollbar p-4 sm:p-6 space-y-5 max-w-7xl w-full mx-auto">
 
@@ -1796,12 +1819,36 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                       <Icon name="Cpu" size={16} className="text-blue-500" />
                       {L.summaryTitle}
                     </h3>
-                    {analysisMeta && (
-                      <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-gray-400">
-                        {analysisMeta.model} • {analysisMeta.timestamp} • {analysisMeta.depotCount} Depot + {analysisMeta.watchlistCount} Watchlist
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {analysisResult._securityAudit?.blockedCount > 0 ? (
+                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 inline-flex items-center gap-1">
+                          <Icon name="AlertTriangle" size={11} />
+                          <span>{safeT(t, 'badgeSecBlockedCount', 'Security-Shield: {n} blockiert').replace('{n}', analysisResult._securityAudit.blockedCount)}</span>
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 inline-flex items-center gap-1">
+                          <Icon name="Shield" size={11} />
+                          <span>{safeT(t, 'badgeSecTradingClean', 'Security-Check ✓')}</span>
+                        </span>
+                      )}
+                      {analysisMeta && (
+                        <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-gray-400">
+                          {analysisMeta.model} • {analysisMeta.timestamp} • {analysisMeta.depotCount} Depot + {analysisMeta.watchlistCount} Watchlist
+                        </span>
+                      )}
+                    </div>
                   </div>
+                  {analysisResult._securityAudit?.blockedCount > 0 && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200 space-y-1">
+                      <div className="font-black flex items-center gap-1.5">
+                        <Icon name="Shield" size={13} />
+                        <span>{safeT(t, 'secTradingAlertTitle', 'Schädliche Muster in KI-Empfehlungen wurden automatisch entfernt:')}</span>
+                      </div>
+                      <div className="text-[10px] opacity-90">
+                        {(analysisResult._securityAudit.findings || []).map(f => f.label).join(' • ')}
+                      </div>
+                    </div>
+                  )}
                   <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                     {analysisResult.executiveSummary}
                   </p>
@@ -1901,7 +1948,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                           <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{rec.rationale}</p>
 
                           {rec.watchlistNote && (
-                            <div className="p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/50 text-indigo-800 dark:text-indigo-200 text-[11px]">
+                            <div className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/50 text-blue-800 dark:text-blue-200 text-[11px]">
                               <strong>{L.lblWatchlistNote}</strong> {rec.watchlistNote}
                             </div>
                           )}
@@ -1974,13 +2021,13 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
 
                           {/* Inline Vorher/Nachher Simulation */}
                           {isSimOpen && (
-                            <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-1.5 text-[11px] font-mono">
-                              <div className="font-sans font-black text-[10px] uppercase text-indigo-700 dark:text-indigo-300">
+                            <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 space-y-1.5 text-[11px] font-mono">
+                              <div className="font-sans font-black text-[10px] uppercase text-blue-700 dark:text-blue-300">
                                 {L.simTitle}
                               </div>
                               <div className="flex justify-between">
                                 <span className="font-sans text-gray-500">{L.simWeight}</span>
-                                <span>{curWeight.toFixed(2)}% → <strong className="text-indigo-700 dark:text-indigo-300">{simWeight.toFixed(2)}%</strong></span>
+                                <span>{curWeight.toFixed(2)}% → <strong className="text-blue-700 dark:text-blue-300">{simWeight.toFixed(2)}%</strong></span>
                               </div>
                               {rec._matchedAsset?.targetWeight > 0 && (
                                 <div className="flex justify-between">
@@ -2046,7 +2093,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
           <div className="space-y-4">
             {/* Externen Watchlist-Kandidaten hinzufügen */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-800 p-4 shadow-xs space-y-3">
-              <h3 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+              <h3 className="text-xs font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
                 <Icon name="PlusCircle" size={14} /> {L.addExternalTitle}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
@@ -2254,7 +2301,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                         : null;
                       return (
                         <tr key={entry.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40">
-                          <td className="p-2.5 font-mono text-gray-500 whitespace-nowrap">{entry.date}</td>
+                          <td className="p-2.5 font-mono text-gray-500 whitespace-nowrap">{(typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(entry.date, data?.settings || {}) : entry.date}</td>
                           <td className="p-2.5">
                             <div className="flex items-center gap-1.5">
                               {AssetLogo && (

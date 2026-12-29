@@ -293,7 +293,8 @@ const PdfExportEngine = {
 
       const now = new Date();
       const timePart = now.toLocaleTimeString(L.locale, { hour: '2-digit', minute: '2-digit' });
-      const timestampStr = `${now.toLocaleDateString(L.locale)} ${L.atTimeWord} ${timePart}${L.clockSuffix ? ' ' + L.clockSuffix : ''}`;
+      const fmtDateStr = (typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(now, data?.settings || {}) : now.toLocaleDateString(L.locale);
+                const timestampStr = `${fmtDateStr} ${L.atTimeWord} ${timePart}${L.clockSuffix ? ' ' + L.clockSuffix : ''}`;
 
       const safeSubtitle = String(subtitle || '');
       const parts = safeSubtitle.split('|');
@@ -435,7 +436,8 @@ const PdfExportEngine = {
 
       const now = new Date();
       const timePart = now.toLocaleTimeString(L.locale, { hour: '2-digit', minute: '2-digit' });
-      const timestampStr = `${now.toLocaleDateString(L.locale)} ${L.atTimeWord} ${timePart}${L.clockSuffix ? ' ' + L.clockSuffix : ''}`;
+      const fmtDateStr = (typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(now, data?.settings || {}) : now.toLocaleDateString(L.locale);
+                const timestampStr = `${fmtDateStr} ${L.atTimeWord} ${timePart}${L.clockSuffix ? ' ' + L.clockSuffix : ''}`;
 
       const ownerName = getOwnerName(data);
       let pdfTitleStr = (data?.settings?.pdfCompanyName || 'FINBUNDLE PRO').toUpperCase();

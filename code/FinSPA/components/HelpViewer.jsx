@@ -1,6 +1,6 @@
 /**
  * @file HelpViewer.jsx
- * @description Interaktives FinBundle Pro Benutzerhandbuch (1.0.0 RC10 / 2027-ready):
+ * @description Interaktives FinBundle Pro Benutzerhandbuch (1.0.0 RC14 / 2027-ready):
  * - 13 lokalisierte Vektor-SVG-Diagramme (DE/EN/FR/IT) mit 100% expliziten Hex-Farben (Light & Dark Mode)
  * - Volltextsuche mit Suchfeld, Such-/Reset-Button und Treffer-Highlighting
  * - Badges, Tabellen, Info-/Warnboxen, Inline-Code, Vor-/Zurück-Navigation & Escape-Taste
@@ -137,7 +137,7 @@ const SVG_I18N = {
         pdfFeats: 'Deckblatt • TOC • White-BG Charts', excelFeats: 'SUM/IF Formeln • 3a 2027 • Budget',
         repGrp1: 'Bestand & Struktur (4)', repGrp1Items: 'Allokation • Übersicht • Liquidität • Historie',
         repGrp2: 'Bewegung & Cashflow (5)', repGrp2Items: 'Kategorie-Flow • Wasserfall • Buchungen • Passiv • Top Flow',
-        repGrp3: 'Vorsorge, Depot & Steuern (4)', repGrp3Items: 'Dividenden • Vorsorge (CH/DE/FR/IT/UK/US) • Depot • Steuern',
+        repGrp3: 'Vorsorge, Depot & Steuern (4)', repGrp3Items: 'Dividenden • Vorsorge (8 Länder) • Depot • Steuern',
         repGrp4: 'Zukunft & FIRE (2)', repGrp4Items: 'Regression (Horizont) • Szenarien & FIRE-Ziel',
         taInputs: '1. Depot, Watchlist & EODHD', taInputsSub1: 'Bestand + 0-Stk. / Watchlist', taInputsSub2: 'SMA • RSI • 52W-Spanne',
         taAiTitle: '2. Cloud-KI + Privacy Shield', taAiSub: 'Gemini • GPT-6 • Claude 5.5', taAiNoNames: 'Anonyme IDs • Kein Klartext',
@@ -149,9 +149,9 @@ const SVG_I18N = {
         pdfOutTitle: '4 Dokumentprofile', pdfOut1: 'Kontoauszug / Kreditkarte', pdfOut2: 'Wertschriften / Dividenden', pdfOut3: 'PK-Ausweis (pensionProfile)', pdfOut4: 'Säule 3a Ausweis',
         recTitle: 'AUTOMATISCHE BUCHUNGEN (STICHTAG)', recFreqs: 'Täglich • Mo–Fr • Wöchentl. • Monatl. • Quartal • Jährl.',
         recDay1: 'Tag 1–31 (fix)', recDay2: 'Anfangs Monat (1.)', recDay3: 'Ende Monat (28–31.)', recExec: 'Auto-Ausführung am App-Stichtag (Duplikatschutz)',
-        chFeeTitle: 'LOKALE WERTSCHRIFTEN-KOSTEN (RC10)', chTradeVal: 'Hauptbuchung: Stücke × Kurs',
+        chFeeTitle: 'LOKALE WERTSCHRIFTEN-KOSTEN (RC14)', chTradeVal: 'Hauptbuchung: Stücke × Kurs',
         chFee1: 'Courtage / Ordergebühr / Commission', chFee2: 'Lokale Steuer (Stempel / SDRT / TTF / AbgSt)', chFee3: 'Börse / FX / Quellensteuer (Presets)', chFeeNote: 'Optionale Felder → eigene Gebühr-Buchungen',
-        jurTitle: 'MULTI-LÄNDER JURISDICTION ENGINE (RC10 — 6 LÄNDER-PACKS)',
+        jurTitle: 'MULTI-LÄNDER JURISDICTION ENGINE (RC14 — 8 LÄNDER-PACKS)',
         jurFoot: 'Dynamische Menüs • Lokale Wertschriften-Gebühren • Steuerjahr • Renten-Töpfe • Multi-Länder PII-Filter'
     },
     en: {
@@ -174,7 +174,7 @@ const SVG_I18N = {
         pdfFeats: 'Cover • TOC • White-BG Charts', excelFeats: 'SUM/IF Formulas • 3a 2027 • Budget',
         repGrp1: 'Holdings & Structure (4)', repGrp1Items: 'Allocation • Overview • Liquidity • History',
         repGrp2: 'Flows & Cashflow (5)', repGrp2Items: 'Category Flow • Waterfall • Bookings • Passive • Top Flow',
-        repGrp3: 'Pension, Securities & Tax (4)', repGrp3Items: 'Dividends • Retirement (6 Countries) • Securities • Tax',
+        repGrp3: 'Pension, Securities & Tax (4)', repGrp3Items: 'Dividends • Retirement (8 Countries) • Securities • Tax',
         repGrp4: 'Future & FIRE (2)', repGrp4Items: 'Regression (Horizon) • Scenarios & FIRE Goal',
         taInputs: '1. Portfolio, Watchlist & EODHD', taInputsSub1: 'Holdings + 0-Share Watchlist', taInputsSub2: 'SMA • RSI • 52W Range',
         taAiTitle: '2. Cloud AI + Privacy Shield', taAiSub: 'Gemini • GPT-6 • Claude 5.5', taAiNoNames: 'Anonymous IDs • No Real Names',
@@ -186,9 +186,9 @@ const SVG_I18N = {
         pdfOutTitle: '4 Document Profiles', pdfOut1: 'Bank / Credit Card Statement', pdfOut2: 'Securities / Dividends', pdfOut3: 'Pension Cert. (pensionProfile)', pdfOut4: 'Pillar 3a Certificate',
         recTitle: 'AUTOMATIC BOOKINGS (KEY DATE)', recFreqs: 'Daily • Weekdays • Weekly • Monthly • Quarterly • Yearly',
         recDay1: 'Fixed Day (1–31)', recDay2: 'Month Start (1st)', recDay3: 'Month End (28–31)', recExec: 'Auto-booked on App Key Date (Duplicate Guard)',
-        chFeeTitle: 'LOCAL SECURITIES COSTS (RC10)', chTradeVal: 'Main Entry: Shares × Price',
+        chFeeTitle: 'LOCAL SECURITIES COSTS (RC14)', chTradeVal: 'Main Entry: Shares × Price',
         chFee1: 'Brokerage / Commission / Dealing Charge', chFee2: 'Local Tax (Stamp / SDRT / FTT / SEC)', chFee3: 'Exchange / FX / Withholding Tax Presets', chFeeNote: 'Filled optional fields → separate Fee bookings',
-        jurTitle: 'MULTI-COUNTRY JURISDICTION ENGINE (RC10 — 6 COUNTRY PACKS)',
+        jurTitle: 'MULTI-COUNTRY JURISDICTION ENGINE (RC14 — 8 COUNTRY PACKS)',
         jurFoot: 'Dynamic Menus • Local Trade Costs • Tax Year Bounds • Retirement Buckets • Multi-Country PII Redaction'
     },
     fr: {
@@ -211,7 +211,7 @@ const SVG_I18N = {
         pdfFeats: 'Couverture • Sommaire • Graphiques', excelFeats: 'Formules SUM/IF • 3a 2027 • Budget',
         repGrp1: 'Inventaire & Structure (4)', repGrp1Items: 'Allocation • Aperçu • Liquidité • Historique',
         repGrp2: 'Mouvements & Cashflow (5)', repGrp2Items: 'Flux Cat. • Cascade • Écritures • Passif • Top Flow',
-        repGrp3: 'Prévoyance, Titres & Impôts (4)', repGrp3Items: 'Dividendes • Prévoyance (6 pays) • Titres • Impôts',
+        repGrp3: 'Prévoyance, Titres & Impôts (4)', repGrp3Items: 'Dividendes • Prévoyance (8 pays) • Titres • Impôts',
         repGrp4: 'Futur & FIRE (2)', repGrp4Items: 'Régression (Horizon) • Scénarios & Objectif FIRE',
         taInputs: '1. Dépôt, Watchlist & EODHD', taInputsSub1: 'Positions + Watchlist (0 part)', taInputsSub2: 'SMA • RSI • Plage 52S',
         taAiTitle: '2. IA Cloud + Privacy Shield', taAiSub: 'Gemini • GPT-6 • Claude 5.5', taAiNoNames: 'IDs anonymes • Sans noms réels',
@@ -223,9 +223,9 @@ const SVG_I18N = {
         pdfOutTitle: '4 Profils de documents', pdfOut1: 'Relevé bancaire / Carte', pdfOut2: 'Titres / Dividendes', pdfOut3: 'Certificat LPP (pensionProfile)', pdfOut4: 'Certificat Pilier 3a',
         recTitle: 'ÉCRITURES AUTOMATIQUES (ÉCHÉANCE)', recFreqs: 'Quotidien • Lun–Ven • Hebdo • Mensuel • Trim. • Annuel',
         recDay1: 'Jour fixe (1–31)', recDay2: 'Début de mois (1er)', recDay3: 'Fin de mois (28–31)', recExec: 'Exécution auto à la date du jour (Anti-doublon)',
-        chFeeTitle: 'FRAIS SUR TITRES LOCAUX (RC10)', chTradeVal: 'Écriture principale : Parts × Cours',
+        chFeeTitle: 'FRAIS SUR TITRES LOCAUX (RC14)', chTradeVal: 'Écriture principale : Parts × Cours',
         chFee1: 'Courtage / Commission', chFee2: 'Taxe locale (Timbre / TTF / SDRT / PFU)', chFee3: 'Frais bourse / FX / Retenue source', chFeeNote: 'Champs remplis → écritures de frais séparées',
-        jurTitle: 'MOTEUR MULTI-PAYS JURISDICTION ENGINE (RC10 — 6 PAYS)',
+        jurTitle: 'MOTEUR MULTI-PAYS JURISDICTION ENGINE (RC14 — 8 PAYS)',
         jurFoot: 'Menus dynamiques • Frais locaux • Année fiscale • Plafonds retraite • Filtre PII multi-pays'
     },
     it: {
@@ -248,7 +248,7 @@ const SVG_I18N = {
         pdfFeats: 'Copertina • Indice • Grafici chiari', excelFeats: 'Formule SUM/IF • 3a 2027 • Budget',
         repGrp1: 'Inventario & Struttura (4)', repGrp1Items: 'Allocazione • Panoramica • Liquidità • Storico',
         repGrp2: 'Flussi & Cashflow (5)', repGrp2Items: 'Flusso Cat. • Cascata • Registrazioni • Passivo • Top Flow',
-        repGrp3: 'Previdenza, Titoli & Fisco (4)', repGrp3Items: 'Dividendi • Previdenza (6 paesi) • Titoli • Fisco',
+        repGrp3: 'Previdenza, Titoli & Fisco (4)', repGrp3Items: 'Dividendi • Previdenza (8 paesi) • Titoli • Fisco',
         repGrp4: 'Futuro & FIRE (2)', repGrp4Items: 'Regressione (Orizzonte) • Scenari & Obiettivo FIRE',
         taInputs: '1. Deposito, Watchlist & EODHD', taInputsSub1: 'Posizioni + Watchlist (0 quote)', taInputsSub2: 'SMA • RSI • Range 52S',
         taAiTitle: '2. IA Cloud + Privacy Shield', taAiSub: 'Gemini • GPT-6 • Claude 5.5', taAiNoNames: 'Solo ID anonimi • No nomi reali',
@@ -260,9 +260,9 @@ const SVG_I18N = {
         pdfOutTitle: '4 Profili documento', pdfOut1: 'Estratto conto / Carta', pdfOut2: 'Titoli / Dividendi', pdfOut3: 'Certificato CP (pensionProfile)', pdfOut4: 'Certificato Pilastro 3a',
         recTitle: 'TRANSAZIONI AUTOMATICHE (SCADENZA)', recFreqs: 'Giornaliero • Lun–Ven • Sett. • Mensile • Trim. • Ann.',
         recDay1: 'Giorno fisso (1–31)', recDay2: 'Inizio mese (1°)', recDay3: 'Fine mese (28–31)', recExec: 'Esecuzione auto alla data app (Anti-duplicati)',
-        chFeeTitle: 'COSTI TITOLI LOCALI (RC10)', chTradeVal: 'Registrazione base: Quote × Prezzo',
+        chFeeTitle: 'COSTI TITOLI LOCALI (RC14)', chTradeVal: 'Registrazione base: Quote × Prezzo',
         chFee1: 'Commissione / Brokerage', chFee2: 'Tassa locale (Bollo / IFTT / SDRT / 26%)', chFee3: 'Spese mercato / FX / Ritenuta fonte', chFeeNote: 'Campi compilati → registrazioni spese separate',
-        jurTitle: 'MOTORE MULTI-PAESE JURISDICTION ENGINE (RC10 — 6 PAESI)',
+        jurTitle: 'MOTORE MULTI-PAESE JURISDICTION ENGINE (RC14 — 8 PAESI)',
         jurFoot: 'Menu dinamici • Costi locali • Anno fiscale • Tetti previdenziali • Filtro PII multi-paese'
     }
 };
@@ -371,7 +371,7 @@ const HelpDiagram = ({ diagram, lang, caption, isDark }) => {
                         <circle cx="22" cy="18" r="4" fill="#fca5a5" />
                         <circle cx="36" cy="18" r="4" fill="#fde047" />
                         <circle cx="50" cy="18" r="4" fill="#86efac" />
-                        <text x="68" y="22" fill="#ffffff" fontSize="10" fontWeight="700">FinBundle Pro 1.0.0 RC10</text>
+                        <text x="68" y="22" fill="#ffffff" fontSize="10" fontWeight="700">FinBundle Pro 1.0.0 RC14</text>
                         <rect x="520" y="10" width="142" height="16" rx="8" fill="#ffffff" fillOpacity="0.22" />
                         <text x="591" y="21" textAnchor="middle" fill="#ffffff" fontSize="8.5" fontWeight="700">{L.flyin}</text>
 
@@ -821,33 +821,35 @@ const HelpDiagram = ({ diagram, lang, caption, isDark }) => {
 
             case 'jurisdictions_matrix': {
                 const packs = [
-                    { x: 18,  y: 44, code: 'CH · CHF', title: 'BVG & Säule 3a', line1: "2026: 7'258 / 2027: 7'373", line2: 'Stempelst. • 35% VSt • ESTV 6M', accent: '#dc2626', bg: C.roseSoftBg, bd: C.roseBorder, tx: C.roseText },
-                    { x: 235, y: 44, code: 'DE · EUR', title: 'GRV / bAV & Rürup', line1: "AbgSt 26.375% • FSA 1'000€", line2: 'Keine Stempelst. • 30% ETF-TFS', accent: '#d97706', bg: C.amberSoftBg, bd: C.amberBorder, tx: C.amberText },
-                    { x: 452, y: 44, code: 'FR · EUR', title: 'PER & PEA (150k €)', line1: 'PFU Flat Tax 30% • PEA 5J', line2: 'Frz. TTF (0.3/0.4%) • NIR PII', accent: '#2563eb', bg: C.blueSoftBg, bd: C.blueBorder, tx: C.blueText },
-                    { x: 18,  y: 132, code: 'IT · EUR', title: 'Fondo Pensione / PIP', line1: "2026: 5'300 € • Bollo 0.2%", line2: 'Imposta 26% (BTP 12.5%) • IFTT', accent: '#059669', bg: C.emeraldSoftBg, bd: C.emeraldBorder, tx: C.emeraldText },
-                    { x: 235, y: 132, code: 'UK · GBP', title: 'ISA (£20k) + SIPP (£60k)', line1: 'Tax Year: 06.04. – 05.04.', line2: '0.5% SDRT • 30d Bed & Breakfast', accent: '#4f46e5', bg: C.indigoSoftBg, bd: C.indigoBorder, tx: C.indigoText },
-                    { x: 452, y: 132, code: 'US · USD', title: '401(k) + Trad./Roth IRA', line1: '2026: $24.5k + $7.5k (50+)', line2: 'LTCG >1J • 30d Wash-Sale • SSN', accent: '#7c3aed', bg: C.purpleSoftBg, bd: C.purpleBorder, tx: C.purpleText }
+                    { x: 16,  y: 44,  code: "CH · CHF", title: "BVG & Säule 3a",      line1: "7'258 / 7'373 + Nachz.", line2: "15%+15% US • 35% VSt", accent: "#dc2626", bg: C.roseSoftBg,    bd: C.roseBorder,    tx: C.roseText },
+                    { x: 180, y: 44,  code: "DE · EUR", title: "GRV / bAV & Rürup",   line1: "AbgSt 26.375% • 1'000€", line2: "Kein Stempel • 30% TFS", accent: "#d97706", bg: C.amberSoftBg,   bd: C.amberBorder,   tx: C.amberText },
+                    { x: 344, y: 44,  code: "AT · EUR", title: "BVK & PZV (AT)",      line1: "KESt 27.5% • Zins 25%",  line2: "PZV 3'608 € • SVNR PII", accent: "#e11d48", bg: C.roseSoftBg,    bd: C.roseBorder,    tx: C.roseText },
+                    { x: 508, y: 44,  code: "ES · EUR", title: "Plan Pensiones",      line1: "1'500 + 8'500 € • 19–30%", line2: "0.2% Tobin • 2M Regel", accent: "#ca8a04", bg: C.amberSoftBg,   bd: C.amberBorder,   tx: C.amberText },
+                    { x: 16,  y: 130, code: "FR · EUR", title: "PER & PEA (150k)",    line1: "PFU 30% • PEA 5J",       line2: "TTF 0.3/0.4% • NIR PII", accent: "#2563eb", bg: C.blueSoftBg,    bd: C.blueBorder,    tx: C.blueText },
+                    { x: 180, y: 130, code: "IT · EUR", title: "Fondo Pensione",      line1: "5'300 € • Bollo 0.2%",   line2: "26% / 12.5% BTP • IFTT", accent: "#059669", bg: C.emeraldSoftBg, bd: C.emeraldBorder, tx: C.emeraldText },
+                    { x: 344, y: 130, code: "UK · GBP", title: "ISA + SIPP (£80k)",   line1: "Tax: 06.04.–05.04.",     line2: "0.5% SDRT • 30d B&B",    accent: "#4f46e5", bg: C.indigoSoftBg,  bd: C.indigoBorder,  tx: C.indigoText },
+                    { x: 508, y: 130, code: "US · USD", title: "401(k) + IRA",        line1: "$24.5k + $7.5k (50+)",   line2: "LTCG >1J • Wash-Sale",   accent: "#7c3aed", bg: C.purpleSoftBg,  bd: C.purpleBorder,  tx: C.purpleText }
                 ];
                 return (
-                    <svg {...makeSvgProps(246)}>
-                        <rect x="4" y="4" width="672" height="238" rx="14" fill={C.canvasBg} stroke={C.canvasBorder} strokeWidth="1.5" />
-                        <rect x="18" y="14" width="644" height="22" rx="6" fill="#2563eb" />
+                    <svg {...makeSvgProps(244)}>
+                        <rect x="4" y="4" width="672" height="236" rx="14" fill={C.canvasBg} stroke={C.canvasBorder} strokeWidth="1.5" />
+                        <rect x="16" y="14" width="648" height="22" rx="6" fill="#2563eb" />
                         <text x="340" y="29" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="800">{L.jurTitle}</text>
 
                         {packs.map((p) => (
                             <g key={p.code}>
-                                <rect x={p.x} y={p.y} width="210" height="78" rx="10" fill={C.cardBg} stroke={p.bd} strokeWidth="1.2" />
-                                <rect x={p.x} y={p.y} width="210" height="20" rx="10" fill={p.bg} />
-                                <rect x={p.x} y={p.y + 12} width="210" height="8" fill={p.bg} />
-                                <circle cx={p.x + 12} cy={p.y + 10} r="4" fill={p.accent} />
-                                <text x={p.x + 22} y={p.y + 13.5} fill={p.tx} fontSize="8.8" fontWeight="800">{p.code}</text>
-                                <text x={p.x + 10} y={p.y + 35} fill={C.textMain} fontSize="9.2" fontWeight="800">{p.title}</text>
-                                <text x={p.x + 10} y={p.y + 50} fill={C.textSub} fontSize="8.1" fontWeight="600">{p.line1}</text>
-                                <text x={p.x + 10} y={p.y + 65} fill={C.textMuted} fontSize="7.7" fontWeight="600">{p.line2}</text>
+                                <rect x={p.x} y={p.y} width="156" height="76" rx="9" fill={C.cardBg} stroke={p.bd} strokeWidth="1.2" />
+                                <rect x={p.x} y={p.y} width="156" height="19" rx="9" fill={p.bg} />
+                                <rect x={p.x} y={p.y + 11} width="156" height="8" fill={p.bg} />
+                                <circle cx={p.x + 10} cy={p.y + 9.5} r="3.5" fill={p.accent} />
+                                <text x={p.x + 19} y={p.y + 13} fill={p.tx} fontSize="8.3" fontWeight="800">{p.code}</text>
+                                <text x={p.x + 8} y={p.y + 34} fill={C.textMain} fontSize="8.8" fontWeight="800">{p.title}</text>
+                                <text x={p.x + 8} y={p.y + 49} fill={C.textSub} fontSize="7.6" fontWeight="600">{p.line1}</text>
+                                <text x={p.x + 8} y={p.y + 64} fill={C.textMuted} fontSize="7.3" fontWeight="600">{p.line2}</text>
                             </g>
                         ))}
 
-                        <text x="340" y="230" textAnchor="middle" fill={C.textMuted} fontSize="8.2" fontWeight="700">✓ {L.jurFoot}</text>
+                        <text x="340" y="228" textAnchor="middle" fill={C.textMuted} fontSize="8.2" fontWeight="700">✓ {L.jurFoot}</text>
                     </svg>
                 );
             }
@@ -1097,7 +1099,7 @@ const HelpViewer = ({ setModalObj, lang = 'de', t }) => {
                                 <span className="text-blue-600 dark:text-blue-400 font-bold">FinBundle Pro</span>
                             </h3>
                             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                {helpData.version || '1.0.0 RC10 (2027-ready)'} • {sections.length} {safeT(t, 'helpChaptersCount', ui.chapters)}
+                                {helpData.version || '1.0.0 RC14 (2027-ready)'} • {sections.length} {safeT(t, 'helpChaptersCount', ui.chapters)}
                             </span>
                         </div>
                     </div>

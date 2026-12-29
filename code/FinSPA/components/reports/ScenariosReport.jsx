@@ -10,6 +10,29 @@ const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.Uni
 const DataEngine = safeRequire('../../data/DataEngine.jsx') || window.DataEngine || {};
 const { getTotalWealthAtDate = () => 0 } = DataEngine;
 
+const loadSvgCharts = () => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x.endsWith('ReportSvgCharts.jsx'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('./ReportSvgCharts.jsx'); } catch (e) { return {}; }
+};
+const ReportSvgCharts = loadSvgCharts() || {};
+const FormattedDateInput = (() => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x === 'components/FormattedDateInput.jsx' || x.endsWith('/FormattedDateInput.jsx'));
+      if (k && typeof window.require === 'function') {
+        const m = window.require(k);
+        if (m) return m.default || m;
+      }
+    }
+  } catch (e) {}
+  try { const m = require('../FormattedDateInput.jsx'); if (m) return m.default || m; } catch (e) {}
+  return ({ value, onChange, className, disabled }) => <input type="date" value={value || ''} onChange={onChange} className={className} disabled={disabled} />;
+})();
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
@@ -24,11 +47,17 @@ const parseIsoLocal = (isoStr) => {
   return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
 };
 const getActiveLocale = (data) => {
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.getEffectiveLocale === 'function') {
+    return window.FinBundleFormat.getEffectiveLocale(data?.settings || null);
+  }
   const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
   return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
 };
 const formatIsoDate = (isoStr, locale = 'de-CH') => {
   if (!isoStr || isoStr === '-') return '-';
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.formatDate === 'function') {
+    return window.FinBundleFormat.formatDate(isoStr);
+  }
   const d = parseIsoLocal(isoStr);
   return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
 };
@@ -382,6 +411,40 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
             </div>
         </div>
 
+        {ReportSvgCharts.SemiGaugeSvg && fireTarget > 0 && (
+          <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 mb-6 shadow-sm chart-export-block" data-pdf-title={safeT(t, 'titleFireGauge', 'FIRE-Meilenstein-Fortschritt')}>
+            <div className="flex flex-col md:flex-row items-center gap-4">
+              <div className="w-full md:w-1/2">
+                <ReportSvgCharts.SemiGaugeSvg
+                  title={safeT(t, 'titleFireGauge', 'FIRE-Meilenstein-Fortschritt')}
+                  value={Math.min(100, fireProg)}
+                  min={0}
+                  max={100}
+                  centerValue={`${fireProg.toFixed(1)}%`}
+                  centerSub={`${fCur(currentWealth)} / ${fCur(fireTarget)}`}
+                  accentColor={fireProg >= 100 ? '#10b981' : (fireProg >= 60 ? '#2563eb' : '#f59e0b')}
+                  zones={[{ upToPct: 33, color: '#f59e0b' }, { upToPct: 66, color: '#2563eb' }, { upToPct: 100, color: '#10b981' }]}
+                  ticks={[{ pct: 0, label: '0%' }, { pct: 25, label: '25%' }, { pct: 50, label: '50%' }, { pct: 75, label: '75%' }, { pct: 100, label: 'FIRE' }]}
+                  height={186}
+                />
+              </div>
+              <div className="w-full md:w-1/2 space-y-2 text-xs text-slate-600 dark:text-slate-300">
+                <h4 className="font-black text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <Icon name="Target" size={15} className="text-blue-600 dark:text-blue-400" />
+                  <span>{safeT(t, 'titleFireGaugeCard', 'FIRE-Tacho (4%-Regel / SWR)')}</span>
+                </h4>
+                <p className="leading-relaxed">
+                  {safeT(t, 'descFireGauge', 'Visualisiert deinen aktuellen Fortschritt bis zur finanziellen Unabhängigkeit sowie die geschätzte monatliche Entnahme bei 4 % p.a.')}
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1 font-mono text-[11px]">
+                  <span className="px-2 py-1 rounded-lg bg-gray-100 dark:bg-slate-800">4% SWR: <strong>{fCur(fireMonthlySwr4)}/Mt.</strong></span>
+                  <span className="px-2 py-1 rounded-lg bg-gray-100 dark:bg-slate-800">{safeT(t, 'labelRemainingGapAmount', 'Fehlbetrag:')} <strong>{fCur(remainingGap)}</strong></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-8 mb-6 sm:mb-10">
           
           <div className="xl:col-span-5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-6 shadow-sm chart-export-block self-start xl:sticky xl:top-8" data-pdf-title={safeT(t, 'titleComparisonWealthGoal', 'Abgleich Vermögen & Ziel')}>
@@ -619,11 +682,11 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
                         </div>
                         <div>
                             <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">{safeT(t, 'scenarioDate', 'Datum / Stichtag')}</label>
-                            <input 
-                                type="date" 
-                                value={scenarioModal.date} 
-                                onChange={e => setScenarioModal({...scenarioModal, date: e.target.value})} 
-                                className="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-gray-50 dark:bg-slate-800 focus:ring-2 focus:ring-blue-500 outline-none text-slate-800 dark:text-slate-100 font-mono" 
+                            <FormattedDateInput
+                                settings={data?.settings}
+                                value={scenarioModal.date}
+                                onChange={e => setScenarioModal({...scenarioModal, date: e.target.value})}
+                                className="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-gray-50 dark:bg-slate-800 focus:ring-2 focus:ring-blue-500 outline-none text-slate-800 dark:text-slate-100 font-mono"
                             />
                         </div>
                         <div>

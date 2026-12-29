@@ -1,6 +1,19 @@
 const React = require('react');
 const { useState, useEffect, useMemo, useRef, useCallback } = React;
 const Icon = require('./Icons.jsx');
+const FormattedDateInput = (() => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x === 'components/FormattedDateInput.jsx' || x.endsWith('/FormattedDateInput.jsx'));
+      if (k && typeof window.require === 'function') {
+        const m = window.require(k);
+        if (m) return m.default || m;
+      }
+    }
+  } catch (e) {}
+  try { const m = require('./FormattedDateInput.jsx'); if (m) return m.default || m; } catch (e) {}
+  return ({ value, onChange, className, disabled }) => <input type="date" value={value || ''} onChange={onChange} className={className} disabled={disabled} />;
+})();
 
 const safeResolveModule = (paths, globalKey, fallback) => {
   for (const p of paths) {
@@ -333,7 +346,7 @@ const TreeView = ({
               statusMap[node.id] = {
                 kind: 'stale_sync',
                 severity: daysOld > 30 ? 'medium' : 'info',
-                tooltip: `${safeT('treeSyncStalePrefix', 'Letzter API Kurs-Sync vor')} ${daysOld} ${safeT('treeSyncDaysSuffix', 'Tagen')} (${syncBookings[0].date})`
+                tooltip: `${safeT('treeSyncStalePrefix', 'Letzter API Kurs-Sync vor')} ${daysOld} ${safeT('treeSyncDaysSuffix', 'Tagen')} (${(typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(syncBookings[0].date, data?.settings || {}) : syncBookings[0].date})`
               };
             }
           }
@@ -1555,11 +1568,13 @@ const TreeView = ({
               </div>
             </div>
             <div className="flex items-center gap-1.5">
-              <input
-                type="date"
+              <FormattedDateInput
+                compact={true}
+                wrapperClassName="flex-1"
+                settings={data?.settings}
                 value={treeKeyDate || todayReal}
                 onChange={e => setTreeKeyDate(e.target.value === todayReal ? '' : e.target.value)}
-                className="flex-1 p-1 text-[11px] font-mono bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded outline-none"
+                className="w-full p-1 text-[11px] font-mono bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded outline-none"
               />
               {treeKeyDate && (
                 <button type="button" onClick={() => { setTreeKeyDate(''); setShowDatePicker(false); }} className="px-2 py-1 rounded bg-amber-600 text-white font-bold cursor-pointer">

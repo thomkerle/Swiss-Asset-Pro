@@ -44,6 +44,28 @@ const safeRequire = (modPath, fallback = null) => {
 };
 
 const Icon = safeRequire('./Icons.jsx') || (({name}) => <span>[{name}]</span>);
+const ProjectSecurityGuard = (() => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x === 'utils/ProjectSecurityGuard.js' || x.endsWith('/ProjectSecurityGuard.js'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('../utils/ProjectSecurityGuard.js'); } catch (e) { return (typeof window !== 'undefined' && window.FinBundleSecurityGuard) || null; }
+})();
+const FormattedDateInput = (() => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x === 'components/FormattedDateInput.jsx' || x.endsWith('/FormattedDateInput.jsx'));
+      if (k && typeof window.require === 'function') {
+        const m = window.require(k);
+        if (m) return m.default || m;
+      }
+    }
+  } catch (e) {}
+  try { const m = require('./FormattedDateInput.jsx'); if (m) return m.default || m; } catch (e) {}
+  return ({ value, onChange, className, disabled }) => <input type="date" value={value || ''} onChange={onChange} className={className} disabled={disabled} />;
+})();
 const AssetLogo = safeRequire('./AssetLogo.jsx') || (typeof window !== 'undefined' && window.AssetLogo) || null;
 
 const DataEngine = safeRequire('../data/DataEngine.jsx') || {};
@@ -293,7 +315,7 @@ const QuickAgentBar = loadEditorSub('components/editor/QuickAgentBar.jsx', './ed
 
 const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActiveReport, selectedNode, setSelectedNode, isTreeVisible, setIsTreeVisible, showArchived, dateRange, setDateRange, modalObj, setModalObj, updateTreeData, fCur, t, showToast }) => {
   const allAssets = getAllAssets(data?.banks || []) || [];
-  const activeAssets = showArchived ? allAssets : allAssets.filter(a => !a?.isArchived);
+  const activeAssets = showArchived ? allAssets.filter(a => !a?.isWatchlist) : allAssets.filter(a => !a?.isArchived && !a?.isWatchlist);
   const activeChartEngine = data?.settings?.chartEngine || 'echarts';
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
   
@@ -375,7 +397,16 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
     const c = cur || baseCurrency;
     if (isPrivacyMode) return `•••• ${c}`;
     if (typeof fCur === 'function') return fCur(val, c);
-    return `${Number(val || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`;
+    return (typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(val || 0, c, data?.settings || {}) : `${Number(val || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`;
+  };
+
+  const safeFormatDate = (isoStr) => {
+    if (!isoStr || isoStr === '-') return '-';
+    if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.formatDate === 'function') {
+      return window.FinBundleFormat.formatDate(isoStr, data?.settings || {});
+    }
+    const parts = String(isoStr).split('-');
+    return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : String(isoStr);
   };
   const [flyInActivePluginId, setFlyInActivePluginId] = useState(null);
   const [flyInSearch, setFlyInSearch] = useState('');
@@ -397,7 +428,29 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
       if (selectedNode && selectedNode.id) {
         ActivityNotificationEngine.recordHistoryItem(selectedNode, { viewMode, activeReport });
       } else if (activeReport) {
-        ActivityNotificationEngine.recordHistoryItem({ id: `rep_${activeReport}`, title: activeReport }, { viewMode, activeReport });
+        const jRegHist = typeof window !== 'undefined' ? window.FinBundleJurisdictions : null;
+        const dynLblHist = jRegHist?.getReportLabels ? jRegHist.getReportLabels(data?.settings?.homeCountry || 'CH', activeLang, t) : null;
+        const repTitleMap = {
+          overview: safeT(t, 'repOverviewTitle', 'Vermögensübersicht'),
+          allocation: safeT(t, 'repAllocTitle', 'Asset Allokation'),
+          liquidity: safeT(t, 'repLiqTitle', 'Liquiditätsplanung'),
+          history: safeT(t, 'repHistTitle', 'Historische Entwicklung'),
+          tax: dynLblHist?.taxMenu || safeT(t, 'repTaxTitle', 'Steuer-Report'),
+          categoryFlow: safeT(t, 'repCatFlowTitle', 'Kategorie-Flow'),
+          waterfall: safeT(t, 'repWaterTitle', 'Wasserfall-Analyse'),
+          passive: safeT(t, 'repPassiveTitle', 'Passives Einkommen'),
+          topFlow: safeT(t, 'repTopFlowTitle', 'Top Transaktionen'),
+          bookingAnalysis: safeT(t, 'repBookAnaTitle', 'Buchungsanalyse'),
+          future: safeT(t, 'repFutureTitle', 'Zukunftsprognose'),
+          scenarios: safeT(t, 'repScenTitle', 'Szenarien & FIRE'),
+          pension3a: dynLblHist?.pensionMenu || safeT(t, 'repPenTitle', 'Vorsorge Performance'),
+          securities: safeT(t, 'repSecTitle', 'Wertschriften Performance'),
+          dividendCalendar: safeT(t, 'repDivCalTitle', 'Dividendenkalender')
+        };
+        ActivityNotificationEngine.recordHistoryItem(
+          { id: `rep_${activeReport}`, title: repTitleMap[activeReport] || activeReport },
+          { viewMode, activeReport }
+        );
       }
     }
   }, [selectedNode?.id, activeReport, viewMode]);
@@ -462,12 +515,26 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
   useEffect(() => {
     const handlePdfMessage = async (e) => {
       if (e.data && e.data.type === 'FINSPA_PDF_EXPORT') {
-        const config = e.data.config;
+        // Quelle gegen aktive App-Iframes verifizieren (verhindert fremde postMessage-Spoofs)
+        try {
+          const frames = Array.from(document.querySelectorAll('iframe'));
+          if (frames.length > 0 && !frames.some(fr => fr.contentWindow === e.source)) {
+            console.warn('[FinBundle SecurityGuard] FINSPA_PDF_EXPORT aus unbekannter Quelle ignoriert.');
+            return;
+          }
+        } catch (srcErr) {}
+
+        const rawConfig = e.data.config;
+        const safeConfig = (ProjectSecurityGuard && typeof ProjectSecurityGuard.validatePdfExportPayload === 'function')
+          ? ProjectSecurityGuard.validatePdfExportPayload(rawConfig)
+          : rawConfig;
+        if (!safeConfig) return;
+
         const engine = resolvePdfToolkit();
         if (engine && typeof engine.exportReport === 'function') {
           await engine.exportReport({
-            ...config,
-            data: config.data || data
+            ...safeConfig,
+            data // Immer die vertrauenswürdigen Host-Daten verwenden — niemals Daten aus dem Iframe!
           });
           if (showToast) showToast(safeT(t, 'msgExportSuccess', "PDF erfolgreich generiert"), "success");
         } else {
@@ -476,7 +543,26 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
       }
     };
     window.addEventListener('message', handlePdfMessage);
-    return () => window.removeEventListener('message', handlePdfMessage);
+
+    // Host-seitige Theme-Synchronisation für Opaque-Origin Plugin-Iframes (per postMessage)
+    let themeObs = null;
+    try {
+      if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+        themeObs = new MutationObserver(() => {
+          const darkNow = document.documentElement.classList.contains('dark');
+          const plgFrame = document.getElementById('active-plugin-iframe');
+          if (plgFrame && plgFrame.contentWindow) {
+            plgFrame.contentWindow.postMessage({ type: 'FINSPA_SET_THEME', isDark: darkNow }, '*');
+          }
+        });
+        themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+      }
+    } catch (obsErr) {}
+
+    return () => {
+      window.removeEventListener('message', handlePdfMessage);
+      if (themeObs) themeObs.disconnect();
+    };
   }, [data, showToast, t]);
 
   const navigate = (targetViewMode, targetActiveReport = null) => {
@@ -710,39 +796,52 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
   };
 
   const buildPluginHtml = (rawHtml) => {
+    const cleanHtml = (ProjectSecurityGuard && typeof ProjectSecurityGuard.sanitizeAiHtml === 'function')
+      ? ProjectSecurityGuard.sanitizeAiHtml(rawHtml || '')
+      : String(rawHtml || '');
+    const safeWidgetData = (ProjectSecurityGuard && typeof ProjectSecurityGuard.createSafeWidgetData === 'function')
+      ? ProjectSecurityGuard.createSafeWidgetData(data)
+      : data;
+    const isDarkNow = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+    const securityPreamble = (ProjectSecurityGuard && typeof ProjectSecurityGuard.getIframeSecurityPreamble === 'function')
+      ? ProjectSecurityGuard.getIframeSecurityPreamble()
+      : '';
+    const offlineTailwindBlock = (ProjectSecurityGuard && typeof ProjectSecurityGuard.buildOfflineTailwindStyleBlock === 'function')
+      ? ProjectSecurityGuard.buildOfflineTailwindStyleBlock()
+      : '';
+
     const injectedScripts = `
+    ${securityPreamble}
+    ${offlineTailwindBlock}
     <style>
         html, body {
             margin: 0;
             padding: 12px;
             box-sizing: border-box;
             font-family: system-ui, -apple-system, sans-serif;
-            background-color: #ffffff;
         }
         * { box-sizing: inherit; }
-        canvas { max-width: 100% !important; background-color: #ffffff; }
+        canvas { max-width: 100% !important; }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
     <script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script>
-        window.__finspaLang = "${activeLang}";
-        window.PdfToolkit = window.parent.PdfToolkit || window.parent.PdfExportEngine || window.PdfToolkit;
-        window.PdfExportEngine = window.PdfToolkit;
-    </script>
-    ${getFinSpaApiScript(activeLang)}
-    <script>
-        if (window.FinSPA_API) {
-            window.FinSPA_API.getLanguage = function() { return "${activeLang}"; };
-        }
-        window.finspaData = ${JSON.stringify(data).replace(/</g, '\\u003c')};
-    </script>
+    ${getFinSpaApiScript(activeLang, safeWidgetData, isDarkNow)}
     `;
 
-    if (rawHtml.includes('</head>')) return rawHtml.replace('</head>', injectedScripts + '\n</head>');
-    return injectedScripts + rawHtml;
+    let finalDoc = cleanHtml;
+    if (isDarkNow && /<html[^>]*>/i.test(finalDoc)) {
+      finalDoc = finalDoc.replace(/<html([^>]*)>/i, (match, attrs) => {
+        if (/class\s*=\s*["'][^"']*["']/i.test(attrs)) {
+          return `<html${attrs.replace(/class\s*=\s*["']([^"']*)["']/i, 'class="$1 dark"')}>`;
+        }
+        return `<html class="dark"${attrs}>`;
+      });
+    }
+    if (/<\/head>/i.test(finalDoc)) return finalDoc.replace(/<\/head>/i, (m) => injectedScripts + '\n' + m);
+    return injectedScripts + finalDoc;
   };
 
   const togglePinPlugin = (pluginId) => {
@@ -966,7 +1065,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                               >
                                 <div className="min-w-0 pr-2">
                                   <div className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
-                                    {booking.date} • {booking.subCategory || booking.type} ({asset.name})
+                                    {safeFormatDate(booking.date)} • {booking.subCategory || booking.type} ({asset.name})
                                   </div>
                                   {booking.comment && <div className="text-[10px] text-gray-400 truncate">{booking.comment}</div>}
                                 </div>
@@ -1446,23 +1545,36 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
             else throw new Error(safeT(t, 'msgInvalidPluginFormat', "Ungültiges Plugin-Format."));
 
             const existingTitles = new Set(plugins.map(p => (p.title || p.name).toLowerCase()));
+            let quarantinedCount = 0;
             const newPluginsToAdd = importedList.map(raw => {
               let finalTitle = (raw.title || safeT(t, 'newPluginDefaultName', 'Neues Plugin')).trim();
               if (existingTitles.has(finalTitle.toLowerCase())) finalTitle = `${finalTitle} (${safeT(t, 'labelImported', 'Importiert')})`;
               existingTitles.add(finalTitle.toLowerCase());
+              const rawCode = String(raw.code || '');
+              const scan = ProjectSecurityGuard?.scanAiHtml ? ProjectSecurityGuard.scanAiHtml(rawCode) : { status: 'clean', criticalCount: 0, findings: [] };
+              const cleanCode = ProjectSecurityGuard?.sanitizeAiHtml ? ProjectSecurityGuard.sanitizeAiHtml(rawCode) : rawCode;
+              if (scan.criticalCount > 0) quarantinedCount++;
               return {
                 id: 'plug_' + Math.random().toString(36).substr(2, 9),
                 title: finalTitle,
                 category: raw.category?.trim() || 'Allgemein',
-                code: raw.code,
+                code: cleanCode,
                 isPinned: !!raw.isPinned,
+                _securityStatus: scan.status,
+                _securityFindings: scan.findings || [],
                 createdAt: raw.createdAt || new Date().toISOString()
               };
             });
 
             const updated = [...plugins, ...newPluginsToAdd];
             if (updateTreeData) updateTreeData({ plugins: updated });
-            if (showToast) showToast(`${newPluginsToAdd.length} ${safeT(t, 'msgPluginsImportSuccess', 'Plugin(s) erfolgreich importiert')}`, "success");
+            if (showToast) {
+              if (quarantinedCount > 0) {
+                showToast(`${newPluginsToAdd.length} Plugin(s) importiert — ${quarantinedCount} ${safeT(t, 'msgSecurityQuarantinedShort', 'wegen verdächtigem Code unter Quarantäne gestellt!')}`, "warning");
+              } else {
+                showToast(`${newPluginsToAdd.length} ${safeT(t, 'msgPluginsImportSuccess', 'Plugin(s) erfolgreich importiert')}`, "success");
+              }
+            }
           } catch (err) {
             alert(`${safeT(t, 'msgPluginImportFailed', 'Import fehlgeschlagen: ')}${err.message}`);
           } finally {
@@ -1583,6 +1695,25 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                       <td className="p-2.5 font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
                         <span className="truncate">{p.title || p.name}</span>
                         {p.isPinned && <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded-full">{safeT(t, 'badgeFlyInPinned', 'Fly-In')}</span>}
+                        {p._securityStatus === 'quarantined' ? (
+                          <span
+                            className="text-[10px] bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0"
+                            title={(p._securityFindings || []).map(f => f.label).join(' • ')}
+                          >
+                            <Icon name="AlertTriangle" size={10} /> {safeT(t, 'badgeSecurityQuarantine', 'Quarantäne')}
+                          </span>
+                        ) : p._securityStatus === 'unlocked' ? (
+                          <span
+                            className="text-[10px] bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0"
+                            title={(p._securityFindings || []).map(f => f.label).join(' • ')}
+                          >
+                            <Icon name="Shield" size={10} /> {safeT(t, 'badgeSecuritySandboxUnlocked', 'Sandbox aktiv')}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0">
+                            <Icon name="Shield" size={10} /> {safeT(t, 'badgeSecurityVerified', 'Geprüft')}
+                          </span>
+                        )}
                       </td>
                       <td className="p-2.5">
                         <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${getCategoryBadgeClass(p.category)}`}>
@@ -1590,7 +1721,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                         </span>
                       </td>
                       <td className="p-2.5 text-center font-mono text-xs text-gray-400">
-                        {p.createdAt ? new Date(p.createdAt).toLocaleDateString('de-CH') : '-'}
+                        {p.createdAt ? (window.FinBundleFormat?.formatDate ? window.FinBundleFormat.formatDate(p.createdAt, data?.settings || {}) : new Date(p.createdAt).toLocaleDateString('de-CH')) : '-'}
                       </td>
                       <td className="p-2.5 text-right">
                         <div className="flex items-center justify-end gap-1.5">
@@ -1670,14 +1801,85 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           </ReportHeader>
 
           <div className="flex-1 w-full bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-800 shadow-xs overflow-hidden min-h-[500px] relative">
-              <iframe 
-                  key={`${activePlugin.id}_${activeLang}`}
-                  id="active-plugin-iframe"
-                  srcDoc={buildPluginHtml(activePlugin.code)}
-                  sandbox="allow-scripts allow-same-origin allow-downloads allow-forms allow-modals"
-                  className="w-full h-full min-h-[500px] border-none bg-white"
-                  title={activePlugin.title}
-              />
+              {(() => {
+                const liveScan = (activePlugin._securityStatus !== 'unlocked' && ProjectSecurityGuard?.scanAiHtml)
+                  ? ProjectSecurityGuard.scanAiHtml(activePlugin.code || '')
+                  : null;
+                const isQuarantined = activePlugin._securityStatus === 'quarantined' || (liveScan && liveScan.criticalCount > 0 && activePlugin._securityStatus !== 'unlocked');
+                const findings = (Array.isArray(activePlugin._securityFindings) && activePlugin._securityFindings.length > 0)
+                  ? activePlugin._securityFindings
+                  : (liveScan?.findings || []);
+
+                if (isQuarantined) {
+                  return (
+                    <div className="p-6 sm:p-10 max-w-2xl mx-auto my-8 bg-rose-50/70 dark:bg-rose-950/30 border-2 border-rose-300 dark:border-rose-800 rounded-2xl space-y-4">
+                      <div className="flex items-start gap-3">
+                        <div className="p-2.5 rounded-xl bg-rose-600 text-white shrink-0">
+                          <Icon name="Shield" size={20} />
+                        </div>
+                        <div>
+                          <h3 className="font-black text-base sm:text-lg text-rose-900 dark:text-rose-200">
+                            {safeT(t, 'secQuarantineTitle', 'KI-Plugin aus Sicherheitsgründen blockiert (Quarantäne)')}
+                          </h3>
+                          <p className="text-xs text-rose-800/90 dark:text-rose-300/90 mt-1 leading-relaxed">
+                            {safeT(t, 'secQuarantineDesc', 'Die lokale Sicherheitsprüfung hat potenziell gefährliche Befehle in diesem KI-generierten Plugin erkannt. Der Code wurde bereinigt und nicht automatisch ausgeführt.')}
+                          </p>
+                        </div>
+                      </div>
+
+                      {findings.length > 0 && (
+                        <ul className="space-y-1.5 bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-rose-200 dark:border-rose-900 text-xs">
+                          {findings.map((f, fi) => (
+                            <li key={fi} className="flex items-center gap-2 text-slate-800 dark:text-slate-200 font-medium">
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-black uppercase ${f.severity === 'critical' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300'}`}>
+                                {f.severity}
+                              </span>
+                              <span>{f.label}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <div className="flex flex-wrap gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = (data?.plugins || []).map(p => p.id === activePlugin.id ? { ...p, _securityStatus: 'unlocked', _securityUnlockedByUser: true } : p);
+                            if (updateTreeData) updateTreeData({ plugins: updated });
+                          }}
+                          className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          {safeT(t, 'btnUnlockSandbox', 'Bereinigt in strikter Sandbox öffnen (Netzwerk gesperrt)')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(safeT(t, 'confirmDeletePlugin', 'Dieses Plugin dauerhaft löschen?'))) {
+                              const updated = (data?.plugins || []).filter(p => p.id !== activePlugin.id);
+                              if (updateTreeData) updateTreeData({ plugins: updated });
+                              if (setViewMode) setViewMode('managePlugins');
+                            }
+                          }}
+                          className="px-4 py-2 rounded-lg bg-white dark:bg-slate-800 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 hover:bg-rose-50 text-xs font-bold cursor-pointer"
+                        >
+                          {safeT(t, 'btnDeletePlugin', 'Plugin dauerhaft löschen')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <iframe
+                    key={`${activePlugin.id}_${activeLang}`}
+                    id="active-plugin-iframe"
+                    srcDoc={buildPluginHtml(activePlugin.code)}
+                    sandbox="allow-scripts allow-downloads allow-forms"
+                    className="w-full h-full min-h-[500px] border-none bg-white"
+                    title={activePlugin.title}
+                  />
+                );
+              })()}
           </div>
         </div>
       );
@@ -1766,10 +1968,24 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
       );
     }
 
-    // 4. KI-DASHBOARD & LIVE-EDITOR
+    // 4. KI-DASHBOARD, TRADING AGENT & API LIVE-EDITOR (einheitliche Navigations-Props)
     if (viewMode === 'ai' || activeReport === 'ai') {
         const ResolvedAiDashboard = TopLevelAiDashboard || resolveAiDashboard() || (() => <div className="p-6 text-center">{safeT(t, 'errAiDashboardMissing', 'AiDashboard.jsx fehlt')}</div>);
-        return <ResolvedAiDashboard data={data} fCur={safeFCur} t={t} setModalObj={setModalObj} updateTreeData={updateTreeData} />;
+        return (
+            <ResolvedAiDashboard
+                data={data}
+                fCur={safeFCur}
+                t={t}
+                setModalObj={setModalObj}
+                setSelectedNode={setSelectedNode}
+                setActiveReport={setActiveReport}
+                setViewMode={setViewMode}
+                updateTreeData={updateTreeData}
+                showToast={showToast}
+                isTreeVisible={isTreeVisible}
+                setIsTreeVisible={setIsTreeVisible}
+            />
+        );
     }
 
     if (viewMode === 'tradingAgent' || activeReport === 'tradingAgent') {
@@ -1785,17 +2001,23 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 setViewMode={setViewMode}
                 updateTreeData={updateTreeData}
                 showToast={showToast}
+                isTreeVisible={isTreeVisible}
+                setIsTreeVisible={setIsTreeVisible}
             />
         );
     }
 
     if (viewMode === 'liveEditor') {
         return (
-            <ApiLiveEditorDashboard 
-                data={data} 
-                updateTreeData={updateTreeData} 
-                fCur={safeFCur} 
-                t={t} 
+            <ApiLiveEditorDashboard
+                data={data}
+                updateTreeData={updateTreeData}
+                fCur={safeFCur}
+                t={t}
+                setModalObj={setModalObj}
+                setSelectedNode={setSelectedNode}
+                setActiveReport={setActiveReport}
+                setViewMode={setViewMode}
                 showToast={showToast}
                 isTreeVisible={isTreeVisible}
                 setIsTreeVisible={setIsTreeVisible}
@@ -1928,9 +2150,9 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                         <span className="text-gray-600 dark:text-gray-300 font-semibold hidden md:inline">{safeT(t, 'dateRangeTitle', 'Zeitraum:')}</span>
 
                         <div className="flex items-center gap-1">
-                            <input type="date" value={dateRange?.from || ''} onChange={e=>setDateRange({...dateRange, from: e.target.value})} className="bg-transparent border-b border-transparent hover:border-blue-300 focus:border-blue-500 outline-none text-gray-700 dark:text-gray-200 transition-colors font-mono tabular-nums cursor-pointer text-[11px] sm:text-xs" />
+                            <FormattedDateInput compact={true} wrapperClassName="w-[112px] sm:w-[120px]" settings={data?.settings} value={dateRange?.from || ''} onChange={e=>setDateRange({...dateRange, from: e.target.value})} className="w-full bg-transparent border-b border-transparent hover:border-blue-300 focus:border-blue-500 outline-none text-gray-700 dark:text-gray-200 transition-colors font-mono tabular-nums text-[11px] sm:text-xs py-0.5 pl-1" />
                             <span className="text-gray-400 font-bold">–</span>
-                            <input type="date" value={dateRange?.to || ''} onChange={e=>setDateRange({...dateRange, to: e.target.value})} className="bg-transparent border-b border-transparent hover:border-blue-300 focus:border-blue-500 outline-none text-gray-700 dark:text-gray-200 transition-colors font-mono tabular-nums cursor-pointer text-[11px] sm:text-xs" />
+                            <FormattedDateInput compact={true} wrapperClassName="w-[112px] sm:w-[120px]" settings={data?.settings} value={dateRange?.to || ''} onChange={e=>setDateRange({...dateRange, to: e.target.value})} className="w-full bg-transparent border-b border-transparent hover:border-blue-300 focus:border-blue-500 outline-none text-gray-700 dark:text-gray-200 transition-colors font-mono tabular-nums text-[11px] sm:text-xs py-0.5 pl-1" />
                         </div>
 
                         <button
@@ -2032,7 +2254,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           let items = [];
           if (node.type === 'category') currentCategory = node.name;
           if (node.type === 'asset') {
-            if (node.isArchived && !showArchived) return [];
+            if ((node.isArchived && !showArchived) || node.isWatchlist) return [];
             const origVal = calcSplitAwareRawValueAtDate(node, todayStr);
             const baseVal = calcSplitAwareBaseValueAtDate(node, todayStr, allAssets);
             const subCatKey = node.assetClass || 'cash';
@@ -2195,6 +2417,10 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         };
         const formatShortAxisDate = (iso) => {
           if (!iso || typeof iso !== 'string') return iso;
+          const df = data?.settings?.dateFormat || 'auto';
+          if (df !== 'auto' && typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) {
+            return window.FinBundleFormat.formatDate(iso, data?.settings || {});
+          }
           const parts = iso.split('-');
           if (parts.length !== 3) return iso;
           return `${parts[2]}.${parts[1]}.${parts[0].slice(-2)}`;
@@ -2903,6 +3129,34 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 )}
               </div>
 
+              {adjustedNode.isWatchlist && (
+                <div className="print-hide flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-xs">
+                  <div className="flex items-center gap-2 text-indigo-900 dark:text-indigo-200 min-w-0">
+                    <Icon name="Eye" size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <span className="font-semibold">
+                      {safeT(t, 'watchlistPaperBanner', 'Watchlist / Paper-Simulation: Simulierte Käufe & Buchungen fliessen nicht ins Gesamtvermögen oder in die Reports ein.')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const promoteRec = (nodes) => (nodes || []).map(n => {
+                        if (n.id === adjustedNode.id) return { ...n, isWatchlist: false };
+                        if (n.children) return { ...n, children: promoteRec(n.children) };
+                        return n;
+                      });
+                      updateTreeData({ banks: promoteRec(data.banks) });
+                      if (setSelectedNode) setSelectedNode(prev => (prev ? { ...prev, isWatchlist: false } : prev));
+                      if (showToast) showToast(safeT(t, 'watchlistPromotedToast', 'Asset wurde ins echte Depot übernommen.'), 'success');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer shrink-0 flex items-center gap-1"
+                  >
+                    <Icon name="Check" size={12} />
+                    <span>{safeT(t, 'btnPromoteWatchlist', 'In echtes Depot übernehmen')}</span>
+                  </button>
+                </div>
+              )}
+
               {/* Zeile 2: Pills & Wertschriften-Kennzahlen links, Sparklines rechts */}
               <div className="flex flex-wrap justify-between items-center gap-3">
                 <div className="flex flex-col gap-1.5 min-w-0 flex-1">
@@ -2956,7 +3210,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                       )}
                       {secKpis.unrealPct !== null && (
                         <span className={`px-2 py-0.5 rounded-md font-bold ${secKpis.unrealGain >= 0 ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400' : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400'}`}>
-                          {secKpis.unrealGain >= 0 ? '+' : ''}{isPrivacyMode ? '••••' : secKpis.unrealGain.toLocaleString('de-CH', { maximumFractionDigits: 2 })} {adjustedNode.currency} ({secKpis.unrealPct >= 0 ? '+' : ''}{secKpis.unrealPct.toFixed(1)}%)
+                          {secKpis.unrealGain >= 0 ? '+' : ''}{isPrivacyMode ? '••••' : (typeof window !== 'undefined' && window.FinBundleFormat?.formatNumber ? window.FinBundleFormat.formatNumber(secKpis.unrealGain, data?.settings || {}, { minimumFractionDigits: 0, maximumFractionDigits: 2 }) : secKpis.unrealGain.toLocaleString('de-CH', { maximumFractionDigits: 2 }))} {adjustedNode.currency} ({secKpis.unrealPct >= 0 ? '+' : ''}{secKpis.unrealPct.toFixed(1)}%)
                         </span>
                       )}
                     </div>
@@ -3253,11 +3507,13 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                   <span className="font-black text-[10px] uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1">
                     <Icon name="Zap" size={11} /> Quick-Add
                   </span>
-                  <input
-                    type="date"
+                  <FormattedDateInput
+                    compact={true}
+                    wrapperClassName="w-32"
+                    settings={data?.settings}
                     value={quickAdd.date}
                     onChange={e => setQuickAdd({ ...quickAdd, date: e.target.value })}
-                    className="p-1 px-2 border border-amber-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums"
+                    className="w-full p-1 px-2 border border-amber-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs font-mono tabular-nums"
                   />
                   <select
                     value={quickAdd.type || defaultType}
@@ -3362,10 +3618,9 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                         </select>
                     </div>
                     <div className="flex items-center gap-1.5">
-                        <Icon name="Calendar" size={14} className="text-gray-400" />
-                        <input type="date" value={filterDateFrom} onChange={e => setFilterDateFrom(e.target.value)} className="p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-gray-50 dark:bg-slate-800 outline-none" />
-                        <span>-</span>
-                        <input type="date" value={filterDateTo} onChange={e => setFilterDateTo(e.target.value)} className="p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-gray-50 dark:bg-slate-800 outline-none" />
+                        <FormattedDateInput compact={true} wrapperClassName="w-32" settings={data?.settings} value={filterDateFrom} onChange={e => setFilterDateFrom(e.target.value)} className="w-full p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-gray-50 dark:bg-slate-800 text-xs font-mono outline-none" />
+                        <span>–</span>
+                        <FormattedDateInput compact={true} wrapperClassName="w-32" settings={data?.settings} value={filterDateTo} onChange={e => setFilterDateTo(e.target.value)} className="w-full p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-gray-50 dark:bg-slate-800 text-xs font-mono outline-none" />
                     </div>
                     {(filterQuery || filterType || filterDateFrom || filterDateTo) && (
                         <button onClick={() => { setFilterQuery(''); setFilterType(''); setFilterDateFrom(''); setFilterDateTo(''); }} className="ml-auto text-red-500 hover:text-red-700 font-medium flex items-center gap-1 cursor-pointer">
@@ -3514,7 +3769,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                           className="w-4 h-4 text-indigo-600 rounded cursor-pointer shrink-0"
                                         />
                                         <span className="font-mono font-semibold text-xs text-gray-700 dark:text-gray-200 tabular-nums shrink-0">
-                                          {item.date}
+                                          {safeFormatDate(item.date)}
                                         </span>
                                         {item._isBal ? (
                                           <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full ${badgeColor}`}>
@@ -3765,9 +4020,9 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                               const runningTotal = calcSplitAwareRawValueAtDate(adjustedNode, item.date);
                               const runningTotalBase = runningTotal * usedRate; 
                               
-                              let hoverText = `${safeT(t, 'balanceAt', 'Bestand am')} ${item.date}: ${fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}`;
+                              let hoverText = `${safeT(t, 'balanceAt', 'Bestand am')} ${safeFormatDate(item.date)}: ${fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}`;
                               if (isSecurities) {
-                                  hoverText = `${safeT(t, 'labelDateAt', 'Stichtag')}: ${item.date}\n${safeT(t, 'labelSharesAtDate', 'Stücke am Tag')}: ${runningShares} ${safeT(t, 'labelPcs', 'Stk.')}\n${safeT(t, 'labelMarketPrice', 'Börsenkurs')}: ${runningPrice} ${adjustedNode.currency}\n${safeT(t, 'labelValue', 'Wert')} (${adjustedNode.currency}): ${fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}`;
+                                  hoverText = `${safeT(t, 'labelDateAt', 'Stichtag')}: ${safeFormatDate(item.date)}\n${safeT(t, 'labelSharesAtDate', 'Stücke am Tag')}: ${runningShares} ${safeT(t, 'labelPcs', 'Stk.')}\n${safeT(t, 'labelMarketPrice', 'Börsenkurs')}: ${runningPrice} ${adjustedNode.currency}\n${safeT(t, 'labelValue', 'Wert')} (${adjustedNode.currency}): ${fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}`;
                               }
                               if (isForeignCurrency) {
                                   hoverText += `\n${safeT(t, 'labelExchangeRate', 'Wechselkurs')}: ${usedRate}`;
@@ -3856,7 +4111,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                     )}
                                 </td>
                                 <td className={`${pClass} whitespace-nowrap tabular-nums`}>
-                                    <span className="font-medium text-xs text-gray-700 dark:text-gray-300">{item.date}</span>
+                                    <span className="font-medium text-xs text-gray-700 dark:text-gray-300">{safeFormatDate(item.date)}</span>
                                 </td>
                                 <td className={`${pClass} whitespace-nowrap`}>
                                     {item._isBal ? (

@@ -10,6 +10,16 @@ const DataEngine = safeRequire('../../data/DataEngine.jsx') || window.DataEngine
 
 const { getAssetValueAtDate = () => 0, getAllAssets = () => [], getNormalizedBookings = () => [] } = DataEngine;
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center text-gray-500">UniversalChart fehlt</div>);
+const loadSvgCharts = () => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x.endsWith('ReportSvgCharts.jsx'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('./ReportSvgCharts.jsx'); } catch (e) { return {}; }
+};
+const ReportSvgCharts = loadSvgCharts() || {};
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 const loadJurisMod = (keySuffix, relPath) => {
   try {
@@ -25,6 +35,9 @@ const JurisdictionRegistry = (typeof window !== 'undefined' && window.FinBundleJ
   || loadJurisMod('jurisdictions/JurisdictionRegistry.js', '../../jurisdictions/JurisdictionRegistry.js');
 const PensionCalculator = (typeof window !== 'undefined' && window.FinBundlePensionCalculator)
   || loadJurisMod('jurisdictions/PensionCalculator.js', '../../jurisdictions/PensionCalculator.js');
+const TaxLotEngine = (typeof window !== 'undefined' && window.FinBundleTaxLots)
+  || loadJurisMod('utils/TaxLotEngine.js', '../../utils/TaxLotEngine.js')
+  || null;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
@@ -38,11 +51,17 @@ const parseIsoLocal = (isoStr) => {
   return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
 };
 const getActiveLocale = (data) => {
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.getEffectiveLocale === 'function') {
+    return window.FinBundleFormat.getEffectiveLocale(data?.settings || null);
+  }
   const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
   return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
 };
 const formatIsoDate = (isoStr, locale = 'de-CH') => {
   if (!isoStr || isoStr === '-') return '-';
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.formatDate === 'function') {
+    return window.FinBundleFormat.formatDate(isoStr);
+  }
   const d = parseIsoLocal(isoStr);
   return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
 };
@@ -105,7 +124,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
   }, [defaultTaxYear]);
 
   const allHistoricalAssets = useMemo(() => {
-      return getAllAssets ? getAllAssets(data?.banks || []) : (activeAssets || []);
+      return (getAllAssets ? getAllAssets(data?.banks || []) : (activeAssets || [])).filter(a => !a?.isWatchlist);
   }, [data?.banks, activeAssets]);
 
   const availableTaxYears = useMemo(() => {
@@ -175,10 +194,11 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
       return getNormalizedBookings ? getNormalizedBookings(allHistoricalAssets) : [];
   }, [allHistoricalAssets]);
 
-  const { yearDividends, yearInterests, yearRents, taxableIncomesTotal, estimatedVStRefund } = useMemo(() => {
+  const { yearDividends, yearInterests, yearRents, taxableIncomesTotal, recordedWithholdingTax, estimatedVStRefund } = useMemo(() => {
       let divTot = 0;
       let intTot = 0;
       let rentTot = 0;
+      let recWht = 0;
 
       normBookings.filter(bk => {
           if (!bk.date) return false;
@@ -189,19 +209,23 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
           return bk.type === 'income' && isPassiveCat;
       }).forEach(bk => {
           const val = Number(bk._baseValue || 0);
-          if (bk.category === 'Dividenden') divTot += val;
+          if (bk.category === 'Dividenden') {
+              divTot += val;
+              recWht += Number(bk._taxDeductedBase || 0);
+          }
           else if (bk.category === 'Zinsen') intTot += val;
           else if (bk.category === 'Mieteinnahmen') rentTot += val;
       });
 
       const total = divTot + intTot + rentTot;
-      const vStEst = (divTot + intTot) * 0.35;
+      const vStEst = recWht > 0 ? recWht : ((divTot + intTot) * 0.35);
 
       return {
           yearDividends: divTot,
           yearInterests: intTot,
           yearRents: rentTot,
           taxableIncomesTotal: total,
+          recordedWithholdingTax: recWht,
           estimatedVStRefund: vStEst
       };
   }, [normBookings, yearStart, periodEnd]);
@@ -323,6 +347,174 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
       };
   }, [allHistoricalAssets, taxDate, baseCurrency]);
 
+
+  const [costBasisMethod, setCostBasisMethod] = useState(() => (
+    TaxLotEngine?.getDefaultMethodForCountry ? TaxLotEngine.getDefaultMethodForCountry(countryCode) : (countryCode === 'UK' ? 'avg' : 'fifo')
+  ));
+  const [taxLotTab, setTaxLotTab] = useState('disposals'); // 'disposals' | 'wht' | 'openLots'
+
+  useEffect(() => {
+    if (TaxLotEngine?.getDefaultMethodForCountry) {
+      setCostBasisMethod(TaxLotEngine.getDefaultMethodForCountry(countryCode));
+    }
+  }, [countryCode]);
+
+  const taxLotReport = useMemo(() => {
+    if (!TaxLotEngine || typeof TaxLotEngine.computeTaxLotReport !== 'function') {
+      return { disposals: [], openLots: [], totalGainsBase: 0, totalLossesBase: 0, netRealizedBase: 0, method: costBasisMethod, countryDetails: {} };
+    }
+    return TaxLotEngine.computeTaxLotReport({
+      assets: allHistoricalAssets,
+      yearStart,
+      periodEnd,
+      countryCode,
+      method: costBasisMethod,
+      baseCurrency,
+      employmentStatus: jurisdictionPension?.effectiveStatus || employmentStatus
+    });
+  }, [allHistoricalAssets, yearStart, periodEnd, countryCode, costBasisMethod, baseCurrency, jurisdictionPension?.effectiveStatus, employmentStatus]);
+
+  const whtStatement = useMemo(() => {
+    if (!TaxLotEngine || typeof TaxLotEngine.buildWithholdingTaxStatement !== 'function') {
+      return { rows: [], totalGrossBase: 0, totalWhtBase: 0, totalAddRetBase: 0, totalTaxBase: 0, totalNetBase: 0, chBreakdown: { vstBase: 0, da1Base: 0, rus164Base: 0, totalReclaimableBase: 0 } };
+    }
+    return TaxLotEngine.buildWithholdingTaxStatement({
+      assets: allHistoricalAssets,
+      yearStart,
+      periodEnd,
+      countryCode,
+      baseCurrency
+    });
+  }, [allHistoricalAssets, yearStart, periodEnd, countryCode, baseCurrency]);
+
+  const handleExportTaxLotsExcel = async () => {
+    try {
+      const safeYear = String(taxYearLabel || taxYear).replace(/[^0-9A-Za-z_-]+/g, '_');
+      const fileName = `FinBundle_Steuerauszug_${countryCode}_${safeYear}_${costBasisMethod.toUpperCase()}.xlsx`;
+      if (typeof window !== 'undefined' && !window.ExcelJS) {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js';
+          s.onload = resolve;
+          s.onerror = () => reject(new Error('ExcelJS CDN nicht erreichbar'));
+          document.head.appendChild(s);
+        }).catch(() => {});
+      }
+
+      if (typeof window !== 'undefined' && window.ExcelJS) {
+        const wb = new window.ExcelJS.Workbook();
+        wb.creator = 'FinBundle PRO RC14';
+        wb.created = new Date();
+
+        // Blatt 1: Realisierte Kapitalgewinne (Steuer-Lose)
+        const wsCap = wb.addWorksheet('Kapitalgewinne');
+        wsCap.addRow([`FinBundle PRO RC14 — ${safeT(t, 'titleTaxLotsEngine', 'Steuer-Lose & Realisierte Kapitalgewinne')} (${countryCode} | ${taxYearLabel} | ${costBasisMethod.toUpperCase()})`]);
+        wsCap.getRow(1).font = { bold: true, size: 13 };
+        wsCap.addRow([]);
+        const hdr1 = wsCap.addRow([
+          safeT(t, 'date', 'Datum'),
+          safeT(t, 'colAssetPosition', 'Bezeichnung / Asset'),
+          'Ticker / ISIN',
+          safeT(t, 'shares', 'Stücke'),
+          safeT(t, 'colHoldingDays', 'Haltedauer (T)'),
+          `${safeT(t, 'colCostBasis', 'Einstand')} (${baseCurrency})`,
+          `${safeT(t, 'colNetProceeds', 'Netto-Erlös')} (${baseCurrency})`,
+          `${safeT(t, 'colFees', 'Gebühren')} (${baseCurrency})`,
+          `${safeT(t, 'colRealizedPL', 'Realisierter G/V')} (${baseCurrency})`,
+          safeT(t, 'colTaxClassification', 'Steuer-Regel')
+        ]);
+        hdr1.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        hdr1.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } }; });
+        (taxLotReport.disposals || []).forEach(d => {
+          const r = wsCap.addRow([
+            formatIsoDate(d.date, locale),
+            d.assetName,
+            d.isin || d.ticker,
+            d.shares,
+            d.holdingDays,
+            d.costBasisBase,
+            d.netProceedsBase,
+            d.feesBase,
+            d.realizedGainBase,
+            d.taxTag
+          ]);
+          [6, 7, 8, 9].forEach(ci => { r.getCell(ci).numFmt = '#,##0.00'; });
+        });
+        wsCap.addRow([]);
+        const totCapRow = wsCap.addRow(['', 'TOTAL', '', '', '', '', '', '', taxLotReport.netRealizedBase, `Gewinne: ${taxLotReport.totalGainsBase} | Verluste: -${taxLotReport.totalLossesBase}`]);
+        totCapRow.font = { bold: true };
+        totCapRow.getCell(9).numFmt = '#,##0.00';
+        wsCap.columns = [{ width: 13 }, { width: 28 }, { width: 16 }, { width: 11 }, { width: 14 }, { width: 16 }, { width: 16 }, { width: 13 }, { width: 18 }, { width: 24 }];
+        wsCap.views = [{ state: 'frozen', ySplit: 3 }];
+
+        // Blatt 2: Quellensteuer- & Verrechnungssteuer-Auszug
+        const wsWht = wb.addWorksheet('Quellensteuer');
+        wsWht.addRow([`FinBundle PRO RC14 — ${safeT(t, 'titleWhtStatement', 'Quellensteuer- & Verrechnungssteuer-Auszug')} (${countryCode} | ${taxYearLabel})`]);
+        wsWht.getRow(1).font = { bold: true, size: 13 };
+        wsWht.addRow([]);
+        const hdr2 = wsWht.addRow([
+          safeT(t, 'date', 'Datum'),
+          safeT(t, 'colAssetPosition', 'Bezeichnung / Asset'),
+          'Ticker / ISIN',
+          safeT(t, 'type', 'Art'),
+          `${safeT(t, 'colGrossIncome', 'Brutto')} (${baseCurrency})`,
+          `${safeT(t, 'colWhtTax', 'QSt / VSt')} (${baseCurrency})`,
+          `${safeT(t, 'colAddRetention', 'Steuerrückbehalt USA')} (${baseCurrency})`,
+          `${safeT(t, 'colNetIncome', 'Netto')} (${baseCurrency})`,
+          safeT(t, 'colTaxForm', 'Formular / Zuordnung')
+        ]);
+        hdr2.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        hdr2.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } }; });
+        (whtStatement.rows || []).forEach(w => {
+          const r = wsWht.addRow([
+            formatIsoDate(w.date, locale),
+            w.assetName,
+            w.isin || w.ticker,
+            w.kind,
+            w.grossBase,
+            w.whtBase,
+            w.addRetBase,
+            w.netBase,
+            w.formTag
+          ]);
+          [5, 6, 7, 8].forEach(ci => { r.getCell(ci).numFmt = '#,##0.00'; });
+        });
+        wsWht.addRow([]);
+        const totWhtRow = wsWht.addRow(['', 'TOTAL', '', '', whtStatement.totalGrossBase, whtStatement.totalWhtBase, whtStatement.totalAddRetBase, whtStatement.totalNetBase, '']);
+        totWhtRow.font = { bold: true };
+        [5, 6, 7, 8].forEach(ci => { totWhtRow.getCell(ci).numFmt = '#,##0.00'; });
+        wsWht.columns = [{ width: 13 }, { width: 28 }, { width: 16 }, { width: 12 }, { width: 16 }, { width: 16 }, { width: 20 }, { width: 16 }, { width: 28 }];
+        wsWht.views = [{ state: 'frozen', ySplit: 3 }];
+
+        const buf = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        if (typeof window.finbundleSaveOrShare === 'function') {
+          await window.finbundleSaveOrShare(blob, fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+        }
+        if (window.showToast) window.showToast(safeT(t, 'msgExportExcelSuccess', 'Steuerauszug als Excel exportiert!'), 'success');
+      } else {
+        // Offline-CSV-Fallback
+        const lines = ['\uFEFFSektion;Datum;Asset;Ticker_ISIN;Brutto_oder_Einstand;Netto_oder_Erloes;Steuer_oder_GV;Formular_Regel'];
+        (taxLotReport.disposals || []).forEach(d => lines.push(`"Kapitalgewinn";"${d.date}";"${d.assetName}";"${d.isin || d.ticker}";"${d.costBasisBase}";"${d.netProceedsBase}";"${d.realizedGainBase}";"${d.taxTag}"`));
+        (whtStatement.rows || []).forEach(w => lines.push(`"Quellensteuer";"${w.date}";"${w.assetName}";"${w.isin || w.ticker}";"${w.grossBase}";"${w.netBase}";"${w.totalTaxBase}";"${w.formTag}"`));
+        const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const csvName = fileName.replace(/\.xlsx$/, '.csv');
+        if (typeof window.finbundleSaveOrShare === 'function') {
+          await window.finbundleSaveOrShare(blob, csvName, 'text/csv');
+        } else {
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = csvName; a.click();
+        }
+        if (window.showToast) window.showToast(safeT(t, 'msgExportCsvFallback', 'Als Excel-kompatible CSV exportiert.'), 'info');
+      }
+    } catch (err) {
+      if (typeof window !== 'undefined' && window.showToast) window.showToast(`${safeT(t, 'msgExportExcelError', 'Export-Fehler: ')}${err.message}`, 'error');
+    }
+  };
+
   const jurisdictionTaxInsights = useMemo(() => {
       if (!PensionCalculator?.computeJurisdictionTaxInsights || !activeJurisdiction) return null;
       return PensionCalculator.computeJurisdictionTaxInsights({
@@ -397,6 +589,17 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
             taxFreeAssets.forEach(a => tableBody.push([`   ${safeT(t, 'labelPillar3aOrPk', 'Säule 3a / PK')}`, a.name, a.currency, fCur(a.val)]));
         }
 
+        if (taxLotReport.disposals.length > 0 || whtStatement.totalTaxBase > 0) {
+            tableBody.push(['', '', '', '']);
+            tableBody.push([{ text: `${safeT(t, 'titleTaxLotsEngine', 'F. REALISIERTE KAPITALGEWINNE & QUELLENSTEUERN')} (${costBasisMethod.toUpperCase()})`, bold: true }, '', '', { text: fCur(taxLotReport.netRealizedBase), bold: true }]);
+            taxLotReport.disposals.slice(0, 20).forEach(d => {
+                tableBody.push([`   ${formatIsoDate(d.date, locale)} • ${d.taxTag}`, d.assetName, `${d.shares} Stk. (${d.holdingDays}d)`, `${d.realizedGainBase > 0 ? '+' : ''}${fCur(d.realizedGainBase)}`]);
+            });
+            if (whtStatement.totalTaxBase > 0) {
+                tableBody.push([`   ${safeT(t, 'kpiWhtTotalYear', 'Erfasste Quellen-/Verrechnungssteuer')}`, `${whtStatement.rows.length} Erträge`, countryCode, `-${fCur(whtStatement.totalTaxBase)}`]);
+            }
+        }
+
         return { chartsData, tableHeaders, tableBody, kpis };
     };
 
@@ -407,7 +610,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
 
         await PdfToolkit.exportReport({
           title: titleText,
-          subtitle: `${subText} | ${safeT(t, 'labelTaxDate', 'Stichtag für Steuererklärung:')} 31.12.${taxYear}`,
+          subtitle: `${subText} | ${safeT(t, 'labelTaxDate', 'Stichtag für Steuererklärung:')} ${taxDateDisplay}`,
           tableHeaders, 
           tableBody, 
           colWidthsPct: [0.28, 0.36, 0.18, 0.18],
@@ -428,7 +631,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
                 resolve({
                     order: 13, 
                     title: titleText,
-                    subtitle: `${subText} | 31.12.${taxYear}`,
+                    subtitle: `${subText} | ${taxDateDisplay}`,
                     tableHeaders,
                     tableBody,
                     colWidthsPct: [0.28, 0.36, 0.18, 0.18],
@@ -454,7 +657,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
         window.removeEventListener('triggerPdfExport', handlePdfExport);
         window.removeEventListener('triggerPdfBatchExport', handleBatchExport);
     };
-  }, [accountsAssets, securitiesAssets, realEstateAssets, debtAssets, taxFreeAssets, accountsTotal, securitiesTotal, realEstateTotal, debtsTotal, taxFreeTotal, netTaxableWealth, taxableIncomesTotal, yearDividends, yearInterests, pillar3aDeduction, estimatedVStRefund, taxYear, fCur, data, titleText, subText, t]);
+  }, [accountsAssets, securitiesAssets, realEstateAssets, debtAssets, taxFreeAssets, accountsTotal, securitiesTotal, realEstateTotal, debtsTotal, taxFreeTotal, netTaxableWealth, taxableIncomesTotal, yearDividends, yearInterests, pillar3aDeduction, estimatedVStRefund, taxYear, taxDateDisplay, countryCode, employmentStatus, max3aLimitTaxYear, locale, costBasisMethod, taxLotReport, whtStatement, fCur, data, titleText, subText, t]);
 
   return (
     <div className="max-w-7xl px-2.5 sm:px-4 md:px-8 pb-10 sm:pb-12" ref={reportRef}>
@@ -540,7 +743,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
                 {fCur(netTaxableWealth)}
             </div>
             <div className="text-xs text-gray-400 mt-2 truncate">
-                {safeT(t, 'statusAsOf', 'Stichtag:')} {isUK ? taxDateDisplay : `31.12.${taxYear}`} ({safeT(t, 'descTaxEstateDebts', 'nach Schulden')})
+                {safeT(t, 'statusAsOf', 'Stichtag:')} {taxDateDisplay} ({safeT(t, 'descTaxEstateDebts', 'nach Schulden')})
             </div>
          </div>
 
@@ -628,6 +831,21 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
         </div>
       )}
 
+      {ReportSvgCharts.StackedRibbonSvg && (accountsTotal + securitiesTotal + realEstateTotal + taxFreeTotal) > 0 && (
+        <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 mb-6 shadow-sm chart-export-block" data-pdf-title={safeT(t, 'titleTaxCompositionRibbon', 'Steuerliche Vermögenskomposition')}>
+          <ReportSvgCharts.StackedRibbonSvg
+            title={safeT(t, 'titleTaxCompositionRibbon', 'Steuerliche Vermögenskomposition')}
+            totalLabel={fCur(accountsTotal + securitiesTotal + realEstateTotal + taxFreeTotal)}
+            segments={[
+              { label: safeT(t, 'labelBankShort', 'Konten'), value: accountsTotal, color: '#2563eb' },
+              { label: safeT(t, 'labelSecShort', 'Wertschriften'), value: securitiesTotal, color: '#10b981' },
+              { label: safeT(t, 'labelRealEstateShort', 'Immobilien'), value: realEstateTotal, color: '#f59e0b' },
+              { label: safeT(t, 'catPensionShort', 'Vorsorge'), value: taxFreeTotal, color: '#8b5cf6' }
+            ]}
+          />
+        </div>
+      )}
+
       {/* Diagramme */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-8 mb-6 sm:mb-8">
             <div 
@@ -635,7 +853,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
                data-pdf-title={safeT(t, 'titleTaxStructurePdf', 'Steuerliche Vermögensstruktur')}
             >
                 <h3 className="font-bold text-lg mb-6 flex items-center gap-2 text-slate-800 dark:text-slate-200">
-                    <Icon name="PieChart" className="text-blue-500" /> {safeT(t, 'titleTaxStructureYear', `Steuerliche Struktur (Stichtag 31.12.${taxYear})`).replace('{year}', taxYear)}
+                    <Icon name="PieChart" className="text-blue-500" /> {safeT(t, 'titleTaxStructurePdf', 'Steuerliche Vermögensstruktur')} ({taxDateDisplay})
                 </h3>
                 <div style={{ width: '100%', height: '300px' }}>
                     <UniversalChart 
@@ -690,7 +908,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
       <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
           <div className="p-5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <h3 className="font-bold text-lg text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                  <Icon name="List" className="text-slate-500" /> {isUK ? `Securities & Accounts Valuation as of ${taxDateDisplay} (UK Tax Year ${taxYearLabel})` : safeT(t, 'titleTaxListingDec31', `Wertschriften- und Guthabenverzeichnis per 31.12.${taxYear}`).replace('{year}', taxYear)}
+                  <Icon name="List" className="text-slate-500" /> {isUK ? `Securities & Accounts Valuation as of ${taxDateDisplay} (UK Tax Year ${taxYearLabel})` : `${safeT(t, 'titleTaxListingBase', 'Wertschriften- und Guthabenverzeichnis')} (${taxDateDisplay})`}
               </h3>
               <div className="flex gap-1.5 bg-gray-200/60 dark:bg-slate-800 p-1 rounded-lg text-xs font-semibold print-hide">
                   <button onClick={() => setActiveSectionTab('all')} className={`px-3 py-1.5 rounded-md transition-all ${activeSectionTab === 'all' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-bold' : 'text-gray-500'}`}>{safeT(t, 'tabAll', 'Alle')}</button>
@@ -814,6 +1032,286 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
 
           </div>
       </div>
+
+      {/* RC14 Welle 4: Steuer-Los- & Kapitalgewinn-Engine (FIFO / AVG) + Quellensteuer-Auszug */}
+      <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm mt-6 sm:mt-8">
+        <div className="p-4 sm:p-5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white flex items-center gap-2">
+              <Icon name="Shield" size={18} className="text-blue-600 dark:text-blue-400" />
+              <span>{safeT(t, 'titleTaxLotsEngine', 'Steuer-Lose, Kapitalgewinne & Quellensteuer-Auszug')}</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                {activeJurisdiction?.flag || ''} {countryCode} • {taxYearLabel}
+              </span>
+            </h3>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              {safeT(t, 'subTaxLotsEngine', 'Realisierte Gewinne/Verluste je Verkauf (FIFO / Durchschnittskosten inkl. Splits & Gebühren) sowie vollständiger Quellensteuer-Auszug.')}
+            </p>
+          </div>
+
+          <div className="print-hide flex flex-wrap items-center gap-2">
+            {/* Methoden-Umschalter: FIFO vs. Durchschnittskosten (AVG / UK Section-104) */}
+            <div className="inline-flex items-center bg-gray-100 dark:bg-slate-800 p-0.5 rounded-lg border border-gray-200 dark:border-slate-700 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setCostBasisMethod('fifo')}
+                className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${costBasisMethod === 'fifo' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'}`}
+              >
+                FIFO
+              </button>
+              <button
+                type="button"
+                onClick={() => setCostBasisMethod('avg')}
+                className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${costBasisMethod === 'avg' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'}`}
+              >
+                {countryCode === 'UK' ? 'Section-104 (AVG)' : safeT(t, 'lblMethodAvg', 'Durchschnitt (AVG)')}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleExportTaxLotsExcel}
+              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            >
+              <Icon name="FileExcel" size={14} />
+              <span>{safeT(t, 'btnExportTaxExcel', 'Steuerauszug (.xlsx)')}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* KPI-Zeile: Realisierte Gewinne, Verluste, Netto & Quellensteuer-Total */}
+        <div className="p-4 sm:p-5 space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/50 border border-gray-200/80 dark:border-slate-700/80">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500">{safeT(t, 'kpiRealizedNet', 'Realisiert Netto')} ({costBasisMethod.toUpperCase()})</div>
+              <div className={`font-mono font-black text-base sm:text-lg mt-1 ${taxLotReport.netRealizedBase >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                {taxLotReport.netRealizedBase > 0 ? '+' : ''}{fCur(taxLotReport.netRealizedBase)}
+              </div>
+              <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
+                {taxLotReport.disposals.length} {safeT(t, 'lblDisposalsCount', 'Verkäufe')}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/50 border border-gray-200/80 dark:border-slate-700/80">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500">{safeT(t, 'kpiGainsVsLosses', 'Gewinne / Verluste')}</div>
+              <div className="font-mono font-bold text-xs sm:text-sm mt-1 space-y-0.5">
+                <div className="text-emerald-600 dark:text-emerald-400">+{fCur(taxLotReport.totalGainsBase)}</div>
+                <div className="text-rose-600 dark:text-rose-400">-{fCur(taxLotReport.totalLossesBase)}</div>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/50 border border-gray-200/80 dark:border-slate-700/80">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500">{safeT(t, 'kpiWhtTotalYear', 'Erfasste QSt / VSt')}</div>
+              <div className="font-mono font-black text-base sm:text-lg mt-1 text-blue-600 dark:text-blue-400">
+                {fCur(whtStatement.totalTaxBase)}
+              </div>
+              <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
+                {safeT(t, 'colGrossIncome', 'Brutto')}: {fCur(whtStatement.totalGrossBase)}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/50 border border-gray-200/80 dark:border-slate-700/80">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                {countryCode === 'CH' ? 'DA-1 / R-US 164 / VSt' : (countryCode === 'DE' ? 'DE Verlusttöpfe (KAP)' : (countryCode === 'US' ? 'Short / Long / Wash-Sale' : (countryCode === 'UK' ? 'Section-104 / CGT' : `${countryCode} Hinweis`)))}
+              </div>
+              <div className="font-mono text-[11px] font-bold mt-1 space-y-0.5 text-slate-700 dark:text-slate-200">
+                {countryCode === 'CH' && (
+                  <>
+                    <div>VSt 35%: {fCur(whtStatement.chBreakdown.vstBase)}</div>
+                    <div>DA-1: {fCur(whtStatement.chBreakdown.da1Base)} | R-US: {fCur(whtStatement.chBreakdown.rus164Base)}</div>
+                  </>
+                )}
+                {countryCode === 'DE' && (
+                  <>
+                    <div>Aktientopf: {taxLotReport.countryDetails?.de?.stockNet >= 0 ? '+' : ''}{fCur(taxLotReport.countryDetails?.de?.stockNet || 0)}</div>
+                    <div>Sonst. Topf: {taxLotReport.countryDetails?.de?.otherNet >= 0 ? '+' : ''}{fCur(taxLotReport.countryDetails?.de?.otherNet || 0)}</div>
+                  </>
+                )}
+                {countryCode === 'US' && (
+                  <>
+                    <div>ST: {fCur(taxLotReport.countryDetails?.us?.shortTermNet || 0)} | LT: {fCur(taxLotReport.countryDetails?.us?.longTermNet || 0)}</div>
+                    {taxLotReport.countryDetails?.us?.washSaleCount > 0 && (
+                      <div className="text-rose-600 dark:text-rose-400">Wash-Sale: {fCur(taxLotReport.countryDetails.us.washSaleDisallowed)}</div>
+                    )}
+                  </>
+                )}
+                {countryCode === 'UK' && (
+                  <>
+                    <div>CGT Taxable (&gt;£3k): {fCur(taxLotReport.countryDetails?.uk?.taxableCgt || 0)}</div>
+                    <div>Bed &amp; Breakfast: {taxLotReport.countryDetails?.uk?.bnbCount || 0}×</div>
+                  </>
+                )}
+                {!['CH', 'DE', 'US', 'UK'].includes(countryCode) && (
+                  <>
+                    <div>{safeT(t, 'colNetIncome', 'Netto-Ertrag')}: {fCur(whtStatement.totalNetBase)}</div>
+                    <div>{safeT(t, 'lblOpenLotsCount', 'Offene Lose')}: {taxLotReport.openLots.length}</div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Sub-Tabs: Realisierte Verkäufe | Quellensteuer-Auszug | Offene Steuer-Lose */}
+          <div className="print-hide flex flex-wrap gap-1.5 border-b border-gray-100 dark:border-slate-800 pb-3 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setTaxLotTab('disposals')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${taxLotTab === 'disposals' ? 'bg-blue-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'}`}
+            >
+              {safeT(t, 'tabRealizedDisposals', 'Realisierte Verkäufe')} ({taxLotReport.disposals.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTaxLotTab('wht')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${taxLotTab === 'wht' ? 'bg-blue-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'}`}
+            >
+              {safeT(t, 'tabWhtStatement', 'Quellensteuer-Auszug')} ({whtStatement.rows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTaxLotTab('openLots')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${taxLotTab === 'openLots' ? 'bg-blue-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'}`}
+            >
+              {safeT(t, 'tabOpenTaxLots', 'Offene Steuer-Lose')} ({taxLotReport.openLots.length})
+            </button>
+          </div>
+
+          {/* TAB 1: REALISIERTE VERKÄUFE */}
+          {taxLotTab === 'disposals' && (
+            taxLotReport.disposals.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-400 bg-gray-50 dark:bg-slate-800/30 rounded-xl border border-dashed border-gray-200 dark:border-slate-700">
+                {safeT(t, 'msgNoDisposalsInTaxYear', 'Keine Wertschriften-Verkäufe im ausgewählten Steuerjahr erfasst.')}
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-[420px] overflow-y-auto finspa-scrollbar border border-gray-200 dark:border-slate-800 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50 dark:bg-slate-800 text-gray-500 uppercase sticky top-0 text-[10px]">
+                    <tr>
+                      <th className="p-2.5">{safeT(t, 'date', 'Datum')}</th>
+                      <th className="p-2.5">{safeT(t, 'colAssetPosition', 'Wertpapier')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'shares', 'Stücke')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'colHoldingDays', 'Haltedauer')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'colCostBasis', 'Einstand')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'colNetProceeds', 'Netto-Erlös')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'colRealizedPL', 'Realisiert G/V')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'colTaxClassification', 'Regel')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-slate-800 font-mono">
+                    {taxLotReport.disposals.map(d => (
+                      <tr key={d.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                        <td className="p-2.5 whitespace-nowrap text-gray-600 dark:text-gray-300">{formatIsoDate(d.date, locale)}</td>
+                        <td className="p-2.5 font-sans font-bold text-slate-800 dark:text-slate-100">
+                          {d.assetName} {d.ticker && <span className="ml-1 font-mono text-[10px] text-blue-600 dark:text-blue-400">{d.ticker}</span>}
+                        </td>
+                        <td className="p-2.5 text-right">{d.shares}</td>
+                        <td className="p-2.5 text-right text-gray-500">{d.holdingDays}d</td>
+                        <td className="p-2.5 text-right text-gray-500">{fCur(d.costBasisBase)}</td>
+                        <td className="p-2.5 text-right font-semibold">{fCur(d.netProceedsBase)}</td>
+                        <td className={`p-2.5 text-right font-black whitespace-nowrap ${d.realizedGainBase >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                          {d.realizedGainBase > 0 ? '+' : ''}{fCur(d.realizedGainBase)}
+                        </td>
+                        <td className="p-2.5 text-right font-sans">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            (d.isWashSale || d.isEsBlockedLoss || d.isChShortHold || d.isUkBedAndBreakfast)
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                              : 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+                          }`}>
+                            {d.taxTag}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )}
+
+          {/* TAB 2: QUELLENSTEUER-AUSZUG */}
+          {taxLotTab === 'wht' && (
+            whtStatement.rows.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-400 bg-gray-50 dark:bg-slate-800/30 rounded-xl border border-dashed border-gray-200 dark:border-slate-700">
+                {safeT(t, 'msgNoWhtRowsInTaxYear', 'Keine Dividenden- oder Zinserträge im ausgewählten Steuerjahr gefunden.')}
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-[420px] overflow-y-auto finspa-scrollbar border border-gray-200 dark:border-slate-800 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50 dark:bg-slate-800 text-gray-500 uppercase sticky top-0 text-[10px]">
+                    <tr>
+                      <th className="p-2.5">{safeT(t, 'date', 'Datum')}</th>
+                      <th className="p-2.5">{safeT(t, 'colAssetPosition', 'Wertpapier / Konto')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'colGrossIncome', 'Brutto')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'colWhtTax', 'QSt / VSt')}</th>
+                      {countryCode === 'CH' && <th className="p-2.5 text-right">R-US 164</th>}
+                      <th className="p-2.5 text-right">{safeT(t, 'colNetIncome', 'Netto')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'colTaxForm', 'Formular')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-slate-800 font-mono">
+                    {whtStatement.rows.map(w => (
+                      <tr key={w.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                        <td className="p-2.5 whitespace-nowrap text-gray-600 dark:text-gray-300">{formatIsoDate(w.date, locale)}</td>
+                        <td className="p-2.5 font-sans font-bold text-slate-800 dark:text-slate-100">
+                          {w.assetName} {w.ticker && <span className="ml-1 font-mono text-[10px] text-blue-600 dark:text-blue-400">{w.ticker}</span>}
+                        </td>
+                        <td className="p-2.5 text-right font-semibold">{fCur(w.grossBase)}</td>
+                        <td className="p-2.5 text-right text-amber-700 dark:text-amber-300">{w.whtBase > 0 ? `-${fCur(w.whtBase)}` : '—'}</td>
+                        {countryCode === 'CH' && <td className="p-2.5 text-right text-rose-600 dark:text-rose-400">{w.addRetBase > 0 ? `-${fCur(w.addRetBase)}` : '—'}</td>}
+                        <td className="p-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">{fCur(w.netBase)}</td>
+                        <td className="p-2.5 text-right font-sans">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            {w.formTag}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )}
+
+          {/* TAB 3: OFFENE STEUER-LOSE */}
+          {taxLotTab === 'openLots' && (
+            taxLotReport.openLots.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-400 bg-gray-50 dark:bg-slate-800/30 rounded-xl border border-dashed border-gray-200 dark:border-slate-700">
+                {safeT(t, 'msgNoOpenTaxLots', 'Keine offenen Wertschriften-Lose per Stichtag gefunden.')}
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-[420px] overflow-y-auto finspa-scrollbar border border-gray-200 dark:border-slate-800 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50 dark:bg-slate-800 text-gray-500 uppercase sticky top-0 text-[10px]">
+                    <tr>
+                      <th className="p-2.5">{safeT(t, 'colAssetPosition', 'Wertpapier')}</th>
+                      <th className="p-2.5 text-center">{safeT(t, 'colLotsCount', 'Lose')}</th>
+                      <th className="p-2.5 text-center">{safeT(t, 'colOldestLot', 'Ältestes Los')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'shares', 'Stücke')}</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'colAvgCostBase', 'Ø Einstand')} ({baseCurrency})</th>
+                      <th className="p-2.5 text-right">{safeT(t, 'colTotalCostBasis', 'Steuer-Einstand Total')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-slate-800 font-mono">
+                    {taxLotReport.openLots.map(l => (
+                      <tr key={l.assetId} className="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                        <td className="p-2.5 font-sans font-bold text-slate-800 dark:text-slate-100">
+                          {l.assetName} {l.ticker && <span className="ml-1 font-mono text-[10px] text-blue-600 dark:text-blue-400">{l.ticker}</span>}
+                        </td>
+                        <td className="p-2.5 text-center text-gray-500">{l.lotsCount}</td>
+                        <td className="p-2.5 text-center text-gray-500">{formatIsoDate(l.oldestLotDate, locale)}</td>
+                        <td className="p-2.5 text-right">{l.totalShares}</td>
+                        <td className="p-2.5 text-right text-gray-500">{fCur(l.avgCostBase)}</td>
+                        <td className="p-2.5 text-right font-bold text-slate-900 dark:text-white">{fCur(l.totalCostBasisBase)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )}
+        </div>
+      </div>
+
     </div>
   );
 };

@@ -8,6 +8,16 @@ const ReportHeader = safeRequire('../ReportHeader.jsx') || window.ReportHeader |
 const UniversalChart = safeRequire('../../api/UniversalChart.jsx') || window.UniversalChart || (() => <div className="p-4 text-center">Chart fehlt</div>);
 const { getNormalizedBookings, getAllAssets, getAssetRawValueAtDate, getAssetValueAtDate } = safeRequire('../../data/DataEngine.jsx') || window.DataEngine || {};
 const Icon = safeRequire('../Icons.jsx') || (({name}) => <span>[{name}]</span>);
+const loadSvgCharts = () => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const k = Object.keys(window.__FinSPAModules).find(x => x.endsWith('ReportSvgCharts.jsx'));
+      if (k && typeof window.require === 'function') return window.require(k);
+    }
+  } catch (e) {}
+  try { return require('./ReportSvgCharts.jsx'); } catch (e) { return {}; }
+};
+const ReportSvgCharts = loadSvgCharts() || {};
 const PdfToolkit = safeRequire('../print/PdfToolkit.jsx') || window.PdfToolkit;
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
@@ -22,11 +32,17 @@ const parseIsoLocal = (isoStr) => {
   return (p.length === 3 && !p.some(isNaN)) ? new Date(p[0], p[1] - 1, p[2]) : new Date(isoStr);
 };
 const getActiveLocale = (data) => {
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.getEffectiveLocale === 'function') {
+    return window.FinBundleFormat.getEffectiveLocale(data?.settings || null);
+  }
   const l = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
   return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' }[l] || 'de-CH');
 };
 const formatIsoDate = (isoStr, locale = 'de-CH') => {
   if (!isoStr || isoStr === '-') return '-';
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.formatDate === 'function') {
+    return window.FinBundleFormat.formatDate(isoStr);
+  }
   const d = parseIsoLocal(isoStr);
   return isNaN(d.getTime()) ? String(isoStr) : d.toLocaleDateString(locale);
 };
@@ -45,8 +61,11 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
   const [activeTab, setActiveTab] = useState('all'); 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('desc'); 
+  const [dividendDisplayMode, setDividendDisplayMode] = useState('net'); // 'net' (abwärtskompatibel!) | 'gross'
 
-  const { totalPassive, monthlyDataPoints, categoryMap, assetMap, yearlyData, accumulatedData } = useMemo(() => {
+  const { totalPassive, totalWithheldTax, hasExplicitTaxBookings, monthlyDataPoints, categoryMap, assetMap, yearlyData, accumulatedData } = useMemo(() => {
+    let withheldTaxTot = 0;
+    let explicitTaxCount = 0;
     let total = 0;
     const mData = {};
     const yMap = {};
@@ -75,7 +94,7 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
       }
     }
 
-    const allHistoricalAssets = getAllAssets ? getAllAssets(data?.banks || []) : (activeAssets || []);
+    const allHistoricalAssets = (getAllAssets ? getAllAssets(data?.banks || []) : (activeAssets || [])).filter(a => !a?.isWatchlist);
     const normBookings = getNormalizedBookings ? getNormalizedBookings(allHistoricalAssets) : [];
     
     normBookings.filter(bk => {
@@ -84,7 +103,14 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
         const isPassiveCat = ['Dividenden', 'Zinsen', 'Mieteinnahmen'].includes(bk.category);
         return bk.type === 'income' && isPassiveCat;
     }).forEach(bk => {
-        const val = Number(bk._baseValue || 0);
+        const taxAmt = Number(bk._taxDeductedBase || 0);
+        if (taxAmt > 0) {
+          withheldTaxTot += taxAmt;
+          explicitTaxCount += 1;
+        }
+        const val = (dividendDisplayMode === 'net' && bk.category === 'Dividenden' && bk._netBaseValue !== undefined)
+          ? Number(bk._netBaseValue || 0)
+          : Number(bk._baseValue || 0);
         const mKey = bk.date.substring(0, 7);
         const yKey = bk.date.substring(0, 4);
         const cat = bk.category;
@@ -121,18 +147,20 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
     });
 
     return { 
-        totalPassive: total, 
+        totalPassive: total,
+        totalWithheldTax: withheldTaxTot,
+        hasExplicitTaxBookings: explicitTaxCount > 0,
         monthlyDataPoints: sortedMonths, 
         categoryMap: cMap, 
         assetMap: aMap,
         yearlyData: sortedYears,
         accumulatedData: accList
     };
-  }, [data?.banks, activeAssets, dateRange, todayStr, t]);
+  }, [data?.banks, activeAssets, dateRange, todayStr, t, dividendDisplayMode]);
 
   const forecast12m = useMemo(() => {
       let annualSumBase = 0;
-      const allHistoricalAssets = getAllAssets ? getAllAssets(data?.banks || []) : (activeAssets || []);
+      const allHistoricalAssets = (getAllAssets ? getAllAssets(data?.banks || []) : (activeAssets || [])).filter(a => !a?.isWatchlist);
       
       allHistoricalAssets.forEach(asset => {
           if (!['stock', 'fund', 'managed_fund', 'pension_fund', 'pension_3a_fund', 'pension_3a_managed'].includes(asset.assetClass)) return;
@@ -300,6 +328,46 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
   return (
     <div className="max-w-7xl px-2.5 sm:px-4 md:px-8 pb-10 sm:pb-12" ref={reportRef}>
       
+      {/* Abwärtskompatibler Netto / Brutto Dividenden-Umschalter (RC10) */}
+      <div className="print-hide flex flex-wrap items-center justify-between gap-2.5 bg-slate-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl px-4 py-2.5 mb-5 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+            <Icon name="DollarSign" size={13} className="text-emerald-500" />
+            <span>{safeT(t, 'passiveDivBasisLabel', 'Dividenden-Basis')}:</span>
+          </span>
+          <div className="inline-flex bg-gray-200/70 dark:bg-slate-800 p-0.5 rounded-lg border border-gray-200 dark:border-slate-700 font-bold">
+            <button
+              type="button"
+              onClick={() => setDividendDisplayMode('net')}
+              className={`px-3 py-1 rounded-md transition-colors cursor-pointer ${dividendDisplayMode === 'net' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'}`}
+              title={safeT(t, 'passiveDivNetTip', 'Zieht erfasste Quellen-/Verrechnungssteuern ab — 100 % kompatibel mit älteren Netto-Buchungen')}
+            >
+              {safeT(t, 'passiveDivNetBtn', 'Netto (nach QSt)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDividendDisplayMode('gross')}
+              className={`px-3 py-1 rounded-md transition-colors cursor-pointer ${dividendDisplayMode === 'gross' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'}`}
+              title={safeT(t, 'passiveDivGrossTip', 'Zeigt erfasste Brutto-Dividenden vor Quellensteuerabzug')}
+            >
+              {safeT(t, 'passiveDivGrossBtn', 'Brutto (vor QSt)')}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 text-[11px] font-mono">
+          {hasExplicitTaxBookings ? (
+            <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 font-bold">
+              {safeT(t, 'passiveWithheldTaxLabel', 'Erfasste QSt / Rückbehalt')}: {fCur(totalWithheldTax)}
+            </span>
+          ) : (
+            <span className="text-gray-400 font-sans">
+              {safeT(t, 'passiveLegacyNetHint', 'Alt-Buchungen ohne QSt-Feld werden einheitlich als Netto übernommen')}
+            </span>
+          )}
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 md:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-5 mb-5 sm:mb-8">
          <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3.5 sm:p-6 rounded-2xl shadow-sm border-b-4 border-b-emerald-500">
             <div className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-2">{safeT(t, 'totalNetIncome', 'Gesamtertrag')}</div>
@@ -331,6 +399,36 @@ const PassiveIncomeReport = ({ data, activeAssets, dateRange, isTreeVisible, set
       {totalPassive > 0 ? (
           <div className="space-y-8">
             
+            {ReportSvgCharts.MonthlyHeatmapSvg && (() => {
+              const heatTotals = Array(12).fill(0);
+              (monthlyDataPoints || []).forEach(mp => {
+                const mIdx = parseInt(String(mp.dateStr || '').split('-')[1], 10) - 1;
+                if (mIdx >= 0 && mIdx < 12) heatTotals[mIdx] += Number(mp.total || 0);
+              });
+              const loc = getActiveLocale(data);
+              const mLabels = Array.from({ length: 12 }, (_, i) => {
+                try { return new Date(2026, i, 1).toLocaleDateString(loc, { month: 'short' }).replace('.', ''); }
+                catch (e) { return String(i + 1); }
+              });
+              const isPriv = typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode);
+              return (
+                <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm chart-export-block" data-pdf-title={safeT(t, 'titleSeasonalityHeatmap', '12-Monats-Saisonalität (Erträge)')}>
+                  <h3 className="font-bold text-sm sm:text-base mb-3 text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                    <Icon name="Calendar" size={16} className="text-emerald-500" />
+                    <span>{safeT(t, 'titleSeasonalityHeatmap', '12-Monats-Saisonalität (Erträge)')}</span>
+                  </h3>
+                  <ReportSvgCharts.MonthlyHeatmapSvg
+                    title={safeT(t, 'titleSeasonalityHeatmap', '12-Monats-Saisonalität (Erträge)')}
+                    monthValues={heatTotals}
+                    monthLabels={mLabels}
+                    formatValue={(v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v))}
+                    accentHex="#10b981"
+                    isPrivacyMode={isPriv}
+                  />
+                </div>
+              );
+            })()}
+
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-8" ref={chartRef}>
                 
                 <div 

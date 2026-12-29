@@ -7,6 +7,28 @@ const safeRequire = getRequire();
 const Icon = safeRequire('./Icons.jsx') || window.Icon || (({name}) => <span>[{name}]</span>);
 const DataEngine = safeRequire('../data/DataEngine.jsx') || window.__FinSPAModules?.['data/DataEngine.jsx']?.exports || window.DataEngine || {};
 const CsvEngine = safeRequire('./CsvEngine.jsx') || safeRequire('../components/CsvEngine.jsx') || window.CsvEngine || {};
+const BrokerCsvPresets = (() => {
+    try {
+        if (typeof window !== 'undefined' && window.__FinSPAModules) {
+            const k = Object.keys(window.__FinSPAModules).find(x => x === 'components/BrokerCsvPresets.js' || x.endsWith('/BrokerCsvPresets.js'));
+            if (k && typeof window.require === 'function') return window.require(k);
+        }
+    } catch (e) {}
+    try { return require('./BrokerCsvPresets.js'); } catch (e) { return (typeof window !== 'undefined' && window.FinBundleBrokerPresets) || null; }
+})();
+const FormattedDateInput = (() => {
+    try {
+        if (typeof window !== 'undefined' && window.__FinSPAModules) {
+            const k = Object.keys(window.__FinSPAModules).find(x => x === 'components/FormattedDateInput.jsx' || x.endsWith('/FormattedDateInput.jsx'));
+            if (k && typeof window.require === 'function') {
+                const m = window.require(k);
+                if (m) return m.default || m;
+            }
+        }
+    } catch (e) {}
+    try { const m = require('./FormattedDateInput.jsx'); if (m) return m.default || m; } catch (e) {}
+    return ({ value, onChange, className, disabled }) => <input type="date" value={value || ''} onChange={onChange} className={className} disabled={disabled} />;
+})();
 
 const getLocalTodayStr = () => {
     const d = new Date();
@@ -271,6 +293,14 @@ const guessColumnMapping = (parsedRows, headerIdx) => {
             guessMap[idx] = 'shares';
         } else if (header === 'kurs' || header.includes('price') || header.includes('preis')) {
             guessMap[idx] = 'price';
+        } else if (header === 'isin' || header === 'identifier' || header === 'wkn') {
+            guessMap[idx] = 'isin';
+        } else if (header === 'symbol' || header === 'ticker') {
+            guessMap[idx] = 'ticker';
+        } else if (header.includes('gebühr') || header.includes('gebuehr') || header === 'fee' || header === 'fees' || header.includes('courtage') || header.includes('kommission') || header === 'kosten' || header === 'costs') {
+            guessMap[idx] = 'fees';
+        } else if (header === 'tax' || header === 'taxes' || header.includes('steuer') || header.includes('withholding')) {
+            guessMap[idx] = 'taxes';
         }
     });
     return guessMap;
@@ -286,6 +316,8 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
     const [allRows, setAllRows] = useState([]);
     const [config, setConfig] = useState({ delimiter: ';', headerRow: 0, startRow: 1 });
     const [colMapping, setColMapping] = useState({});
+    const [selectedPresetId, setSelectedPresetId] = useState('auto');
+    const [detectedPresetInfo, setDetectedPresetInfo] = useState(null);
 
     const [previewData, setPreviewData] = useState([]);
     const [importErrors, setImportErrors] = useState([]);
@@ -318,6 +350,8 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                         currency: n.currency || baseCurrency,
                         exchangeRate: n.exchangeRate || 1,
                         assetClass: n.assetClass || 'cash',
+                        isin: n.isin || '',
+                        ticker: n.ticker || '',
                         bookings: n.bookings || []
                     });
                 }
@@ -399,20 +433,57 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
         }
     };
 
-    const parseCsvFromText = (text, forcedDelimiter = null) => {
-        const delim = forcedDelimiter || detectDelimiter(text);
-        const parsedRows = parseCSVTextRobust(text, delim);
+    const parseCsvFromText = (text, forcedDelimiter = null, forcedPresetId = null) => {
+        const activePresetChoice = forcedPresetId !== null ? forcedPresetId : selectedPresetId;
+        const explicitPresetObj = (BrokerCsvPresets && activePresetChoice && activePresetChoice !== 'auto')
+            ? (BrokerCsvPresets.BROKER_PRESETS || []).find(p => p.id === activePresetChoice)
+            : null;
+        const delim = forcedDelimiter || (explicitPresetObj ? explicitPresetObj.delimiter : detectDelimiter(text));
+        let parsedRows = parseCSVTextRobust(text, delim);
+        if (!forcedDelimiter && parsedRows.length > 0 && parsedRows[0].length <= 2) {
+            const autoDelim = detectDelimiter(text);
+            if (autoDelim !== delim) {
+                parsedRows = parseCSVTextRobust(text, autoDelim);
+            }
+        }
         if (parsedRows.length < 2) {
             if (showToast) showToast(safeT('errCsvEmpty', 'Datei ist leer oder hat kein gültiges Format.'), 'error');
             return false;
         }
 
+        const effectiveDelim = parsedRows[0]?.length > 2 ? (forcedDelimiter || detectDelimiter(text)) : delim;
+
+        let presetMatch = null;
+        if (BrokerCsvPresets) {
+            if (activePresetChoice && activePresetChoice !== 'auto' && typeof BrokerCsvPresets.applyPresetToRows === 'function') {
+                presetMatch = BrokerCsvPresets.applyPresetToRows(activePresetChoice, parsedRows, 0);
+            } else if (typeof BrokerCsvPresets.detectBrokerPreset === 'function') {
+                presetMatch = BrokerCsvPresets.detectBrokerPreset(parsedRows);
+            }
+        }
+
+        if (presetMatch && presetMatch.colMapping && Object.keys(presetMatch.colMapping).length >= 2) {
+            setAllRows(parsedRows);
+            setConfig({ delimiter: effectiveDelim, headerRow: presetMatch.headerRow, startRow: presetMatch.startRow });
+            setColMapping(presetMatch.colMapping);
+            setDetectedPresetInfo(presetMatch);
+            setSelectedPresetId(presetMatch.presetId);
+            if (presetMatch.preset?.importMode) {
+                setImportMode(presetMatch.preset.importMode);
+            }
+            if (showToast && activePresetChoice === 'auto') {
+                showToast(`${safeT('wizPresetAutoDetected', 'Broker-Profil erkannt')}: ${presetMatch.preset.name} (${Math.round(presetMatch.confidence * 100)}%)`, 'success');
+            }
+            return true;
+        }
+
+        setDetectedPresetInfo(null);
         let guessHeaderIdx = 0;
         for (let i = 0; i < Math.min(parsedRows.length, 25); i++) {
             const rowStr = parsedRows[i].join(' ').toLowerCase();
             if (
                 (rowStr.includes('datum') || rowStr.includes('date') || rowStr.includes('valuta')) &&
-                (rowStr.includes('betrag') || rowStr.includes('gutschrift') || rowStr.includes('belastung') || rowStr.includes('typ') || rowStr.includes('änderung') || rowStr.includes('amount') || rowStr.includes('umsatz'))
+                (rowStr.includes('betrag') || rowStr.includes('gutschrift') || rowStr.includes('belastung') || rowStr.includes('typ') || rowStr.includes('änderung') || rowStr.includes('amount') || rowStr.includes('umsatz') || rowStr.includes('proceeds'))
             ) {
                 guessHeaderIdx = i;
                 break;
@@ -421,9 +492,20 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
 
         const guessMap = guessColumnMapping(parsedRows, guessHeaderIdx);
         setAllRows(parsedRows);
-        setConfig({ delimiter: delim, headerRow: guessHeaderIdx, startRow: guessHeaderIdx + 1 });
+        setConfig({ delimiter: effectiveDelim, headerRow: guessHeaderIdx, startRow: guessHeaderIdx + 1 });
         setColMapping(guessMap);
         return true;
+    };
+
+    const handleSelectBrokerPresetInStep2 = (nextPresetId) => {
+        setSelectedPresetId(nextPresetId);
+        if (!rawFileBuffer) return;
+        const presetObj = BrokerCsvPresets?.BROKER_PRESETS?.find(p => p.id === nextPresetId);
+        const encToUse = presetObj?.encoding || encoding;
+        const { text, used } = decodeBuffer(rawFileBuffer, encToUse);
+        setEncoding(encToUse);
+        setDetectedEncodingLabel(used);
+        parseCsvFromText(text, null, nextPresetId === 'auto' ? 'auto' : nextPresetId);
     };
 
     // CAMT.053 Parser inkl. Batch-<TxDtls> (Sammelbuchungen!) und <DtTm>
@@ -578,12 +660,14 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
     // Frequenzbasierte Duplikat-Analyse: Vergleicht NUR gegen bereits bestehende Buchungen im Zielkonto (niemals gegen andere Zeilen im selben CSV!)
     const applyDuplicateAnalysis = (rows, targetAssetId, mode, policy) => {
         if (!rows || rows.length === 0) return [];
-        if (mode !== 'single_asset' || policy === 'import_all') {
+        if (policy === 'import_all') {
             return rows.map(r => ({ ...r, duplicateStatus: 'none', selected: true }));
         }
 
-        const targetAsset = availableAssets.find(a => a.id === targetAssetId);
-        const existingBookings = (targetAsset?.bookings || []).filter(b => !b._isAutoValuation);
+        const targetAsset = mode === 'single_asset' ? availableAssets.find(a => a.id === targetAssetId) : null;
+        const existingBookings = mode === 'single_asset'
+            ? (targetAsset?.bookings || []).filter(b => !b._isAutoValuation)
+            : availableAssets.flatMap(a => (a.bookings || []).filter(b => !b._isAutoValuation));
 
         // Häufigkeitszähler (Multiset): Wenn am 12.10. 0 Buchungen à CHF 14.00 existieren und die CSV 2 Zeilen à CHF 14.00 enthält -> BEIDE bleiben 'none' (neu)!
         // Wenn 1 Buchung à CHF 14.00 existiert und die CSV 2 Zeilen enthält -> nur die 1. wird als Duplikat markiert, die 2. bleibt 'none' (neu)!
@@ -694,7 +778,7 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
         const dataRows = allRows.slice(config.startRow);
 
         const getMappedFields = (row) => {
-            const map = { date: '', type: '', asset: '', subCategory: '', comment: '', amount: '', amountIn: '', amountOut: '', currency: '', fxRate: '', shares: '', price: '' };
+            const map = { date: '', type: '', asset: '', isin: '', ticker: '', subCategory: '', comment: '', amount: '', amountIn: '', amountOut: '', currency: '', fxRate: '', shares: '', price: '', fees: '', taxes: '' };
             row.forEach((cell, idx) => {
                 const targetField = colMapping[idx];
                 if (!targetField) return;
@@ -750,7 +834,10 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
 
             const assetTextClean = fields.asset ? fields.asset.replace(/^"|"$/g, '').trim() : '';
             const commentClean = fields.comment ? fields.comment.replace(/^"|"$/g, '').trim() : '';
-            const entryType = normalizeTypeRobust(fields.type, finalAmount, `${assetTextClean} ${commentClean}`);
+            const activePId = detectedPresetInfo?.presetId || (selectedPresetId !== 'auto' ? selectedPresetId : '');
+            const entryType = (BrokerCsvPresets && typeof BrokerCsvPresets.normalizeBrokerType === 'function')
+                ? BrokerCsvPresets.normalizeBrokerType(fields.type, finalAmount, `${assetTextClean} ${commentClean}`, activePId)
+                : normalizeTypeRobust(fields.type, finalAmount, `${assetTextClean} ${commentClean}`);
 
             let parsedShares = fields.shares ? parseNumberRobust(fields.shares) : '';
             let parsedPrice = fields.price ? parseNumberRobust(fields.price) : '';
@@ -773,19 +860,27 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
             const mappedSubCat = fields.subCategory ? fields.subCategory.trim() : '';
             const autoSubCat = mappedSubCat || guessSubCategory(entryType, `${assetTextClean} ${commentClean}`, bookingCategories);
             const parsedFx = fields.fxRate ? parseNumberRobust(fields.fxRate) : '';
+            const parsedFees = fields.fees ? Math.abs(parseNumberRobust(fields.fees)) : 0;
+            const parsedTaxes = fields.taxes ? Math.abs(parseNumberRobust(fields.taxes)) : 0;
+            const rawIsin = fields.isin ? fields.isin.replace(/^["']|["']$/g, '').trim().toUpperCase() : '';
+            const rawTicker = fields.ticker ? fields.ticker.replace(/^["']|["']$/g, '').trim().toUpperCase() : '';
 
             preview.push({
                 _originalIndex: actualRowIndex,
                 date: parsedDate,
                 type: entryType,
-                asset: assetTextClean || commentClean || safeT('txtCsvDefaultBooking', 'Buchung / Text'),
+                asset: assetTextClean || rawTicker || rawIsin || commentClean || safeT('txtCsvDefaultBooking', 'Buchung / Text'),
+                isin: rawIsin,
+                ticker: rawTicker,
                 subCategory: autoSubCat,
                 comment: commentClean && commentClean !== assetTextClean ? commentClean : '',
                 amount: Math.abs(finalAmount),
                 currency: detectedCurrency || baseCurrency,
                 fxRate: parsedFx > 0 ? parsedFx : '',
-                shares: parsedShares || '',
-                price: parsedPrice || '',
+                shares: parsedShares !== '' ? Math.abs(parsedShares) : '',
+                price: parsedPrice !== '' ? Math.abs(parsedPrice) : '',
+                fees: parsedFees > 0 ? parsedFees : '',
+                taxes: parsedTaxes > 0 ? parsedTaxes : '',
                 rawType: fields.type,
                 selected: true
             });
@@ -870,6 +965,14 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
 
                                 if (row.shares !== '' && Number(row.shares) > 0) bookingObj.shares = Math.abs(parseNumberRobust(row.shares));
                                 if (row.price !== '' && Number(row.price) > 0) bookingObj.price = Math.abs(parseNumberRobust(row.price));
+                                if (row.fees !== '' && Number(row.fees) > 0) {
+                                    bookingObj.fees = Math.abs(parseNumberRobust(row.fees));
+                                    if (['Kauf', 'Verkauf'].includes(bookingObj.type)) bookingObj.courtage = bookingObj.fees;
+                                }
+                                if (row.taxes !== '' && Number(row.taxes) > 0) {
+                                    bookingObj.taxes = Math.abs(parseNumberRobust(row.taxes));
+                                    if (bookingObj.type === 'Dividende') bookingObj.withholdingTax = bookingObj.taxes;
+                                }
 
                                 n.bookings.push(bookingObj);
                                 importedCount++;
@@ -889,7 +992,8 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                 let targetCatNode = null;
 
                 if (selectedCategoryId === 'new_import') {
-                    const importBankName = `${fileTypeLabel} Import (${getLocalTodayStr()})`;
+                    const presetTitle = detectedPresetInfo?.preset?.name || fileTypeLabel;
+                    const importBankName = `${presetTitle} Import (${getLocalTodayStr()})`;
                     const newCat = {
                         id: makeUniqueBookingId('cat'),
                         name: safeT('labelImportedPositions', 'Importierte Positionen'),
@@ -919,20 +1023,27 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                     const assetName = String(row.asset || safeT('txtCsvDefaultBooking', 'Import Asset')).trim();
                     const normName = assetName.toLowerCase();
 
-                    let assetNode = targetCatNode.children.find(
-                        a => a.type === 'asset' && String(a.name || '').trim().toLowerCase() === normName
-                    );
+                    const rowIsinNorm = String(row.isin || '').trim().toUpperCase();
+                    const rowTickerNorm = String(row.ticker || '').trim().toUpperCase();
+                    let assetNode = targetCatNode.children.find(a => {
+                        if (a.type !== 'asset') return false;
+                        if (rowIsinNorm && a.isin && String(a.isin).trim().toUpperCase() === rowIsinNorm) return true;
+                        if (rowTickerNorm && a.ticker && String(a.ticker).trim().toUpperCase() === rowTickerNorm) return true;
+                        return String(a.name || '').trim().toLowerCase() === normName;
+                    });
 
-                    const hasSecData = (row.shares !== '' && Number(row.shares) > 0) || ['Kauf', 'Verkauf', 'Dividende', 'Split'].includes(row.type);
+                    const hasSecData = (row.shares !== '' && Number(row.shares) > 0) || Boolean(rowIsinNorm) || ['Kauf', 'Verkauf', 'Dividende', 'Split'].includes(row.type);
 
                     if (!assetNode) {
                         const guessedClass = hasSecData
-                            ? (normName.includes('etf') || normName.includes('fund') || normName.includes('fonds') ? 'fund' : 'stock')
+                            ? (normName.includes('etf') || normName.includes('fund') || normName.includes('fonds') || normName.includes('ishares') || normName.includes('vanguard') ? 'fund' : 'stock')
                             : 'cash';
                         assetNode = {
                             id: makeUniqueBookingId(`asset_${idx}`),
                             name: assetName,
                             type: 'asset',
+                            isin: rowIsinNorm || '',
+                            ticker: rowTickerNorm || '',
                             assetClass: guessedClass,
                             currency: row.currency || baseCurrency,
                             exchangeRate: row.fxRate ? parseNumberRobust(row.fxRate) : 1,
@@ -943,6 +1054,9 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                             bookings: []
                         };
                         targetCatNode.children.push(assetNode);
+                    } else {
+                        if (rowIsinNorm && !assetNode.isin) assetNode.isin = rowIsinNorm;
+                        if (rowTickerNorm && !assetNode.ticker) assetNode.ticker = rowTickerNorm;
                     }
 
                     if (!Array.isArray(assetNode.bookings)) assetNode.bookings = [];
@@ -964,13 +1078,21 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                         bookingObj.price = Math.abs(parseNumberRobust(row.price));
                         assetNode.price = bookingObj.price;
                     }
+                    if (row.fees !== '' && Number(row.fees) > 0) {
+                        bookingObj.fees = Math.abs(parseNumberRobust(row.fees));
+                        if (['Kauf', 'Verkauf'].includes(bookingObj.type)) bookingObj.courtage = bookingObj.fees;
+                    }
+                    if (row.taxes !== '' && Number(row.taxes) > 0) {
+                        bookingObj.taxes = Math.abs(parseNumberRobust(row.taxes));
+                        if (bookingObj.type === 'Dividende') bookingObj.withholdingTax = bookingObj.taxes;
+                    }
 
                     assetNode.bookings.push(bookingObj);
                     importedCount++;
                 });
             }
 
-            updateTreeData({ banks: updatedBanks });
+            updateTreeData({ banks: updatedBanks }, { historyLabel: `${detectedPresetInfo?.preset?.name || fileTypeLabel} Import` });
             if (showToast) {
                 showToast(`${importedCount} ${safeT('msgImportSuccess', 'Buchungen erfolgreich importiert.')}`, 'success');
             }
@@ -1058,11 +1180,43 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                             <h4 className="text-xl font-bold text-slate-800 dark:text-white">{safeT('wizSelectFile', 'Datei auswählen')}</h4>
                             <p className="text-sm text-gray-500 max-w-md">{safeT('wizSelectFileDesc', 'Lade einen Kontoauszug hoch. Unterstützt werden generische CSV-Dateien (UTF-8 & Windows-1252) sowie Bankstandards wie CAMT.053 (XML inkl. Sammelbuchungen) und MT940 (.sta/.txt).')}</p>
 
-                            <div className="flex flex-wrap justify-center gap-2 mt-2">
+                            <div className="flex flex-wrap justify-center gap-2 mt-1">
                                 <span className="bg-gray-200 dark:bg-slate-800 text-xs px-2.5 py-1 rounded text-gray-600 dark:text-gray-400 font-mono">.csv</span>
                                 <span className="bg-blue-100 dark:bg-blue-900/30 text-xs px-2.5 py-1 rounded text-blue-700 dark:text-blue-400 font-mono border border-blue-200 dark:border-blue-800">.xml (CAMT.053)</span>
                                 <span className="bg-emerald-100 dark:bg-emerald-900/30 text-xs px-2.5 py-1 rounded text-emerald-700 dark:text-emerald-400 font-mono border border-emerald-200 dark:border-emerald-800">.sta / .mt940</span>
                             </div>
+
+                            {BrokerCsvPresets && Array.isArray(BrokerCsvPresets.BROKER_PRESETS) && (
+                                <div className="w-full max-w-3xl mt-3 p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 text-left space-y-2 shadow-xs">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                                            <Icon name="Sliders" size={12} className="text-blue-600 dark:text-blue-400" />
+                                            <span>{safeT('wizBrokerPresetsTitle', '1-Klick Broker- & Bank-CSV-Profile')}</span>
+                                        </span>
+                                        <span className="text-[10px] text-gray-400">{safeT('wizBrokerPresetsHint', 'Standard: Automatische Erkennung')}</span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedPresetId('auto')}
+                                            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${selectedPresetId === 'auto' ? 'bg-blue-600 text-white border-blue-600' : 'bg-gray-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-blue-400'}`}
+                                        >
+                                            {safeT('wizPresetAuto', 'Auto-Erkennung')}
+                                        </button>
+                                        {BrokerCsvPresets.BROKER_PRESETS.map(pr => (
+                                            <button
+                                                key={pr.id}
+                                                type="button"
+                                                onClick={() => setSelectedPresetId(pr.id)}
+                                                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${selectedPresetId === pr.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-gray-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-blue-400'}`}
+                                                title={`${pr.name} (${pr.badge})`}
+                                            >
+                                                {pr.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
 
                             <label className="mt-6 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl cursor-pointer shadow-md transition-all">
                                 <span className="flex items-center gap-2"><Icon name="FileText" size={18}/> {safeT('wizBtnSelectFile', 'Datei wählen')}</span>
@@ -1074,6 +1228,29 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                     {step === 2 && fileTypeLabel === 'CSV' && (
                         <div className="flex-1 flex flex-col min-h-0 min-w-0 w-full overflow-hidden">
                             <div className="p-3.5 sm:p-4 bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700 flex flex-wrap gap-3 items-end shrink-0">
+                                {BrokerCsvPresets && Array.isArray(BrokerCsvPresets.BROKER_PRESETS) && (
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                                            <span>{safeT('wizBrokerPresetLabel', 'Broker-Profil')}</span>
+                                            {detectedPresetInfo?.confidence >= 0.6 && (
+                                                <span className="px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[9px] font-mono">
+                                                    {Math.round(detectedPresetInfo.confidence * 100)}% ✓
+                                                </span>
+                                            )}
+                                        </label>
+                                        <select
+                                            value={selectedPresetId}
+                                            onChange={(e) => handleSelectBrokerPresetInStep2(e.target.value)}
+                                            className="p-2 bg-blue-50 dark:bg-blue-950/30 border border-blue-300 dark:border-blue-800 rounded-lg outline-none text-xs font-bold text-blue-800 dark:text-blue-200 cursor-pointer"
+                                        >
+                                            <option value="auto">{safeT('wizPresetAuto', 'Auto-Erkennung')}</option>
+                                            {BrokerCsvPresets.BROKER_PRESETS.map(pr => (
+                                                <option key={pr.id} value={pr.id}>{pr.name} ({pr.badge})</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
+
                                 <div>
                                     <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">{safeT('wizDelimiter', 'Trennzeichen')}</label>
                                     <select
@@ -1174,8 +1351,12 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                                                             <option value="amountOut">{safeT('wizOptAmountOut', '➖ Nur Belastung')}</option>
                                                             <option value="currency">{safeT('wizOptCurrency', '🌍 Währung')}</option>
                                                             <option value="fxRate">{safeT('wizOptFxRate', '💱 Wechselkurs')}</option>
+                                                            <option value="isin">{safeT('wizOptIsin', '🔖 ISIN / WKN')}</option>
+                                                            <option value="ticker">{safeT('wizOptTicker', '🎯 Ticker / Symbol')}</option>
                                                             <option value="shares">{safeT('wizOptShares', '📚 Stückzahl')}</option>
                                                             <option value="price">{safeT('wizOptPrice', '📈 Ausführungskurs')}</option>
+                                                            <option value="fees">{safeT('wizOptFees', '🧾 Gebühren / Courtage')}</option>
+                                                            <option value="taxes">{safeT('wizOptTaxes', '🏛️ Steuern / Quellensteuer')}</option>
                                                         </select>
                                                     </th>
                                                 ))}
@@ -1251,8 +1432,8 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                                         </div>
                                     )}
 
-                                    {/* Duplikatschutz-Steuerung (Fix für identische Tagesbuchungen!) */}
-                                    {importMode === 'single_asset' && (
+                                    {/* Duplikatschutz-Steuerung (Konto- & Broker-Modus) */}
+                                    {true && (
                                         <div>
                                             <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
                                                 {safeT('wizDuplicateHandling', 'Duplikat-Erkennung (gleicher Tag & Betrag bleiben erhalten):')}
@@ -1270,7 +1451,7 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                                     )}
                                 </div>
 
-                                {(exactDupCount > 0 || possibleDupCount > 0) && importMode === 'single_asset' && (
+                                {(exactDupCount > 0 || possibleDupCount > 0) && (
                                     <div className="flex flex-wrap items-center gap-2 text-[11px] bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 px-3 py-2 rounded-lg">
                                         <Icon name="Info" size={14} className="shrink-0 text-amber-600" />
                                         <span>
@@ -1353,8 +1534,9 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                                                             />
                                                         </td>
                                                         <td className="p-1.5 border-r dark:border-slate-700">
-                                                            <input
-                                                                type="date"
+                                                            <FormattedDateInput
+                                                                compact={true}
+                                                                settings={data?.settings}
                                                                 value={row.date || ''}
                                                                 onChange={(e) => handleRowEdit(i, 'date', e.target.value)}
                                                                 className="w-full p-1.5 bg-transparent outline-none dark:text-white rounded border border-transparent hover:border-gray-300 focus:border-blue-500 text-xs font-mono"

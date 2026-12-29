@@ -228,13 +228,13 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
                             transform: tooltipPos.placeBelow ? 'translate(-50%, 0)' : 'translate(-50%, -100%)'
                         }}
                     >
-                        <div className="font-semibold text-slate-300 text-center text-[9px] mb-0.5">{plotDates[hoveredIdx] || ''}</div>
+                        <div className="font-semibold text-slate-300 text-center text-[9px] mb-0.5">{plotDates[hoveredIdx] ? ((typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(plotDates[hoveredIdx]) : plotDates[hoveredIdx]) : ''}</div>
                         <div className="font-bold text-center text-emerald-300">
-                            {primaryLabel ? `${primaryLabel}: ` : ''}{plotData[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {primaryLabel ? `${primaryLabel}: ` : ''}{(typeof window !== 'undefined' && window.FinBundleFormat?.formatNumber) ? window.FinBundleFormat.formatNumber(plotData[hoveredIdx], null, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : plotData[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </div>
                         {plotSecondary && plotSecondary[hoveredIdx] !== undefined && (
                             <div className="font-bold text-center text-indigo-300 mt-0.5">
-                                {secondaryLabel ? `${secondaryLabel}: ` : ''}{plotSecondary[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                {secondaryLabel ? `${secondaryLabel}: ` : ''}{(typeof window !== 'undefined' && window.FinBundleFormat?.formatNumber) ? window.FinBundleFormat.formatNumber(plotSecondary[hoveredIdx], null, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : plotSecondary[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </div>
                         )}
                     </div>

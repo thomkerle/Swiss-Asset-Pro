@@ -43,6 +43,11 @@ const FIELD_META_MAP = {
     baseKey: 'withholdingTaxBase',
     hintKey: 'hintWithholdingTax',
     hintFallback: 'Steuerabzug auf Brutto-Dividende'
+  },
+  additionalTaxRetention: {
+    baseKey: 'additionalTaxRetentionBase',
+    hintKey: 'hintAdditionalTaxRetention',
+    hintFallback: 'Rückforderbar bei ESTV (Formular R-US 164)'
   }
 };
 

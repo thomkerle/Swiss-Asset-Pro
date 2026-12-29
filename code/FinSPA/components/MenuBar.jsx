@@ -42,7 +42,7 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
   const max = Math.max(...history);
   const range = (max - min) || 0.0001; 
 
-  const width = 60;
+  const width = 50;
   const height = 24;
 
   const ptsObj = history.map((val, i) => {
@@ -103,14 +103,14 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
       </div>
       {isHovered && (
           <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-slate-900 border border-slate-700 shadow-xl rounded-lg px-2.5 py-1 z-50 pointer-events-none animate-fade-in">
-              <span className="text-[9px] text-slate-300 font-bold uppercase">{ptsObj[hoverIdx].date}</span>
+              <span className="text-[9px] text-slate-300 font-bold uppercase">{(typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(ptsObj[hoverIdx].date) : ptsObj[hoverIdx].date}</span>
           </div>
       )}
     </div>
   );
 };
 
-const BankSparklines = ({ data, t }) => {
+const BankSparklines = ({ data, isPrivacyMode = false, t }) => {
   const banks = data?.banks || [];
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
   const [fxData, setFxData] = React.useState(null);
@@ -176,7 +176,7 @@ const BankSparklines = ({ data, t }) => {
   }, [isPickerOpen]);
 
   const allAssets = React.useMemo(() => {
-      return (banks.length > 0 && typeof getAllAssets === 'function') ? getAllAssets(banks) : [];
+      return (banks.length > 0 && typeof getAllAssets === 'function') ? getAllAssets(banks).filter(a => !a?.isArchived && !a?.isWatchlist) : [];
   }, [banks, tick]);
 
   const dates = React.useMemo(() => {
@@ -307,15 +307,23 @@ const BankSparklines = ({ data, t }) => {
     return n.toFixed(4);
   };
 
+  const formatWealthCompact = (val) => {
+    if (isPrivacyMode) return `•••• ${baseCurrency}`;
+    if (typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) {
+      return window.FinBundleFormat.formatCurrency(val, baseCurrency, data?.settings || {}, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    }
+    return `${Number(val || 0).toLocaleString('de-CH', { maximumFractionDigits: 0 })} ${baseCurrency}`;
+  };
+
   return (
-    <div ref={pickerRef} className="hidden xl:flex items-center gap-3.5 px-3 py-1.5 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-2 relative z-30" style={{ WebkitAppRegion: 'no-drag' }}>
+    <div ref={pickerRef} className="hidden lg:flex items-center gap-2 px-2.5 py-1 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-1.5 relative z-30 shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>
       {hasWealth && (
         <>
-          <MiniSparkline id="total-wealth" label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={(val) => `${val.toLocaleString('de-CH', { maximumFractionDigits: 0 })} ${baseCurrency}`} t={t} />
-          <div className="w-px h-5 bg-slate-800"></div>
+          <MiniSparkline id="total-wealth" label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={formatWealthCompact} t={t} />
+          <div className="hidden xl:block w-px h-5 bg-slate-800"></div>
         </>
       )}
-      <div className="flex items-center gap-1.5 relative">
+      <div className="hidden xl:flex items-center gap-1.5 relative">
         <MiniSparkline
           id={`fx-rate-${fxFrom}-${fxTo}`}
           label={`${fxFrom}/${fxTo}`}
@@ -437,7 +445,7 @@ const BankSparklines = ({ data, t }) => {
 
 const MenuBar = ({ 
   data, viewMode, setViewMode, activeReport, setActiveReport, setSelectedNode, 
-  theme, setTheme, isPrivacyMode = false, togglePrivacyMode, lang, setLang, setModalObj, updateTreeData, t, 
+  theme, setTheme, isPrivacyMode = false, togglePrivacyMode, canUndo = false, canRedo = false, undoCount = 0, redoCount = 0, onUndo, onRedo, showRunningBar = false, toggleRunningBar, lang, setLang, setModalObj, updateTreeData, t, 
   handleNewProject, handleOpenProject, handleSaveProject, 
   handleImportCSV, handleImportParqetCSV, handleExportCSV, handlePrint, handleExportPDF
 }) => {
@@ -447,6 +455,59 @@ const MenuBar = ({
     (window.navigator && window.navigator.userAgent && window.navigator.userAgent.includes('Electron'))
   );
   const isMac = typeof navigator !== 'undefined' && navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+
+  // Manueller Modus ('auto' | 'show' | 'hide') in localStorage speicherbar
+  const [windowControlsMode, setWindowControlsMode] = React.useState(() => {
+    if (typeof window === 'undefined') return 'auto';
+    try {
+      const saved = localStorage.getItem('finbundle_window_controls');
+      if (saved === 'show' || saved === 'hide' || saved === 'auto') return saved;
+    } catch (e) {}
+    return 'auto';
+  });
+
+  const saveWindowControlsMode = (mode) => {
+    setWindowControlsMode(mode);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem('finbundle_window_controls', mode);
+      }
+    } catch (e) {}
+  };
+
+  // Automatisch erkennen, ob eine native System-Titelleiste sichtbar ist (outerHeight - innerHeight >= 24px)
+  const detectFrameless = () => {
+    if (typeof window === 'undefined') return false;
+    if (window.__finspaFrameless === true) return true;
+    if (window.__finspaFrameless === false) return false;
+    if (!isStandalone) return false;
+    const oh = Number(window.outerHeight || 0);
+    const ih = Number(window.innerHeight || 0);
+    if (oh > 0 && ih > 0) {
+      return Math.abs(oh - ih) < 24;
+    }
+    return true;
+  };
+
+  const [isAutoFrameless, setIsAutoFrameless] = React.useState(detectFrameless);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !isStandalone) return;
+    const onResize = () => setIsAutoFrameless(detectFrameless());
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [isStandalone]);
+
+  const showCustomWindowControls = isStandalone && (
+    window.__finspaFrameless === true
+      ? true
+      : (window.__finspaFrameless === false
+          ? false
+          : (windowControlsMode === 'show'
+              ? true
+              : (windowControlsMode === 'hide' ? false : isAutoFrameless)))
+  );
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -485,7 +546,7 @@ const MenuBar = ({
   };
 
   const MenuItem = ({ title, alignRight = false, compact = false, children }) => (
-    <div className={`relative group ${compact ? 'px-2.5' : 'px-3'} h-full flex items-center cursor-pointer text-slate-300 hover:text-white text-[13px] font-medium transition-colors`} style={{ WebkitAppRegion: 'no-drag' }}>
+    <div className={`relative group ${compact ? 'px-2' : 'px-2.5'} h-full flex items-center cursor-pointer text-slate-300 hover:text-white text-[13px] font-medium transition-colors`} style={{ WebkitAppRegion: 'no-drag' }}>
       <span className="px-2 py-1 rounded-md group-hover:bg-slate-800/90 transition-colors flex items-center gap-1">{title}</span>
       <div className={`absolute ${alignRight ? 'right-0' : 'left-0'} top-full pt-1 opacity-0 pointer-events-none translate-y-1 group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 transition-all duration-150 z-[9999]`} style={{ WebkitAppRegion: 'no-drag', cursor: 'default' }}>
         <div className={`bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 shadow-2xl border border-slate-200 dark:border-slate-700/90 ${compact ? 'w-[170px]' : 'w-[264px]'} rounded-xl p-1.5`}>
@@ -543,7 +604,12 @@ const MenuBar = ({
   return (
     <div 
       className="print-hide flex bg-slate-950 text-slate-200 select-none items-center shadow-sm border-b border-slate-800/90 relative z-50 h-11"
-      style={{ WebkitAppRegion: isStandalone ? 'drag' : 'auto' }}
+      style={{ WebkitAppRegion: showCustomWindowControls ? 'drag' : 'auto' }}
+      onDoubleClick={(e) => {
+        if (showCustomWindowControls && e.target === e.currentTarget) {
+          handleWindowAction('maximize');
+        }
+      }}
     >
       {/* Professioneller FinBundle PRO Brand-Block links */}
       <div
@@ -561,7 +627,7 @@ const MenuBar = ({
         </div>
       </div>
       
-      <div className="flex items-center h-full px-1.5 relative z-20">
+      <div className="flex items-center h-full px-1.5 relative z-20 shrink-0">
           
           {/* 1. DATEI */}
           <MenuItem title={safeT(t, 'menuFile', 'Datei')}>
@@ -663,6 +729,27 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
             <MenuSubItem label={safeT(t, 'viewLiveEditor', 'API LiveEditor')} iconName="Cloud" onClick={() => { setViewMode('liveEditor'); setActiveReport(null); setSelectedNode(null); }} rightText={viewMode === 'liveEditor' ? '✓' : ''} />
             <hr className="border-slate-100 dark:border-slate-800 my-1"/>
             <MenuSubItem label={safeT(t, 'viewData', 'Datensicht')} iconName="Settings" onClick={() => { setViewMode('datensicht'); setActiveReport(null); }} rightText={viewMode === 'datensicht' ? '✓' : ''} />
+            {typeof togglePrivacyMode === 'function' && (
+              <>
+                <hr className="border-slate-100 dark:border-slate-800 my-1"/>
+                <MenuSubItem
+                  label={safeT(t, 'menuPrivacyMode', 'Diskret-Modus (Privacy)')}
+                  iconName={isPrivacyMode ? 'Lock' : 'Eye'}
+                  onClick={togglePrivacyMode}
+                  rightText={isPrivacyMode ? '✓' : (isMac ? '⌘⇧P' : 'Ctrl+Shift+P')}
+                />
+              </>
+            )}
+            {isStandalone && window.__finspaFrameless === undefined && (
+              <>
+                <hr className="border-slate-100 dark:border-slate-800 my-1"/>
+                <MenuNestedItem label={safeT(t, 'menuWindowControls', 'Fenster-Buttons')} iconName="Monitor">
+                  <MenuSubItem label={safeT(t, 'winControlsAuto', 'Automatisch erkennen')} onClick={() => saveWindowControlsMode('auto')} rightText={windowControlsMode === 'auto' ? '✓' : ''} />
+                  <MenuSubItem label={safeT(t, 'winControlsShow', 'Immer anzeigen (— □ ×)')} onClick={() => saveWindowControlsMode('show')} rightText={windowControlsMode === 'show' ? '✓' : ''} />
+                  <MenuSubItem label={safeT(t, 'winControlsHide', 'Immer ausblenden')} onClick={() => saveWindowControlsMode('hide')} rightText={windowControlsMode === 'hide' ? '✓' : ''} />
+                </MenuNestedItem>
+              </>
+            )}
             {data?.settings?.aiEnabled !== false && (
               <>
                 <hr className="border-slate-100 dark:border-slate-800 my-1"/>
@@ -770,18 +857,58 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
           </MenuItem>
       </div>
 
-      <div className="ml-auto flex items-center h-full relative z-20 gap-0.5 pl-3" style={{ WebkitAppRegion: 'no-drag' }}>      
-         <BankSparklines data={data} t={t} />
+      <div className="ml-auto flex items-center h-full relative z-20 gap-0.5 pl-3 shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>      
+         <BankSparklines data={data} isPrivacyMode={isPrivacyMode} t={t} />
+
+         {/* Undo / Redo Buttons (RC14 Welle 1: Strg+Z / Strg+Y) */}
+         {(typeof onUndo === 'function' || typeof onRedo === 'function') && (
+           <div className="flex items-center gap-0.5 mr-1 pr-1.5 border-r border-slate-800/80 shrink-0">
+             <button
+               type="button"
+               onClick={onUndo}
+               disabled={!canUndo}
+               className="px-2 h-7 rounded-md flex items-center gap-1 text-[11px] font-bold border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+               title={`${safeT(t, 'btnUndo', 'Rückgängig')} (${isMac ? '⌘Z' : 'Strg+Z'})${undoCount > 0 ? ` [${undoCount}]` : ''}`}
+             >
+               <Icon name="RotateCcw" size={12} />
+             </button>
+             <button
+               type="button"
+               onClick={onRedo}
+               disabled={!canRedo}
+               className="px-2 h-7 rounded-md flex items-center gap-1 text-[11px] font-bold border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+               title={`${safeT(t, 'btnRedo', 'Wiederherstellen')} (${isMac ? '⌘⇧Z' : 'Strg+Y'})${redoCount > 0 ? ` [${redoCount}]` : ''}`}
+             >
+               <Icon name="RotateCw" size={12} />
+             </button>
+           </div>
+         )}
+
+         {/* Running-Bar (Börsen-Laufband) Toggle */}
+         {typeof toggleRunningBar === 'function' && (
+           <button
+             type="button"
+             onClick={toggleRunningBar}
+             className={`px-2 h-7 mx-0.5 rounded-md flex items-center gap-1 text-[11px] font-bold border transition-colors cursor-pointer ${
+               showRunningBar
+                 ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+                 : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+             }`}
+             title={showRunningBar ? safeT(t, 'titleHideRunningBar', 'Börsen-Laufband ausblenden') : safeT(t, 'titleShowRunningBar', 'Börsen-Laufband einblenden')}
+           >
+             <Icon name="Activity" size={13} />
+           </button>
+         )}
 
          {/* Direkter Diskret-/Privacy-Mode Toggle in der Menüleiste */}
          {typeof togglePrivacyMode === 'function' && (
            <button
              type="button"
              onClick={togglePrivacyMode}
-             className={`px-2.5 h-7 mx-1 rounded-md flex items-center gap-1.5 text-[11px] font-bold border transition-colors cursor-pointer ${
+             className={`px-2.5 h-7 mx-0.5 rounded-md flex items-center gap-1.5 text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
                isPrivacyMode
                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 hover:bg-amber-500/30'
-                 : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                 : 'bg-slate-900 border-slate-700/80 text-slate-300 hover:text-white hover:border-blue-400'
              }`}
              title={isPrivacyMode ? safeT(t, 'titlePrivacyOff', 'Diskret-Modus deaktivieren (Strg+Shift+P)') : safeT(t, 'titlePrivacyOn', 'Diskret-Modus aktivieren (Strg+Shift+P)')}
            >
@@ -806,16 +933,16 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
           <Icon name={theme === 'light' ? "Moon" : "Sun"} size={14} />
         </button>
 
-        {/* Einheitliche Fenster-Buttons (Minimieren / Maximieren / Schliessen) für Windows UND macOS */}
-        {isStandalone && (
-          <div className="flex items-center border-l border-slate-800/80 h-full">
-            <button type="button" className="px-3.5 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/90 transition-colors" onClick={() => handleWindowAction('minimize')} title={safeT(t, 'titleMinimize', "Minimieren")}>
+        {/* Fenster-Buttons: automatisch bei Frameless / ohne System-Titelleiste, oder manuell unter Ansichten → Fenster-Buttons */}
+        {showCustomWindowControls && (
+          <div className="flex items-center border-l border-slate-800/80 h-full shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>
+            <button type="button" className="px-3.5 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/90 transition-colors shrink-0" onClick={() => handleWindowAction('minimize')} title={safeT(t, 'titleMinimize', "Minimieren")}>
               <Icon name="Minus" size={14} />
             </button>
-            <button type="button" className="px-3.5 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/90 transition-colors" onClick={() => handleWindowAction('maximize')} title={safeT(t, 'titleMaximize', "Maximieren/Wiederherstellen")}>
+            <button type="button" className="px-3.5 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/90 transition-colors shrink-0" onClick={() => handleWindowAction('maximize')} title={safeT(t, 'titleMaximize', "Maximieren/Wiederherstellen")}>
               <Icon name="Square" size={12} />
             </button>
-            <button type="button" className="px-3.5 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-red-600 transition-colors" onClick={() => handleWindowAction('close')} title={safeT(t, 'titleCloseWindow', "Schließen")}>
+            <button type="button" className="px-3.5 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-red-600 transition-colors shrink-0" onClick={() => handleWindowAction('close')} title={safeT(t, 'titleCloseWindow', "Schließen")}>
               <Icon name="X" size={14} />
             </button>
           </div>

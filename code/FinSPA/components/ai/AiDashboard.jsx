@@ -56,6 +56,8 @@ const safeRequire = (modPath, fallback = null) => {
 const rawIcon = safeRequire('../Icons.jsx') || safeRequire('./Icons.jsx');
 const Icon = (typeof rawIcon === 'function' ? rawIcon : null) || (({ name, className, size }) => <span className={className} style={{ fontSize: size }}>[{name}]</span>);
 const SpeechToTextButton = safeRequire('./SpeechToTextButton.jsx') || safeRequire('../ai/SpeechToTextButton.jsx');
+const WorkspaceHeader = safeRequire('../WorkspaceHeader.jsx') || (typeof window !== 'undefined' && window.__FinSPAModules?.['components/WorkspaceHeader.jsx']?.exports) || null;
+const ProjectSecurityGuard = safeRequire('../../utils/ProjectSecurityGuard.js') || safeRequire('../utils/ProjectSecurityGuard.js') || (typeof window !== 'undefined' && window.FinBundleSecurityGuard) || null;
 const DataEngine = safeRequire('../../data/DataEngine.jsx') || safeRequire('../data/DataEngine.jsx') || (typeof window !== 'undefined' && window.__FinSPAModules?.['data/DataEngine.jsx']?.exports) || {};
 const finspaSchema = safeRequire('../../schema/finspa-schema.json') || safeRequire('../schema/finspa-schema.json') || {};
 const finSpaApiMod = safeRequire('../../api/FinSpaApiInject.js') || safeRequire('../api/FinSpaApiInject.js') || {};
@@ -112,7 +114,7 @@ const extractCodeFromText = (inputText) => {
             if (!code.toLowerCase().includes('<html')) {
                 // Nur als HTML-Widget verpacken, wenn es wirklich HTML-Markup enthält
                 if (!/<[a-z][\s\S]*>/i.test(code)) return null;
-                code = `<!DOCTYPE html><html><head><meta charset="UTF-8"><script src="https://cdn.tailwindcss.com"><\/script><script>tailwind.config = { darkMode: 'class' };<\/script></head><body class="p-6 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100">${code}</body></html>`;
+                code = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body class="p-6 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100">${code}</body></html>`;
             }
             return code;
         }
@@ -262,7 +264,7 @@ const sanitizeOutboundText = (rawText, banks = [], settings = {}) => {
     return cleaned;
 };
 
-const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) => {
+const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveReport, setViewMode, updateTreeData, showToast, isTreeVisible, setIsTreeVisible }) => {
     // Strikte Unterscheidung lokaler Ollama-Modelle (z.B. gpt-oss:20b, qwen3-coder:30b) vs. Cloud-APIs
     const isOllamaLocal = (id) => String(id || '').includes(':') || String(id || '').toLowerCase().startsWith('gpt-oss');
     const isOpenAI = (id) => !isOllamaLocal(id) && /^(gpt-[4-9]|o[1-9]|chatgpt-)/i.test(String(id || ''));
@@ -516,6 +518,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
         return availableModels[0]?.id || 'qwen3-coder:30b';
     });
     const [expandedWidgetIdx, setExpandedWidgetIdx] = useState(null);
+    const [unlockedWidgets, setUnlockedWidgets] = useState({});
 
     useEffect(() => {
         if (availableModels.length > 0 && !availableModels.some(m => m.id === selectedModel)) {
@@ -631,7 +634,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
         return Array.from(cats);
     }, [data?.plugins, t]);
 
-    const handleOpenSavePlugin = (htmlCode, lastUserPrompt = '') => {
+    const handleOpenSavePlugin = (htmlCode, lastUserPrompt = '', msgMeta = null) => {
         let suggestedTitle = safeT(t, 'aiNewReportDefaultTitle', 'Neuer Report');
         if (lastUserPrompt) {
             const clean = lastUserPrompt.replace(/^(erstelle|zeige|berechne|mache)\s+(mir\s+)?(einen\s+|eine\s+|das\s+)?/i, '').trim();
@@ -649,7 +652,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
 
         setPluginTitle(suggestedTitle);
         setPluginCategory(suggestedCat);
-        setPluginModal({ code: htmlCode });
+        setPluginModal({ code: htmlCode, securityMeta: msgMeta || null });
     };
 
     const handleConfirmSavePlugin = () => {
@@ -659,11 +662,27 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
             return;
         }
 
+        const rawPlgCode = String(pluginModal.code || '');
+        const prevMeta = pluginModal.securityMeta || null;
+        const plgScan = ProjectSecurityGuard?.scanAiHtml ? ProjectSecurityGuard.scanAiHtml(rawPlgCode) : { status: 'clean', criticalCount: 0, findings: [] };
+        const cleanPlgCode = ProjectSecurityGuard?.sanitizeAiHtml ? ProjectSecurityGuard.sanitizeAiHtml(rawPlgCode) : rawPlgCode;
+        const prevFindings = Array.isArray(prevMeta?._securityFindings) ? prevMeta._securityFindings : [];
+        const mergedFindings = [...prevFindings];
+        (plgScan.findings || []).forEach(f => {
+            if (!mergedFindings.some(x => x.id === f.id && x.label === f.label)) mergedFindings.push(f);
+        });
+        const hadCritical = plgScan.criticalCount > 0 || prevMeta?._securityStatus === 'quarantined' || mergedFindings.some(f => f && f.severity === 'critical');
+        const wasUnlocked = Boolean(prevMeta?._securityUnlockedByUser) || prevMeta?._securityStatus === 'unlocked';
+        const finalStatus = hadCritical ? (wasUnlocked ? 'unlocked' : 'quarantined') : plgScan.status;
+
         const newPlugin = {
             id: 'plug_' + Math.random().toString(36).substr(2, 9),
             title: pluginTitle.trim(),
             category: pluginCategory.trim() || safeT(t, 'catGeneral', 'Allgemein'),
-            code: pluginModal.code,
+            code: cleanPlgCode,
+            _securityStatus: finalStatus,
+            _securityUnlockedByUser: wasUnlocked && hadCritical ? true : undefined,
+            _securityFindings: mergedFindings,
             createdAt: new Date().toISOString()
         };
 
@@ -684,8 +703,18 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
     };
 
     const executePrompt = async (promptText) => {
-        const trimmed = String(promptText || '').trim();
+        let trimmed = String(promptText || '').trim();
         if (!trimmed || isLoading) return;
+
+        if (ProjectSecurityGuard && typeof ProjectSecurityGuard.sanitizeUserPrompt === 'function') {
+            const promptCheck = ProjectSecurityGuard.sanitizeUserPrompt(trimmed, 3000);
+            if (promptCheck.blocked) {
+                const toastFn = showToast || (typeof window !== 'undefined' && window.showToast);
+                if (toastFn) toastFn(`${safeT(t, 'msgSecPromptSanitized', 'Sicherheitsfilter: Verdächtige Anweisung bereinigt')} (${promptCheck.warning})`, 'warning');
+            }
+            trimmed = promptCheck.safeText;
+            if (!trimmed) return;
+        }
 
         const userMessage = { role: 'user', content: trimmed, timestamp: new Date().toISOString() };
         const newHistory = [...chatHistory, userMessage];
@@ -973,10 +1002,13 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
             const cleanCode = extractCodeFromText(textContent);
 
             if (!cleanCode) {
+                const safeFallbackText = (ProjectSecurityGuard && typeof ProjectSecurityGuard.sanitizePlainText === 'function')
+                    ? ProjectSecurityGuard.sanitizePlainText(textContent.trim(), 8000).text
+                    : textContent.trim();
                 const fallbackMsg = {
                     role: 'assistant',
-                    text: textContent.trim() || safeT(t, 'aiErrorNoHtml', 'Konnte keinen gültigen HTML/JS Code aus der Antwort extrahieren.'),
-                    isError: !textContent.trim(),
+                    text: safeFallbackText || safeT(t, 'aiErrorNoHtml', 'Konnte keinen gültigen HTML/JS Code aus der Antwort extrahieren.'),
+                    isError: !safeFallbackText,
                     userPrompt: userMessage.content,
                     modelUsed: returnedModel,
                     timestamp: new Date().toISOString()
@@ -987,9 +1019,29 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                 return;
             }
 
+            // Sofortiger Security-Scan & Bereinigung des von der KI generierten HTML/JS-Codes VOR dem Speichern & Rendern!
+            const htmlSecScan = (ProjectSecurityGuard && typeof ProjectSecurityGuard.scanAiHtml === 'function')
+                ? ProjectSecurityGuard.scanAiHtml(cleanCode)
+                : { status: 'clean', criticalCount: 0, warningCount: 0, findings: [] };
+            const sanitizedWidgetCode = (ProjectSecurityGuard && typeof ProjectSecurityGuard.sanitizeAiHtml === 'function')
+                ? ProjectSecurityGuard.sanitizeAiHtml(cleanCode)
+                : cleanCode;
+
+            if (htmlSecScan.criticalCount > 0) {
+                const toastFn = showToast || (typeof window !== 'undefined' && window.showToast);
+                if (toastFn) {
+                    toastFn(
+                        `${safeT(t, 'secWidgetBlockedTitle', 'KI-Code aus Sicherheitsgründen blockiert')} (${htmlSecScan.criticalCount})`,
+                        'warning'
+                    );
+                }
+            }
+
             const finalMessage = {
                 role: 'assistant',
-                htmlWidget: cleanCode,
+                htmlWidget: sanitizedWidgetCode,
+                _securityStatus: htmlSecScan.status,
+                _securityFindings: htmlSecScan.findings || [],
                 userPrompt: userMessage.content,
                 timestamp: new Date().toISOString(),
                 modelUsed: returnedModel
@@ -1016,11 +1068,23 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
 
     const handleAskAI = () => executePrompt(prompt);
 
-    const renderIframeWidget = (htmlContent, lastPrompt = '', msgIdx = 0) => {
+    const renderIframeWidget = (htmlContent, lastPrompt = '', msgIdx = 0, msgMeta = null) => {
         const activeLang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
         const isExpanded = expandedWidgetIdx === msgIdx;
 
+        const safeWidgetData = (ProjectSecurityGuard && typeof ProjectSecurityGuard.createSafeWidgetData === 'function')
+            ? ProjectSecurityGuard.createSafeWidgetData(data)
+            : data;
+        const offlineTailwindBlock = (ProjectSecurityGuard && typeof ProjectSecurityGuard.buildOfflineTailwindStyleBlock === 'function')
+            ? ProjectSecurityGuard.buildOfflineTailwindStyleBlock()
+            : '';
+        const securityPreamble = (ProjectSecurityGuard && typeof ProjectSecurityGuard.getIframeSecurityPreamble === 'function')
+            ? ProjectSecurityGuard.getIframeSecurityPreamble()
+            : '';
+
         const injectedScripts = `
+        ${securityPreamble}
+        ${offlineTailwindBlock}
         <style>
             html, body {
                 margin: 0;
@@ -1037,22 +1101,12 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                 height: auto !important;
             }
         </style>
-        <script src="https://cdn.tailwindcss.com"><\/script>
-        <script>
-            if (window.tailwind) {
-                window.tailwind.config = { darkMode: 'class' };
-            }
-        <\/script>
         <script src="https://cdn.jsdelivr.net/npm/chart.js"><\/script>
         <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"><\/script>
         <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"><\/script>
         <script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"><\/script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
         <script>
-            window.__finspaLang = "${activeLang}";
-            window.PdfToolkit = window.parent.PdfToolkit || window.PdfToolkit;
-            window.PdfExportEngine = window.parent.PdfToolkit || window.parent.PdfExportEngine || window.PdfExportEngine;
-
             if (window.Chart) {
                 window.Chart.defaults.animation = false;
                 window.Chart.defaults.responsiveAnimationDuration = 0;
@@ -1070,19 +1124,16 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                 };
             }
         <\/script>
-        ${getFinSpaApiScript(activeLang)}
-        <script>
-            window.finspaData = ${JSON.stringify(data).replace(/</g, '\\u003c')};
-            // Minimaler Fallback nur falls eine ältere FinSpaApiInject.js geladen ist
-            if (window.FinSPA_API && typeof window.FinSPA_API.getPinnedAssets !== 'function') {
-                window.FinSPA_API.getPinnedAssets = function(customData) {
-                    return this.getAllAssets(customData).filter(function(a) { return Boolean(a.isPinned); });
-                };
-            }
-        <\/script>
+        ${getFinSpaApiScript(activeLang, safeWidgetData, isDarkMode)}
         `;
 
-        let finalHtml = htmlContent;
+        const liveScan = ProjectSecurityGuard?.scanAiHtml ? ProjectSecurityGuard.scanAiHtml(htmlContent || '') : { status: 'clean', criticalCount: 0, findings: [] };
+        const storedFindings = Array.isArray(msgMeta?._securityFindings) ? msgMeta._securityFindings : [];
+        const mergedFindings = storedFindings.length > 0 ? storedFindings : (liveScan.findings || []);
+        const hasCriticalIssue = msgMeta?._securityStatus === 'quarantined' || liveScan.criticalCount > 0;
+        const secScan = { ...liveScan, findings: mergedFindings, criticalCount: Math.max(liveScan.criticalCount, storedFindings.filter(f => f.severity === 'critical').length) };
+        const isQuarantinedWidget = hasCriticalIssue && !unlockedWidgets[msgIdx] && !msgMeta?._securityUnlockedByUser;
+        let finalHtml = ProjectSecurityGuard?.sanitizeAiHtml ? ProjectSecurityGuard.sanitizeAiHtml(htmlContent || '') : String(htmlContent || '');
         if (isDarkMode && /<html[^>]*>/i.test(finalHtml)) {
             finalHtml = finalHtml.replace(/<html([^>]*)>/i, (match, attrs) => {
                 if (/class\s*=\s*["'][^"']*["']/i.test(attrs)) {
@@ -1092,8 +1143,8 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
             });
         }
 
-        if (finalHtml.includes('</head>')) {
-            finalHtml = finalHtml.replace('</head>', injectedScripts + '\n</head>');
+        if (/<\/head>/i.test(finalHtml)) {
+            finalHtml = finalHtml.replace(/<\/head>/i, (m) => injectedScripts + '\n' + m);
         } else {
             finalHtml = injectedScripts + finalHtml;
         }
@@ -1101,7 +1152,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
         return (
             <div className={`flex flex-col mt-3 w-full animate-fade-in-up ${isExpanded ? 'fixed inset-3 sm:inset-5 z-[220] mt-0' : ''}`}>
                 <div className={`rounded-2xl overflow-hidden border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl transition-all flex flex-col ${isExpanded ? 'h-full' : ''}`}>
-                    <div className="bg-gradient-to-b from-gray-100 to-gray-200 dark:from-slate-800 dark:to-slate-900 border-b border-gray-200 dark:border-slate-700 px-4 py-2.5 flex flex-wrap justify-between items-center gap-2 shrink-0">
+                    <div className="bg-gray-50 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-4 py-2.5 flex flex-wrap justify-between items-center gap-2 shrink-0">
                         <div className="flex items-center gap-2">
                             <div className="flex gap-1.5 opacity-70">
                                 <div className="w-3 h-3 rounded-full bg-[#ff5f56] border border-[#e0443e]"></div>
@@ -1111,12 +1162,23 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                             <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400 ml-2 tracking-wider uppercase">
                                 {safeT(t, 'aiWidgetTitle', 'FinBundle AI Widget')}
                             </span>
+                            {hasCriticalIssue ? (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 inline-flex items-center gap-1">
+                                    <Icon name="AlertTriangle" size={10} />
+                                    <span>{isQuarantinedWidget ? safeT(t, 'badgeSecurityQuarantine', 'Quarantäne') : safeT(t, 'badgeSecuritySandboxUnlocked', 'Sandbox aktiv')}</span>
+                                </span>
+                            ) : (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 inline-flex items-center gap-1">
+                                    <Icon name="Shield" size={10} />
+                                    <span>{safeT(t, 'badgeSecTradingClean', 'Security-Check ✓')}</span>
+                                </span>
+                            )}
                         </div>
 
                         <div className="flex items-center gap-1.5 sm:gap-2">
                             <button
                                 type="button"
-                                onClick={() => handleOpenSavePlugin(htmlContent, lastPrompt)}
+                                onClick={() => handleOpenSavePlugin(htmlContent, lastPrompt, msgMeta)}
                                 className="flex items-center gap-1.5 px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm cursor-pointer"
                                 title={safeT(t, 'aiSaveAsPluginTooltip', 'Diesen Report dauerhaft im Menü unter Plugins speichern')}
                             >
@@ -1129,7 +1191,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                                     type="button"
                                     disabled={isLoading}
                                     onClick={() => executePrompt(lastPrompt)}
-                                    className="p-1.5 rounded-lg text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+                                    className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
                                     title={safeT(t, 'aiRegeneratePrompt', 'Antwort neu generieren')}
                                 >
                                     <Icon name="Sparkles" size={14} />
@@ -1160,13 +1222,55 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                     </div>
 
                     <div className={`relative bg-white dark:bg-slate-950 ${isExpanded ? 'flex-1' : ''}`}>
-                        <iframe
-                            srcDoc={finalHtml}
-                            sandbox="allow-scripts allow-same-origin allow-downloads allow-forms allow-modals"
-                            className="w-full bg-transparent"
-                            style={{ minHeight: isExpanded ? '100%' : '500px', height: isExpanded ? '100%' : '520px', border: 'none' }}
-                            title={safeT(t, 'aiIframeTitle', 'AI Generated Widget')}
-                        />
+                        {isQuarantinedWidget ? (
+                            <div className="p-6 max-w-xl mx-auto my-6 bg-rose-50/80 dark:bg-rose-950/30 border-2 border-rose-300 dark:border-rose-800 rounded-2xl space-y-3">
+                                <div className="flex items-start gap-3">
+                                    <div className="p-2 rounded-xl bg-rose-600 text-white shrink-0">
+                                        <Icon name="Shield" size={18} />
+                                    </div>
+                                    <div>
+                                        <h4 className="font-black text-sm text-rose-900 dark:text-rose-200">
+                                            {safeT(t, 'secWidgetBlockedTitle', 'KI-Code aus Sicherheitsgründen blockiert')}
+                                        </h4>
+                                        <p className="text-xs text-rose-800/90 dark:text-rose-300/90 mt-1">
+                                            {safeT(t, 'secWidgetBlockedDesc', 'Das KI-Modell hat verdächtige Befehle generiert (z. B. Netzwerkaufrufe, Host-Zugriffe oder unerlaubte Skripte). Das Widget wurde nicht ausgeführt.')}
+                                        </p>
+                                    </div>
+                                </div>
+                                <ul className="space-y-1 bg-white dark:bg-slate-900 p-3 rounded-xl border border-rose-200 dark:border-rose-900 text-xs">
+                                    {(secScan.findings || []).map((f, fi) => (
+                                        <li key={fi} className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-black uppercase ${f.severity === 'critical' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300' : 'bg-amber-100 text-amber-800'}`}>{f.severity}</span>
+                                            <span>{f.label}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <div className="flex flex-wrap gap-2 pt-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setUnlockedWidgets(prev => ({ ...prev, [msgIdx]: true }));
+                                            setChatHistory(prevHist => {
+                                                const nextHist = prevHist.map((m, i) => i === msgIdx ? { ...m, _securityStatus: 'unlocked', _securityUnlockedByUser: true } : m);
+                                                if (updateTreeData) updateTreeData({ aiContext: { history: nextHist } });
+                                                return nextHist;
+                                            });
+                                        }}
+                                        className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                                    >
+                                        {safeT(t, 'btnUnlockSandbox', 'Bereinigt in strikter Sandbox öffnen (Netzwerk gesperrt)')}
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <iframe
+                                srcDoc={finalHtml}
+                                sandbox="allow-scripts allow-downloads allow-forms"
+                                className="w-full bg-transparent"
+                                style={{ minHeight: isExpanded ? '100%' : '500px', height: isExpanded ? '100%' : '520px', border: 'none' }}
+                                title={safeT(t, 'aiIframeTitle', 'AI Generated Widget')}
+                            />
+                        )}
                     </div>
                 </div>
 
@@ -1285,10 +1389,10 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                             <div className="bg-gray-50 dark:bg-slate-950 p-4 rounded-2xl border border-gray-200 dark:border-slate-800 space-y-3">
                                 <div className="flex justify-between items-center">
                                     <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                                        <Icon name="Sparkles" size={13} className="text-indigo-500" />
+                                        <Icon name="Sparkles" size={13} className="text-blue-500" />
                                         {safeT(t, 'aiThinkingEffort', 'Gemini Denkaufwand')}
                                     </span>
-                                    <span className="font-mono text-xs font-black bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded">
+                                    <span className="font-mono text-xs font-black bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 px-2 py-0.5 rounded">
                                         {geminiThinkingLevel}
                                     </span>
                                 </div>
@@ -1304,8 +1408,8 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                                             onClick={() => setGeminiThinkingLevel(lvl.id)}
                                             className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                                                 geminiThinkingLevel === lvl.id
-                                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-indigo-400'
+                                                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-blue-400'
                                             }`}
                                         >
                                             {lvl.label}
@@ -1345,7 +1449,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                         ) : (
                             <div className="bg-gray-50 dark:bg-slate-950 p-4 rounded-2xl border border-gray-200 dark:border-slate-800 text-xs text-gray-500 dark:text-slate-400">
                                 <div className="font-bold text-slate-700 dark:text-slate-200 mb-1 flex items-center gap-1.5">
-                                    <Icon name="Sparkles" size={13} className="text-indigo-500" />
+                                    <Icon name="Sparkles" size={13} className="text-blue-500" />
                                     {safeT(t, 'aiAdaptiveReasoningTitle', 'Adaptives Reasoning aktiv')}
                                 </div>
                                 {safeT(t, 'aiAdaptiveReasoningDesc', 'GPT-6 und Claude 5.5 steuern die Präzision intern ohne Temperatur-Parameter.')}
@@ -1389,106 +1493,105 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
     );
 
     return (
-        <div className="h-full bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 flex flex-col relative transition-colors duration-300 overflow-hidden font-sans">
+        <div className="h-full bg-gray-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col relative overflow-hidden font-sans">
             {showSidebar && (
                 <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 transition-opacity" onClick={() => setShowSidebar(false)} />
             )}
 
             {renderSidebar()}
 
-            <header className="shrink-0 px-4 sm:px-6 py-3 border-b border-gray-200 dark:border-slate-800 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl z-20 flex flex-wrap justify-between items-center gap-3 shadow-xs relative">
-                <div className="flex items-center gap-3">
-                    <div className="p-2 bg-gradient-to-br from-[#2548C3] to-blue-600 rounded-xl shadow-md text-white flex items-center justify-center">
-                        <Icon name="Cpu" size={18} />
-                    </div>
-                    <div>
-                        <h1 className="text-base sm:text-xl font-black bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-600 dark:from-white dark:to-slate-400 tracking-tight">
-                            FinBundle <span className="text-blue-600 dark:text-blue-400">Copilot</span>
-                        </h1>
-                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                            {safeT(t, 'aiCopilotSubtitle', '4-Sprachen Widget- & Report-Generator')}
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center bg-gray-100 dark:bg-slate-900 rounded-xl p-1 border border-gray-200 dark:border-slate-800">
-                        <span
-                            className={`ml-2 w-2 h-2 rounded-full shrink-0 ${ollamaStatus === 'online' ? 'bg-emerald-500' : (ollamaStatus === 'loading' ? 'bg-amber-400 animate-ping' : 'bg-slate-400')}`}
-                            title={ollamaStatus === 'online' ? safeT(t, 'aiOllamaOnlineTooltip', 'Ollama online ({count} Modelle)').replace('{count}', liveOllamaModels.length) : safeT(t, 'aiOllamaStatusTooltip', 'Ollama Status')}
-                        />
-                        <select
-                            value={selectedModel}
-                            onChange={e => setSelectedModel(e.target.value)}
-                            className="text-xs py-1 px-2 bg-transparent text-gray-700 dark:text-slate-300 outline-none font-semibold cursor-pointer max-w-[190px] sm:max-w-[240px]"
-                        >
-                            {availableModels.map(m => (
-                                <option key={m.id} value={m.id} className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
-                                    {m.name}
-                                </option>
-                            ))}
-                        </select>
-                        <button
-                            type="button"
-                            onClick={() => fetchAllAvailableModels(true)}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            title={safeT(t, 'aiRefreshModelsTooltip', 'Lokale Ollama- & aktuelle Cloud-Modelle live abfragen')}
-                        >
-                            <Icon name="RefreshCw" size={12} className={ollamaStatus === 'loading' ? 'animate-spin text-blue-500' : ''} />
-                        </button>
-                    </div>
-
-                    {isCurrentModelGemini && (
-                        <div className="flex items-center bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 rounded-xl p-0.5 gap-0.5" title={safeT(t, 'aiThinkingEffort', 'Gemini Denkaufwand')}>
-                            {[
-                                { id: 'LOW', label: safeT(t, 'aiThinkingLow', 'Gering') },
-                                { id: 'MEDIUM', label: safeT(t, 'aiThinkingMedium', 'Mittel') },
-                                { id: 'HIGH', label: safeT(t, 'aiThinkingHigh', 'Hoch') }
-                            ].map(lvl => (
-                                <button
-                                    key={lvl.id}
-                                    type="button"
-                                    onClick={() => setGeminiThinkingLevel(lvl.id)}
-                                    className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                                        geminiThinkingLevel === lvl.id
-                                            ? 'bg-indigo-600 text-white shadow-xs'
-                                            : 'text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40'
-                                    }`}
+            {WorkspaceHeader && (
+                <WorkspaceHeader
+                    data={data}
+                    activeView="ai"
+                    iconName="Cpu"
+                    accentTitle="Copilot"
+                    badge={ollamaStatus === 'online' ? 'Ollama • Cloud' : 'Cloud • Local'}
+                    subtitle={safeT(t, 'aiCopilotSubtitle', '4-Sprachen Widget- & Report-Generator')}
+                    isTreeVisible={isTreeVisible}
+                    setIsTreeVisible={setIsTreeVisible}
+                    setViewMode={setViewMode}
+                    setActiveReport={setActiveReport}
+                    setSelectedNode={setSelectedNode}
+                    setModalObj={setModalObj}
+                    t={t}
+                    tabs={[
+                        { id: 'chat', label: safeT(t, 'wsTabChat', 'Chat & Widgets'), icon: 'MessageSquare', active: !showSidebar, onClick: () => setShowSidebar(false) },
+                        { id: 'prompts', label: safeT(t, 'aiTabPrompts', 'Prompts'), icon: 'Bookmark', active: showSidebar && sidebarTab === 'prompts', onClick: () => { setSidebarTab('prompts'); setShowSidebar(true); } },
+                        { id: 'params', label: safeT(t, 'wsTabParams', 'Parameter'), icon: 'Sliders', active: showSidebar && sidebarTab === 'settings', onClick: () => { setSidebarTab('settings'); setShowSidebar(true); } }
+                    ]}
+                    controls={
+                        <>
+                            <div className="flex items-center bg-gray-100 dark:bg-slate-800 rounded-lg px-1 py-0.5 border border-gray-200 dark:border-slate-700">
+                                <span
+                                    className={`ml-1.5 w-2 h-2 rounded-full shrink-0 ${ollamaStatus === 'online' ? 'bg-emerald-500' : (ollamaStatus === 'loading' ? 'bg-amber-400 animate-ping' : 'bg-slate-400')}`}
+                                    title={ollamaStatus === 'online' ? safeT(t, 'aiOllamaOnlineTooltip', 'Ollama online ({count} Modelle)').replace('{count}', liveOllamaModels.length) : safeT(t, 'aiOllamaStatusTooltip', 'Ollama Status')}
+                                />
+                                <select
+                                    value={selectedModel}
+                                    onChange={e => setSelectedModel(e.target.value)}
+                                    className="text-xs py-1 px-2 bg-transparent text-slate-800 dark:text-slate-200 outline-none font-semibold cursor-pointer max-w-[180px] sm:max-w-[225px]"
                                 >
-                                    {lvl.label}
+                                    {availableModels.map(m => (
+                                        <option key={m.id} value={m.id} className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+                                            {m.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                <button
+                                    type="button"
+                                    onClick={() => fetchAllAvailableModels(true)}
+                                    className="p-1 rounded-md text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                    title={safeT(t, 'aiRefreshModelsTooltip', 'Lokale Ollama- & aktuelle Cloud-Modelle live abfragen')}
+                                >
+                                    <Icon name="RefreshCw" size={12} className={ollamaStatus === 'loading' ? 'animate-spin text-blue-500' : ''} />
                                 </button>
-                            ))}
-                        </div>
-                    )}
+                            </div>
 
-                    <button
-                        type="button"
-                        onClick={handleClearChat}
-                        disabled={chatHistory.length === 0 && !isLoading}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                            confirmClear
-                                ? 'bg-red-600 hover:bg-red-700 text-white border-red-600 shadow-md animate-pulse'
-                                : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400'
-                        }`}
-                    >
-                        <Icon name={confirmClear ? 'Trash' : 'PlusCircle'} size={14} />
-                        <span className="hidden sm:inline">
-                            {confirmClear ? safeT(t, 'aiConfirmClearBtn', 'Wirklich leeren?') : safeT(t, 'aiNewChat', 'Neuer Chat')}
-                        </span>
-                    </button>
+                            {isCurrentModelGemini && (
+                                <div className="flex items-center bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[11px] font-bold gap-0.5" title={safeT(t, 'aiThinkingEffort', 'Gemini Denkaufwand')}>
+                                    {[
+                                        { id: 'LOW', label: safeT(t, 'aiThinkingLow', 'Gering') },
+                                        { id: 'MEDIUM', label: safeT(t, 'aiThinkingMedium', 'Mittel') },
+                                        { id: 'HIGH', label: safeT(t, 'aiThinkingHigh', 'Hoch') }
+                                    ].map(lvl => (
+                                        <button
+                                            key={lvl.id}
+                                            type="button"
+                                            onClick={() => setGeminiThinkingLevel(lvl.id)}
+                                            className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                                                geminiThinkingLevel === lvl.id
+                                                    ? 'bg-blue-600 text-white shadow-xs'
+                                                    : 'text-gray-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'
+                                            }`}
+                                        >
+                                            {lvl.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
 
-                    <button
-                        type="button"
-                        onClick={() => { setSidebarTab('prompts'); setShowSidebar(true); }}
-                        className="p-2 rounded-xl text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all cursor-pointer"
-                        title={safeT(t, 'aiPromptSettingsTooltip', 'Prompt-Bibliothek & KI-Einstellungen')}
-                    >
-                        <Icon name="Bookmark" size={17} />
-                    </button>
-                </div>
-            </header>
+                            <button
+                                type="button"
+                                onClick={handleClearChat}
+                                disabled={chatHistory.length === 0 && !isLoading}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                    confirmClear
+                                        ? 'bg-red-600 hover:bg-red-700 text-white border-red-600 shadow-xs'
+                                        : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400'
+                                }`}
+                            >
+                                <Icon name={confirmClear ? 'Trash' : 'PlusCircle'} size={13} />
+                                <span className="hidden sm:inline">
+                                    {confirmClear ? safeT(t, 'aiConfirmClearBtn', 'Wirklich leeren?') : safeT(t, 'aiNewChat', 'Neuer Chat')}
+                                </span>
+                            </button>
+                        </>
+                    }
+                />
+            )}
 
-            <main ref={chatContainerRef} className="flex-1 overflow-y-auto custom-scrollbar flex flex-col relative bg-gray-50/50 dark:bg-slate-950">
+            <main ref={chatContainerRef} className="flex-1 overflow-y-auto finspa-scrollbar flex flex-col relative bg-gray-50/60 dark:bg-slate-950">
                 <div className="flex-1 p-4 md:p-8 space-y-6 w-full max-w-6xl mx-auto">
                     {chatHistory.length === 0 && (
                         <div className="flex flex-col items-center justify-center h-full mt-8 md:mt-16 animate-fade-in-up px-4">
@@ -1508,7 +1611,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                                         key={i}
                                         type="button"
                                         onClick={() => handlePromptSelect(p.text)}
-                                        className="px-4 py-2 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-full text-xs font-semibold hover:border-blue-500 hover:shadow-md transition-all text-slate-700 dark:text-slate-300 cursor-pointer"
+                                        className="px-3.5 py-2 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg text-xs font-bold hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 shadow-xs transition-colors text-slate-700 dark:text-slate-200 cursor-pointer"
                                     >
                                         {p.title}
                                     </button>
@@ -1516,7 +1619,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                                 <button
                                     type="button"
                                     onClick={() => { setSidebarTab('prompts'); setShowSidebar(true); }}
-                                    className="px-4 py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800/50 rounded-full text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-100 transition-all flex items-center gap-1.5 cursor-pointer"
+                                    className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 border border-blue-600 rounded-lg text-xs font-bold text-white shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                                 >
                                     <Icon name="Menu" size={13} /> {safeT(t, 'aiShowAllPrompts', 'Alle Prompts')}
                                 </button>
@@ -1532,7 +1635,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                                 </div>
                             ) : (
                                 <div className="w-full max-w-5xl flex gap-3 md:gap-4">
-                                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#2548C3] to-blue-600 flex items-center justify-center text-white shrink-0 shadow-md mt-1">
+                                    <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shrink-0 shadow-sm mt-1">
                                         <Icon name="Cpu" size={18} />
                                     </div>
                                     <div className="flex-1 min-w-0">
@@ -1549,7 +1652,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                                                 {msg.text}
                                             </div>
                                         )}
-                                        {msg.htmlWidget && renderIframeWidget(msg.htmlWidget, msg.userPrompt, idx)}
+                                        {msg.htmlWidget && renderIframeWidget(msg.htmlWidget, msg.userPrompt, idx, msg)}
                                     </div>
                                 </div>
                             )}
@@ -1573,7 +1676,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                 </div>
             </main>
 
-            <footer className="shrink-0 p-3 sm:p-4 md:px-8 bg-white dark:bg-slate-950 border-t border-gray-200 dark:border-slate-800 relative z-20">
+            <footer className="shrink-0 p-3 sm:p-4 md:px-8 bg-white/95 dark:bg-slate-900/95 border-t border-gray-200 dark:border-slate-800 relative z-20">
                 <div className="max-w-4xl mx-auto relative flex items-center gap-2">
                     {SpeechToTextButton && (
                         <SpeechToTextButton
@@ -1604,7 +1707,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, updateTreeData, showToast }) 
                             type="button"
                             onClick={handleAskAI}
                             disabled={isLoading || !prompt.trim()}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-slate-800 text-white rounded-full flex items-center justify-center transition-all shadow-md cursor-pointer"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-200 dark:disabled:bg-slate-800 disabled:text-gray-400 text-white rounded-xl flex items-center justify-center transition-colors shadow-xs cursor-pointer"
                             title={safeT(t, 'aiSendTooltip', 'Senden (Enter)')}
                         >
                             <Icon name="Send" size={16} />
