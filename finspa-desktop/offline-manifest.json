@@ -1,0 +1,44 @@
+{
+  "packager": "FinBundle Pro Offline Packager v3.4 (RC7)",
+  "builtAt": "2026-12-29T12:32:18.495Z",
+  "loaderFile": "index.html",
+  "moduleArchive": "FinSPA.zip",
+  "options": {
+    "embedInnerLibs": false,
+    "forceTailwind": true,
+    "injectBaseFix": true,
+    "includeWinUnblock": true,
+    "stripSri": true
+  },
+  "stats": {
+    "uniqueLibraries": 21,
+    "totalUrlMappings": 22,
+    "webfonts": 26,
+    "failedDownloads": 1,
+    "iframeBasePatchedFiles": 2
+  },
+  "mappings": {
+    "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap": "libs/gfonts_Poppins_wght_400_500_600_700_800_9mful.css",
+    "https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js": "libs/echarts.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js": "libs/pdfmake.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js": "libs/vfs_fonts.js",
+    "https://cdn.jsdelivr.net/npm/chart.js": "libs/chart.js",
+    "https://cdn.plot.ly/plotly-2.32.0.min.js": "libs/plotly-2.32.0.min.js",
+    "https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns": "libs/chartjs-adapter-date-fns.js",
+    "https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js": "libs/echarts.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js": "libs/html2canvas.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js": "libs/exceljs.min.js",
+    "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js": "libs/tesseract.min.js",
+    "https://unpkg.com/tesseract.js@5/dist/tesseract.min.js": "libs/tesseract.min_bxotw.js",
+    "https://cdn.jsdelivr.net/npm/pdfkit@0.15.0/js/pdfkit.standalone.js": "libs/pdfkit.standalone.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css": "libs/all.min.css",
+    "https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.development.js": "libs/react.development.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.js": "libs/react-dom.development.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js": "libs/jszip.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js": "libs/crypto-js.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js": "libs/pdf.worker.min.js",
+    "https://cdn.plot.ly/plotly-2.35.2.min.js": "libs/plotly-2.35.2.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js": "libs/babel.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js": "libs/pdf.min.js"
+  }
+}

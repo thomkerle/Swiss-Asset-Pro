@@ -1,21 +1,11 @@
 {
   "name": "FinBundle-Pro",
-  "version": "1.0.0-RC10",
-  "description": "FinBundle Pro – Desktop-App für Portfolio-, Dividenden- und Vorsorgeanalyse",
-  "author": "Thomas Kerle <thomkerle@gmail.com>",
-  "license": "ISC",
-  "homepage": "https://github.com/thomkerle/Swiss-Asset-Pro",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/thomkerle/Swiss-Asset-Pro.git"
-  },
+  "version": "1.0.0-rc.10",
   "main": "main.js",
-  "type": "commonjs",
   "scripts": {
     "start": "electron .",
     "build:win": "electron-builder --win",
-    "build:mac": "electron-builder --mac",
-    "build:linux": "electron-builder --linux"
+    "build:mac": "electron-builder --mac"
   },
   "build": {
     "appId": "com.finspa.app",
@@ -28,7 +18,7 @@
       "main.js",
       "FinBundle.zip",
       "FinSPA_Logo_Modern.ico",
-      "FinSPA_Logo_Modern.png",
+      "installer-sidebar.png",
       "libs/**/*",
       "webfonts/**/*"
     ],
@@ -38,6 +28,8 @@
       "allowToChangeInstallationDirectory": true,
       "installerIcon": "FinSPA_Logo_Modern.ico",
       "uninstallerIcon": "FinSPA_Logo_Modern.ico",
+      "installerSidebar": "installer-sidebar.png",
+      "uninstallerSidebar": "installer-sidebar.png",
       "installerHeaderIcon": "FinSPA_Logo_Modern.ico",
       "language": "1031",
       "createDesktopShortcut": true,
@@ -49,29 +41,17 @@
       "icon": "FinSPA_Logo_Modern.ico"
     },
     "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "universal"
-          ]
-        }
-      ],
-      "icon": "FinSPA_Logo_Modern.icns",
-      "category": "public.app-category.finance"
-    },
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "icon": "FinSPA_Logo_Modern.png",
-      "category": "Finance",
-      "executableName": "finbundle"
+      "target": "dmg",
+      "icon": "FinSPA_Logo_Modern.icns"
     }
   },
   "devDependencies": {
-    "electron": "^45.8.2",
+    "electron": "^42.3.0",
     "electron-builder": "^25.1.0"
-  }
+  },
+  "description": "",
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
 }

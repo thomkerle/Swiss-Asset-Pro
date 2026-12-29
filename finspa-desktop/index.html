@@ -18,7 +18,7 @@
         }
     </script>
 
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="./libs/tailwindcss.js"></script>
     <script>
         window.addEventListener('DOMContentLoaded', () => {
             if (typeof tailwind !== 'undefined') {
@@ -191,7 +191,7 @@
             FinBundle <span class="text-blue-600 font-extrabold">PRO</span>
         </h1>
         <div class="bg-emerald-50 text-emerald-700 font-bold px-4 py-1 rounded-full text-xs mb-8 sm:mb-10 border border-emerald-200/80 shadow-xs tracking-wide">
-            VERSION 1.0.0 RC10
+            VERSION 1.0.0 RC14
         </div>
 
         <!-- Status Texte -->
@@ -239,7 +239,7 @@
                     { main: "Schnellstart aus lokalem Cache...", sub: "Vorkompilierte Module werden aktiviert" },
                     { main: "Visualisierungsmodule werden gestartet...", sub: "Bereite ECharts & Diagramm-Engines vor" },
                     { main: "API-Gateways werden etabliert...", sub: "Bereite Marktdaten-Schnittstellen vor" },
-                    { main: "System einsatzbereit.", sub: "Starte FinBundle PRO RC10" }
+                    { main: "System einsatzbereit.", sub: "Starte FinBundle PRO RC14" }
                 ],
                 errorCrit: "Kritischer Fehler beim Laden",
                 diagTitle: "Modul nicht gefunden",
@@ -264,7 +264,7 @@
                     { main: "Fast boot from local cache...", sub: "Activating precompiled modules" },
                     { main: "Warming up visualization modules...", sub: "Preparing ECharts & chart engines" },
                     { main: "Establishing API gateways...", sub: "Preparing market data connections" },
-                    { main: "System operational.", sub: "Launching FinBundle PRO RC10" }
+                    { main: "System operational.", sub: "Launching FinBundle PRO RC14" }
                 ],
                 errorCrit: "Critical loading error",
                 diagTitle: "Module not found",
@@ -289,7 +289,7 @@
                     { main: "Démarrage rapide depuis le cache...", sub: "Activation des modules précompilés" },
                     { main: "Démarrage des modules visuels...", sub: "Préparation des moteurs graphiques" },
                     { main: "Établissement des passerelles API...", sub: "Préparation des connexions de marché" },
-                    { main: "Système opérationnel.", sub: "Lancement de FinBundle PRO RC10" }
+                    { main: "Système opérationnel.", sub: "Lancement de FinBundle PRO RC14" }
                 ],
                 errorCrit: "Erreur critique de chargement",
                 diagTitle: "Module introuvable",
@@ -314,7 +314,7 @@
                     { main: "Avvio rapido dalla cache locale...", sub: "Attivazione moduli precompilati" },
                     { main: "Avvio moduli di visualizzazione...", sub: "Preparazione motori grafici" },
                     { main: "Creazione gateway API...", sub: "Preparazione connessioni dati di mercato" },
-                    { main: "Sistema operativo.", sub: "Avvio di FinBundle PRO RC10" }
+                    { main: "Sistema operativo.", sub: "Avvio di FinBundle PRO RC14" }
                 ],
                 errorCrit: "Errore critico di caricamento",
                 diagTitle: "Modulo non trovato",
@@ -388,6 +388,7 @@
 
         document.documentElement.lang = userLang;
         window.__finbundleSystemLang = userLang;
+        window.__finbundleLoaderVersion = '1.0.0 RC14';
         if (!window.__finspaLang) window.__finspaLang = userLang;
 
         const elMain = document.getElementById('main-status');
@@ -499,9 +500,16 @@
         }
 
         // --- Persistenter IndexedDB Transpile-Cache (Macht Android-Neustarts 10–15× schneller!) ---
-        const CACHE_DB_NAME = 'FinBundleTranspileCache_RC10';
+        const CACHE_DB_NAME = 'FinBundleTranspileCache_RC14';
         const CACHE_STORE_NAME = 'bundles';
-        const CACHE_SCHEMA_VER = 'rc10_v1';
+        const CACHE_SCHEMA_VER = 'rc14_v1';
+
+        // Veralteten Vorgänger-Cache beim ersten RC14-Start sauber im Hintergrund entfernen
+        try {
+            if (typeof indexedDB !== 'undefined' && typeof indexedDB.deleteDatabase === 'function') {
+                indexedDB.deleteDatabase('FinBundleTranspileCache_RC10');
+            }
+        } catch (e) {}
 
         function computeZipFingerprint(arrayBuffer) {
             const bytes = new Uint8Array(arrayBuffer);
@@ -614,24 +622,33 @@
             return dirParts.filter(Boolean).join('/');
         }
 
+        function escapeHtmlSafe(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         function showDiagnosticError(callingPath, requiredName, resolvedPath) {
             document.getElementById('loader-ui').classList.add('hidden');
             const overlay = document.getElementById('error-overlay');
             const availableFiles = Object.keys(window.__FinSPAModules);
-            const fileListHTML = availableFiles.map(f => `<li class="py-1 px-2 text-xs font-mono text-slate-700">${f}</li>`).join('');
+            const fileListHTML = availableFiles.map(f => `<li class="py-1 px-2 text-xs font-mono text-slate-700">${escapeHtmlSafe(f)}</li>`).join('');
             overlay.innerHTML = `
                 <div class="fixed inset-0 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
                     <div class="bg-white rounded-[2rem] border border-slate-200 max-w-lg w-full p-8 text-sm text-slate-800 shadow-2xl">
                         <div class="flex items-center gap-3 mb-4 text-red-500">
                             <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
-                            <h3 class="font-bold text-xl">${t.diagTitle}</h3>
+                            <h3 class="font-bold text-xl">${escapeHtmlSafe(t.diagTitle)}</h3>
                         </div>
                         <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 mb-4">
-                            <p class="mb-1"><span class="text-slate-500">${t.diagFrom}</span> <code class="text-blue-500">${callingPath}</code></p>
-                            <p class="mb-1"><span class="text-slate-500">${t.diagRequested}</span> <code class="text-emerald-500">${requiredName}</code></p>
-                            <p><span class="text-slate-500">${t.diagResolved}</span> <code class="text-purple-500">${resolvedPath}</code></p>
+                            <p class="mb-1"><span class="text-slate-500">${escapeHtmlSafe(t.diagFrom)}</span> <code class="text-blue-500">${escapeHtmlSafe(callingPath)}</code></p>
+                            <p class="mb-1"><span class="text-slate-500">${escapeHtmlSafe(t.diagRequested)}</span> <code class="text-emerald-500">${escapeHtmlSafe(requiredName)}</code></p>
+                            <p><span class="text-slate-500">${escapeHtmlSafe(t.diagResolved)}</span> <code class="text-purple-500">${escapeHtmlSafe(resolvedPath)}</code></p>
                         </div>
-                        <h4 class="font-bold mb-2 text-slate-700">${t.diagAvailable}</h4>
+                        <h4 class="font-bold mb-2 text-slate-700">${escapeHtmlSafe(t.diagAvailable)}</h4>
                         <ul class="h-40 overflow-auto bg-slate-50 p-3 border border-slate-100 rounded-xl space-y-1">${fileListHTML}</ul>
                     </div>
                 </div>
@@ -801,7 +818,7 @@
                         const cleanPath = cachedKeys[i];
                         const entry = cachedModules[cleanPath];
                         const factory = entry.t === 'json'
-                            ? new Function('require', 'module', 'exports', `module.exports = ${entry.c};`)
+                            ? (function(rawJson) { return function(require, module) { module.exports = JSON.parse(rawJson); }; })(entry.c)
                             : new Function('require', 'module', 'exports', entry.c);
                         window.__FinSPAModules[cleanPath] = { exports: {}, factory, loaded: false };
 
@@ -873,8 +890,9 @@
                         let factory;
 
                         if (relativePath.endsWith('.json')) {
-                            factory = new Function('require', 'module', 'exports', `module.exports = ${content};`);
-                            compiledForCache[cleanPath] = { t: 'json', c: content };
+                            const rawJsonStr = content;
+                            factory = function(require, module) { module.exports = JSON.parse(rawJsonStr); };
+                            compiledForCache[cleanPath] = { t: 'json', c: rawJsonStr };
                         } else {
                             content = content.replace(/^\s*return\s+(module\.)?exports\s*;?\s*$/gm, '').replace(/return\s+(module\.)?exports\s*;?\s*$/, '');
                             content = content.replace(/ -> /g, ' \u2192 ');
@@ -936,7 +954,7 @@
                 if (entryPoint) {
                     updateLoaderUI(6, 100);
                     const totalMs = Math.round(performance.now() - bootStartMs);
-                    console.log(`[FinBundle RC10] Boot bereit in ${totalMs} ms (${cachedModules ? 'Turbo-Cache' : 'Erstkompilierung'}, ${isAndroidRuntime ? 'Android' : 'Desktop'}).`);
+                    console.log(`[FinBundle RC14] Boot bereit in ${totalMs} ms (${cachedModules ? 'Turbo-Cache' : 'Erstkompilierung'}, ${isAndroidRuntime ? 'Android' : 'Desktop'}).`);
 
                     // Kurzes visuelles Finish: Auf Android minimal (60ms), auf Desktop dezent (220ms)
                     await sleep(isAndroidRuntime ? 60 : 220);
@@ -998,7 +1016,7 @@
 
                 document.getElementById('loader-ui').innerHTML += `
                     <div class="mt-4 p-4 bg-red-50 text-red-600 rounded-xl text-sm text-left border border-red-200 overflow-auto max-h-32 w-full">
-                        <div class="font-mono text-xs">${err.message}</div>
+                        <div class="font-mono text-xs whitespace-pre-wrap">${escapeHtmlSafe(err && err.message ? err.message : String(err))}</div>
                     </div>
                 `;
             }
