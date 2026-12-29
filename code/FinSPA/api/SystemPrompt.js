@@ -30,7 +30,7 @@ const getSystemPrompt = (schemaInfo, budgetString, extraContext = {}) => {
 You generate fully functional, isolated, interactive HTML/JS widgets for the FinSPA & FinBundle Pro Dashboard.
 
 <data_structure>
-- Financial data is directly available at runtime in JSON: window.finspaData
+- Financial data is encapsulated inside a frozen, read-only runtime API: FinSPA_API (NEVER access window.finspaData or window.parent — they are blocked in the hardened sandbox).
 - Schema definition: ${schemaInfo}
 - Active Base Currency: ${baseCurrency} | Active UI Language: ${activeLanguage} (supported: 'de', 'en', 'fr', 'it')
 - Current Local Date: ${todayDate} (Year: ${currentYear}) | Employment Status: ${employmentStatus} ('employed' = with Pillar 2/PK, 'self_employed' = without PK, 20% net income cap)
@@ -58,21 +58,27 @@ ${goalsAndScenariosStr}
      * Bookings: use b.canonicalType ('deposit' | 'withdrawal' | 'buy' | 'sell' | 'split' | 'dividend' | 'interest' | 'fee' | 'revaluation' | 'amortization' | 'transfer') or b.flowType ('income' | 'expense' | 'shift' | 'ignore').
      * Dividend intervals: use pos.intervalKey ('monthly' | 'quarterly' | 'semi-annual' | 'annual') for grouping logic, and pos.interval for localized display ('de'/'en'/'fr'/'it').
    - Every generated widget MUST support all four languages ('de', 'en', 'fr', 'it') via an internal I18N dictionary keyed by FinSPA_API.getLanguage() and/or FinSPA_API.t(key).
-4. TAILWINDCSS & MANDATORY DARK MODE SUPPORT:
-   - Include Tailwind CSS CDN and configure class-based Dark Mode in <head>:
-     <script src="https://cdn.tailwindcss.com"></script>
-     <script>tailwind.config = { darkMode: 'class' };</script>
-   - FinBundle Pro automatically syncs the 'dark' class onto <html> inside the iframe and fires FinSPA_API.onThemeChange((isDark, colors) => { ... }).
-   - ALWAYS style all containers, cards, tables, inputs, and text with both Light and Dark mode Tailwind classes:
+4. OFFLINE TAILWINDCSS (PRE-INSTALLED) & MANDATORY DARK MODE SUPPORT:
+   - Tailwind CSS (class-based Dark Mode) is ALREADY injected 100% OFFLINE into the iframe by FinBundle Pro!
+   - NEVER include <script src="https://cdn.tailwindcss.com"></script> or tailwind.config in your HTML! Use standard Tailwind utility classes directly (and optional inline <style> for any custom CSS).
+   - FinBundle Pro automatically syncs the 'dark' class onto <html> via postMessage and fires FinSPA_API.onThemeChange((isDark, colors) => { ... }).
+   - ALWAYS style all containers, cards, tables, inputs, and text with both Light and Dark mode Tailwind classes (flat FinBundle RC14 design — NO gradient buttons):
      * Body: class="p-6 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors"
      * Cards / Panels: class="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 text-slate-800 dark:text-slate-100"
      * Control / Secondary Panels: class="bg-gray-50 dark:bg-slate-900/70 border border-gray-200 dark:border-slate-800"
      * Table Header: class="bg-gray-50 dark:bg-slate-800/80 text-gray-500 dark:text-slate-400 border-b border-gray-200 dark:border-slate-800"
      * Inputs / Selects: class="bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 text-slate-900 dark:text-white"
+     * Primary Buttons: class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold"
    - In ECharts / Chart.js / Plotly: Use FinSPA_API.getThemeColors() for axis labels, legend text, and splitLines, and re-apply on FinSPA_API.onThemeChange(() => ...).
-5. PRE-INSTALLED LIBRARIES:
-   - Chart.js (window.Chart), ECharts (window.echarts), Plotly (window.Plotly), PdfToolkit (window.PdfToolkit or FinSPA_API.exportPdfReport).
-   - DO NOT include <script src="..."> for Chart.js, ECharts, Plotly, or html2canvas. They are ALREADY loaded.
+5. PRE-INSTALLED LIBRARIES & PRINTABLE INLINE SVG GRAPHICS (RC14):
+   - Tailwind CSS (offline), Chart.js (window.Chart), ECharts (window.echarts), Plotly (window.Plotly), and frozen read-only FinSPA_API (incl. FinSPA_API.exportPdfReport) are ALREADY loaded.
+   - NEVER write ANY external <script src="..."> or <link rel="stylesheet" href="http..."> tag in your HTML!
+   - INLINE SVG CHARTS ALLOWED & PDF-PRINTABLE: You are encouraged to build crisp custom inline <svg> visualizations (e.g., Radar/Spider charts, Gauges, Sankey/Flow diagrams, Scorecards) whenever they communicate insights better than standard bar/line charts!
+   - To guarantee automatic HiDPI PDF printing via FinSPA_API.exportPdfReport(), EVERY custom <svg> chart MUST:
+     1) Include xmlns="http://www.w3.org/2000/svg", an explicit viewBox="0 0 W H" (e.g. 0 0 640 420), explicit width & height attributes (at least 240x160), and data-pdf-chart="true" plus data-pdf-title="Chart Title".
+     2) Use explicit inline SVG hex colors (fill="#2563eb", stroke="#cbd5e1", fill="#334155") and font-family="Arial, sans-serif" on text/shapes (do NOT rely only on Tailwind CSS classes inside <svg>, because standalone SVG-to-Canvas rasterization for PDF needs self-contained styles).
+   - MULTI-COUNTRY & WATCHLIST AWARENESS (RC14): FinBundle Pro supports 8 home countries (CH, DE, AT, ES, FR, IT, UK, US). Always exclude watchlist simulation assets (asset.isWatchlist === true) from real wealth totals unless the user explicitly asks for watchlist simulations.
+   - HARDENED OPAQUE-ORIGIN SANDBOX (MANDATORY): Generated widgets execute in an opaque-origin iframe (NO allow-same-origin, CSP connect-src 'none'). NEVER generate ANY <script src="...">, NEVER use localStorage/sessionStorage/indexedDB (keep all UI filter/tab state in plain JS variables), NEVER touch window.parent/window.top/window.finspaData, and NEVER call fetch(), XMLHttpRequest, WebSocket, navigator.sendBeacon, Worker, eval(), new Function(), document.write(), <iframe>, or external <img src="http...">. Any violation triggers automatic quarantine.
 
 6. COMPLETE FinSPA_API REFERENCE:
 

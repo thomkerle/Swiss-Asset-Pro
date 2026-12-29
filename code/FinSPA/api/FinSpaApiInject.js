@@ -5,7 +5,15 @@
  * integrierter Privacy-ID-Bridge, 1:1 DataEngine-Logik und PDF-Bridge.
  */
 
-const getFinSpaApiScript = (activeLang = 'de') => `
+const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = false) => {
+  const safeLang = ['de', 'en', 'fr', 'it'].includes(String(activeLang || 'de').toLowerCase().slice(0, 2))
+    ? String(activeLang).toLowerCase().slice(0, 2)
+    : 'de';
+  const serializedData = safeData
+    ? JSON.stringify(safeData).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+    : 'null';
+  const initDarkFlag = initialDark ? 'true' : 'false';
+  return `
 <style id="finspa-theme-styles">
   :root {
     --finspa-bg: #ffffff;
@@ -82,10 +90,25 @@ const getFinSpaApiScript = (activeLang = 'de') => `
   }
 </style>
 <script>
-window.__finspaLang = "${activeLang}";
+(function() {
+  const __activeLang = "${safeLang}";
+  let __forceDark = ${initDarkFlag};
+  const __themeListeners = [];
+  const __deepFreeze = function(obj) {
+    if (!obj || typeof obj !== 'object') return obj;
+    try {
+      Object.freeze(obj);
+      Object.keys(obj).forEach(function(k) {
+        if (obj[k] && typeof obj[k] === 'object' && !Object.isFrozen(obj[k])) __deepFreeze(obj[k]);
+      });
+    } catch (e) {}
+    return obj;
+  };
+  const __embeddedData = ${serializedData};
+  const __frozenData = __embeddedData ? __deepFreeze(__embeddedData) : null;
 
-window.FinSPA_API = {
-    _themeListeners: [],
+  const __api = {
+    _themeListeners: __themeListeners,
 
     // --- 4-Sprachen-Wörterbuch für sämtliche API-Ausgaben & Fallbacks ---
     _i18n: {
@@ -270,13 +293,13 @@ window.FinSPA_API = {
         pensionGeneric: ['vorsorge', 'prévoyance', 'prevoyance', 'previdenza', 'retirement', 'pension', 'rente', 'retraite', 'pensione']
     },
 
-    _getData: function() { 
-        return window.finspaData || window.parent?.finspaData || { banks: [], budget: {}, settings: {}, goals: {}, scenarios: [] }; 
+    _getData: function() {
+        return __frozenData || (typeof window.finspaData === 'object' && window.finspaData) || { banks: [], budget: {}, settings: {}, goals: {}, scenarios: [] };
     },
 
     // --- 4-Sprachen Lokalisierung (DE, EN, FR, IT) ---
     getLanguage: function() {
-        const lang = String(window.__finspaLang || window.parent?.__finspaLang || this._getData()?.settings?.language || 'de').toLowerCase().slice(0, 2);
+        const lang = String(__activeLang || this._getData()?.settings?.language || 'de').toLowerCase().slice(0, 2);
         return ['de', 'en', 'fr', 'it'].includes(lang) ? lang : 'de';
     },
 
@@ -287,6 +310,10 @@ window.FinSPA_API = {
     },
 
     getLocale: function(customLang) {
+        const s = this._getData()?.settings || {};
+        if (!customLang && s.formatLocale && String(s.formatLocale).trim() && s.formatLocale !== 'auto') {
+            return String(s.formatLocale).trim();
+        }
         const lang = customLang || this.getLanguage();
         const localeMap = { de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH' };
         return localeMap[lang] || 'de-CH';
@@ -298,29 +325,65 @@ window.FinSPA_API = {
     },
 
     formatCurrency: function(val, cur, customLang) {
-        const num = Math.round(Number(val || 0));
-        const currency = cur || this.getBaseCurrency();
+        const rawNum = Number(val || 0);
+        const s = this._getData()?.settings || {};
+        const currency = String(cur || this.getBaseCurrency()).toUpperCase();
         const locale = this.getLocale(customLang);
-        try {
-            return new Intl.NumberFormat(locale, {
-                style: 'currency',
-                currency: currency,
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 0
-            }).format(num);
-        } catch (e) {
-            return currency + ' ' + num.toLocaleString('de-CH');
+        const curFmt = s.currencyFormat || 'auto';
+        const curDisp = s.currencyDisplay || 'auto';
+        const curPos = s.currencyPosition || 'auto';
+        const decSet = String(s.currencyDecimals ?? '2');
+        const minFrac = decSet === '0' ? 0 : (decSet === 'auto' ? 0 : 2);
+        const maxFrac = decSet === '0' ? 0 : 2;
+
+        if (curFmt === 'auto' && curDisp === 'auto' && curPos === 'auto') {
+            try {
+                return new Intl.NumberFormat(locale, {
+                    style: 'currency',
+                    currency: currency,
+                    minimumFractionDigits: minFrac,
+                    maximumFractionDigits: maxFrac
+                }).format(rawNum);
+            } catch (e) {
+                return currency + ' ' + rawNum.toFixed(maxFrac);
+            }
         }
+
+        const presets = {
+            apos_dot: { t: "'", d: '.' },
+            dot_comma: { t: '.', d: ',' },
+            comma_dot: { t: ',', d: '.' },
+            space_comma: { t: ' ', d: ',' },
+            space_dot: { t: ' ', d: '.' }
+        };
+        const syms = { CHF: "Fr.", EUR: "€", USD: "$", GBP: "£", JPY: "¥" };
+        let numStr;
+        if (presets[curFmt]) {
+            const p = presets[curFmt];
+            const neg = rawNum < 0;
+            const parts = Math.abs(rawNum).toFixed(maxFrac).split('.');
+            let intP = parts[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, p.t);
+            let fracP = parts[1] || '';
+            while (fracP.length > minFrac && fracP.endsWith('0')) fracP = fracP.slice(0, -1);
+            numStr = (neg ? '-' : '') + (fracP ? (intP + p.d + fracP) : intP);
+        } else {
+            try {
+                numStr = new Intl.NumberFormat(locale, { minimumFractionDigits: minFrac, maximumFractionDigits: maxFrac }).format(rawNum);
+            } catch (e) {
+                numStr = rawNum.toFixed(maxFrac);
+            }
+        }
+        const token = curDisp === 'symbol' ? (syms[currency] || currency) : currency;
+        const isNeg = numStr.startsWith('-');
+        const absStr = isNeg ? numStr.slice(1) : numStr;
+        const effPos = curPos === 'auto' ? ((locale.startsWith('en') || (currency === 'CHF' && locale.startsWith('de-CH'))) ? 'prefix' : 'suffix') : curPos;
+        const body = effPos === 'prefix' ? (token + ' ' + absStr) : (absStr + ' ' + token);
+        return isNeg ? ('-' + body) : body;
     },
 
     // --- Dark Mode & Theme Synchronisation ---
     isDarkMode: function() {
-        try {
-            if (typeof window.__finspaForceDark === 'boolean') return window.__finspaForceDark;
-            if (window.parent && window.parent.document && window.parent.document.documentElement) {
-                return window.parent.document.documentElement.classList.contains('dark');
-            }
-        } catch (e) {}
+        if (typeof __forceDark === 'boolean') return __forceDark;
         return document.documentElement.classList.contains('dark');
     },
 
@@ -341,7 +404,7 @@ window.FinSPA_API = {
 
     onThemeChange: function(cb) {
         if (typeof cb === 'function') {
-            this._themeListeners.push(cb);
+            __themeListeners.push(cb);
         }
     },
 
@@ -373,7 +436,7 @@ window.FinSPA_API = {
             });
         }
 
-        this._themeListeners.forEach(fn => {
+        __themeListeners.forEach(fn => {
             try { fn(isDark, colors); } catch (e) {}
         });
         window.dispatchEvent(new CustomEvent('finspa-theme-change', { detail: { isDark, colors } }));
@@ -2198,6 +2261,81 @@ window.FinSPA_API = {
                 });
             } catch (e) {}
         });
+
+        // RC10: Eigenständige Inline-SVG-Grafiken (z.B. Radar-/Spider-Charts, Gauges, Custom-Diagramme) hochauflösend für PDF rasterisieren!
+        const rasterizeSvgElement = (svgEl) => new Promise((resolve) => {
+            try {
+                const rect = svgEl.getBoundingClientRect();
+                const vb = (svgEl.getAttribute('viewBox') || '').trim().split(/[\\s,]+/).map(Number);
+                const w = Math.max(Math.round(rect.width || 0), (vb.length === 4 && vb[2] > 0) ? Math.round(vb[2]) : Number(svgEl.getAttribute('width') || 0));
+                const h = Math.max(Math.round(rect.height || 0), (vb.length === 4 && vb[3] > 0) ? Math.round(vb[3]) : Number(svgEl.getAttribute('height') || 0));
+                if (w < 100 || h < 70) { resolve(null); return; }
+
+                const clone = svgEl.cloneNode(true);
+                clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+                clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+                clone.setAttribute('width', String(w));
+                clone.setAttribute('height', String(h));
+                if (!clone.getAttribute('viewBox')) clone.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+
+                // Inline computed text colors for Dark Mode -> clean Print Light Mode contrast
+                const origTexts = svgEl.querySelectorAll('text, tspan');
+                const cloneTexts = clone.querySelectorAll('text, tspan');
+                for (let i = 0; i < cloneTexts.length; i++) {
+                    const cNode = cloneTexts[i];
+                    const oNode = origTexts[i];
+                    const fillAttr = cNode.getAttribute('fill') || (oNode ? window.getComputedStyle(oNode).fill : '');
+                    if (!fillAttr || fillAttr === 'currentColor' || fillAttr === '#ffffff' || fillAttr === 'rgb(255, 255, 255)' || fillAttr === '#f8fafc' || fillAttr === '#f1f5f9' || fillAttr === '#e2e8f0') {
+                        cNode.setAttribute('fill', '#1e293b');
+                    }
+                    if (!cNode.getAttribute('font-family')) {
+                        cNode.setAttribute('font-family', 'Arial, Helvetica, sans-serif');
+                    }
+                }
+
+                const serialized = new XMLSerializer().serializeToString(clone);
+                const dataUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(serialized);
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const scale = 2;
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.round(w * scale);
+                        canvas.height = Math.round(h * scale);
+                        const ctx = canvas.getContext('2d');
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        ctx.scale(scale, scale);
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/png', 1.0));
+                    } catch (err) {
+                        resolve(null);
+                    }
+                };
+                img.onerror = () => resolve(null);
+                img.src = dataUri;
+            } catch (e) {
+                resolve(null);
+            }
+        });
+
+        const allSvgs = Array.from(document.querySelectorAll('svg'));
+        for (const svgEl of allSvgs) {
+            if (svgEl.closest('div[_echarts_instance_]') || svgEl.closest('.js-plotly-plot')) continue;
+            const isMarked = svgEl.getAttribute('data-pdf-chart') === 'true' || Boolean(svgEl.closest('[data-pdf-chart]'));
+            const rect = svgEl.getBoundingClientRect();
+            // Kleine UI-Icons (< 120x80) überspringen, ausser explizit als data-pdf-chart markiert
+            if (!isMarked && (rect.width < 120 || rect.height < 80)) continue;
+            const pngUrl = await rasterizeSvgElement(svgEl);
+            if (pngUrl) {
+                const titleText = svgEl.getAttribute('data-pdf-title') || this._findChartTitle(svgEl, defaultChartTitle);
+                chartsData.push({
+                    title: titleText,
+                    image: pngUrl,
+                    fit: [720, 340]
+                });
+            }
+        }
         return chartsData;
     },
 
@@ -2227,70 +2365,81 @@ window.FinSPA_API = {
         if (!charts || charts.length === 0) charts = await this.captureAllCharts();
 
         const locale = this.getLocale();
+        const todayFormatted = (function() {
+            const now = new Date();
+            const fmt = (__frozenData && __frozenData.settings && __frozenData.settings.dateFormat) || 'auto';
+            const dd = String(now.getDate()).padStart(2, '0');
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const yyyy = String(now.getFullYear());
+            if (fmt === 'DD.MM.YYYY') return dd + '.' + mm + '.' + yyyy;
+            if (fmt === 'YYYY-MM-DD') return yyyy + '-' + mm + '-' + dd;
+            if (fmt === 'DD/MM/YYYY') return dd + '/' + mm + '/' + yyyy;
+            if (fmt === 'MM/DD/YYYY') return mm + '/' + dd + '/' + yyyy;
+            const effLoc = (__frozenData && __frozenData.settings && __frozenData.settings.formatLocale) || locale;
+            try { return now.toLocaleDateString(effLoc); } catch (e) { return dd + '.' + mm + '.' + yyyy; }
+        })();
+
         const exportPayload = {
             title: config.title || this.t('portfolioReport'),
-            subtitle: config.subtitle || (this.t('generatedOn') + new Date().toLocaleDateString(locale)),
+            subtitle: config.subtitle || (this.t('generatedOn') + todayFormatted),
             kpis: finalKpis,
             parameters: finalParams,
             chartsData: charts,
             tableHeaders: config.tableHeaders || [],
             tableBody: config.tableBody || [],
             colWidthsPct: config.colWidthsPct || null,
-            colAligns: config.colAligns || null,
-            data: this._getData()
+            colAligns: config.colAligns || null
         };
-
-        try {
-            const engine = window.PdfToolkit || window.parent?.PdfToolkit || window.PdfExportEngine || window.parent?.PdfExportEngine;
-            if (engine && typeof engine.exportReport === 'function') {
-                await engine.exportReport(exportPayload);
-                return;
-            }
-        } catch (e) {
-            console.warn("[FinSPA_API] Direkter Engine-Aufruf fehlgeschlagen:", e);
-        }
 
         if (window.parent && typeof window.parent.postMessage === 'function') {
             window.parent.postMessage({ type: 'FINSPA_PDF_EXPORT', config: exportPayload }, '*');
         }
     }
-};
+  };
 
-// Initiale Theme-Synchronisation & Live-Observer auf das Elternfenster
-(function initFinSpaThemeSync() {
-    const syncNow = () => {
-        if (window.FinSPA_API) {
-            window.FinSPA_API._applyTheme(window.FinSPA_API.isDarkMode());
-        }
-    };
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', syncNow);
-    } else {
-        syncNow();
+  Object.freeze(__api);
+  try {
+    Object.defineProperty(window, 'FinSPA_API', { value: __api, writable: false, configurable: false });
+  } catch (e) {
+    window.FinSPA_API = __api;
+  }
+
+  const __pdfProxy = Object.freeze({
+    exportReport: function(cfg) { return __api.exportPdfReport(cfg || {}); },
+    captureCharts: function() { return __api.captureAllCharts(); }
+  });
+  try {
+    Object.defineProperty(window, 'PdfToolkit', { value: __pdfProxy, writable: false, configurable: false });
+    Object.defineProperty(window, 'PdfExportEngine', { value: __pdfProxy, writable: false, configurable: false });
+  } catch (e) {
+    window.PdfToolkit = __pdfProxy;
+    window.PdfExportEngine = __pdfProxy;
+  }
+
+  const syncNow = function() {
+    __api._applyTheme(__api.isDarkMode());
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', syncNow);
+  } else {
+    syncNow();
+  }
+  window.addEventListener('message', function(ev) {
+    if (!ev.data || typeof ev.data !== 'object') return;
+    if (ev.data.type === 'FINSPA_SET_THEME') {
+      __forceDark = Boolean(ev.data.isDark);
+      syncNow();
     }
-    try {
-        if (window.parent && window.parent.document && window.parent.document.documentElement) {
-            const obs = new MutationObserver(() => syncNow());
-            obs.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['class'] });
-        }
-    } catch (e) {}
-    window.addEventListener('message', (ev) => {
-        if (ev.data && ev.data.type === 'FINSPA_SET_THEME') {
-            window.__finspaForceDark = Boolean(ev.data.isDark);
-            syncNow();
-        }
-        if (ev.data && ev.data.type === 'TRIGGER_PLUGIN_PDF' && window.FinSPA_API) {
-            const pdfBtn = document.getElementById('pdfBtn') || document.querySelector('[data-pdf-export]');
-            if (pdfBtn) pdfBtn.click();
-            else window.FinSPA_API.exportPdfReport({});
-        }
-    });
+    if (ev.data.type === 'TRIGGER_PLUGIN_PDF') {
+      const pdfBtn = document.getElementById('pdfBtn') || document.querySelector('[data-pdf-export]');
+      if (pdfBtn) pdfBtn.click();
+      else __api.exportPdfReport({});
+    }
+  });
 })();
-
-window.PdfToolkit = window.parent?.PdfToolkit || window.PdfToolkit;
-window.PdfExportEngine = window.PdfToolkit || window.parent?.PdfExportEngine;
 <\/script>
 `;
+};
 
 if (typeof window !== 'undefined') {
     window.FinSpaApiInject = { getFinSpaApiScript };

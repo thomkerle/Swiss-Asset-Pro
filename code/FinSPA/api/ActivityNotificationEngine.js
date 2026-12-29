@@ -160,6 +160,13 @@ class ActivityNotificationEngine {
         const currentPrice = Number(data.close || data.previousClose || data.price || 0);
         if (currentPrice > 0) {
           localStorage.setItem(cacheKey, JSON.stringify({ price: currentPrice, timestamp: Date.now() }));
+          try {
+            const syncMod = window.__FinSPAModules && Object.keys(window.__FinSPAModules).find(k => k.endsWith('ApiSyncEngine.jsx'));
+            const syncEngine = syncMod ? (window.__FinSPAModules[syncMod].exports?.default || window.__FinSPAModules[syncMod].exports) : null;
+            if (syncEngine && typeof syncEngine.recordIntradayPoint === 'function') {
+              syncEngine.recordIntradayPoint(cleanTicker, { close: currentPrice, open: Number(data.open || data.previousClose || currentPrice), high: Number(data.high || currentPrice), low: Number(data.low || currentPrice), previousClose: Number(data.previousClose || 0) });
+            }
+          } catch (cacheErr) {}
           return currentPrice;
         }
       }
