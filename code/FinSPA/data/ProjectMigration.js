@@ -15,16 +15,37 @@ const loadDataEngine = () => {
   try { return require('./DataEngine.jsx'); } catch (e) { return {}; }
 };
 
+const loadSecurityGuard = () => {
+  try {
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const keys = Object.keys(window.__FinSPAModules);
+      const found = keys.find(k => k === 'utils/ProjectSecurityGuard.js' || k.endsWith('/ProjectSecurityGuard.js'));
+      if (found && typeof window.require === 'function') return window.require(found);
+    }
+  } catch (e) {}
+  try { return require('../utils/ProjectSecurityGuard.js'); } catch (e) { return (typeof window !== 'undefined' && window.FinBundleSecurityGuard) || null; }
+};
+
 const DataEngine = loadDataEngine() || {};
+const ProjectSecurityGuard = loadSecurityGuard() || null;
 const { defaultBookingCategories, ensureDefaultAssetClasses } = DataEngine;
 
 // --- 2027-FÄHIGE PROJEKT-MIGRATION & DATEN-INTEGRITÄT (RC8) ---
 const migrateProjectData = (raw) => {
   if (!raw || typeof raw !== 'object') return raw;
-  let migrated = typeof ensureDefaultAssetClasses === 'function' ? ensureDefaultAssetClasses(raw) : { ...raw };
+  let safeRaw = raw;
+  if (ProjectSecurityGuard && typeof ProjectSecurityGuard.auditAndSanitizeProject === 'function') {
+    try {
+      const audited = ProjectSecurityGuard.auditAndSanitizeProject(raw);
+      if (audited && audited.project) safeRaw = audited.project;
+    } catch (e) {
+      console.warn('[FinBundle SecurityGuard] Audit warning:', e);
+    }
+  }
+  let migrated = typeof ensureDefaultAssetClasses === 'function' ? ensureDefaultAssetClasses(safeRaw) : { ...safeRaw };
   migrated = {
     ...migrated,
-    version: "Version 1.0.0 RC10",
+    version: "Version 1.0.0 RC14",
     banks: Array.isArray(migrated.banks) ? migrated.banks : [],
     scenarios: Array.isArray(migrated.scenarios) ? migrated.scenarios : [],
     alerts: Array.isArray(migrated.alerts) ? migrated.alerts : [],
@@ -44,6 +65,14 @@ const migrateProjectData = (raw) => {
     },
     settings: {
       homeCountry: 'CH',
+      birthDate: '',
+      formatLocale: '',
+      dateFormat: 'auto',
+      currencyFormat: 'auto',
+      currencyDisplay: 'auto',
+      currencyPosition: 'auto',
+      currencyDecimals: '2',
+      eodhdPlan: 'auto',
       showAssetLogos: true,
       fxSparklinePair: null,
       employmentStatus: 'employed',
@@ -82,7 +111,8 @@ const migrateProjectData = (raw) => {
           'Courtage',
           'Stempelsteuer',
           'Sonstige Gebühren',
-          'Quellen-/Verrechnungssteuer'
+          'Quellen-/Verrechnungssteuer',
+          'Zusätzl. Steuerrückbehalt USA'
         ]))
       }
     }
@@ -111,7 +141,7 @@ const computeDefaultDateRange = (settings = {}) => {
 };
 
 const createEmptyProject = (existingSettings = {}) => migrateProjectData({
-  version: 'Version 1.0.0 RC10',
+  version: 'Version 1.0.0 RC14',
   lastModified: new Date().toISOString(),
   settings: existingSettings,
   banks: [],

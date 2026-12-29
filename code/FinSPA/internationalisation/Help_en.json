@@ -1,6 +1,6 @@
 {
   "title": "User Manual",
-  "version": "1.0.0 RC10 (2027-ready)",
+  "version": "1.0.0 RC14 (2027-ready)",
   "sections": [
     {
       "id": "intro",
@@ -9,7 +9,7 @@
       "content": [
         {
           "type": "h4",
-          "text": "Welcome to FinBundle Pro (RC10)"
+          "text": "Welcome to FinBundle Pro (RC14)"
         },
         {
           "type": "badges",
@@ -88,18 +88,20 @@
     },
     {
       "id": "jurisdictions",
-      "title": "Country Packs & Local Tax Rules (6 Countries)",
+      "title": "Country Packs & Local Tax Rules (8 Countries)",
       "icon": "Globe",
       "content": [
         {
           "type": "h4",
-          "text": "Multi-Country Jurisdiction Engine (CH · DE · FR · IT · UK · US)"
+          "text": "Multi-Country Jurisdiction Engine (CH · DE · AT · ES · FR · IT · UK · US)"
         },
         {
           "type": "badges",
           "items": [
             "🇨🇭 Switzerland",
             "🇩🇪 Germany",
+            "🇦🇹 Austria",
+            "🇪🇸 Spain",
             "🇫🇷 France",
             "🇮🇹 Italy",
             "🇬🇧 United Kingdom",
@@ -139,6 +141,18 @@
               "Jan 1 – Dec 31",
               "GRV / bAV & Basisrente (Rürup 2026: €30,826 / €61,652)",
               "Order commission, venue fee (no stamp duty), 26.375% tax & €1,000/€2,000 allowance"
+            ],
+            [
+              "🇦🇹 Austria (AT)",
+              "Jan 1 – Dec 31",
+              "Austrian Pension Account, BVK & Future Provision (PZV 2026: €3,608)",
+              "Order fee (no stamp duty), 27.5% KESt (25% bank interest) & SVNR PII"
+            ],
+            [
+              "🇪🇸 Spain (ES)",
+              "Jan 1 – Dec 31",
+              "Plan de Pensiones Individual (€1,500) + Employer (€8,500) / Autónomo",
+              "Commission, 0.2% Tobin Tax, 19–30% Base del Ahorro, Traspasos & 2-month rule"
             ],
             [
               "🇫🇷 France (FR)",
@@ -209,7 +223,8 @@
             "**Grouping, Sorting & Quick Filters:** Switch between **Bank**, **Asset Class**, and **Currency**, sort **Manual / Value ↓ / A–Z**, and filter with chips (**Securities**, **Accounts**, **FX**, **Liquid**).",
             "**Drag & Drop Transfers & Multi-Select:** Drag one asset onto another to open a pre-filled **Transfer**, or hold **Ctrl + Click** on multiple assets for an instant subtotal.",
             "**Currency Toggle & Status Badges:** Toggle between **Original Currency** and **Base Currency**, monitor high credit card utilization (≥ 80%), and spot stale API price syncs.",
-            "**TreeView inside API LiveEditor & Local Classes:** Toggle the navigation tree directly from the API LiveEditor header. Grouping by asset class automatically displays your active country's local retirement designations."
+            "**TreeView inside API LiveEditor & Local Classes:** Toggle the navigation tree directly from the API LiveEditor header. Grouping by asset class automatically displays your active country's local retirement designations.",
+            "**Strict Watchlist Isolation:** Watchlist assets (including simulated paper buys) are excluded from total wealth and all 15 reports; a dedicated banner in the asset header offers a 1-click **Move to Real Portfolio** button."
           ]
         }
       ]
@@ -242,7 +257,9 @@
             "**Clean Trade Value & Separate Fee Bookings:** On **Buy** or **Sell** orders, the main entry stores the pure trade value (`Shares × Price`). Any filled optional Swiss cost fields — **Brokerage (Courtage)**, **Swiss Stamp Duty (Stempelsteuer)** with 1-click presets (`0%`, `CH 0.075%`, `Foreign 0.15%`), **Other Fees** (exchange/FX), and **Withholding Tax** on dividends (`CH 35%`, `US 15%`, `US 30%`, `DE 26.4%`) — are automatically booked as dedicated `Fee` (`Gebühr`) transactions on the asset.",
             "**Optional Settlement Account:** Select a cash account directly on Buy, Sell, Dividend, or Credit Card Settlement to automatically post the net debit or credit (including fees).",
             "**Quick-Add Inline Row:** Use the **Quick** button in any asset toolbar to enter simple transactions inline without opening a modal.",
-            "**Dynamic Local Trade Costs (RC10):** The transaction cost section (`TradeCostSection`) and Property Editor automatically adapt fee/tax fields, 1-click rate presets, and generated `Fee` subcategories to your selected country (CH Stamp Duty & 35% WHT, DE Commission & 26.375% tax without stamp duty, FR FTT & 30% PFU, IT IFTT & 26%, UK 0.5% SDRT, US SEC/FINRA)."
+            "**Dynamic Local Trade Costs (RC10):** The transaction cost section (`TradeCostSection`) and Property Editor automatically adapt fee/tax fields, 1-click rate presets, and generated `Fee` subcategories to your selected country (CH Stamp Duty & 35% WHT, DE Commission & 26.375% tax without stamp duty, FR FTT & 30% PFU, IT IFTT & 26%, UK 0.5% SDRT, US SEC/FINRA).",
+            "**Swiss US Dividend Taxes (DA-1 + R-US 164):** Under `CH`, US dividends provide two separate tax fields — **Withholding Tax (15% US/DBA)** and **Additional US Tax Retention (15% R-US 164)** — booked individually, deducted accurately from net cash settlement, and tracked in the Tax Report.",
+            "**RC14 Undo/Redo (`Ctrl+Z` / `Ctrl+Y`) & 1-Click Broker CSV Presets:** Up to 30 local undo snapshots plus 11 built-in broker CSV profiles (Parqet.de, DEGIRO, Swissquote, IBKR, Yuh, Trade Republic, Scalable Capital, Migros Bank, PostFinance, UBS/Raiffeisen)."
           ]
         },
         {
@@ -324,7 +341,8 @@
             "**Global Search (Ctrl + K):** Searches all assets, tickers, ISINs, banks, booking notes, `#Tags`, amounts, budget items, reports, and plugins in real time — with no 20-item cutoff and a live summary bar.",
             "**Discreet Privacy Mode (Ctrl + Shift + P or `/privacy`):** Masks all monetary figures across the interface with `••••` — ideal for demos or working in public.",
             "**Slash Commands in the Copilot Bar:** Type `/sync` (refresh live quote), `/tax` (Tax Report), `/budget`, `/live` (API LiveEditor), `/ai` (Copilot), `/agent` (Trading Agent), `/overview`, or `/privacy`.",
-            "**Market Radar & Notification Center:** Compares booked prices against live EODHD quotes every 10 minutes, flags ≥ 5% movers and custom low/high price alerts, and keeps your last 10 visited views."
+            "**Market Radar & Notification Center:** Compares booked prices against live EODHD quotes every 10 minutes, flags ≥ 5% movers and custom low/high price alerts, and keeps your last 10 visited views.",
+            "**Market Radar Search & Localized History Names:** Filter Market Radar cards by asset, ticker, or bank; the *History* tab displays localized report titles (e.g., *Asset Allocation* instead of raw IDs)."
           ]
         },
         {
@@ -443,7 +461,10 @@
             "**Live Model Discovery:** Click the refresh button next to the model dropdown to query locally installed Ollama models and current cloud API models live.",
             "**Privacy Shield (ID Routing):** Bank, category, budget, and scenario names are replaced with anonymous IDs before cloud calls and resolved locally in your browser via `FinSPA_API`.",
             "**Hybrid Voice Input:** Dictate prompts or quick bookings using the microphone (Web Speech API in DE/EN/FR/IT with automatic `MediaRecorder` audio fallback).",
-            "**Fullscreen & Regenerate:** Expand widgets to fullscreen, regenerate responses with one click, or save any widget permanently as a plugin."
+            "**Fullscreen & Regenerate:** Expand widgets to fullscreen, regenerate responses with one click, or save any widget permanently as a plugin.",
+            "**Multi-Provider Microphone (Gemini, OpenAI & Browser):** Voice dictation supports Google Gemini, OpenAI Audio Transcriptions (`gpt-4o-mini-transcribe` / `whisper-1`), and the built-in browser Web Speech API (Anthropic Claude currently has no native audio input).",
+            "**PDF-Printable Inline SVG Graphics:** Copilot widgets can render custom inline `<svg>` visualizations (e.g., radar/spider charts) that are automatically rasterized at 2× HiDPI onto white paper during PDF export.",
+            "**RC14 AI Security Shield (`ProjectSecurityGuard`):** Protects project loading, plugin imports, AI Copilot HTML responses (scan & quarantine), Trading Agent recommendations, PDF LLM extractions, and voice/prompt inputs. AI iframes run under strict CSP (`connect-src 'none'`) with all API keys redacted."
           ]
         }
       ]
@@ -521,7 +542,10 @@
             "**Offline-Safe API System Status (Status Bar):** Checks Frankfurter FX, EODHD, Alpha Vantage, Cloud AIs, and local Ollama without browser caching and updates immediately on `online`/`offline` transitions.",
             "**Inline Ticker, ISIN Lookup & Bulk Sync:** Edit tickers (`AAPL.US`, `NESN.SW`) directly in the grid, resolve ISINs automatically, and batch-sync EOD quotes via **EODHD**, **Alpha Vantage**, and **Frankfurter FX**.",
             "**Fundamentals & Performance Analyser:** Displays dividend yield, ex-date, P/E, EPS, 52-week range, market cap, OHLC candlesticks, plus **SMA 50/200**, **EMA 20**, and **Bollinger Bands (20, ±2σ)**.",
-            "**TreeView Toggle & Privacy Mode (RC10):** Use the TreeView button in the API LiveEditor header to show or hide the structure tree next to the Data Grid; clicking an asset opens it directly in the editor. Full Privacy Mode masking applies."
+            "**TreeView Toggle & Privacy Mode (RC10):** Use the TreeView button in the API LiveEditor header to show or hide the structure tree next to the Data Grid; clicking an asset opens it directly in the editor. Full Privacy Mode masking applies.",
+            "**EODHD All-World ($19.99/mo) Fully Utilized:** Multi-ticker batch live sync (`/api/real-time/?s=...`), dividend history (`/api/div/`) with 1-click `forwardYield` & payout-months import, split history (`/api/splits/`), plus 52W High/Low, SMA 50/200 & RSI (14) calculated from EOD data.",
+            "**Persistent Local Intraday Snapshot Cache:** Every live quote fetch (from LiveEditor, Market Radar, or Running-Bar) is cached locally per ticker & trading day so intraday curves work in *Chart Comparisons* even on the $19.99 plan.",
+            "**Market Running-Bar:** Toggle the live ticker tape via the `Activity` icon in the MenuBar to compare live EODHD quotes against your last booked FinBundle price (`Δ %`), pause on hover, and click any ticker to jump directly to the asset."
           ]
         }
       ]
@@ -575,7 +599,10 @@
             "**Securities Performance:** Free-market return analysis including a dedicated **Individual Positions** performance ranking tab.",
             "**Tax Report:** Key-date statement as of Dec 31 for any selectable tax year, incl. 3a deduction and 35% withholding tax refund.",
             "**Future Projection (Regression):** Configurable projection horizon and custom monthly savings slider with compound leverage.",
-            "**Scenarios & FIRE:** Simulates planned life events along your trajectory toward financial independence."
+            "**Scenarios & FIRE:** Simulates planned life events along your trajectory toward financial independence.",
+            "**Passive Income (Net / Gross) & Journal Excel Export:** Switch seamlessly between **Net (after WHT, default — 100% legacy-compatible)** and **Gross (before WHT)** in *Passive Income*. The *Print Journal* dialog now exports filtered journals as **PDF** or **Excel (`.xlsx`)**.",
+            "**RC14 Wave 3 — Institutional Returns (TWR / XIRR) & Price vs. FX Attribution:** Securities & Retirement reports now compute Time-Weighted (**TWR**), Money-Weighted (**XIRR p.a.**) returns and exact **Price vs. FX vs. Dividend** attribution (with printable SVG chart).",
+            "**RC14 Wave 4 — Tax Lots (FIFO / AVG) & Withholding Tax Statement:** The Tax Report now computes realized capital gains/losses per disposal (FIFO or Average Cost / UK Section-104 incl. splits & fees, CH DA-1/R-US 164, DE Anlage KAP loss pots, US Short/Long & 30d Wash-Sale, UK Bed & Breakfast) with 1-click **Excel Tax Statement (`.xlsx`)** export."
           ]
         }
       ]
@@ -634,7 +661,8 @@
             "**Clean Pillar 3a New-Money Logic:** Tax-deductible **3a New Money** strictly counts genuine contribution bookings (`Deposit`, `Buy`, external bank-to-3a transfers) — **Balance Checkpoints (`balances`)** and internal 3a-to-3a transfers are accurately excluded. Overpayments beyond the annual limit are highlighted in amber.",
             "**Pension Certificate Data (`pensionProfile`):** Extract your Pillar 2 certificate via the AI PDF/Image Scanner or edit vested capital, mandatory/extra-mandatory BVG, 1e plans, max buy-in, WEF withdrawal, conversion rate, and projected pension right in the Property Editor.",
             "**Retroactive 3a Buy-In:** Once your regular annual contribution is paid in full, the Pension Report highlights your eligible buy-in capacity for open gaps from 2025 onward.",
-            "**Multi-Country Retirement Systems & Parallel Buckets (RC10):** Outside Switzerland, the Retirement Performance report adapts its status controls, labels, chart series, and monthly columns automatically — including dual progress bars for **UK** (*ISA £20k + SIPP £60k*), **US** (*401(k) $24.5k/$25.5k + Trad./Roth IRA $7.5k incl. 50+/60–63 catch-up*), and **FR** (*PER + PEA €150k*)."
+            "**Multi-Country Retirement Systems & Parallel Buckets (RC10):** Outside Switzerland, the Retirement Performance report adapts its status controls, labels, chart series, and monthly columns automatically — including dual progress bars for **UK** (*ISA £20k + SIPP £60k*), **US** (*401(k) $24.5k/$25.5k + Trad./Roth IRA $7.5k incl. 50+/60–63 catch-up*), and **FR** (*PER + PEA €150k*).",
+            "**Date of Birth & Retirement Countdown:** Enter your optional birth date under *Settings → User & PDF* to automatically display current age, country-specific retirement age, and remaining years in the Retirement Report (including US 50+/60–63 catch-up hints)."
           ]
         }
       ]

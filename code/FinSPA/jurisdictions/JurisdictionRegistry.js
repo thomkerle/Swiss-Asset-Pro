@@ -23,17 +23,19 @@ const loadPack = (relPath, keySuffix) => {
 
 const packCH = loadPack('./packs/pack_ch.js', 'jurisdictions/packs/pack_ch.js');
 const packDE = loadPack('./packs/pack_de.js', 'jurisdictions/packs/pack_de.js');
+const packAT = loadPack('./packs/pack_at.js', 'jurisdictions/packs/pack_at.js');
+const packES = loadPack('./packs/pack_es.js', 'jurisdictions/packs/pack_es.js');
 const packFR = loadPack('./packs/pack_fr.js', 'jurisdictions/packs/pack_fr.js');
 const packIT = loadPack('./packs/pack_it.js', 'jurisdictions/packs/pack_it.js');
 const packUK = loadPack('./packs/pack_uk.js', 'jurisdictions/packs/pack_uk.js');
 const packUS = loadPack('./packs/pack_us.js', 'jurisdictions/packs/pack_us.js');
 
 const JURISDICTION_PACKS = {};
-[packCH, packDE, packFR, packIT, packUK, packUS].forEach(p => {
+[packCH, packDE, packAT, packES, packFR, packIT, packUK, packUS].forEach(p => {
   if (p && p.code) JURISDICTION_PACKS[p.code] = p;
 });
 
-const SUPPORTED_CODES = ['CH', 'DE', 'FR', 'IT', 'UK', 'US'];
+const SUPPORTED_CODES = ['CH', 'DE', 'AT', 'ES', 'FR', 'IT', 'UK', 'US'];
 
 const getLocalizedLabel = (obj, lang = 'de', fallback = '') => {
   if (!obj) return fallback;
@@ -271,6 +273,34 @@ const getReportLabels = (packOrCode, lang = 'de', t = null) => {
   };
 };
 
+/**
+ * Berechnet aktuelles Alter, reguläres Rentenalter (länderabhängig) und verbleibende Jahre bis zur Pensionierung.
+ */
+const getRetirementInfo = (packOrCode, birthDateStr) => {
+  const pack = typeof packOrCode === 'string' ? getJurisdictionPack(packOrCode) : (packOrCode || getJurisdictionPack('CH'));
+  const retirementAge = Number(pack?.retirementAge || 65);
+  if (!birthDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(String(birthDateStr).trim())) {
+    return { hasBirthDate: false, age: null, retirementAge, yearsToRetirement: null, retirementYear: null };
+  }
+  const [by, bm, bd] = String(birthDateStr).split('-').map(Number);
+  const now = new Date();
+  let age = now.getFullYear() - by;
+  const hadBirthday = (now.getMonth() + 1 > bm) || (now.getMonth() + 1 === bm && now.getDate() >= bd);
+  if (!hadBirthday) age -= 1;
+  const retirementYear = by + retirementAge;
+  const retDate = new Date(retirementYear, bm - 1, bd);
+  const msLeft = retDate.getTime() - now.getTime();
+  const yearsExact = msLeft > 0 ? Number((msLeft / (365.2425 * 86400000)).toFixed(1)) : 0;
+  return {
+    hasBirthDate: true,
+    age: Math.max(0, age),
+    retirementAge,
+    yearsToRetirement: yearsExact,
+    retirementYear,
+    isRetired: age >= retirementAge
+  };
+};
+
 const JurisdictionRegistry = {
   SUPPORTED_CODES,
   JURISDICTION_PACKS,
@@ -286,7 +316,8 @@ const JurisdictionRegistry = {
   getBrokerPresets,
   getTradingGuardRules,
   getPiiPatterns,
-  getReportLabels
+  getReportLabels,
+  getRetirementInfo
 };
 
 if (typeof window !== 'undefined') {

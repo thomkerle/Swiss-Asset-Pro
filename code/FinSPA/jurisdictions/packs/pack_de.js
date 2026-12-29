@@ -14,6 +14,7 @@ const packDE = {
     it: 'Germania'
   },
   defaultCurrency: 'EUR',
+  retirementAge: 67,
   locale: { de: 'de-DE', en: 'en-GB', fr: 'fr-FR', it: 'it-IT' },
   taxYear: {
     type: 'calendar',

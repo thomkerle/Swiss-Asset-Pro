@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "FinBundle Pro RC10 Projekt Schema",
+  "title": "FinBundle Pro RC14 Projekt Schema",
   "type": "object",
   "required": [
     "version",
@@ -27,6 +27,8 @@
           "enum": [
             "CH",
             "DE",
+            "AT",
+            "ES",
             "FR",
             "IT",
             "UK",
@@ -210,6 +212,69 @@
         },
         "bookingCategories": {
           "type": "object"
+        },
+        "birthDate": {
+          "type": "string",
+          "description": "Optional YYYY-MM-DD birth date for retirement planning"
+        },
+        "formatLocale": {
+          "type": "string",
+          "description": "Optional Intl locale override (empty = system default)"
+        },
+        "dateFormat": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "DD.MM.YYYY",
+            "YYYY-MM-DD",
+            "DD/MM/YYYY",
+            "MM/DD/YYYY",
+            "D. MMM YYYY"
+          ]
+        },
+        "currencyFormat": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "apos_dot",
+            "dot_comma",
+            "comma_dot",
+            "space_comma",
+            "space_dot"
+          ]
+        },
+        "currencyDisplay": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "code",
+            "symbol"
+          ]
+        },
+        "currencyPosition": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "prefix",
+            "suffix"
+          ]
+        },
+        "currencyDecimals": {
+          "type": "string",
+          "enum": [
+            "2",
+            "0",
+            "auto"
+          ]
+        },
+        "eodhdPlan": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "allworld",
+            "intraday",
+            "fundamentals"
+          ]
         }
       }
     },

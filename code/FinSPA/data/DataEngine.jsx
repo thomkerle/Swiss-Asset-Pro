@@ -65,14 +65,22 @@ const ensureDefaultAssetClasses = (loadedData) => {
 };
 
 const initialData = {
-  version: "Version 1.0.0 RC10", 
+  version: "Version 1.0.0 RC14", 
   lastModified: new Date().toISOString(), 
   settings: { 
       homeCountry: 'CH',
       language: 'de',
-      baseCurrency: 'CHF', 
+      baseCurrency: 'CHF',
+      formatLocale: '',
+      dateFormat: 'auto',
+      currencyFormat: 'auto',
+      currencyDisplay: 'auto',
+      currencyPosition: 'auto',
+      currencyDecimals: '2',
+      eodhdPlan: 'auto',
       chartEngine: 'echarts',
       userName: '',
+      birthDate: '',
       pdfCompanyName: 'FINBUNDLE PRO',
       pdfSubtitle: 'ENTERPRISE ASSET MANAGEMENT & REPORTING',
       saveMethod: 'plaintext',
@@ -572,7 +580,7 @@ const getInvestedCapitalAtDate = (asset, targetDate, allAssets = [], baseCurrenc
     return investedRaw * parseRate(applicableRate || 1);
 };
 
-const getTotalWealthAtDate = (assets, date) => assets.reduce((sum, a) => sum + getAssetValueAtDate(a, date, assets), 0);
+const getTotalWealthAtDate = (assets, date) => (assets || []).reduce((sum, a) => ((a?.isArchived || a?.isWatchlist) ? sum : sum + getAssetValueAtDate(a, date, assets)), 0);
 
 const generateMonthEnds = (startStr, endStr) => {
     let dates = [];
@@ -653,25 +661,49 @@ const calcExpRegression = (points) => {
 };
 
 const formatCurrency = (val, lang, currency = 'CHF') => {
+  if (typeof window !== 'undefined' && window.FinBundleFormat && typeof window.FinBundleFormat.formatCurrency === 'function') {
+    return window.FinBundleFormat.formatCurrency(val || 0, currency, null, { lang, minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  }
   const localeMap = { de: 'de-CH', en: 'en-US', fr: 'fr-FR', it: 'it-IT' };
   return new Intl.NumberFormat(localeMap[lang] || 'de-CH', { style: 'currency', currency, maximumFractionDigits: 0 }).format(val || 0);
 };
 
 const getNormalizedBookings = (assets) => {
     let allBookings = [];
-    assets.forEach(asset => {
-        if (asset.isArchived) return;
-        (asset.bookings || []).forEach(bk => {
+    (assets || []).forEach(asset => {
+        if (asset.isArchived || asset.isWatchlist) return;
+        const assetBookings = asset.bookings || [];
+        // Indexiere verknüpfte Quellensteuer-/Steuerrückbehalt-Buchungen für abwärtskompatible Brutto/Netto-Berechnung
+        const linkedTaxByParent = {};
+        assetBookings.forEach(b => {
+            if (b && b.linkedBookingId && (b.feeKind === 'withholdingTax' || b.feeKind === 'additionalTaxRetention')) {
+                linkedTaxByParent[b.linkedBookingId] = (linkedTaxByParent[b.linkedBookingId] || 0) + Math.abs(Number(b.amount || 0));
+            }
+        });
+
+        assetBookings.forEach(bk => {
             if (bk._isAutoValuation || String(bk.type || '').toLowerCase() === 'split') return;
             const classif = classifyBooking(bk, asset);
             const bkRate = bk.bookingExchangeRate ? parseRate(bk.bookingExchangeRate) : 0;
             const assetRate = parseRate(asset.exchangeRate || 1);
             const appliedRate = (bkRate !== 0 && bkRate !== 1) ? bkRate : assetRate;
+            const grossBase = Number(bk.amount || 0) * appliedRate;
+
+            // Quellensteuer + zusätzl. Steuerrückbehalt USA (falls auf neuer Brutto-Dividende erfasst; alte Netto-Dividenden haben 0!)
+            const inlineWht = Math.abs(Number(bk.withholdingTax || 0)) + Math.abs(Number(bk.additionalTaxRetention || 0));
+            const linkedWht = linkedTaxByParent[bk.id] || 0;
+            const effectiveTaxRaw = inlineWht > 0 ? inlineWht : linkedWht;
+            const taxBase = (classif.category === 'Dividenden' && effectiveTaxRaw > 0) ? (effectiveTaxRaw * appliedRate) : 0;
+            const netBase = taxBase > 0 ? Math.max(0, grossBase - taxBase) : grossBase;
 
             allBookings.push({
                 ...bk,
                 ...classif,
-                _baseValue: Number(bk.amount || 0) * appliedRate,
+                _baseValue: grossBase,
+                _grossBaseValue: grossBase,
+                _taxDeductedBase: taxBase,
+                _netBaseValue: netBase,
+                _hasExplicitTax: taxBase > 0,
                 assetId: asset.id,
                 assetName: asset.name
             });

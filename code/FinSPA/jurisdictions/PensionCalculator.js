@@ -362,6 +362,65 @@ const computeJurisdictionTaxInsights = ({
   const isFr = lang === 'fr';
   const isIt = lang === 'it';
 
+  if (code === 'AT') {
+    const estKestDiv = Number(yearDividends || 0) * Number(rules.capitalGainsTaxRate || 0.275);
+    const estKestInt = Number(yearInterests || 0) * Number(rules.bankInterestTaxRate || 0.25);
+    return {
+      code,
+      items: [
+        {
+          label: isDe ? 'Geschätzte KESt Dividenden (27.5 %)' : (isFr ? 'KESt dividendes est. (27.5 %)' : (isIt ? 'KESt dividendi stimata (27.5%)' : 'Est. KESt Dividends (27.5%)')),
+          amount: estKestDiv,
+          sub: isDe ? 'Endbesteuerung Wertschriften (AT — kein Freibetrag)' : 'Austrian securities withholding tax (no allowance)'
+        },
+        {
+          label: isDe ? 'Geschätzte KESt Zinsen (25 %)' : (isFr ? 'KESt intérêts est. (25 %)' : (isIt ? 'KESt interessi stimata (25%)' : 'Est. KESt Bank Interest (25%)')),
+          amount: estKestInt,
+          sub: isDe ? 'Auf Spareinlagen & Girokonten (AT)' : 'On savings & bank accounts (AT)'
+        }
+      ],
+      note: isDe
+        ? 'Hinweis AT: Kapitalerträge unterliegen in Österreich 27.5 % KESt (25 % auf Bankzinsen). Ein Verlustausgleich ist nur innerhalb desselben Kalenderjahres möglich; bei ETFs auf OeKB-Meldefonds achten.'
+        : 'AT Note: Austrian securities income is subject to 27.5% KESt (25% on bank interest). Losses offset only within the same calendar year; prefer OeKB Meldefonds ETFs.'
+    };
+  }
+
+  if (code === 'ES') {
+    // Progressive Base del Ahorro Berechnung (19% bis 6k, 21% bis 50k, 23% bis 200k, 27% bis 300k, 30% > 300k)
+    const calcBaseAhorro = (inc) => {
+      let rem = Math.max(0, Number(inc || 0));
+      let tax = 0;
+      const brackets = [[6000, 0.19], [44000, 0.21], [150000, 0.23], [100000, 0.27], [Infinity, 0.30]];
+      for (const [span, rate] of brackets) {
+        if (rem <= 0) break;
+        const slice = Math.min(rem, span);
+        tax += slice * rate;
+        rem -= slice;
+      }
+      return tax;
+    };
+    const estAhorro = calcBaseAhorro(capIncome);
+    const estRetencion = capIncome * Number(rules.dividendWithholdingDefault || 0.19);
+    return {
+      code,
+      items: [
+        {
+          label: isDe ? 'IRPF Base del Ahorro (19–30 %)' : 'IRPF Base del Ahorro (19–30%)',
+          amount: estAhorro,
+          sub: isDe ? 'Progressiver Steuertarif auf Kapitalerträge (ES)' : 'Progressive Spanish savings tax scale'
+        },
+        {
+          label: isDe ? 'Vorab-Retención (19 %)' : 'Withholding Retención (19%)',
+          amount: estRetencion,
+          sub: isDe ? 'Anrechenbare Quellensteuer auf Dividenden/Zinsen' : 'Creditable 19% Spanish withholding'
+        }
+      ],
+      note: isDe
+        ? 'Hinweis ES: Fondsumschichtungen (Traspasos) zwischen registrierten Investmentfonds sind steuerfrei. Verlustverkäufe unterliegen der 2-Monate-Regel (Regla Anti-Aplicación); bei Auslandsvermögen > 50\'000 € je Block ggf. Modelo 720 beachten.'
+        : 'ES Note: Mutual fund transfers (traspasos) are tax-deferred. Loss sales are subject to the 2-month anti-application rule; foreign assets > €50,000 per category may require Modelo 720.'
+    };
+  }
+
   if (code === 'DE') {
     const allowance = effectiveStatus === 'married'
       ? Number(rules.allowanceMarried || 2000)

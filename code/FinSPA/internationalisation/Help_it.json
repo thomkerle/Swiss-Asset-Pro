@@ -1,6 +1,6 @@
 {
   "title": "Manuale utente",
-  "version": "1.0.0 RC10 (pronto per il 2027)",
+  "version": "1.0.0 RC14 (pronto per il 2027)",
   "sections": [
     {
       "id": "intro",
@@ -9,7 +9,7 @@
       "content": [
         {
           "type": "h4",
-          "text": "Benvenuto in FinBundle Pro (RC10)"
+          "text": "Benvenuto in FinBundle Pro (RC14)"
         },
         {
           "type": "badges",
@@ -88,18 +88,20 @@
     },
     {
       "id": "jurisdictions",
-      "title": "Pack Paesi & Regole fiscali locali (6 paesi)",
+      "title": "Pack Paesi & Regole fiscali locali (8 paesi)",
       "icon": "Globe",
       "content": [
         {
           "type": "h4",
-          "text": "Motore Multi-Paese Jurisdiction Engine (CH · DE · FR · IT · UK · US)"
+          "text": "Motore Multi-Paese Jurisdiction Engine (CH · DE · AT · ES · FR · IT · UK · US)"
         },
         {
           "type": "badges",
           "items": [
             "🇨🇭 Svizzera",
             "🇩🇪 Germania",
+            "🇦🇹 Austria",
+            "🇪🇸 Spagna",
             "🇫🇷 Francia",
             "🇮🇹 Italia",
             "🇬🇧 Regno Unito",
@@ -139,6 +141,18 @@
               "01.01 – 31.12",
               "GRV / bAV & Basisrente (Rürup 2026: 30'826 € / 61'652 €)",
               "Commissione ordine, mercato (senza bollo), imposta 26.375% & franchigia 1'000 / 2'000 €"
+            ],
+            [
+              "🇦🇹 Austria (AT)",
+              "01.01 – 31.12",
+              "Conto pensione, BVK & Previdenza futura (PZV 2026: 3'608 €)",
+              "Commissione ordine (senza bollo), KESt 27.5% (25% interessi) & SVNR PII"
+            ],
+            [
+              "🇪🇸 Spagna (ES)",
+              "01.01 – 31.12",
+              "Plan de Pensiones Individuale (1'500 €) + Aziendale (8'500 €) / Autónomo",
+              "Commissione, Tasa Tobin 0.2%, Base del Ahorro 19–30%, Traspasos & regola 2 mesi"
             ],
             [
               "🇫🇷 Francia (FR)",
@@ -208,7 +222,8 @@
             "**Macchina del tempo (Icona calendario):** Visualizza tutti i saldi dell'albero a qualsiasi data storica (es. `31.12.2025`).",
             "**Raggruppamento, Ordinamento & Filtri:** Passa tra **Banca**, **Classe** e **Valuta**, ordina (**Manuale / Valore ↓ / A–Z**) e filtra (**Titoli**, **Conti**, **FX**, **Liquidi**).",
             "**Giroconto Drag & Drop & Multi-selezione:** Trascina un asset su un altro per preparare un **giroconto**, oppure usa **Ctrl + Clic** per sommare più posizioni al volo.",
-            "**Albero nell'API LiveEditor & classi locali:** Mostra o nascondi l'albero direttamente dall'intestazione dell'API LiveEditor. Il raggruppamento per classe mostra automaticamente i nomi previdenziali del tuo paese."
+            "**Albero nell'API LiveEditor & classi locali:** Mostra o nascondi l'albero direttamente dall'intestazione dell'API LiveEditor. Il raggruppamento per classe mostra automaticamente i nomi previdenziali del tuo paese.",
+            "**Isolamento rigoroso della Watchlist:** I titoli Watchlist (inclusi acquisti simulati) sono esclusi dal patrimonio totale e dai 15 report, con pulsante **«Sposta nel portafoglio reale»**."
           ]
         }
       ]
@@ -241,7 +256,9 @@
             "**Controvalore netto & registrazioni spese separate:** Su **Acquisto** o **Vendita**, la registrazione principale riporta il controvalore puro (`Quote × Prezzo`). I campi opzionali compilati – **Courtage/Commissione**, **Tassa di bollo svizzera** (preset `0 %`, `CH 0.075 %`, `Estero 0.15 %`), **Altre spese** e **Imposta preventiva/alla fonte** sui dividendi (`CH 35 %`, `US 15 %`, `US 30 %`) – creano automaticamente registrazioni di spesa (`Gebühr`) dedicate sull'asset.",
             "**Conto di regolamento opzionale:** Collega un conto liquidità su acquisti, vendite, dividendi o saldo carta per registrare automaticamente l'addebito o l'accredito netto.",
             "**Riga Quick-Add:** Il pulsante **Quick** consente di inserire rapidamente movimenti semplici direttamente nella tabella.",
-            "**Costi titoli locali dinamici (RC10):** La scheda costi (`TradeCostSection`) e l'editor proprietà adattano campi, preset fiscali e sottocategorie spese al paese attivo (IT Tobin Tax IFTT & Imposta sostitutiva 26%, CH bollo & IP 35%, DE senza bollo & 26.375%, FR TTF & PFU 30%, UK SDRT 0.5%, US SEC/FINRA)."
+            "**Costi titoli locali dinamici (RC10):** La scheda costi (`TradeCostSection`) e l'editor proprietà adattano campi, preset fiscali e sottocategorie spese al paese attivo (IT Tobin Tax IFTT & Imposta sostitutiva 26%, CH bollo & IP 35%, DE senza bollo & 26.375%, FR TTF & PFU 30%, UK SDRT 0.5%, US SEC/FINRA).",
+            "**Imposte svizzere sui dividendi USA (DA-1 + R-US 164):** In modalità `CH` sono disponibili due campi distinti per il **15% ritenuta USA** e il **15% trattenuta supplementare USA (R-US 164)** con calcolo netto esatto.",
+            "**RC14 Annulla/Ripeti (`Ctrl+Z` / `Ctrl+Y`) & Profili CSV broker:** Fino a 30 passaggi locali e 11 profili broker preconfigurati (Parqet.de, DEGIRO, Swissquote, IBKR, Yuh, Trade Republic, Scalable Capital, ecc.)."
           ]
         },
         {
@@ -322,7 +339,8 @@
             "**Ricerca globale (Ctrl + K):** Ricerca illimitata su asset, ticker, ISIN, banche, causali, `#Tag`, importi, budget, report e plugin con barra dei totali.",
             "**Modalità discreta (Ctrl + Shift + P o `/privacy`):** Maschera istantaneamente tutti gli importi con `••••`.",
             "**Comandi Slash:** Digita `/sync`, `/tax`, `/budget`, `/live`, `/ai`, `/agent`, `/overview` o `/privacy` nella barra Copilot.",
-            "**Radar di Borsa & Notifiche:** Confronta i prezzi con EODHD ogni 10 minuti, segnala variazioni ≥ 5 % e avvisi di prezzo personalizzati e conserva le ultime 10 viste."
+            "**Radar di Borsa & Notifiche:** Confronta i prezzi con EODHD ogni 10 minuti, segnala variazioni ≥ 5 % e avvisi di prezzo personalizzati e conserva le ultime 10 viste.",
+            "**Filtro ricerca Radar & nomi cronologia localizzati:** Filtra il Radar mercati per asset, ticker o banca; la scheda *Cronologia* mostra i titoli tradotti dei report."
           ]
         },
         {
@@ -441,7 +459,10 @@
             "**Rilevamento live dei modelli:** Il pulsante di aggiornamento interroga direttamente Ollama locale e le API Cloud configurate.",
             "**Scudo Privacy (ID):** Nomi di banche, categorie, voci di budget e scenari vengono sostituiti con ID anonimi e risolti localmente tramite `FinSPA_API`.",
             "**Input vocale ibrido:** Detta richieste o registrazioni rapide col microfono (Web Speech API DE/EN/FR/IT + fallback audio `MediaRecorder`).",
-            "**Schermo intero & Rigenera:** Espandi i widget a schermo intero, rigenera risposte o salvale in modo permanente come plugin."
+            "**Schermo intero & Rigenera:** Espandi i widget a schermo intero, rigenera risposte o salvale in modo permanente come plugin.",
+            "**Microfono multi-provider (Gemini, OpenAI & Browser):** Supporta Google Gemini, OpenAI Audio Transcriptions e Web Speech API del browser (Anthropic Claude non offre audio nativo).",
+            "**Grafici SVG inline stampabili in PDF:** I grafici `<svg>` personalizzati del Copilota (es. grafici radar) vengono rasterizzati automaticamente a 2× HiDPI durante l'esportazione PDF.",
+            "**RC14 Scudo Sicurezza IA (`ProjectSecurityGuard`):** Scansiona e mette in quarantena eventuale codice HTML/JS sospetto al caricamento, nel Copilota IA, nel Trading Agent, nello scanner PDF e nei comandi vocali/prompt, con CSP rigorosa (`connect-src 'none'`) e chiavi API rimosse."
           ]
         }
       ]
@@ -518,7 +539,10 @@
             "**Monitor di stato API affidabile offline:** Controlla senza cache browser Frankfurter FX, EODHD, Alpha Vantage, IA Cloud e Ollama locale con aggiornamento immediato ai cambi di rete.",
             "**Ticker inline, ISIN & Sincronizzazione multipla:** Aggiorna prezzi EOD e cambi tramite **EODHD**, **Alpha Vantage** e **Frankfurter FX**.",
             "**Fondamentali & Analizzatore performance:** Dividendo, data ex-dividendo, P/E, EPS, range 52S, candele OHLC oltre a **SMA 50/200**, **EMA 20** e **Bande di Bollinger (20, ±2σ)**.",
-            "**Pulsante Albero & Modalità Privacy (RC10):** Il pulsante nell'intestazione dell'API LiveEditor mostra/nasconde l'albero accanto al Data Grid, e la modalità privacy oscura tutti gli importi."
+            "**Pulsante Albero & Modalità Privacy (RC10):** Il pulsante nell'intestazione dell'API LiveEditor mostra/nasconde l'albero accanto al Data Grid, e la modalità privacy oscura tutti gli importi.",
+            "**Piano EODHD All-World ($19.99/mese) sfruttato al massimo:** Sincronizzazione batch multi-ticker (`/api/real-time/?s=...`), storico dividendi (`/api/div/`), split (`/api/splits/`) e indicatori tecnici (52S, SMA 50/200, RSI 14).",
+            "**Cache Intraday locale persistente:** Ogni quotazione live viene salvata localmente per ticker e giornata di borsa per visualizzare curve intraday anche senza il piano da $29.99.",
+            "**Barra scorrevole di borsa (Running-Bar):** Attivabile dalla barra menu (`Activity`) per confrontare i prezzi live con l'ultimo prezzo registrato (`Δ %`), pausa al passaggio del mouse e salto diretto all'asset."
           ]
         }
       ]
@@ -572,7 +596,10 @@
             "**Performance dei titoli:** Rendimenti del portafoglio libero con scheda **Singole posizioni**.",
             "**Report fiscale:** Elenco al 31.12 per l'anno fiscale scelto, deduzione 3a e imposta preventiva (35%).",
             "**Proiezione futura (Regressione):** Orizzonte configurabile, risparmio mensile personalizzabile e interesse composto.",
-            "**Scenari & FIRE:** Simulazione degli eventi futuri lungo il percorso verso l'indipendenza finanziaria."
+            "**Scenari & FIRE:** Simulazione degli eventi futuri lungo il percorso verso l'indipendenza finanziaria.",
+            "**Reddito passivo (Netto / Lordo) & Export Excel giornale:** Alterna tra **Netto (dopo ritenuta, predefinito)** e **Lordo** in *Reddito passivo* ed esporta il giornale in **PDF** o **Excel (`.xlsx`)**.",
+            "**RC14 Onda 3 — Rendimenti TWR / XIRR & Effetto Prezzo vs. Cambio (FX):** Calcolo bancario dei rendimenti ponderati nel tempo (**TWR**), sul capitale (**XIRR p.a.**) e scomposizione **Prezzo / FX / Dividendi**.",
+            "**RC14 Onda 4 — Lotti fiscali (FIFO / AVG) & Prospetto ritenute:** Plus-/minusvalenze realizzate per vendita (FIFO o costo medio / UK Section-104 con split e commissioni, CH DA-1/R-US 164, DE Anlage KAP, US Wash-Sale) + export **Excel (`.xlsx`)**."
           ]
         }
       ]
@@ -631,7 +658,8 @@
             "**Calcolo rigoroso nuovo capitale 3a:** Solo i versamenti reali (`Einzahlung`, `Kauf`, giroconti bancari esterni) contano per la deduzione 3a — i **saldi di riferimento (`balances`)** e i trasferimenti interni 3a-su-3a restano correttamente esclusi. Eventuali eccedenze sono evidenziate in ambra.",
             "**Dati certificato CP (`pensionProfile`):** Importa il certificato tramite lo Scanner PDF/Immagini IA o gestisci i campi previdenziali direttamente nell'editor proprietà.",
             "**Riscatto retroattivo 3a:** Una volta completato il contributo ordinario annuo, il report mostra il potenziale di riscatto per le lacune dal 2025.",
-            "**Sistemi previdenziali multi-paese & tetti paralleli (RC10):** Fuori dalla Svizzera il report previdenziale adatta automaticamente stati, etichette, grafici e colonne — con barre parallele per **UK** (*ISA £20k + SIPP £60k*), **US** (*401(k) + IRA*) e **FR** (*PER + PEA 150k €*), oltre a **Fondo Pensione / PIP** (5'300 € dal 2026) in Italia."
+            "**Sistemi previdenziali multi-paese & tetti paralleli (RC10):** Fuori dalla Svizzera il report previdenziale adatta automaticamente stati, etichette, grafici e colonne — con barre parallele per **UK** (*ISA £20k + SIPP £60k*), **US** (*401(k) + IRA*) e **FR** (*PER + PEA 150k €*), oltre a **Fondo Pensione / PIP** (5'300 € dal 2026) in Italia.",
+            "**Data di nascita & conto alla rovescia pensione:** Inserisci la data di nascita in *Impostazioni → Utente & PDF* per visualizzare età, età pensionabile del paese e anni mancanti."
           ]
         }
       ]

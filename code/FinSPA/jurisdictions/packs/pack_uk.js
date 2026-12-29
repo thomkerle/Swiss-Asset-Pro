@@ -15,6 +15,7 @@ const packUK = {
     it: 'Regno Unito'
   },
   defaultCurrency: 'GBP',
+  retirementAge: 67,
   locale: { de: 'en-GB', en: 'en-GB', fr: 'en-GB', it: 'en-GB' },
   taxYear: {
     type: 'uk_april6', // 6 April YYYY - 5 April YYYY+1

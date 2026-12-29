@@ -14,6 +14,7 @@ const packCH = {
     it: 'Svizzera'
   },
   defaultCurrency: 'CHF',
+  retirementAge: 65,
   locale: { de: 'de-CH', en: 'en-CH', fr: 'fr-CH', it: 'it-CH' },
   taxYear: {
     type: 'calendar', // 01.01. - 31.12.
@@ -115,12 +116,22 @@ const packCH = {
       {
         key: 'withholdingTax',
         subCategory: 'Quellen-/Verrechnungssteuer',
-        label: { de: 'Verrechnungs- / Quellensteuer', en: 'Withholding Tax (VSt/QSt)', fr: 'Impôt anticipé / source', it: 'Imposta preventiva / fonte' },
+        label: { de: 'Quellensteuer / VSt (DA-1 / CH)', en: 'Withholding Tax (DA-1 / CH VSt)', fr: 'Impôt anticipé / source (DA-1)', it: 'Imposta preventiva / fonte (DA-1)' },
         visible: true,
         presets: [
           { label: '0%', rate: 0 },
           { label: '15% US/DBA', rate: 0.15 },
           { label: '35% CH VSt', rate: 0.35 }
+        ]
+      },
+      {
+        key: 'additionalTaxRetention',
+        subCategory: 'Zusätzl. Steuerrückbehalt USA',
+        label: { de: 'Steuerrückbehalt USA (R-US 164)', en: 'Additional US Tax Retention (CH)', fr: 'Retenue suppl. impôt USA (R-US)', it: 'Trattenuta suppl. USA (R-US 164)' },
+        visible: true,
+        presets: [
+          { label: '0%', rate: 0 },
+          { label: '15% USA (CH)', rate: 0.15 }
         ]
       },
       {

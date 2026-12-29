@@ -1,6 +1,6 @@
 {
   "title": "Benutzerhandbuch",
-  "version": "1.0.0 RC10 (2027-ready)",
+  "version": "1.0.0 RC14 (2027-ready)",
   "sections": [
     {
       "id": "intro",
@@ -9,7 +9,7 @@
       "content": [
         {
           "type": "h4",
-          "text": "Willkommen bei FinBundle Pro (RC10)"
+          "text": "Willkommen bei FinBundle Pro (RC14)"
         },
         {
           "type": "badges",
@@ -88,18 +88,20 @@
     },
     {
       "id": "jurisdictions",
-      "title": "Länder-Systeme & lokale Steuern (6 Länder)",
+      "title": "Länder-Systeme & lokale Steuern (8 Länder)",
       "icon": "Globe",
       "content": [
         {
           "type": "h4",
-          "text": "Multi-Länder Jurisdiction Engine (CH · DE · FR · IT · UK · US)"
+          "text": "Multi-Länder Jurisdiction Engine (CH · DE · AT · ES · FR · IT · UK · US)"
         },
         {
           "type": "badges",
           "items": [
             "🇨🇭 Schweiz",
             "🇩🇪 Deutschland",
+            "🇦🇹 Österreich",
+            "🇪🇸 Spanien",
             "🇫🇷 Frankreich",
             "🇮🇹 Italien",
             "🇬🇧 United Kingdom",
@@ -139,6 +141,18 @@
               "01.01. – 31.12.",
               "GRV / bAV & Basisrente (Rürup 2026: 30'826 € / 61'652 €)",
               "Ordergebühr, Handelsplatz (keine Stempelsteuer), 26.375% AbgSt & Sparer-Pauschbetrag (1'000 / 2'000 €)"
+            ],
+            [
+              "🇦🇹 Österreich (AT)",
+              "01.01. – 31.12.",
+              "Pensionskonto, BVK (Abfertigung Neu) & Zukunftsvorsorge (PZV 2026: 3'608 €)",
+              "Ordergebühr (keine Stempelsteuer), 27.5% KESt (25% Sparzinsen) & SVNR PII"
+            ],
+            [
+              "🇪🇸 Spanien (ES)",
+              "01.01. – 31.12.",
+              "Plan de Pensiones Individual (1'500 €) + Plan de Empleo (8'500 €) / Autónomo",
+              "Comisión, 0.2% Tasa Tobin, 19–30% Base del Ahorro, Traspasos & 2-Monate-Regel"
             ],
             [
               "🇫🇷 Frankreich (FR)",
@@ -209,7 +223,8 @@
             "**Gruppierung, Sortierung & Quick-Filter:** Wechseln Sie zwischen **Bank**, **Anlageklasse** und **Währung**, sortieren Sie **Manuell / Wert ↓ / A–Z** und nutzen Sie Filter-Chips (**Wertschr.**, **Konten**, **FX**, **Liquide**).",
             "**Drag & Drop & Multi-Select:** Ziehen Sie ein Asset auf ein anderes Asset, um direkt eine **Umbuchung** vorzubereiten, oder markieren Sie mehrere Assets mit **Strg + Klick** für eine sofortige Zwischensumme im Footer.",
             "**Währungs-Toggle & Warn-Badges:** Umschaltung zwischen **Originalwährung** und **Basiswährung**, farbliche Kreditkarten-Auslastungswarnung ab 80 % sowie Indikator für veraltete API-Kurse.",
-            "**Strukturbaum im API LiveEditor & lokale Klassen:** Über den Strukturbaum-Button im Header des API LiveEditors lässt sich der Baum jederzeit einblenden. Bei Gruppierung nach Asset-Klasse erscheinen automatisch die lokalen Vorsorgebezeichnungen Ihres gewählten Heimatlands."
+            "**Strukturbaum im API LiveEditor & lokale Klassen:** Über den Strukturbaum-Button im Header des API LiveEditors lässt sich der Baum jederzeit einblenden. Bei Gruppierung nach Asset-Klasse erscheinen automatisch die lokalen Vorsorgebezeichnungen Ihres gewählten Heimatlands.",
+            "**Saubere Watchlist-Isolation:** Watchlist-Titel (inkl. simulierter Paper-Käufe) fliessen niemals ins Gesamtvermögen oder in die 15 Reports ein; in der Asset-Ansicht erscheint ein klares Paper-Banner mit 1-Klick-Button **„In echtes Depot übernehmen“**."
           ]
         }
       ]
@@ -242,7 +257,9 @@
             "**Sauberer Kurswert & separate Gebührenbuchungen:** Beim **Kauf** oder **Verkauf** wird der reine Kurswert (`Stücke × Kurs`) als Hauptbuchung erfasst. Alle optional ausgefüllten Schweizer Kostenfelder – **Courtage**, **Stempelsteuer** (1-Klick-Presets: `0 %`, `CH 0.075 %`, `Ausl. 0.15 %`), **Sonstige Gebühren** (SIX/Börse/FX) sowie bei Dividenden **Quellen-/Verrechnungssteuer** (`CH 35 %`, `US 15 %`, `US 30 %`, `DE 26.4 %`) – werden automatisch als eigene `Gebühr`-Buchungen auf dem Asset verbucht.",
             "**Optionales Verrechnungskonto:** Wählen Sie direkt beim Kauf, Verkauf, bei Dividenden oder beim Kreditkarten-Ausgleich ein Bank-/Cash-Konto, um die effektive Netto-Belastung bzw. Gutschrift (inkl. Spesen) automatisch gegenzubuchen.",
             "**Quick-Add Inline-Zeile:** Über den **Quick**-Button in der Asset-Toolbar erfassen Sie einfache Buchungen direkt inline ohne Dialog.",
-            "**Dynamische Länder-Gebühren (RC10):** Die Transaktionskosten-Karte (`TradeCostSection`) und die Nachkorrektur im Eigenschaftseditor passen Felder, 1-Klick-Steuersatz-Presets und erzeugte `Gebühr`-Unterkategorien automatisch an Ihr Heimatland an (CH Stempelsteuer & 35% VSt, DE Ordergebühr & 26.375% Abgeltungssteuer ohne Stempelsteuer, FR TTF & 30% PFU, IT IFTT & 26%, UK 0.5% SDRT, US SEC/FINRA)."
+            "**Dynamische Länder-Gebühren (RC10):** Die Transaktionskosten-Karte (`TradeCostSection`) und die Nachkorrektur im Eigenschaftseditor passen Felder, 1-Klick-Steuersatz-Presets und erzeugte `Gebühr`-Unterkategorien automatisch an Ihr Heimatland an (CH Stempelsteuer & 35% VSt, DE Ordergebühr & 26.375% Abgeltungssteuer ohne Stempelsteuer, FR TTF & 30% PFU, IT IFTT & 26%, UK 0.5% SDRT, US SEC/FINRA).",
+            "**Schweizer US-Dividendensteuern (DA-1 + R-US 164):** Bei US-Dividenden unter `CH` stehen nun zwei separate Steuerfelder zur Verfügung – **Quellensteuer / VSt (15 % US/DBA)** und **Zusätzl. Steuerrückbehalt USA (15 % R-US 164)**. Beide werden als eigene Gebühr-Buchungen erfasst, korrekt vom Zielkonto-Netto abgezogen und im Steuer-Report als rückforderbare QSt ausgewiesen.",
+            "**RC14 Undo/Redo (`Strg+Z` / `Strg+Y`) & 1-Klick-Broker-CSV-Presets:** Bis zu 30 lokale Verlaufs-Schritte für Portfolio, Budget & Daueraufträge sowie 11 vordefinierte Broker-CSV-Profile (u. a. Parqet.de, DEGIRO, Swissquote, IBKR, Yuh, Trade Republic, Scalable Capital, Migros Bank, PostFinance, UBS/Raiffeisen)."
           ]
         },
         {
@@ -324,7 +341,8 @@
             "**Globale Suche (Strg + K):** Durchsucht in Echtzeit alle Assets, Ticker, ISINs, Banknamen, Buchungstexte, `#Tags`, Beträge, Budget-Posten, Berichte und Plugins – ohne 20er-Trefferlimit und mit Live-Summenbalken.",
             "**Diskret-Modus (Strg + Shift + P oder `/privacy`):** Maskiert sämtliche Beträge und Salden in der Oberfläche mit `••••` – ideal beim Präsentieren oder Arbeiten unterwegs.",
             "**Slash-Commands in der Copilot-Leiste:** Tippen Sie `/sync` (Live-Kurs aktualisieren), `/tax` (Steuerreport), `/budget`, `/live` (API LiveEditor), `/ai` (Copilot), `/agent` (Trading Agent), `/overview` oder `/privacy`.",
-            "**Börsen-Radar & Mitteilungszentrale:** Vergleicht Buchungskurse im 10-Min-Takt mit Live-EODHD-Daten, meldet signifikante Bewegungen ab ≥ 5 % sowie Kurs-Alarme (Unter-/Obergrenze aus dem PropertyEditor) und listet die letzten 10 besuchten Ansichten."
+            "**Börsen-Radar & Mitteilungszentrale:** Vergleicht Buchungskurse im 10-Min-Takt mit Live-EODHD-Daten, meldet signifikante Bewegungen ab ≥ 5 % sowie Kurs-Alarme (Unter-/Obergrenze aus dem PropertyEditor) und listet die letzten 10 besuchten Ansichten.",
+            "**Börsen-Radar Suchfilter & lokalisierte Verlauf-Namen:** Im Börsen-Radar lässt sich nach Asset, Ticker oder Bank filtern; im Tab *Verlauf* erscheinen alle Reports mit ihrem echten, lokalisierten Namen (z. B. *Asset Allokation*)."
           ]
         },
         {
@@ -443,7 +461,10 @@
             "**Live-Modellabruf:** Über das Aktualisieren-Symbol neben der Modellauswahl werden lokal installierte Ollama-Modelle und aktuelle Cloud-Modelle direkt von den APIs geladen.",
             "**Privacy-Shield (ID-Routing):** Bank-, Kategorie-, Budget- und Szenarionamen werden vor dem Cloud-Versand durch anonyme IDs ersetzt. Erst im lokalen Browser löst `FinSPA_API` die echten Bezeichnungen auf.",
             "**Hybride Spracheingabe:** Nutzen Sie das Mikrofon im Copilot oder in der Quick-Agent-Leiste (Web Speech API in DE/EN/FR/IT mit automatischem Audio-Fallback über `MediaRecorder`).",
-            "**Vollbild & Regenerieren:** Vergrössern Sie generierte Widgets auf Vollbild, generieren Sie Antworten neu oder speichern Sie Widgets dauerhaft als Plugin."
+            "**Vollbild & Regenerieren:** Vergrössern Sie generierte Widgets auf Vollbild, generieren Sie Antworten neu oder speichern Sie Widgets dauerhaft als Plugin.",
+            "**Mikrofon mit Gemini, OpenAI & Browser-Fallback:** Die Spracheingabe unterstützt Google Gemini (nativ), OpenAI Audio Transcriptions (`gpt-4o-mini-transcribe` / `whisper-1`) sowie die integrierte Browser Web Speech API (Hinweis: Anthropic Claude bietet derzeit keine native Audio-Eingabe).",
+            "**Druckfähige Inline-SVG-Grafiken im Copilot:** Der Copilot darf innovative Vektor-Grafiken (z. B. Radar-/Spider-Charts, Gauges) als Inline-`<svg>` erzeugen; beim PDF-Export (`FinSPA_API.exportPdfReport` / `PdfToolkit`) werden diese automatisch 2× HiDPI auf weissem Papier gerendert.",
+            "**RC14 KI-Sicherheits-Shield (`ProjectSecurityGuard`):** Schützt beim Laden von Projekten, beim Plugin-Import, im KI-Copilot (HTML-Prüfung & Quarantäne), im Trading Agent, im PDF-KI-Scanner sowie bei Mikrofon-/Prompt-Eingaben. KI-Iframes laufen unter strikter Content-Security-Policy (`connect-src 'none'`) und erhalten niemals Zugriff auf deine API-Keys."
           ]
         }
       ]
@@ -521,7 +542,10 @@
             "**Offline-sicherer API-Systemstatus (Statusleiste):** Prüft beim Start und bei Verbindungswechsel (`online`/`offline`) ohne Browser-Cache, ob Frankfurter FX, EODHD, Alpha Vantage, Cloud-KIs und lokales Ollama erreichbar sind.",
             "**Inline-Ticker, ISIN-Auflösung & Bulk-Sync:** Tragen Sie Ticker-Symbole (`AAPL.US`, `NESN.SW`) direkt im Grid ein, lösen Sie ISINs auf und synchronisieren Sie EOD-Kurse gesammelt über **EODHD**, **Alpha Vantage** und **Frankfurter FX**.",
             "**Fundamentaldaten & Performance Analyser:** Zeigt Dividendenrendite, Ex-Tag, KGV (P/E), EPS, 52W-Spanne, Marktkapitalisierung, OHLC-Candlesticks sowie **SMA 50/200**, **EMA 20** und **Bollinger Bands (20, ±2σ)**.",
-            "**Strukturbaum-Toggle & Privacy Mode (RC10):** Über den Strukturbaum-Button links oben im LiveEditor-Header blenden Sie den Navigationsbaum direkt neben dem Data Grid ein oder aus; ein Klick auf ein Asset wechselt unmittelbar in den Editor. Bei aktivem Diskret-Modus werden alle Beträge maskiert."
+            "**Strukturbaum-Toggle & Privacy Mode (RC10):** Über den Strukturbaum-Button links oben im LiveEditor-Header blenden Sie den Navigationsbaum direkt neben dem Data Grid ein oder aus; ein Klick auf ein Asset wechselt unmittelbar in den Editor. Bei aktivem Diskret-Modus werden alle Beträge maskiert.",
+            "**EODHD All-World ($19.99/Mt.) voll ausgeschöpft:** Multi-Ticker-Batch-Sync (`/api/real-time/?s=...` für 20 Titel pro Aufruf), Dividenden-Historie (`/api/div/`) inkl. 1-Klick-Übernahme von `forwardYield` & Ausschüttungsmonaten, Split-Historie (`/api/splits/`) sowie 52W-Hoch/Tief, SMA 50/200 & RSI (14) direkt aus den EOD-Daten.",
+            "**Persistenter lokaler Intraday-Snapshot-Cache:** Jeder Live-Kursabruf (aus LiveEditor, Börsen-Radar oder Running-Bar) wird automatisch lokal je Ticker & Handelstag als Intraday-Punkt gespeichert – so stehen im Tab *Chart Vergleiche* echte Tageskurven auch ohne $29.99-Intraday-Upgrade zur Verfügung.",
+            "**Börsen-Laufband (Running-Bar):** Über das Puls-Icon (`Activity`) in der Menüleiste lässt sich unterhalb der Titelleiste ein endloses Börsen-Laufband einblenden, das aktuelle Live-Kurse direkt mit Ihrem letzten in FinBundle verbuchten Kurs (`Δ %`) vergleicht, bei Hover pausiert und per Klick direkt zum Asset springt."
           ]
         }
       ]
@@ -575,7 +599,10 @@
             "**Wertschriften Performance:** Renditeanalyse inkl. dediziertem Tab **Einzelpositionen (Performance-Ranking)**.",
             "**Steuer-Report:** Stichtagsverzeichnis per 31.12. für frei wählbares Steuerjahr inkl. 3a-Abzug und 35%-VSt-Rückforderung.",
             "**Zukunftsprognose (Regression):** Frei wählbarer Projektionshorizont und anpassbare monatliche Sparrate mit Zinseszins-Hebel.",
-            "**Szenarien & FIRE:** Simulation geplanter Lebensereignisse auf dem Weg zur finanziellen Unabhängigkeit."
+            "**Szenarien & FIRE:** Simulation geplanter Lebensereignisse auf dem Weg zur finanziellen Unabhängigkeit.",
+            "**Passives Einkommen (Netto / Brutto) & Journal-Excel-Export:** Im Report *Passives Einkommen* wechseln Sie per 1-Klick zwischen **Netto (nach QSt, Standard – 100 % kompatibel mit Alt-Daten)** und **Brutto (vor QSt)**. Im Dialog *Journal drucken* exportieren Sie gefilterte Kontojournale wahlweise als **PDF** oder **Excel (`.xlsx`)**.",
+            "**RC14 Welle 3 — Bankübliche Renditen (TWR / XIRR) & Kurs- vs. FX-Split:** Im Wertschriften- & Vorsorge-Report werden nun zeitgewichtete (**TWR**), geldgewichtete (**XIRR p.a.**) Renditen sowie die exakte Zerlegung in **reinen Kurseffekt**, **Währungseffekt (FX)** und **Dividenden** (inkl. druckfähigem Attributions-SVG) berechnet.",
+            "**RC14 Welle 4 — Steuer-Lose (FIFO / AVG) & Quellensteuer-Auszug:** Im Steuer-Report berechnet die neue `TaxLotEngine` realisierte Kapitalgewinne/Verluste je Verkauf (FIFO oder Durchschnittskosten / UK Section-104 inkl. Splits & Gebühren, CH ESTV 6M & DA-1/R-US 164, DE Anlage KAP Verlusttöpfe, US Short/Long & 30d Wash-Sale, UK Bed-&-Breakfast) inklusive 1-Klick-**Excel-Steuerauszug (`.xlsx`)**."
           ]
         }
       ]
@@ -634,7 +661,8 @@
             "**Saubere 3a-Neugeld-Logik:** Zum steuerlichen **3A Neugeld** zählen ausschliesslich echte Neugeld-Buchungen (`Einzahlung`, `Kauf`, externe `Umbuchung Eingang` ab Privatkonto) – **Stichtags-Salden (`balances`)** und interne 3a-zu-3a-Überträge bleiben steuerlich korrekt aussen vor. Bei Überschreitung der Jahreslimite warnt die KPI-Karte als **Überzahlung**.",
             "**PK- & Vorsorge-Ausweisdaten (`pensionProfile`):** Lesen Sie Ihren Pensionskassenausweis über den KI PDF-/Bild-Scanner ein oder pflegen Sie Altersguthaben, BVG-Obligatorium, Überobligatorium, 1e-Plan, max. PK-Einkauf, WEF-Vorbezug, Umwandlungssatz und projizierte Rente direkt im Eigenschaftseditor.",
             "**Nachträglicher 3a-Einkauf:** Sobald der ordentliche Jahresbeitrag voll einbezahlt ist, zeigt der Vorsorge-Report das mögliche Nachzahlungspotenzial für offene Beitragslücken ab 2025 an.",
-            "**Multi-Länder-Rentensysteme & parallele Töpfe (RC10):** Ausserhalb der Schweiz zeigt der Vorsorge-Report automatisch die lokalen Rentensysteme, Status-Optionen und – bei UK (*ISA £20k + SIPP £60k*), USA (*401(k) $24.5k/$25.5k + Trad./Roth IRA $7.5k inkl. Catch-up 50+/60–63*) sowie Frankreich (*PER + PEA 150k €*) – eine eigene Multi-Topf-Leiste mit getrennten Fortschrittsbalken. Menüeintrag, Diagramm-Legende und Monatsspalten passen sich dynamisch an."
+            "**Multi-Länder-Rentensysteme & parallele Töpfe (RC10):** Ausserhalb der Schweiz zeigt der Vorsorge-Report automatisch die lokalen Rentensysteme, Status-Optionen und – bei UK (*ISA £20k + SIPP £60k*), USA (*401(k) $24.5k/$25.5k + Trad./Roth IRA $7.5k inkl. Catch-up 50+/60–63*) sowie Frankreich (*PER + PEA 150k €*) – eine eigene Multi-Topf-Leiste mit getrennten Fortschrittsbalken. Menüeintrag, Diagramm-Legende und Monatsspalten passen sich dynamisch an.",
+            "**Geburtsdatum & Rentenalter-Countdown:** Hinterlegen Sie Ihr optionales Geburtsdatum unter *Einstellungen → Benutzer & PDF* – FinBundle berechnet automatisch Alter, reguläres Rentenalter Ihres Landes und verbleibende Jahre bis zur Pensionierung (inkl. US 50+/60–63 Catch-up-Hinweis)."
           ]
         }
       ]

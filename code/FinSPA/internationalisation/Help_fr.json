@@ -1,6 +1,6 @@
 {
   "title": "Manuel d'utilisation",
-  "version": "1.0.0 RC10 (prêt pour 2027)",
+  "version": "1.0.0 RC14 (prêt pour 2027)",
   "sections": [
     {
       "id": "intro",
@@ -9,7 +9,7 @@
       "content": [
         {
           "type": "h4",
-          "text": "Bienvenue dans FinBundle Pro (RC10)"
+          "text": "Bienvenue dans FinBundle Pro (RC14)"
         },
         {
           "type": "badges",
@@ -88,18 +88,20 @@
     },
     {
       "id": "jurisdictions",
-      "title": "Packs Pays & Fiscalité locale (6 pays)",
+      "title": "Packs Pays & Fiscalité locale (8 pays)",
       "icon": "Globe",
       "content": [
         {
           "type": "h4",
-          "text": "Moteur Multi-Pays Jurisdiction Engine (CH · DE · FR · IT · UK · US)"
+          "text": "Moteur Multi-Pays Jurisdiction Engine (CH · DE · AT · ES · FR · IT · UK · US)"
         },
         {
           "type": "badges",
           "items": [
             "🇨🇭 Suisse",
             "🇩🇪 Allemagne",
+            "🇦🇹 Autriche",
+            "🇪🇸 Espagne",
             "🇫🇷 France",
             "🇮🇹 Italie",
             "🇬🇧 Royaume-Uni",
@@ -139,6 +141,18 @@
               "01.01 – 31.12",
               "GRV / bAV & Basisrente (Rürup 2026 : 30'826 € / 61'652 €)",
               "Frais d'ordre, place boursière (sans timbre), impôt 26.375 % & abattement 1'000 / 2'000 €"
+            ],
+            [
+              "🇦🇹 Autriche (AT)",
+              "01.01 – 31.12",
+              "Compte pension, BVK & Prévoyance avenir (PZV 2026 : 3'608 €)",
+              "Frais d'ordre (sans timbre), KESt 27.5 % (25 % intérêts) & SVNR PII"
+            ],
+            [
+              "🇪🇸 Espagne (ES)",
+              "01.01 – 31.12",
+              "Plan de Pensiones Individuel (1'500 €) + Entreprise (8'500 €) / Autónomo",
+              "Commission, Taxe Tobin 0.2 %, Base del Ahorro 19–30 %, Traspasos & règle 2 mois"
             ],
             [
               "🇫🇷 France (FR)",
@@ -208,7 +222,8 @@
             "**Machine à remonter le temps (Icône calendrier) :** Affichez tous les soldes de l'arborescence à n'importe quelle date historique (p. ex. `31.12.2025`).",
             "**Regroupement, Tri & Filtres :** Basculez entre **Banque**, **Classe d'actifs** et **Devise**, triez (**Manuel / Valeur ↓ / A–Z**) et filtrez (**Titres**, **Comptes**, **FX**, **Liquidités**).",
             "**Virement par glisser-déposer & Multi-sélection :** Glissez un actif sur un autre pour préparer un **virement**, ou utilisez **Ctrl + Clic** pour afficher un sous-total instantané en pied de panneau.",
-            "**Arborescence dans l'API LiveEditor & classes locales :** Affichez l'arborescence directement depuis l'en-tête de l'API LiveEditor. Le regroupement par classe d'actifs affiche les intitulés de prévoyance propres au pays choisi."
+            "**Arborescence dans l'API LiveEditor & classes locales :** Affichez l'arborescence directement depuis l'en-tête de l'API LiveEditor. Le regroupement par classe d'actifs affiche les intitulés de prévoyance propres au pays choisi.",
+            "**Isolation stricte de la Watchlist :** Les titres Watchlist (y compris achats simulés) sont exclus du patrimoine total et des 15 rapports, avec bouton en 1 clic **« Transférer au portefeuille réel »**."
           ]
         }
       ]
@@ -241,7 +256,9 @@
             "**Valeur boursière nette & écritures de frais séparées :** Lors d'un **Achat** ou d'une **Vente**, l'écriture principale comptabilise la valeur pure (`Parts × Cours`). Les champs optionnels remplis – **Courtage**, **Droit de timbre fédéral** (préréglages `0 %`, `CH 0.075 %`, `Étranger 0.15 %`), **Autres frais** et **Impôt anticipé / à la source** sur dividendes (`CH 35 %`, `US 15 %`, `US 30 %`) – génèrent automatiquement des écritures de frais (`Gebühr`) distinctes sur l'actif.",
             "**Compte de règlement optionnel :** Associez un compte espèces lors d'un achat, d'une vente, d'un dividende ou d'un règlement de carte pour comptabiliser automatiquement le débit ou crédit net.",
             "**Ligne Quick-Add :** Le bouton **Quick** permet d'enregistrer une écriture simple directement dans le tableau sans ouvrir de fenêtre.",
-            "**Frais boursiers locaux dynamiques (RC10) :** La carte de coûts (`TradeCostSection`) et l'éditeur de propriétés adaptent champs, préréglages fiscaux et sous-catégories de frais à votre pays (CH droit de timbre & IA 35 %, DE sans timbre & 26.375 %, FR TTF & PFU 30 %, IT IFTT & 26 %, UK SDRT 0.5 %, US SEC/FINRA)."
+            "**Frais boursiers locaux dynamiques (RC10) :** La carte de coûts (`TradeCostSection`) et l'éditeur de propriétés adaptent champs, préréglages fiscaux et sous-catégories de frais à votre pays (CH droit de timbre & IA 35 %, DE sans timbre & 26.375 %, FR TTF & PFU 30 %, IT IFTT & 26 %, UK SDRT 0.5 %, US SEC/FINRA).",
+            "**Impôts suisses sur dividendes US (DA-1 + R-US 164) :** Sous `CH`, deux champs fiscaux distincts permettent de saisir les **15 % d'impôt à la source US** et les **15 % de retenue supplémentaire USA (R-US 164)** avec calcul net exact.",
+            "**RC14 Annuler/Rétablir (`Ctrl+Z` / `Ctrl+Y`) & Profils CSV courtiers :** Jusqu'à 30 étapes locales et 11 profils courtiers (Parqet.de, DEGIRO, Swissquote, IBKR, Yuh, Trade Republic, Scalable Capital, etc.)."
           ]
         },
         {
@@ -322,7 +339,8 @@
             "**Recherche globale (Ctrl + K) :** Recherche illimitée dans tous les actifs, tickers, ISIN, banques, libellés, `#Tags`, montants, budgets, rapports et plugins avec barre de totaux.",
             "**Mode discret (Ctrl + Shift + P ou `/privacy`) :** Masque instantanément tous les montants par `••••`.",
             "**Commandes Slash :** Saisissez `/sync`, `/tax`, `/budget`, `/live`, `/ai`, `/agent`, `/overview` ou `/privacy` directement dans la barre Copilot.",
-            "**Radar boursier & Notifications :** Compare les cours comptables aux cours EODHD toutes les 10 minutes, signale les mouvements ≥ 5 % ainsi que vos seuils d'alerte de cours et conserve les 10 dernières vues."
+            "**Radar boursier & Notifications :** Compare les cours comptables aux cours EODHD toutes les 10 minutes, signale les mouvements ≥ 5 % ainsi que vos seuils d'alerte de cours et conserve les 10 dernières vues.",
+            "**Filtre de recherche Radar & noms d'historique traduits :** Filtrez le Radar boursier par actif, ticker ou banque ; l'onglet *Historique* affiche les vrais titres traduits des rapports."
           ]
         },
         {
@@ -441,7 +459,10 @@
             "**Découverte live des modèles :** Le bouton d'actualisation interroge en direct votre Ollama local ainsi que les APIs Cloud configurées.",
             "**Bouclier de confidentialité (ID) :** Les noms de banques, catégories, postes budgétaires et scénarios sont remplacés par des ID anonymes et résolus localement via `FinSPA_API`.",
             "**Saisie vocale hybride :** Dictez vos demandes ou écritures rapides via le microphone (Web Speech API DE/EN/FR/IT + repli audio `MediaRecorder`).",
-            "**Plein écran & Régénération :** Affichez un widget en plein écran, régénérez une analyse ou enregistrez-la comme plugin."
+            "**Plein écran & Régénération :** Affichez un widget en plein écran, régénérez une analyse ou enregistrez-la comme plugin.",
+            "**Microphone multi-fournisseurs (Gemini, OpenAI & Navigateur) :** Prend en charge Google Gemini, OpenAI Audio Transcriptions et la Web Speech API du navigateur (Anthropic Claude ne propose pas d'audio natif).",
+            "**Graphiques SVG inline imprimables en PDF :** Les graphiques `<svg>` personnalisés générés par le Copilote (ex. graphiques radar) sont rasterisés automatiquement en 2× HiDPI lors de l'export PDF.",
+            "**RC14 Bouclier Sécurité IA (`ProjectSecurityGuard`) :** Analyse et met en quarantaine tout code HTML/JS suspect au chargement, dans le Copilote IA, le Trading Agent, le scanner PDF et les entrées micro/prompt, avec CSP stricte (`connect-src 'none'`) sans exposition des clés API."
           ]
         }
       ]
@@ -518,7 +539,10 @@
             "**Statut système des API fiable hors ligne :** Vérifie sans cache navigateur la disponibilité de Frankfurter FX, EODHD, Alpha Vantage, IA Cloud et Ollama local avec mise à jour instantanée lors des changements de réseau.",
             "**Tickers inline, résolution ISIN & Synchro groupée :** Mettez à jour vos cours EOD et taux FX via **EODHD**, **Alpha Vantage** et **Frankfurter FX**.",
             "**Fondamentaux & Analyseur de performance :** Dividende, date ex-dividende, PER, BPA, plage 52S, chandeliers OHLC ainsi que **SMA 50/200**, **EMA 20** et **Bandes de Bollinger (20, ±2σ)**.",
-            "**Bouton Arborescence & Mode Privé (RC10) :** Le bouton dédié dans l'en-tête de l'API LiveEditor affiche/masque l'arborescence à côté du Data Grid, et le mode privé masque tous les montants."
+            "**Bouton Arborescence & Mode Privé (RC10) :** Le bouton dédié dans l'en-tête de l'API LiveEditor affiche/masque l'arborescence à côté du Data Grid, et le mode privé masque tous les montants.",
+            "**Abonnement EODHD All-World (19.99 $/mois) exploité à 100 % :** Synchronisation groupée multi-tickers (`/api/real-time/?s=...`), historique des dividendes (`/api/div/`), splits (`/api/splits/`) et indicateurs techniques (52S, SMA 50/200, RSI 14).",
+            "**Cache Intraday local persistant :** Chaque cours en direct récupéré est mémorisé localement par jour de bourse pour tracer des courbes intraday dans *Comparaisons graphiques* même sans l'abonnement à 29.99 $.",
+            "**Bandeau boursier défilant (Running-Bar) :** Activable depuis la barre de menu (`Activity`) pour comparer les cours en direct au dernier cours enregistré (`Δ %`) avec pause au survol et accès direct par clic."
           ]
         }
       ]
@@ -572,7 +596,10 @@
             "**Performance des titres :** Rendements du portefeuille libre avec onglet **Positions individuelles**.",
             "**Rapport fiscal :** État au 31.12 pour l'année fiscale choisie, déduction 3a et impôt anticipé (35%).",
             "**Projection future (Régression) :** Horizon ajustable, épargne mensuelle personnalisable et levier des intérêts composés.",
-            "**Scénarios & FIRE :** Simulation des événements futurs sur votre trajectoire vers l'indépendance financière."
+            "**Scénarios & FIRE :** Simulation des événements futurs sur votre trajectoire vers l'indépendance financière.",
+            "**Revenu passif (Net / Brut) & Export Excel du journal :** Basculez entre **Net (après impôt, par défaut)** et **Brut** dans *Revenu passif*, et exportez le journal des écritures en **PDF** ou **Excel (`.xlsx`)**.",
+            "**RC14 Vague 3 — Rendements TWR / XIRR & Effet Cours vs. Change (FX) :** Calcul bancaire des rendements pondérés temps (**TWR**), capital (**XIRR p.a.**) et décomposition **Cours / FX / Dividendes**.",
+            "**RC14 Vague 4 — Lots fiscaux (FIFO / AVG) & Relevé impôt à la source :** Plus-/moins-values réalisées par cession (FIFO ou coût moyen / UK Section-104 avec splits et frais, CH DA-1/R-US 164, DE Anlage KAP, US Wash-Sale) + export **Excel (`.xlsx`)**."
           ]
         }
       ]
@@ -631,7 +658,8 @@
             "**Calcul exact de l'argent frais 3a :** Seuls les véritables versements (`Einzahlung`, `Kauf`, virements bancaires externes) comptent pour la déduction 3a — les **soldes de référence (`balances`)** et transferts internes 3a-vers-3a sont exclus à juste titre. Un dépassement est signalé en ambre.",
             "**Données du certificat LPP (`pensionProfile`) :** Importez votre certificat via le Scanner PDF/Image IA ou saisissez les valeurs LPP directement dans l'éditeur de propriétés.",
             "**Rachat rétroactif 3a :** Dès que la cotisation ordinaire annuelle est versée en entier, le rapport affiche votre potentiel de rachat pour les lacunes dès 2025.",
-            "**Systèmes de retraite multi-pays & plafonds parallèles (RC10) :** Hors Suisse, le rapport de prévoyance adapte automatiquement statuts, libellés, graphiques et colonnes — avec barres doubles pour **FR** (*PER + PEA 150k €*), **UK** (*ISA £20k + SIPP £60k*) et **US** (*401(k) + IRA*)."
+            "**Systèmes de retraite multi-pays & plafonds parallèles (RC10) :** Hors Suisse, le rapport de prévoyance adapte automatiquement statuts, libellés, graphiques et colonnes — avec barres doubles pour **FR** (*PER + PEA 150k €*), **UK** (*ISA £20k + SIPP £60k*) et **US** (*401(k) + IRA*).",
+            "**Date de naissance & compte à rebours retraite :** Saisissez votre date de naissance sous *Paramètres → Utilisateur & PDF* pour afficher âge, âge légal de retraite du pays et années restantes."
           ]
         }
       ]

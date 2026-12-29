@@ -14,6 +14,7 @@ const packFR = {
     it: 'Francia'
   },
   defaultCurrency: 'EUR',
+  retirementAge: 64,
   locale: { de: 'de-DE', en: 'en-GB', fr: 'fr-FR', it: 'it-IT' },
   taxYear: {
     type: 'calendar',

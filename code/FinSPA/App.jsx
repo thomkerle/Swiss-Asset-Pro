@@ -1,5 +1,5 @@
 const React = require('react');
-const { useState, useEffect } = React;
+const { useState, useEffect, useRef } = React;
 
 const getModule = (name, fallback) => {
   if (typeof window !== 'undefined' && window.__FinSPAModules) {
@@ -21,7 +21,11 @@ const safeRequire = getRequire();
 const i18n = getModule('Translations.jsx', () => safeRequire('./internationalisation/Translations.jsx'));
 const DataEngine = getModule('DataEngine.jsx', () => safeRequire('./data/DataEngine.jsx'));
 const { initialData, generateId, getAllAssets, getAssetValueAtDate, getTotalWealthAtDate, generateMonthEnds, calcLinearRegression, calcExpRegression, formatCurrency, defaultBookingCategories, ensureDefaultAssetClasses } = DataEngine;
+const FormatUtils = getModule('FormatUtils.js', () => safeRequire('./utils/FormatUtils.js')) || null;
+const UndoRedoEngine = getModule('UndoRedoEngine.js', () => safeRequire('./utils/UndoRedoEngine.js')) || null;
+const ProjectSecurityGuard = getModule('ProjectSecurityGuard.js', () => safeRequire('./utils/ProjectSecurityGuard.js')) || null;
 const MenuBar = getModule('MenuBar.jsx', () => safeRequire('./components/MenuBar.jsx'));
+const MarketRunningBar = getModule('MarketRunningBar.jsx', () => safeRequire('./components/MarketRunningBar.jsx')) || (() => null);
 const TreeView = getModule('TreeView.jsx', () => safeRequire('./components/TreeView.jsx'));
 const EditorArea = getModule('EditorArea.jsx', () => safeRequire('./components/EditorArea.jsx'));
 const PropertyEditor = getModule('PropertyEditor.jsx', () => safeRequire('./components/PropertyEditor.jsx'));
@@ -66,6 +70,12 @@ const JurisdictionRegistry = getModule('JurisdictionRegistry.js', () => safeRequ
 
 const App = () => {
   const [fileHandle, setFileHandle] = useState(null);
+  const [projectSessionKey, setProjectSessionKey] = useState(() => {
+    if (typeof window !== 'undefined' && !window.__finbundleProjectSessionId) {
+      window.__finbundleProjectSessionId = `proj_${Date.now()}_init`;
+    }
+    return 1;
+  });
   
   const [data, setData] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -92,6 +102,22 @@ const App = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMobileReportsOpen, setIsMobileReportsOpen] = useState(false);
   const [isMobilePropsOpen, setIsMobilePropsOpen] = useState(false);
+  const [showRunningBar, setShowRunningBar] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = localStorage.getItem('finbundle_running_bar_visible');
+      return saved === null ? true : saved === 'true';
+    } catch (e) { return true; }
+  });
+
+  const toggleRunningBar = () => {
+    setShowRunningBar(prev => {
+      const next = !prev;
+      try { localStorage.setItem('finbundle_running_bar_visible', String(next)); } catch (e) {}
+      return next;
+    });
+  };
+
   const [isPrivacyMode, setIsPrivacyMode] = useState(() =>
     typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode)
   );
@@ -151,6 +177,13 @@ const App = () => {
   const [toasts, setToasts] = useState([]);
   
   const [lastAutoSave, setLastAutoSave] = useState(new Date());
+  const undoStackRef = useRef(null);
+  if (!undoStackRef.current && UndoRedoEngine && typeof UndoRedoEngine.createUndoRedoStack === 'function') {
+    undoStackRef.current = UndoRedoEngine.createUndoRedoStack(30);
+  }
+  const [undoRedoState, setUndoRedoState] = useState({
+    canUndo: false, canRedo: false, undoCount: 0, redoCount: 0, lastUndoLabel: '', lastRedoLabel: ''
+  });
 
   const [dateRange, setDateRange] = useState(() => computeDefaultDateRange(data?.settings));
   const [modalObj, setModalObj] = useState(null);
@@ -387,7 +420,7 @@ const App = () => {
   }, []);
 
   const recurringRulesSig = (data?.recurringBookings || [])
-    .map(r => `${r.id}:${r.active !== false ? 1 : 0}:${r.assetId}:${r.frequency}:${r.dayMode}:${r.dayOfMonth}:${r.startDate}:${r.endDate || ''}:${r.lastExecutedDate || ''}:${r.amount}`)
+    .map(r => `${r.id}:${r.active !== false ? 1 : 0}:${r.assetId}:${r.targetAssetId || ''}:${r.frequency}:${r.dayMode}:${r.dayOfMonth}:${r.startDate}:${r.endDate || ''}:${r.lastExecutedDate || ''}:${r.amount}:${r.withholdingTax || 0}:${r.additionalTaxRetention || 0}`)
     .join('|');
 
   useEffect(() => {
@@ -483,6 +516,9 @@ const App = () => {
     window.__finbundleLang = lang;
     window.__finbundleHomeCountry = data?.settings?.homeCountry || 'CH';
     window.__finbundleJurisdiction = activeJurisdiction;
+    if (FormatUtils && typeof FormatUtils.syncFromSettings === 'function') {
+      FormatUtils.syncFromSettings(data?.settings || {}, lang);
+    }
   }
   const t = (key) => i18n[lang]?.[key] || i18n['de']?.[key] || key;
   const safeT = (key, fallback) => {
@@ -492,6 +528,9 @@ const App = () => {
   
   const fCurRaw = (val, cur = data.settings?.baseCurrency || 'CHF') => {
     if (val === null || val === undefined || isNaN(Number(val))) return val;
+    if (FormatUtils && typeof FormatUtils.formatCurrency === 'function') {
+      return FormatUtils.formatCurrency(Number(val), cur, data?.settings || {}, { lang });
+    }
     return new Intl.NumberFormat(lang === 'de' ? 'de-CH' : 'en-CH', { 
       style: 'currency', 
       currency: cur,
@@ -643,20 +682,115 @@ const App = () => {
   useEffect(() => {
       if (typeof window !== 'undefined') {
           window.showToast = showToast;
+          const startupRep = window.__finbundleLastSecurityReport;
+          if (startupRep && startupRep.totalThreats > 0) {
+              const parts = [];
+              if (startupRep.quarantinedPlugins > 0) parts.push(`${startupRep.quarantinedPlugins} Plugin(s)`);
+              if (startupRep.quarantinedWidgets > 0) parts.push(`${startupRep.quarantinedWidgets} KI-Widget(s)`);
+              if (parts.length > 0) {
+                  setTimeout(() => {
+                      showToast(
+                          `${safeT('msgSecurityBlockedOnLoad', 'Sicherheitsprüfung: Verdächtiger Code blockiert/unter Quarantäne')}: ${parts.join(', ')}`,
+                          'warning'
+                      );
+                  }, 450);
+              }
+          }
       }
   }, []);
+
+  const syncSelectedAfterRestore = (nextBanks, nextBudget) => {
+    setSelectedNode(prev => {
+      if (!prev || !prev.id) return prev;
+      if (prev.budgetType && nextBudget) {
+        for (const grp of ['incomeSources', 'expenses', 'subscriptions']) {
+          const found = (nextBudget[grp] || []).find(i => i.id === prev.id);
+          if (found) return { ...found, budgetType: grp };
+        }
+        return null;
+      }
+      const findInTree = (nodes) => {
+        for (const n of (nodes || [])) {
+          if (n.id === prev.id) return n;
+          if (n.children) {
+            const sub = findInTree(n.children);
+            if (sub) return sub;
+          }
+        }
+        return null;
+      };
+      const foundNode = findInTree(nextBanks || []);
+      return foundNode ? { ...foundNode, selectedBooking: null } : null;
+    });
+  };
+
+  const handleUndo = React.useCallback(() => {
+    if (!undoStackRef.current) return;
+    setData(prev => {
+      const res = undoStackRef.current.undo(prev);
+      if (!res) return prev;
+      const restoredBanks = res.snapshot?.banks ?? prev.banks;
+      const restoredBudget = res.snapshot?.budget ?? prev.budget;
+      setTimeout(() => {
+        setUndoRedoState(res.state);
+        syncSelectedAfterRestore(restoredBanks, restoredBudget);
+        showToast(`${safeT('msgUndone', 'Rückgängig')}: ${res.label}`, 'info');
+      }, 0);
+      return {
+        ...prev,
+        ...res.snapshot,
+        lastModified: new Date().toISOString()
+      };
+    });
+  }, [lang]);
+
+  const handleRedo = React.useCallback(() => {
+    if (!undoStackRef.current) return;
+    setData(prev => {
+      const res = undoStackRef.current.redo(prev);
+      if (!res) return prev;
+      const restoredBanks = res.snapshot?.banks ?? prev.banks;
+      const restoredBudget = res.snapshot?.budget ?? prev.budget;
+      setTimeout(() => {
+        setUndoRedoState(res.state);
+        syncSelectedAfterRestore(restoredBanks, restoredBudget);
+        showToast(`${safeT('msgRedone', 'Wiederhergestellt')}: ${res.label}`, 'info');
+      }, 0);
+      return {
+        ...prev,
+        ...res.snapshot,
+        lastModified: new Date().toISOString()
+      };
+    });
+  }, [lang]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleKeyDownSave = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 's') {
         e.preventDefault();
         handleSaveProject(false);
+        return;
+      }
+      const tgt = e.target;
+      const tag = tgt?.tagName ? tgt.tagName.toLowerCase() : '';
+      const isEditable = tag === 'input' || tag === 'textarea' || tag === 'select' || tgt?.isContentEditable;
+      if (isEditable) return;
+
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        handleRedo();
       }
     };
     window.addEventListener('keydown', handleKeyDownSave);
     return () => window.removeEventListener('keydown', handleKeyDownSave);
-  }, [data, fileHandle]);
+  }, [data, fileHandle, handleUndo, handleRedo]);
 
   const handlePrint = () => {
       if (typeof window !== 'undefined') {
@@ -735,21 +869,71 @@ const App = () => {
       }
   };
 
+  const resetProjectRuntimeCaches = () => {
+      const nextSessionId = `proj_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      if (undoStackRef.current) setUndoRedoState(undoStackRef.current.clear());
+      if (typeof window !== 'undefined') {
+          window.__finbundleProjectSessionId = nextSessionId;
+          try { delete window.__finbundleTradingAgentCache; } catch (e) { window.__finbundleTradingAgentCache = null; }
+          try {
+              if (typeof window.__finbundleResetLiveEditorCache === 'function') {
+                  window.__finbundleResetLiveEditorCache(nextSessionId);
+              }
+          } catch (e) {}
+          try {
+              localStorage.removeItem('finbundle_recent_assets');
+              localStorage.removeItem('finbundle_activity_history');
+              localStorage.removeItem('finbundle_tree_expanded_nodes');
+              localStorage.removeItem('finspa_pro_autosave');
+          } catch (e) {}
+          try {
+              window.dispatchEvent(new CustomEvent('finbundle-project-reset', { detail: { sessionId: nextSessionId } }));
+          } catch (e) {}
+      }
+      setSelectedNode(null);
+      setExpandedNodes({});
+      setModalObj(null);
+      setIsMobileMenuOpen(false);
+      setIsMobilePropsOpen(false);
+      setIsMobileReportsOpen(false);
+      setActiveReport('allocation');
+      setViewMode('vermoegen');
+      setProjectSessionKey(k => k + 1);
+  };
+
   const handleNewProject = () => {
       if (window.confirm(t('msgNewProjectWarning') || 'Achtung: Alle nicht gespeicherten Änderungen gehen verloren. Neues Projekt starten?')) {
+          resetProjectRuntimeCaches();
           setFileHandle(null);
-          setData({
-              version: "Version 1.0.0 RC10", lastModified: new Date().toISOString(), settings: data.settings, 
+          const freshProject = {
+              version: "Version 1.0.0 RC14", lastModified: new Date().toISOString(), settings: data.settings, 
               banks: [], recurringBookings: [], budget: { incomeSources: [], expenses: [], subscriptions: [] },
               goals: { fire: { target: 0, year: new Date().getFullYear() + 15 } }, scenarios: [],
               alerts: [], logoCache: {}, plugins: [], tradingAgentLog: [], tradingAgentHistory: [],
               aiContext: { history: [], apiMessages: [] }
-          });
-          setSelectedNode(null); 
-          setActiveReport('allocation'); 
-          setViewMode('vermoegen'); 
+          };
+          setData(freshProject);
+          setDateRange(computeDefaultDateRange(freshProject.settings));
+          try { localStorage.setItem('finbundle_pro_autosave', JSON.stringify(freshProject)); } catch (e) {}
           showToast(t('msgNewProjectSuccess') || 'Neues Projekt erstellt', "success");
       }
+  };
+
+  const notifyProjectSecurityAudit = () => {
+    try {
+      const rep = typeof window !== 'undefined' ? window.__finbundleLastSecurityReport : null;
+      if (rep && rep.totalThreats > 0) {
+        const parts = [];
+        if (rep.quarantinedPlugins > 0) parts.push(`${rep.quarantinedPlugins} Plugin(s)`);
+        if (rep.quarantinedWidgets > 0) parts.push(`${rep.quarantinedWidgets} KI-Widget(s)`);
+        if (rep.strippedKeys > 0) parts.push(`${rep.strippedKeys} JSON-Key(s)`);
+        if (rep.strippedLogos > 0) parts.push(`${rep.strippedLogos} SVG/Logo(s)`);
+        showToast(
+          `${safeT('msgSecurityBlockedOnLoad', 'Sicherheitsprüfung: Verdächtiger Code blockiert/unter Quarantäne')}: ${parts.join(', ')}`,
+          'warning'
+        );
+      }
+    } catch (e) {}
   };
 
   const handleOpenProject = async (e) => {
@@ -787,10 +971,12 @@ const App = () => {
                                 subscriptions: imported.budget?.subscriptions || []
                             };
                             imported.budget = safeBudget;
+                            resetProjectRuntimeCaches();
                             setFileHandle(handle); 
                             const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
                             if (imported.settings?.language) setLang(imported.settings.language);
                             showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
+                            notifyProjectSecurityAudit();
                         }
                     } catch (err) {
                         showToast((t('msgOpenError') || "Fehler beim Öffnen: ") + err.message, "error");
@@ -808,10 +994,12 @@ const App = () => {
                   subscriptions: imported.budget?.subscriptions || []
               };
               imported.budget = safeBudget;
+              resetProjectRuntimeCaches();
               setFileHandle(handle); 
               const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
               if (imported.settings?.language) setLang(imported.settings.language);
               showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
+              notifyProjectSecurityAudit();
             }
         }
       } catch (err) {
@@ -852,10 +1040,12 @@ const App = () => {
                                 subscriptions: imported.budget?.subscriptions || []
                             };
                             imported.budget = safeBudget;
+                            resetProjectRuntimeCaches();
                             setFileHandle(null);
                             const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
                             if (imported.settings?.language) setLang(imported.settings.language);
                             showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
+                            notifyProjectSecurityAudit();
                         } else {
                             throw new Error(t('msgInvalidVersion') || "Ungültige Version.");
                         }
@@ -875,10 +1065,12 @@ const App = () => {
                   subscriptions: imported.budget?.subscriptions || []
               };
               imported.budget = safeBudget;
+              resetProjectRuntimeCaches();
               setFileHandle(null);
               const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
               if (imported.settings?.language) setLang(imported.settings.language);
               showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
+              notifyProjectSecurityAudit();
             } else {
                 throw new Error(t('msgInvalidVersion') || "Ungültige Version.");
             }
@@ -1039,13 +1231,9 @@ const App = () => {
           return;
         }
         
-        const importedBanks = importParqetCSV(csvContent);
+        const importedBanks = importParqetCSV(csvContent, t);
         if (importedBanks && importedBanks.length > 0) {
-          setData(prev => ({
-            ...prev,
-            lastModified: new Date().toISOString(),
-            banks: [...prev.banks, ...importedBanks]
-          }));
+          updateTreeData({ banks: [...(data?.banks || []), ...importedBanks] }, { historyLabel: 'Parqet.de Import' });
           showToast(t('msgParqetSuccess') || 'Import erfolgreich', "success");
         } else {
           showToast(t('msgNoValidAssets') || 'Keine Daten gefunden', "error");
@@ -1061,11 +1249,19 @@ const App = () => {
 
   const handleImportCSV = (e) => { e.target.value = null; alert(t('msgCsvNotSupported') || 'Noch nicht unterstützt'); };
 
-  const updateTreeData = (newData) => setData(prev => ({ 
-      ...prev, 
-      lastModified: new Date().toISOString(), 
-      ...newData 
-  }));
+  const updateTreeData = (newData, options = {}) => setData(prev => {
+      const skipHistory = Boolean(options?.skipHistory);
+      if (!skipHistory && undoStackRef.current && UndoRedoEngine?.hasTrackedKeys?.(newData)) {
+          const label = options?.historyLabel || UndoRedoEngine.inferChangeLabel(newData, prev);
+          const nextState = undoStackRef.current.push(prev, label, options?.coalesce !== false);
+          setTimeout(() => setUndoRedoState(nextState), 0);
+      }
+      return {
+          ...prev,
+          lastModified: new Date().toISOString(),
+          ...newData
+      };
+  });
 
   const handlePropChangeTree = (id, key, val) => {
       const updateRecursive = (nodes) => nodes.map(n => {
@@ -1217,12 +1413,12 @@ const App = () => {
   const baseCur = data?.settings?.baseCurrency || 'CHF';
   
   const flatAssets = typeof getAllAssets === 'function' ? getAllAssets(data?.banks || []) : [];
-  const allAssetsCount = flatAssets.filter(a => !a.isArchived).length;
+  const allAssetsCount = flatAssets.filter(a => !a.isArchived && !a.isWatchlist).length;
   const banksCount = data?.banks?.length || 0;
 
   const todayStr = new Date().toISOString().split('T')[0];
   const totalWealth = flatAssets.reduce((sum, asset) => {
-      if (asset.isArchived) return sum; 
+      if (asset.isArchived || asset.isWatchlist) return sum; 
       const val = typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(asset, todayStr, flatAssets) : 0;
       return sum + (Number(val) || 0);
   }, 0);
@@ -1722,7 +1918,7 @@ const App = () => {
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
               {safeT('labelAutoSave', 'Auto-Save')}: {lastModTime}
             </span>
-            <span>v1.0.0 RC8</span>
+            <span>v1.0.0 RC14</span>
           </div>
         </div>
       </div>
@@ -1967,6 +2163,14 @@ const App = () => {
           setTheme={setTheme} 
           isPrivacyMode={isPrivacyMode}
           togglePrivacyMode={togglePrivacyMode}
+          canUndo={undoRedoState.canUndo}
+          canRedo={undoRedoState.canRedo}
+          undoCount={undoRedoState.undoCount}
+          redoCount={undoRedoState.redoCount}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          showRunningBar={showRunningBar}
+          toggleRunningBar={toggleRunningBar}
           setModalObj={setModalObj} 
           updateTreeData={updateTreeData} 
           t={t} 
@@ -1978,6 +2182,15 @@ const App = () => {
           handleImportParqetCSV={handleImportParqetCSV} 
           handlePrint={handlePrint} 
           handleExportPDF={handleExportPDF} 
+        />
+        <MarketRunningBar
+          key={`mrb_${projectSessionKey}`}
+          data={data}
+          isVisible={showRunningBar}
+          onClose={toggleRunningBar}
+          onSelectAsset={(assetNode) => handleSelectNode({ ...assetNode, selectedBooking: null })}
+          isPrivacyMode={isPrivacyMode}
+          t={t}
         />
       </div>
 
@@ -1998,6 +2211,7 @@ const App = () => {
               />
               <div className="relative z-10 h-full bg-white dark:bg-slate-900 shadow-2xl flex">
                 <TreeView 
+                  key={`tvm_${projectSessionKey}`}
                   data={data} 
                   viewMode={viewMode} 
                   selectedNode={selectedNode} 
@@ -2020,6 +2234,7 @@ const App = () => {
           )
         ) : (
           <TreeView 
+            key={`tvd_${projectSessionKey}`}
             data={data} 
             viewMode={viewMode} 
             selectedNode={selectedNode} 
@@ -2041,6 +2256,7 @@ const App = () => {
 
         <div className="flex-1 relative overflow-auto" id="printable-editor">
           <EditorArea 
+            key={`ea_${projectSessionKey}`}
             data={data} 
             lang={lang} 
             viewMode={viewMode} 
@@ -2094,6 +2310,7 @@ const App = () => {
                     </div>
                     <div className="flex-1 overflow-y-auto flex">
                       <PropertyEditor 
+                        key={`pem_${projectSessionKey}`}
                         data={data} 
                         activeReport={activeReport} 
                         selectedNode={selectedNode} 
@@ -2109,6 +2326,7 @@ const App = () => {
             </>
           ) : (
             <PropertyEditor 
+              key={`ped_${projectSessionKey}`}
               data={data} 
               activeReport={activeReport} 
               selectedNode={selectedNode} 
@@ -2257,14 +2475,14 @@ const App = () => {
                         </strong>
                     </span>
                 )}
-                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC10</span>
+                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC14</span>
             </div>
         </div>
       )}
 
       <FullPdfOrchestrator 
           data={data} 
-          activeAssets={showArchived ? flatAssets : flatAssets.filter(a => !a?.isArchived)}
+          activeAssets={showArchived ? flatAssets.filter(a => !a?.isWatchlist) : flatAssets.filter(a => !a?.isArchived && !a?.isWatchlist)}
           dateRange={dateRange} 
           fCur={fCurRaw} 
           t={t} 

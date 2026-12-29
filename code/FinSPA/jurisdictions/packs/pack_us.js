@@ -15,6 +15,7 @@ const packUS = {
     it: 'Stati Uniti (US)'
   },
   defaultCurrency: 'USD',
+  retirementAge: 67,
   locale: { de: 'en-US', en: 'en-US', fr: 'en-US', it: 'en-US' },
   taxYear: {
     type: 'calendar',
