@@ -289,6 +289,302 @@ const calcSplitAwareBaseValueAtDate = (asset, dateStr, allAssetsList) => {
     return typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(asset, dateStr, allAssetsList) : 0;
 };
 
+
+// --- O(N log N) SINGLE-PASS ASSET TIMELINE ENGINE + O(log N) BINARY SEARCH ---
+const buildAssetTimeline = (asset, baseCurrency = 'CHF', allAssetsList = []) => {
+    const emptyRes = {
+        getAtDate: () => ({ shares: 0, price: 0, raw: 0, base: 0, rate: 1, accDivRaw: 0, accDivBase: 0 }),
+        sparkDates: [],
+        dataTotalRaw: [],
+        dataTotalBase: [],
+        dataMarketRaw: [],
+        dataMarketBase: []
+    };
+    if (!asset) return emptyRes;
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const ac = String(asset.assetClass || '').toLowerCase();
+    const isSec = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(ac);
+    const isForeign = Boolean(asset.currency && asset.currency !== baseCurrency);
+    const assetFallbackRate = parseRate(asset.exchangeRate) || 1;
+    const rawBookings = Array.isArray(asset.bookings) ? asset.bookings : [];
+    const rawBalances = Array.isArray(asset.balances) ? asset.balances : [];
+    const hasSharesMode = isSec && (Number(asset.shares) > 0 || rawBookings.some(b => Number(b?.shares) > 0));
+
+    // Optionaler Fallback-FX aus anderen Assets derselben Währung (einmalig vorberechnet, nicht pro Zeile!)
+    let crossFxRate = 0;
+    if (isForeign && (!assetFallbackRate || assetFallbackRate === 1) && Array.isArray(allAssetsList)) {
+        let bestDate = '';
+        for (let i = 0; i < allAssetsList.length; i++) {
+            const oa = allAssetsList[i];
+            if (!oa || oa.currency !== asset.currency || !Array.isArray(oa.bookings)) continue;
+            for (let j = 0; j < oa.bookings.length; j++) {
+                const b = oa.bookings[j];
+                if (b && b.bookingExchangeRate && Number(b.bookingExchangeRate) !== 1 && b.date && b.date > bestDate) {
+                    bestDate = b.date;
+                    crossFxRate = parseRate(b.bookingExchangeRate);
+                }
+            }
+        }
+    }
+    const defaultFx = (assetFallbackRate && assetFallbackRate !== 1) ? assetFallbackRate : (crossFxRate || assetFallbackRate || 1);
+
+    // Alle relevanten Events sammeln und einmalig chronologisch sortieren
+    // Priorität am selben Datum: Buchungen (0) vor Salden (1), damit ein Stichtags-Saldo den Tagesendstand exakt setzt (1:1 DataEngine)
+    const events = [];
+    for (let i = 0; i < rawBookings.length; i++) {
+        const b = rawBookings[i];
+        if (!b || b._isAutoValuation || !b.date) continue;
+        events.push({ kind: 0, date: String(b.date), order: Number(b.customOrder || 0), idx: i, item: b });
+    }
+    for (let i = 0; i < rawBalances.length; i++) {
+        const bal = rawBalances[i];
+        if (!bal || !bal.date) continue;
+        events.push({ kind: 1, date: String(bal.date), order: 999999, idx: i, item: bal });
+    }
+    events.sort((a, b) => {
+        if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+        if (a.kind !== b.kind) return a.kind - b.kind;
+        if (a.order !== b.order) return a.order - b.order;
+        return a.idx - b.idx;
+    });
+
+    const snapshots = [];
+    let sh = 0;
+    let hadShareHistory = false;
+    let price = 0;
+    let lastPriceDate = '';
+    let lastSplitDate = '';
+    let cashBal = 0;
+    let curRate = isForeign ? defaultFx : 1;
+    let accDivRaw = 0;
+    let accDivBase = 0;
+
+    const resolveEffectiveValues = (dStr) => {
+        const effShares = isSec
+            ? (hadShareHistory ? (Math.abs(sh) < 1e-8 ? 0 : (sh > 0 ? Number(sh.toFixed(6)) : 0)) : (Number(asset.shares) || 0))
+            : 0;
+        let effPrice = 1;
+        if (isSec) {
+            if (lastSplitDate && lastSplitDate >= lastPriceDate && price > 0) {
+                effPrice = Number(price.toFixed(4));
+            } else if (dStr >= todayStr && Number(asset.price) > 0) {
+                effPrice = Number(asset.price);
+            } else {
+                effPrice = price > 0 ? Number(price.toFixed(4)) : (Number(asset.price) || 0);
+            }
+        }
+        const effRaw = hasSharesMode
+            ? (effShares > 0 && effPrice > 0 ? Number((effShares * effPrice).toFixed(2)) : 0)
+            : Number(cashBal.toFixed(2));
+        const effRate = !isForeign
+            ? 1
+            : ((dStr >= todayStr && asset.exchangeRate) ? (parseRate(asset.exchangeRate) || curRate || 1) : (curRate || defaultFx || 1));
+        const effBase = Number((effRaw * effRate).toFixed(2));
+        return { date: dStr, shares: effShares, price: effPrice, raw: effRaw, rate: effRate, base: effBase, accDivRaw, accDivBase };
+    };
+
+    let eIdx = 0;
+    while (eIdx < events.length) {
+        const dStr = events[eIdx].date;
+        while (eIdx < events.length && events[eIdx].date === dStr) {
+            const ev = events[eIdx];
+            const item = ev.item;
+            if (ev.kind === 1) {
+                // Stichtags-Saldo
+                cashBal = Number(item.amount || 0);
+                if (isForeign && item.bookingExchangeRate && Number(item.bookingExchangeRate) !== 1) {
+                    curRate = parseRate(item.bookingExchangeRate) || curRate;
+                }
+            } else {
+                const bType = String(item.type || '').toLowerCase().trim();
+                if (bType === 'split') {
+                    const ratio = Number(item.splitRatio) || ((Number(item.splitTo) || 1) / (Number(item.splitFrom) || 1)) || 1;
+                    if (ratio > 0) {
+                        if (sh > 0) { sh = sh * ratio; hadShareHistory = true; }
+                        if (price > 0) price = price / ratio;
+                        lastSplitDate = dStr;
+                    }
+                } else {
+                    if (isForeign && item.bookingExchangeRate && Number(item.bookingExchangeRate) !== 1) {
+                        curRate = parseRate(item.bookingExchangeRate) || curRate;
+                    }
+                    if (isSec) {
+                        if (['kauf', 'einzahlung', 'dividende', 'ausschüttung'].includes(bType) && item.shares) {
+                            sh += Number(item.shares);
+                            hadShareHistory = true;
+                        }
+                        if (['verkauf', 'auszahlung'].includes(bType) && item.shares) {
+                            sh -= Number(item.shares);
+                            hadShareHistory = true;
+                        }
+                        if (['kauf', 'verkauf', 'wertanpassung'].includes(bType) && Number(item.price) > 0) {
+                            price = Number(item.price);
+                            lastPriceDate = dStr;
+                        }
+                        if (bType === 'dividende') {
+                            const divAmt = Number(item.amount || 0);
+                            const bRate = item.bookingExchangeRate ? parseRate(item.bookingExchangeRate) : defaultFx;
+                            accDivRaw += divAmt;
+                            accDivBase += divAmt * bRate;
+                        }
+                    }
+                    if (!hasSharesMode) {
+                        const flow = getBookingFlow(item);
+                        if (flow.isPositive) cashBal += flow.amount;
+                        else cashBal -= flow.amount;
+                    }
+                }
+            }
+            eIdx++;
+        }
+        snapshots.push(resolveEffectiveValues(dStr));
+    }
+
+    // Heutigen Stichtag immer am Ende sicherstellen
+    if (snapshots.length === 0 || snapshots[snapshots.length - 1].date < todayStr) {
+        snapshots.push(resolveEffectiveValues(todayStr));
+    }
+
+    const getAtDate = (targetDate) => {
+        const dStr = targetDate || todayStr;
+        if (snapshots.length === 0) {
+            return { shares: 0, price: 0, raw: 0, base: 0, rate: isForeign ? defaultFx : 1, accDivRaw: 0, accDivBase: 0 };
+        }
+        if (dStr < snapshots[0].date) {
+            return {
+                shares: isSec && !hadShareHistory ? (Number(asset.shares) || 0) : 0,
+                price: isSec ? (Number(asset.price) || 0) : 1,
+                raw: 0,
+                base: 0,
+                rate: isForeign ? defaultFx : 1,
+                accDivRaw: 0,
+                accDivBase: 0
+            };
+        }
+        let lo = 0, hi = snapshots.length - 1, ans = 0;
+        while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            if (snapshots[mid].date <= dStr) {
+                ans = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        const snap = snapshots[ans];
+        if (dStr >= todayStr && snap.date < todayStr) {
+            return resolveEffectiveValues(dStr);
+        }
+        return snap;
+    };
+
+    // Sparkline-Serien mit max. 96 Stützpunkten (garantiert extrem schnelles SVG-Rendering auch bei 1'000+ Tagen!)
+    let sparkPoints = snapshots;
+    if (snapshots.length === 1) {
+        const prevD = subtractMonthsSafe(new Date(snapshots[0].date), 1).toISOString().split('T')[0];
+        sparkPoints = [{ ...snapshots[0], date: prevD }, snapshots[0]];
+    } else if (snapshots.length > 96) {
+        const sampled = [];
+        const step = (snapshots.length - 1) / 95;
+        for (let k = 0; k < 95; k++) sampled.push(snapshots[Math.round(k * step)]);
+        sampled.push(snapshots[snapshots.length - 1]);
+        sparkPoints = sampled;
+    }
+
+    const sparkDates = [];
+    const dataTotalRaw = [];
+    const dataTotalBase = [];
+    const dataMarketRaw = [];
+    const dataMarketBase = [];
+    for (let i = 0; i < sparkPoints.length; i++) {
+        const sp = sparkPoints[i];
+        sparkDates.push(sp.date);
+        if (isSec) {
+            const posRaw = sp.shares * sp.price;
+            const posBase = posRaw * sp.rate;
+            dataTotalRaw.push(posRaw + sp.accDivRaw);
+            dataTotalBase.push(posBase + sp.accDivBase);
+            dataMarketRaw.push(sp.price);
+            dataMarketBase.push(sp.price * sp.rate);
+        } else {
+            dataTotalRaw.push(sp.raw);
+            dataTotalBase.push(sp.base);
+            dataMarketRaw.push(sp.raw);
+            dataMarketBase.push(sp.base);
+        }
+    }
+
+    return { getAtDate, sparkDates, dataTotalRaw, dataTotalBase, dataMarketRaw, dataMarketBase };
+};
+
+// Semantische Farbcodierung für Buchungstypen (Android Material-3 & Desktop FinTech-Tabelle)
+const getBookingTypeVisual = (item, isPositiveType) => {
+    const tLow = String(item?.type || '').toLowerCase().trim();
+    if (item?._isBal) {
+        return {
+            badge: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-500/25 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-400/30',
+            dot: 'bg-indigo-500',
+            accent: 'border-l-indigo-500',
+            amount: 'text-indigo-600 dark:text-indigo-400'
+        };
+    }
+    if (tLow === 'split') {
+        return {
+            badge: 'bg-violet-50 text-violet-700 ring-1 ring-violet-500/25 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-400/30',
+            dot: 'bg-violet-500',
+            accent: 'border-l-violet-500',
+            amount: 'text-violet-600 dark:text-violet-400'
+        };
+    }
+    if (tLow === 'umbuchung' || tLow === 'transfer') {
+        return {
+            badge: 'bg-sky-50 text-sky-700 ring-1 ring-sky-500/25 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-400/30',
+            dot: 'bg-sky-500',
+            accent: 'border-l-sky-500',
+            amount: isPositiveType ? 'text-emerald-600 dark:text-emerald-400' : 'text-sky-700 dark:text-sky-300'
+        };
+    }
+    if (tLow === 'gebühr' || tLow === 'gebuehr' || tLow === 'fee') {
+        return {
+            badge: 'bg-amber-50 text-amber-800 ring-1 ring-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/30',
+            dot: 'bg-amber-500',
+            accent: 'border-l-amber-500',
+            amount: 'text-amber-700 dark:text-amber-400'
+        };
+    }
+    if (tLow === 'kauf') {
+        return {
+            badge: 'bg-blue-50 text-blue-700 ring-1 ring-blue-500/25 dark:bg-blue-500/15 dark:text-blue-300 dark:ring-blue-400/30',
+            dot: 'bg-blue-500',
+            accent: 'border-l-blue-500',
+            amount: 'text-blue-700 dark:text-blue-300'
+        };
+    }
+    if (tLow === 'wertanpassung') {
+        return {
+            badge: 'bg-slate-100 text-slate-700 ring-1 ring-slate-400/25 dark:bg-slate-700/60 dark:text-slate-200 dark:ring-slate-500/30',
+            dot: 'bg-slate-500',
+            accent: 'border-l-slate-400',
+            amount: isPositiveType ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+        };
+    }
+    if (isPositiveType) {
+        return {
+            badge: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/30',
+            dot: 'bg-emerald-500',
+            accent: 'border-l-emerald-500',
+            amount: 'text-emerald-600 dark:text-emerald-400'
+        };
+    }
+    return {
+        badge: 'bg-rose-50 text-rose-700 ring-1 ring-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-400/30',
+        dot: 'bg-rose-500',
+        accent: 'border-l-rose-500',
+        amount: 'text-rose-600 dark:text-rose-400'
+    };
+};
+
 const safeT = (t, key, fallback) => {
     if (!t) return fallback;
     const res = t(key);
@@ -314,10 +610,38 @@ const GlobalSearchModal = loadEditorSub('components/editor/GlobalSearchModal.jsx
 const QuickAgentBar = loadEditorSub('components/editor/QuickAgentBar.jsx', './editor/QuickAgentBar.jsx') || (() => null);
 
 const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActiveReport, selectedNode, setSelectedNode, isTreeVisible, setIsTreeVisible, showArchived, dateRange, setDateRange, modalObj, setModalObj, updateTreeData, fCur, t, showToast }) => {
-  const allAssets = getAllAssets(data?.banks || []) || [];
-  const activeAssets = showArchived ? allAssets.filter(a => !a?.isWatchlist) : allAssets.filter(a => !a?.isArchived && !a?.isWatchlist);
+  const allAssets = useMemo(() => getAllAssets(data?.banks || []) || [], [data?.banks]);
+  const activeAssets = useMemo(
+    () => (showArchived ? allAssets.filter(a => !a?.isWatchlist) : allAssets.filter(a => !a?.isArchived && !a?.isWatchlist)),
+    [allAssets, showArchived]
+  );
   const activeChartEngine = data?.settings?.chartEngine || 'echarts';
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+
+  // Plattform- & Viewport-Erkennung (Desktop bleibt voll aufgeklappt; Android spart maximal Platz für die Buchungsliste!)
+  const isAndroidEnv = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const ua = navigator.userAgent || navigator.vendor || '';
+      const capAndroid = window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android';
+      const urlForce = new URLSearchParams(window.location.search).get('android') === 'true';
+      return /android/i.test(ua) || Boolean(capAndroid) || urlForce;
+    } catch (e) { return false; }
+  }, []);
+
+  const [isNarrowViewport, setIsNarrowViewport] = useState(() => (
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  ));
+  const [isAssetHeaderExpanded, setIsAssetHeaderExpanded] = useState(() => !isAndroidEnv);
+  const [visibleRowLimit, setVisibleRowLimit] = useState(60);
+  const totalFilteredEntriesRef = useRef(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onWinResize = () => setIsNarrowViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onWinResize);
+    return () => window.removeEventListener('resize', onWinResize);
+  }, []);
   
   const detectLanguage = () => {
     if (lang) return lang;
@@ -471,7 +795,32 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
     setFilterType('');
     setFilterDateFrom('');
     setFilterDateTo('');
+    setVisibleRowLimit(60);
   }, [selectedNode?.id, activeTab]);
+
+  useEffect(() => {
+    setVisibleRowLimit(60);
+  }, [filterQuery, filterType, filterDateFrom, filterDateTo]);
+
+  // Memoisierte Single-Pass Asset-Timeline (O(N log N) einmal pro Asset-Änderung statt O(N^2 log N) bei jedem Render!)
+  const memoAssetTimeline = useMemo(() => {
+    if (!selectedNode || selectedNode.type !== 'asset') return null;
+    const isSecNode = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(selectedNode.assetClass);
+    let nodeForTimeline = selectedNode;
+    if (isSecNode && Array.isArray(selectedNode.bookings)) {
+      // Auto-Valuation wird in buildAssetTimeline ignoriert, daher reicht der Rohknoten direkt
+      nodeForTimeline = selectedNode;
+    }
+    return buildAssetTimeline(nodeForTimeline, baseCurrency, allAssets);
+  }, [selectedNode?.id, selectedNode?.bookings, selectedNode?.balances, selectedNode?.price, selectedNode?.shares, selectedNode?.exchangeRate, selectedNode?.currency, selectedNode?.assetClass, baseCurrency, allAssets]);
+
+  const handleEntriesScroll = (e) => {
+    const el = e.currentTarget;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 280) {
+      setVisibleRowLimit(prev => (prev < totalFilteredEntriesRef.current ? prev + 60 : prev));
+    }
+  };
 
   useEffect(() => {
     setTransferTargetId('');
@@ -828,6 +1177,28 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
     <script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script>
+        (function(){
+          var showErr = function(msg) {
+            try {
+              var box = document.getElementById('__finbundle_widget_err');
+              if (!box) {
+                box = document.createElement('div');
+                box.id = '__finbundle_widget_err';
+                box.style.cssText = 'margin:12px;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font:600 12px/1.45 system-ui,sans-serif;white-space:pre-wrap;';
+                (document.body || document.documentElement).prepend(box);
+              }
+              box.textContent = (box.textContent ? box.textContent + '\n' : '') + '⚠ Plugin-Fehler: ' + msg;
+            } catch(e) {}
+          };
+          window.addEventListener('error', function(ev) {
+            showErr((ev && ev.message ? ev.message : 'Script-Fehler') + (ev && ev.lineno ? ' (Zeile ' + ev.lineno + ')' : ''));
+          });
+          window.addEventListener('unhandledrejection', function(ev) {
+            showErr(ev && ev.reason ? String(ev.reason.message || ev.reason) : 'Unbehandelter Promise-Fehler');
+          });
+        })();
+    </script>
     ${getFinSpaApiScript(activeLang, safeWidgetData, isDarkNow)}
     `;
 
@@ -2749,8 +3120,10 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         const isCreditCard = adjustedNode.assetClass === 'credit_card';
         
         const todayStr = new Date().toISOString().split('T')[0];
-        const rawSum = calcSplitAwareRawValueAtDate(adjustedNode, todayStr);
-        const currentVal = calcSplitAwareBaseValueAtDate(adjustedNode, todayStr, allAssets);
+        const timeline = memoAssetTimeline || buildAssetTimeline(adjustedNode, baseCurrency, allAssets);
+        const todaySnap = timeline.getAtDate(todayStr);
+        const rawSum = todaySnap.raw;
+        const currentVal = todaySnap.base;
 
         let defaultType = 'Einzahlung'; 
         const ac = adjustedNode.assetClass;
@@ -2760,7 +3133,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         else if (['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(ac)) defaultType = 'Kauf';
 
         const isSecurities = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(ac);
-        const currentShares = calcSplitAwareSharesAtDate(adjustedNode, todayStr);
+        const currentShares = todaySnap.shares;
 
         const handleFetchLivePrice = () => syncLivePriceForAsset(adjustedNode);
 
@@ -2832,59 +3205,11 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
             setEditingCommentId(null);
         };
 
-        let dates = new Set();
-        (adjustedNode.bookings || []).forEach(b => dates.add(b.date));
-        (adjustedNode.balances || []).forEach(b => dates.add(b.date));
-        dates.add(todayStr);
-        let sortedDates = Array.from(dates).sort();
-        
-        if (sortedDates.length === 1) {
-            const d = subtractMonthsSafe(new Date(sortedDates[0]), 1);
-            sortedDates.unshift(d.toISOString().split('T')[0]);
-        } else if (sortedDates.length === 0) {
-            sortedDates = [`${new Date().getFullYear() - 1}-01-01`, todayStr];
-        }
-
-        let dataTotalRaw = [];
-        let dataTotalBase = [];
-        let dataMarketRaw = [];
-        let dataMarketBase = [];
-
-        sortedDates.forEach(d => {
-            if (isSecurities) {
-                const shares = calcSplitAwareSharesAtDate(adjustedNode, d);
-                const price = calcSplitAwarePriceAtDate(adjustedNode, d);
-                const positionValueRaw = shares * price;
-                
-                let accDivRaw = 0;
-                let accDivBase = 0;
-                (adjustedNode.bookings || []).forEach(b => {
-                    if (b.type === 'Dividende' && b.date <= d) {
-                        accDivRaw += Number(b.amount || 0);
-                        const bRate = b.bookingExchangeRate ? parseRate(b.bookingExchangeRate) : (parseRate(adjustedNode.exchangeRate) || 1);
-                        accDivBase += Number(b.amount || 0) * bRate;
-                    }
-                });
-
-                const rVal = calcSplitAwareRawValueAtDate(adjustedNode, d);
-                const bVal = calcSplitAwareBaseValueAtDate(adjustedNode, d, allAssets);
-                const fxRate = (rVal && rVal !== 0) ? (bVal / rVal) : (parseRate(adjustedNode.exchangeRate) || 1);
-                
-                const positionValueBase = positionValueRaw * fxRate;
-
-                dataTotalRaw.push(positionValueRaw + accDivRaw);
-                dataTotalBase.push(positionValueBase + accDivBase);
-                dataMarketRaw.push(price);
-                dataMarketBase.push(price * fxRate);
-            } else {
-                const rVal = calcSplitAwareRawValueAtDate(adjustedNode, d);
-                const bVal = calcSplitAwareBaseValueAtDate(adjustedNode, d, allAssets);
-                dataTotalRaw.push(rVal);
-                dataTotalBase.push(bVal);
-                dataMarketRaw.push(rVal);
-                dataMarketBase.push(bVal);
-            }
-        });
+        const sortedDates = timeline.sparkDates;
+        const dataTotalRaw = timeline.dataTotalRaw;
+        const dataTotalBase = timeline.dataTotalBase;
+        const dataMarketRaw = timeline.dataMarketRaw;
+        const dataMarketBase = timeline.dataMarketBase;
 
         const activeSparkSeriesBase = (isSecurities && sparklineMode === 'market') ? dataMarketBase : dataTotalBase;
         const activeSparkSeriesRaw = (isSecurities && sparklineMode === 'market') ? dataMarketRaw : dataTotalRaw;
@@ -2991,11 +3316,26 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
             }
         });
 
+        totalFilteredEntriesRef.current = sortedItems.length;
+        const renderedItems = sortedItems.length > visibleRowLimit ? sortedItems.slice(0, visibleRowLimit) : sortedItems;
+        const remainingHiddenCount = Math.max(0, sortedItems.length - renderedItems.length);
+        const totalBookingCount = sortedItems.filter(i => !i._isBal && i.type !== 'Wertanpassung' && i.type !== 'Split').length;
+
         const netFlowVal = totalInRaw - totalOutRaw;
-        const pClass = isCompactMode ? 'py-1.5 px-2.5' : 'py-2.5 px-3.5';
+        const pClass = (isCompactMode || isAndroidEnv) ? 'py-1.5 px-2.5' : 'py-2 px-3';
+
+        // Kompakte Trend-% für den eingeklappten Asset-Header
+        let headerTrendPct = null;
+        if (activeSparkSeriesBase && activeSparkSeriesBase.length >= 2) {
+          let sIdx = 0;
+          while (sIdx < activeSparkSeriesBase.length - 1 && activeSparkSeriesBase[sIdx] === 0) sIdx++;
+          const v0 = activeSparkSeriesBase[sIdx];
+          const v1 = activeSparkSeriesBase[activeSparkSeriesBase.length - 1];
+          if (v0 && Math.abs(v0) > 1e-6) headerTrendPct = ((v1 - v0) / Math.abs(v0)) * 100;
+        }
 
         return (
-          <div className="p-2.5 sm:p-4 lg:p-6 flex flex-col h-full bg-white dark:bg-slate-950 overflow-auto finspa-scrollbar relative">
+          <div className={`${isAndroidEnv ? 'p-1.5 sm:p-2.5' : 'p-2.5 sm:p-4 lg:p-5'} flex flex-col h-full bg-slate-50/50 dark:bg-slate-950 overflow-hidden relative`}>
             {renderFlyInDrawer()}
 
             {/* KOMPAKTER & MOBIL-OPTIMIERTER ASSET-HEADER MIT VOLLER TITELBREITE & WERTSCHRIFTEN-KPIs */}
@@ -3049,10 +3389,10 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               }
 
               return (
-            <div className="flex flex-col gap-2 border-b border-gray-200 dark:border-slate-800 pb-3 mb-2.5">
-              {/* Zeile 1: Volle Breite für Titel + Ticker + 3-Wege Sparkline-Umschalter */}
+            <div className={`flex flex-col ${isAssetHeaderExpanded ? 'gap-2 pb-2.5 mb-2' : 'gap-1 pb-1.5 mb-1.5'} border-b border-gray-200/90 dark:border-slate-800 shrink-0`}>
+              {/* Zeile 1: Volle Breite für Titel + Ticker + kompakter Wert (wenn eingeklappt) + Header-Toggle */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base sm:text-xl font-black flex items-center gap-2 min-w-0 flex-1">
+                <h2 className={`${isAssetHeaderExpanded ? 'text-base sm:text-xl' : 'text-sm sm:text-base'} font-black flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1`}>
                   {!isTreeVisible && (
                     <button
                       type="button"
@@ -3099,7 +3439,23 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                   )}
                 </h2>
 
-                {isSecurities && (
+                {!isAssetHeaderExpanded && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="hidden sm:inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                      {localizedClassLabel}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60 text-blue-800 dark:text-blue-300 text-xs font-mono font-bold tabular-nums">
+                      {safeFCur(currentVal, baseCurrency)}
+                    </span>
+                    {headerTrendPct !== null && (
+                      <span className={`hidden xs:inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold tabular-nums ${headerTrendPct >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'}`}>
+                        {headerTrendPct >= 0 ? '+' : ''}{headerTrendPct.toFixed(1)}%
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {isSecurities && isAssetHeaderExpanded && (
                   <div className="print-hide inline-flex items-center bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[10px] font-bold shrink-0">
                     <button
                       type="button"
@@ -3127,6 +3483,16 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                     </button>
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsAssetHeaderExpanded(prev => !prev)}
+                  className="print-hide inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-[10px] font-bold text-slate-500 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors cursor-pointer shrink-0"
+                  title={isAssetHeaderExpanded ? safeT(t, 'titleCollapseHeader', 'Kopfzeile & Grafik einklappen (mehr Tabellenzeilen)') : safeT(t, 'titleExpandHeader', 'Grafik & Kennzahlen anzeigen')}
+                >
+                  <Icon name={isAssetHeaderExpanded ? 'ChevronUp' : 'ChevronDown'} size={12} />
+                  <span className="hidden sm:inline">{isAssetHeaderExpanded ? safeT(t, 'btnCompactHeader', 'Kompakt') : safeT(t, 'btnShowChartHeader', 'Chart')}</span>
+                </button>
               </div>
 
               {adjustedNode.isWatchlist && (
@@ -3157,6 +3523,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 </div>
               )}
 
+              {isAssetHeaderExpanded && (
+              <>
               {/* Zeile 2: Pills & Wertschriften-Kennzahlen links, Sparklines rechts */}
               <div className="flex flex-wrap justify-between items-center gap-3">
                 <div className="flex flex-col gap-1.5 min-w-0 flex-1">
@@ -3264,7 +3632,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                       <div className="text-[10px] font-bold uppercase text-gray-400 truncate">{safeT(t, 'labelMarketPrice', 'Akt. Kurs')}</div>
                       <div className="text-xs font-black font-mono text-blue-600 dark:text-blue-400 truncate mt-0.5 tabular-nums">
                         {(() => {
-                          const latestP = calcSplitAwarePriceAtDate(adjustedNode, todayStr);
+                          const latestP = todaySnap.price;
                           return fCur ? fCur(latestP, adjustedNode.currency || baseCurrency) : `${latestP} ${adjustedNode.currency || baseCurrency}`;
                         })()}
                       </div>
@@ -3325,6 +3693,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                   </>
                 )}
               </div>
+              </>
+              )}
             </div>
               );
             })()}
@@ -3340,8 +3710,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               </div>
             )}
 
-            <div className="flex-1 bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs flex flex-col overflow-hidden min-h-[220px]">
-              <div className="print-hide bg-gray-50 dark:bg-slate-800 p-2 sm:p-2.5 border-b flex gap-2 flex-wrap items-center shrink-0">
+            <div className="flex-1 min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col overflow-hidden">
+              <div className="print-hide bg-slate-50/90 dark:bg-slate-900/90 px-2.5 py-1.5 sm:px-3 sm:py-2 border-b border-slate-200/80 dark:border-slate-800 flex gap-1.5 sm:gap-2 flex-nowrap sm:flex-wrap items-center overflow-x-auto shrink-0">
                 
                 {(!isSecurities || activeTab === 'transactions') ? (
                   <button onClick={()=>setModalObj({type:'addBooking', assetId: adjustedNode.id, defaultType})} className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer">
@@ -3630,77 +4000,352 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 </div>
               )}
 
-              <div className="overflow-auto finspa-scrollbar flex-1 relative">
-                {/* MOBILE CARD-ANSICHT FÜR ALLE ASSET-TYPEN (< md) */}
-                <div className="block md:hidden divide-y divide-gray-100 dark:divide-slate-800/70">
-                  {sortedItems.length === 0 ? (
-                    <div className="p-8 text-center text-gray-400 text-xs">
-                      {safeT(t, 'noEntries', 'Keine Einträge für diese Ansicht gefunden.')}
-                    </div>
-                  ) : (
-                    (() => {
-                      const groupedByMonthMobile = {};
-                      sortedItems.forEach(item => {
-                        const monthYear = (item.date || '').substring(0, 7);
-                        if (!groupedByMonthMobile[monthYear]) groupedByMonthMobile[monthYear] = [];
-                        groupedByMonthMobile[monthYear].push(item);
-                      });
-
-                      const getEndDayStrMobile = (y, m) => {
-                        const d = new Date(y, m, 0);
-                        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                      };
-
-                      const monthNamesMobile = [
-                        safeT(t, 'month01', "Januar"), safeT(t, 'month02', "Februar"), safeT(t, 'month03', "März"), safeT(t, 'month04', "April"),
-                        safeT(t, 'month05', "Mai"), safeT(t, 'month06', "Juni"), safeT(t, 'month07', "Juli"), safeT(t, 'month08', "August"),
-                        safeT(t, 'month09', "September"), safeT(t, 'month10', "Oktober"), safeT(t, 'month11', "November"), safeT(t, 'month12', "Dezember")
-                      ];
-
-                      return Object.keys(groupedByMonthMobile).sort((a, b) => b.localeCompare(a)).map(monthYear => {
-                        const items = groupedByMonthMobile[monthYear];
-                        const [year, month] = monthYear.split('-');
-                        let flowIn = 0;
-                        let flowOut = 0;
-
-                        items.forEach(item => {
-                          if (!item._isBal && item.type !== 'Wertanpassung' && item.type !== 'Split') {
-                            const flow = getBookingFlow(item);
-                            if (flow.isPositive) flowIn += flow.amount;
-                            else flowOut += flow.amount;
-                          }
+              <div className="overflow-auto finspa-scrollbar flex-1 min-h-0 relative" onScroll={handleEntriesScroll}>
+                {isNarrowViewport ? (
+                  /* MATERIAL-3 ANDROID HOCHFORMAT-ANSICHT (< 768px) — rendert NUR wenn aktiv (50% weniger DOM!) */
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {renderedItems.length === 0 ? (
+                      <div className="p-8 text-center text-gray-400 text-xs">
+                        {safeT(t, 'noEntries', 'Keine Einträge für diese Ansicht gefunden.')}
+                      </div>
+                    ) : (
+                      (() => {
+                        const groupedByMonthMobile = {};
+                        renderedItems.forEach(item => {
+                          const monthYear = (item.date || '').substring(0, 7);
+                          if (!groupedByMonthMobile[monthYear]) groupedByMonthMobile[monthYear] = [];
+                          groupedByMonthMobile[monthYear].push(item);
                         });
 
-                        const endOfMonthStr = getEndDayStrMobile(year, parseInt(month));
-                        const endOfPrevMonthStr = getEndDayStrMobile(year, parseInt(month) - 1);
-                        const startBal = calcSplitAwareRawValueAtDate(adjustedNode, endOfPrevMonthStr);
-                        const endBal = calcSplitAwareRawValueAtDate(adjustedNode, endOfMonthStr);
+                        const getEndDayStrMobile = (y, m) => {
+                          const d = new Date(y, m, 0);
+                          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                        };
 
-                        return (
-                          <div key={`mob-group-${monthYear}`} className="bg-white dark:bg-slate-900">
-                            {/* Monats-Header Mobil */}
-                            <div className="bg-slate-100/90 dark:bg-slate-800/90 px-3 py-2 border-y border-gray-200 dark:border-slate-700 flex flex-col gap-1">
-                              <div className="flex items-center justify-between">
-                                <span className="font-black text-slate-700 dark:text-slate-200 text-[11px] uppercase tracking-wider">
-                                  {`${monthNamesMobile[parseInt(month) - 1] || month} ${year}`}
-                                </span>
-                                <span className="font-mono font-bold text-[11px] text-slate-800 dark:text-slate-200">
-                                  {safeT(t, 'labelEnd', 'Ende:')} {fCur ? fCur(endBal, adjustedNode.currency) : endBal}
-                                </span>
+                        const monthNamesMobile = [
+                          safeT(t, 'month01', "Januar"), safeT(t, 'month02', "Februar"), safeT(t, 'month03', "März"), safeT(t, 'month04', "April"),
+                          safeT(t, 'month05', "Mai"), safeT(t, 'month06', "Juni"), safeT(t, 'month07', "Juli"), safeT(t, 'month08', "August"),
+                          safeT(t, 'month09', "September"), safeT(t, 'month10', "Oktober"), safeT(t, 'month11', "November"), safeT(t, 'month12', "Dezember")
+                        ];
+
+                        return Object.keys(groupedByMonthMobile).sort((a, b) => b.localeCompare(a)).map(monthYear => {
+                          const items = groupedByMonthMobile[monthYear];
+                          const [year, month] = monthYear.split('-');
+                          let flowIn = 0;
+                          let flowOut = 0;
+
+                          items.forEach(item => {
+                            if (!item._isBal && item.type !== 'Wertanpassung' && item.type !== 'Split') {
+                              const flow = getBookingFlow(item);
+                              if (flow.isPositive) flowIn += flow.amount;
+                              else flowOut += flow.amount;
+                            }
+                          });
+
+                          const endOfMonthStr = getEndDayStrMobile(year, parseInt(month));
+                          const endOfPrevMonthStr = getEndDayStrMobile(year, parseInt(month) - 1);
+                          const startBal = timeline.getAtDate(endOfPrevMonthStr).raw;
+                          const endBal = timeline.getAtDate(endOfMonthStr).raw;
+
+                          return (
+                            <div key={`mob-group-${monthYear}`} className="bg-white dark:bg-slate-900">
+                              {/* Sticky Material-3 Monats-Header */}
+                              <div className="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-sm px-3 py-1.5 border-y border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="font-black text-slate-700 dark:text-slate-200 text-[10.5px] uppercase tracking-wider truncate">
+                                    {`${monthNamesMobile[parseInt(month) - 1] || month} ${year}`}
+                                  </span>
+                                  <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                    {items.length}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2 text-[10px] font-mono tabular-nums shrink-0">
+                                  {(!isSecurities || activeTab === 'transactions') && (
+                                    <>
+                                      {flowIn > 0 && <span className="text-emerald-600 dark:text-emerald-400 font-semibold">+{safeFCur(flowIn, adjustedNode.currency)}</span>}
+                                      {flowOut > 0 && <span className="text-rose-600 dark:text-rose-400 font-semibold">-{safeFCur(flowOut, adjustedNode.currency)}</span>}
+                                    </>
+                                  )}
+                                  <span className="font-bold text-slate-800 dark:text-slate-100 bg-white/80 dark:bg-slate-900/70 px-1.5 py-0.2 rounded border border-slate-200/80 dark:border-slate-700">
+                                    {safeFCur(endBal, adjustedNode.currency)}
+                                  </span>
+                                </div>
                               </div>
-                              <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-gray-500">
-                                <span>{safeT(t, 'labelStart', 'Start:')} {fCur ? fCur(startBal, adjustedNode.currency) : startBal}</span>
-                                {(!isSecurities || activeTab === 'transactions') && (
-                                  <div className="flex items-center gap-2.5">
-                                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">+{fCur ? fCur(flowIn, adjustedNode.currency) : flowIn}</span>
-                                    <span className="text-rose-600 dark:text-rose-400 font-semibold">-{fCur ? fCur(flowOut, adjustedNode.currency) : flowOut}</span>
-                                  </div>
-                                )}
+
+                              {/* Kompakte 2-Zeilen Material-3 Banking-Einträge */}
+                              <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                                {items.map(item => {
+                                  const flow = getBookingFlow(item);
+                                  const displayAmount = flow.amount;
+                                  const isPositiveType = flow.isPositive;
+
+                                  const bookingRate = item.bookingExchangeRate ? parseFloat(String(item.bookingExchangeRate).replace(',', '.')) : 0;
+                                  const nodeRate = adjustedNode.exchangeRate ? parseFloat(String(adjustedNode.exchangeRate).replace(',', '.')) : 1;
+                                  let usedRate = bookingRate;
+                                  if ((!usedRate || usedRate === 1) && isForeignCurrency) usedRate = nodeRate;
+                                  if (!usedRate) usedRate = 1;
+
+                                  const rowSnap = timeline.getAtDate(item.date);
+                                  const runningShares = rowSnap.shares;
+                                  const runningPrice = rowSnap.price;
+                                  const runningTotal = rowSnap.raw;
+                                  const runningTotalBase = runningTotal * usedRate;
+
+                                  const isSplit = !item._isBal && item.type === 'Split';
+                                  const vis = getBookingTypeVisual(item, isPositiveType);
+                                  const prefix = (!item._isBal && !isSplit) ? (isPositiveType ? '+' : '-') : '';
+
+                                  let typeLabel = item.type;
+                                  if (!item._isBal) {
+                                    const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Split': 'typeSplit', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
+                                    if (typeMap[item.type]) typeLabel = safeT(t, typeMap[item.type], item.type);
+                                  }
+
+                                  let categoryDisplay = item._isBal ? safeT(t, 'systemManual', 'System/Manuell') : (item.subCategory || typeLabel);
+                                  if (isSplit) {
+                                    const sFrom = Number(item.splitFrom) || 1;
+                                    const sTo = Number(item.splitTo) || 1;
+                                    const sRatio = Number(item.splitRatio) || (sTo / sFrom);
+                                    categoryDisplay = `${safeT(t, 'typeSplit', 'Aktiensplit')} ${sFrom} → ${sTo} (×${sRatio.toFixed(4)})`;
+                                  } else if (isSecurities && item.type === 'Wertanpassung') {
+                                    categoryDisplay = `${safeT(t, 'typeReval', 'Wertanpassung')}: ${item.price ? `${item.price} ${adjustedNode.currency}` : safeT(t, 'catManualAdjustment', 'Manuelle Anpassung')}`;
+                                  }
+
+                                  const isSelected = selectedBookingIds.has(item.id);
+                                  const isActiveRow = adjustedNode?.selectedBooking?.id === item.id;
+
+                                  return (
+                                    <div
+                                      key={`mob-item-${item.id}`}
+                                      onClick={() => { if (setSelectedNode) setSelectedNode({ ...adjustedNode, selectedBooking: item }); }}
+                                      className={`px-2.5 py-2 border-l-[3px] transition-colors ${
+                                        isActiveRow
+                                          ? 'border-l-blue-600 bg-blue-50/70 dark:bg-blue-900/25'
+                                          : isSelected
+                                            ? 'border-l-indigo-500 bg-indigo-50/50 dark:bg-indigo-900/20'
+                                            : `${vis.accent} active:bg-slate-50 dark:active:bg-slate-800/60`
+                                      }`}
+                                    >
+                                      {/* Zeile 1: Checkbox + Kategorie + Typ-Badge + Betrag */}
+                                      <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          <input
+                                            type="checkbox"
+                                            checked={isSelected}
+                                            onChange={() => {}}
+                                            onClick={(e) => { e.stopPropagation(); toggleBookingSelection(item.id); }}
+                                            className="w-3.5 h-3.5 text-indigo-600 rounded cursor-pointer shrink-0"
+                                          />
+                                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                            {categoryDisplay}
+                                          </span>
+                                          <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 text-[9.5px] font-bold rounded-full shrink-0 ${vis.badge}`}>
+                                            <span className={`w-1.5 h-1.5 rounded-full ${vis.dot}`} />
+                                            {item._isBal ? safeT(t, 'balanceLabel', 'SALDO') : typeLabel}
+                                          </span>
+                                        </div>
+
+                                        <div className={`text-right font-mono font-bold tabular-nums shrink-0 ${vis.amount}`}>
+                                          {isSecurities && activeTab === 'marketData' ? (
+                                            <span className="text-xs">{safeFCur(runningTotal, adjustedNode.currency)}</span>
+                                          ) : isSplit ? (
+                                            <span className="text-xs font-black">{item.splitFrom || 1} : {item.splitTo || 1}</span>
+                                          ) : (
+                                            <span className="text-xs">{prefix}{safeFCur(displayAmount, adjustedNode.currency)}</span>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      {/* Zeile 2: Datum + Notiz / Wertschriften-Kurzinfo + Löschen */}
+                                      <div className="mt-1 pl-5 flex items-center justify-between gap-2 text-[10.5px]">
+                                        <div className="flex items-center gap-1.5 min-w-0 flex-1 text-slate-500 dark:text-slate-400">
+                                          <span className="font-mono tabular-nums shrink-0 text-slate-600 dark:text-slate-300">{safeFormatDate(item.date)}</span>
+                                          {!item._isBal && ['Kauf', 'Verkauf'].includes(item.type) && item.shares && (
+                                            <span className="px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-mono text-[9.5px] shrink-0">
+                                              {item.shares}× {item.price}
+                                            </span>
+                                          )}
+                                          {isSecurities && activeTab === 'marketData' && (
+                                            <span className="font-mono text-[9.5px] text-slate-500 shrink-0">
+                                              {runningShares.toLocaleString('de-CH', { maximumFractionDigits: 4 })} {safeT(t, 'labelPcs', 'Stk.')} • {runningPrice}
+                                            </span>
+                                          )}
+                                          {!item._isBal && (
+                                            editingCommentId === item.id ? (
+                                              <input
+                                                type="text"
+                                                autoFocus
+                                                value={tempComment}
+                                                onChange={e => setTempComment(e.target.value)}
+                                                onBlur={() => saveInlineComment(item)}
+                                                onKeyDown={e => {
+                                                  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+                                                  if (e.key === 'Escape') { cancelCommentEditRef.current = true; setEditingCommentId(null); }
+                                                }}
+                                                onClick={e => e.stopPropagation()}
+                                                className="flex-1 min-w-0 text-[11px] p-1 border border-blue-400 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none"
+                                                placeholder={safeT(t, 'placeholderNoteTag', 'Notiz/Tag eingeben...')}
+                                              />
+                                            ) : (
+                                              <span
+                                                onClick={(e) => { e.stopPropagation(); cancelCommentEditRef.current = false; setTempComment(item.comment || ''); setEditingCommentId(item.id); }}
+                                                className="truncate cursor-text"
+                                              >
+                                                {item.comment ? <>· {renderSmartTags(item.comment)}</> : <span className="opacity-40 italic">· {safeT(t, 'labelAddNote', 'Notiz...')}</span>}
+                                              </span>
+                                            )
+                                          )}
+                                        </div>
+
+                                        <div className="flex items-center gap-1 shrink-0">
+                                          {isForeignCurrency && !isSplit && (
+                                            <span className="text-[9.5px] font-mono text-slate-400 tabular-nums">
+                                              ≈ {safeFCur((isSecurities && activeTab === 'marketData') ? runningTotalBase : (displayAmount * usedRate), baseCurrency)}
+                                            </span>
+                                          )}
+                                          {!item._isAutoValuation ? (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => handleDeleteEntry(item, e)}
+                                              className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors"
+                                              title={safeT(t, 'btnDelete', 'Löschen')}
+                                            >
+                                              <Icon name="Trash" size={12} />
+                                            </button>
+                                          ) : (
+                                            <span className="inline-flex p-1 text-slate-300 dark:text-slate-700" title={safeT(t, 'titleSystemEntry', "System-Eintrag")}>
+                                              <Icon name="Lock" size={11} />
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             </div>
+                          );
+                        });
+                      })()
+                    )}
+                  </div>
+                ) : (
+                  /* MODERNE FINTECH-TABELLE FÜR DESKTOP & ANDROID TABLET/QUERFORMAT (>= 768px) */
+                  <table className="w-full text-left text-xs sm:text-sm border-collapse">
+                    <thead className="bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-md sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
+                      <tr>
+                        <th className="w-8 py-2 px-2.5 print-hide">
+                            <input 
+                                type="checkbox" 
+                                checked={isAllSelected} 
+                                onChange={handleSelectAll} 
+                                className="w-3.5 h-3.5 text-indigo-600 rounded cursor-pointer" 
+                                title={safeT(t, 'titleSelectAllVisible', 'Alle sichtbaren auswählen')} 
+                            />
+                        </th>
+                        <th className="py-2 px-2.5 text-[10.5px] font-bold tracking-wider uppercase text-slate-500 dark:text-slate-400">
+                            {safeT(t, 'date', 'Datum')}
+                        </th>
+                        <th className="py-2 px-2.5 text-[10.5px] font-bold tracking-wider uppercase text-slate-500 dark:text-slate-400">
+                            {safeT(t, 'entryType', 'Eintrag')}
+                        </th>
+                        <th className="py-2 px-2.5 text-[10.5px] font-bold tracking-wider uppercase text-slate-500 dark:text-slate-400">
+                            {isSecurities && activeTab === 'marketData' 
+                                ? safeT(t, 'colMarketPriceDetails', 'Börsenkurs / Details') 
+                                : safeT(t, 'entryDetail', 'Detail')}
+                        </th>
+                        <th className="py-2 px-2.5 text-right text-[10.5px] font-bold tracking-wider uppercase text-slate-500 dark:text-slate-400">
+                            {isSecurities && activeTab === 'marketData' 
+                                ? safeT(t, 'colAssetValueAtDate', 'Asset-Wert am Stichtag') 
+                                : safeT(t, 'amount', 'Betrag')}
+                        </th>
+                        <th className="py-2 px-2 print-hide w-14"></th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 bg-white dark:bg-slate-900">
+                      {renderedItems.length === 0 ? (
+                        <tr>
+                          <td colSpan="6" className="p-8 text-center text-gray-400 text-xs">
+                            {safeT(t, 'noEntries', 'Keine Einträge für diese Ansicht gefunden.')}
+                          </td>
+                        </tr>
+                      ) : (() => {
+                        const groupedByMonth = {};
+                        renderedItems.forEach(item => {
+                          const monthYear = (item.date || '').substring(0, 7);
+                          if (!groupedByMonth[monthYear]) groupedByMonth[monthYear] = [];
+                          groupedByMonth[monthYear].push(item);
+                        });
 
-                            {/* Einzelne Buchungs-Karten Mobil (für ALLE Asset-Klassen) */}
-                            <div className="divide-y divide-gray-100 dark:divide-slate-800/60">
+                        const getEndDayStr = (y, m) => {
+                          const d = new Date(y, m, 0); 
+                          return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                        };
+
+                        const monthNames = [
+                            safeT(t, 'month01', "Januar"), safeT(t, 'month02', "Februar"), safeT(t, 'month03', "März"), safeT(t, 'month04', "April"), 
+                            safeT(t, 'month05', "Mai"), safeT(t, 'month06', "Juni"), safeT(t, 'month07', "Juli"), safeT(t, 'month08', "August"), 
+                            safeT(t, 'month09', "September"), safeT(t, 'month10', "Oktober"), safeT(t, 'month11', "November"), safeT(t, 'month12', "Dezember")
+                        ];
+
+                        return Object.keys(groupedByMonth).sort((a,b) => b.localeCompare(a)).map(monthYear => {
+                          const items = groupedByMonth[monthYear];
+                          const [year, month] = monthYear.split('-');
+                          
+                          let flowIn = 0; let flowOut = 0;
+                          items.forEach(item => {
+                            if (!item._isBal && item.type !== 'Wertanpassung' && item.type !== 'Split') {
+                              const flow = getBookingFlow(item);
+                              if (flow.isPositive) flowIn += flow.amount;
+                              else flowOut += flow.amount;
+                            }
+                          });
+
+                          const endOfMonthStr = getEndDayStr(year, parseInt(month));
+                          const endOfPrevMonthStr = getEndDayStr(year, parseInt(month) - 1);
+                          
+                          const startSnap = timeline.getAtDate(endOfPrevMonthStr);
+                          const endSnap = timeline.getAtDate(endOfMonthStr);
+                          const startBal = startSnap.raw;
+                          const endBal = endSnap.raw;
+                          const startBalBase = startSnap.base;
+                          const endBalBase = endSnap.base;
+
+                          return (
+                            <React.Fragment key={`group-${monthYear}`}>
+                              <tr className="bg-slate-100/75 dark:bg-slate-800/75 border-y border-slate-200/80 dark:border-slate-700/80">
+                                  <td colSpan="6" className="px-3 py-1.5">
+                                      <div className="flex flex-wrap justify-between items-center gap-2">
+                                          <div className="flex items-center gap-2">
+                                            <span className="font-black text-slate-700 dark:text-slate-200 text-[10.5px] uppercase tracking-wider">{`${monthNames[parseInt(month)-1] || month} ${year}`}</span>
+                                            <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                              {items.length}
+                                            </span>
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] font-mono tabular-nums">
+                                              <span className="text-slate-500 dark:text-slate-400">
+                                                  <span className="hidden sm:inline font-sans text-[10px]">{safeT(t, 'labelStart', 'Start:')} </span>{safeFCur(startBal, adjustedNode.currency)}
+                                                  {isForeignCurrency && <span className="text-[10px] opacity-60 ml-1">(≈ {safeFCur(startBalBase, baseCurrency)})</span>}
+                                              </span>
+                                              {(!isSecurities || activeTab === 'transactions') && (
+                                                <>
+                                                  <span className={`px-1.5 py-0.2 rounded ${flowIn > 0 ? 'bg-emerald-50/90 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-semibold' : 'text-slate-400'}`}>
+                                                      <span className="hidden sm:inline font-sans text-[10px]">{safeT(t, 'labelIn', 'In:')} </span>+{safeFCur(flowIn, adjustedNode.currency)}
+                                                  </span>
+                                                  <span className={`px-1.5 py-0.2 rounded ${flowOut > 0 ? 'bg-rose-50/90 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 font-semibold' : 'text-slate-400'}`}>
+                                                      <span className="hidden sm:inline font-sans text-[10px]">{safeT(t, 'labelOut', 'Out:')} </span>-{safeFCur(flowOut, adjustedNode.currency)}
+                                                  </span>
+                                                </>
+                                              )}
+                                              <span className="font-bold text-slate-800 dark:text-slate-100 bg-white/80 dark:bg-slate-900/70 px-2 py-0.2 rounded border border-slate-200/80 dark:border-slate-700">
+                                                  <span className="hidden sm:inline font-sans text-[10px] font-semibold text-slate-500 dark:text-slate-400">{safeT(t, 'labelEnd', 'Ende:')} </span>{safeFCur(endBal, adjustedNode.currency)}
+                                                  {isForeignCurrency && <span className="text-[10px] opacity-60 ml-1">(≈ {safeFCur(endBalBase, baseCurrency)})</span>}
+                                              </span>
+                                          </div>
+                                      </div>
+                                  </td>
+                              </tr>
+                              
                               {items.map(item => {
                                 const flow = getBookingFlow(item);
                                 const displayAmount = flow.amount;
@@ -3712,27 +4357,25 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                 if ((!usedRate || usedRate === 1) && isForeignCurrency) usedRate = nodeRate;
                                 if (!usedRate) usedRate = 1;
 
-                                const runningShares = calcSplitAwareSharesAtDate(adjustedNode, item.date);
-                                const runningPrice = calcSplitAwarePriceAtDate(adjustedNode, item.date);
-                                const runningTotal = calcSplitAwareRawValueAtDate(adjustedNode, item.date);
-                                const runningTotalBase = runningTotal * usedRate;
+                                const rowSnap = timeline.getAtDate(item.date);
+                                const runningShares = rowSnap.shares;
+                                const runningPrice = rowSnap.price;
+                                const runningTotal = rowSnap.raw;
+                                const runningTotalBase = runningTotal * usedRate; 
+                                
+                                let hoverText = `${safeT(t, 'balanceAt', 'Bestand am')} ${safeFormatDate(item.date)}: ${fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}`;
+                                if (isSecurities) {
+                                    hoverText = `${safeT(t, 'labelDateAt', 'Stichtag')}: ${safeFormatDate(item.date)}\n${safeT(t, 'labelSharesAtDate', 'Stücke am Tag')}: ${runningShares} ${safeT(t, 'labelPcs', 'Stk.')}\n${safeT(t, 'labelMarketPrice', 'Börsenkurs')}: ${runningPrice} ${adjustedNode.currency}\n${safeT(t, 'labelValue', 'Wert')} (${adjustedNode.currency}): ${fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}`;
+                                }
+                                if (isForeignCurrency) {
+                                    hoverText += `\n${safeT(t, 'labelExchangeRate', 'Wechselkurs')}: ${usedRate}`;
+                                    hoverText += `\n${safeT(t, 'inBaseCurrency', 'In Basiswährung')} (${baseCurrency}): ${fCur ? fCur(runningTotalBase, baseCurrency) : runningTotalBase}`;
+                                }
 
                                 const isSplit = !item._isBal && item.type === 'Split';
-                                const badgeColor = isSplit
-                                  ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-600/25 dark:bg-violet-500/15 dark:text-violet-300'
-                                  : (item._isBal
-                                    ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400'
-                                    : (isPositiveType
-                                      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400'
-                                      : 'bg-rose-50 text-rose-700 ring-1 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-400'));
-
-                                const amountColor = isSplit
-                                  ? 'text-violet-600 dark:text-violet-400'
-                                  : (item._isBal
-                                    ? 'text-blue-600 dark:text-blue-400'
-                                    : (isPositiveType ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'));
+                                const vis = getBookingTypeVisual(item, isPositiveType);
                                 const prefix = (!item._isBal && !isSplit) ? (isPositiveType ? '+' : '-') : '';
-
+                                
                                 let typeLabel = item.type;
                                 if (!item._isBal) {
                                   const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Split': 'typeSplit', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
@@ -3741,514 +4384,240 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
                                 let categoryDisplay = item._isBal ? safeT(t, 'systemManual', 'System/Manuell') : (item.subCategory || '-');
                                 if (isSplit) {
-                                  const sFrom = Number(item.splitFrom) || 1;
-                                  const sTo = Number(item.splitTo) || 1;
-                                  const sRatio = Number(item.splitRatio) || (sTo / sFrom);
-                                  categoryDisplay = `${safeT(t, 'typeSplit', 'Aktiensplit')} ${sFrom} → ${sTo} (×${sRatio.toFixed(4)})`;
+                                    const sFrom = Number(item.splitFrom) || 1;
+                                    const sTo = Number(item.splitTo) || 1;
+                                    const sRatio = Number(item.splitRatio) || (sTo / sFrom);
+                                    categoryDisplay = `${safeT(t, 'typeSplit', 'Aktiensplit')} (${sFrom} → ${sTo}, ×${sRatio.toFixed(4)})`;
                                 } else if (isSecurities && item.type === 'Wertanpassung') {
-                                  categoryDisplay = `${safeT(t, 'typeReval', 'Wertanpassung')}: ${item.price ? `${item.price} ${adjustedNode.currency}` : safeT(t, 'catManualAdjustment', 'Manuelle Anpassung')}`;
+                                    categoryDisplay = `${safeT(t, 'typeReval', 'Wertanpassung')}: ${item.price ? `${item.price}${adjustedNode.currency}` : safeT(t, 'catManualAdjustment', 'Manuelle Anpassung')}`;
                                 }
-
+                                
+                                let bonusInfo = '';
+                                if (!item._isBal && ['Kauf', 'Verkauf'].includes(item.type) && item.shares) bonusInfo += ` (${item.shares} ${safeT(t, 'pcsAt', 'Stk. à')} ${item.price})`;
+                                if (item.bookingExchangeRate && item.bookingExchangeRate !== 1) bonusInfo += ` [${safeT(t, 'labelFxRateShort', 'FX-Kurs')}: ${item.bookingExchangeRate}]`;
+                                if (isSecurities && item.type === 'Wertanpassung' && item.bookingExchangeRate && item.bookingExchangeRate !== 1) {
+                                    bonusInfo += ` [${safeT(t, 'labelExchangeRate', 'Wechselkurs')}: ${item.bookingExchangeRate}]`;
+                                }
+                                
                                 const isSelected = selectedBookingIds.has(item.id);
                                 const isActiveRow = adjustedNode?.selectedBooking?.id === item.id;
 
                                 return (
-                                  <div
-                                    key={`mob-item-${item.id}`}
-                                    onClick={() => { if (setSelectedNode) setSelectedNode({ ...adjustedNode, selectedBooking: item }); }}
-                                    className={`p-3 transition-colors ${isSelected ? 'bg-indigo-50/60 dark:bg-indigo-900/25' : ''} ${isActiveRow ? 'bg-blue-50/90 dark:bg-blue-900/30 border-l-4 border-l-blue-500' : 'hover:bg-gray-50 dark:hover:bg-slate-800/40'}`}
-                                  >
-                                    {/* Top Row: Checkbox + Date + Badge + Amount */}
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <input
-                                          type="checkbox"
-                                          checked={isSelected}
-                                          onChange={() => {}}
-                                          onClick={(e) => { e.stopPropagation(); toggleBookingSelection(item.id); }}
-                                          className="w-4 h-4 text-indigo-600 rounded cursor-pointer shrink-0"
-                                        />
-                                        <span className="font-mono font-semibold text-xs text-gray-700 dark:text-gray-200 tabular-nums shrink-0">
-                                          {safeFormatDate(item.date)}
-                                        </span>
-                                        {item._isBal ? (
-                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full ${badgeColor}`}>
-                                            <Icon name="Activity" size={9} /> {safeT(t, 'balanceLabel', 'SALDO')}
-                                          </span>
-                                        ) : (
-                                          <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-full ${badgeColor}`}>
-                                            {typeLabel}
-                                          </span>
-                                        )}
-                                      </div>
-
-                                      <div className={`text-right font-mono font-bold tabular-nums shrink-0 ${amountColor}`}>
-                                        {isSecurities && activeTab === 'marketData' ? (
-                                          <>
-                                            <div className="text-xs sm:text-sm">{fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}</div>
-                                            {isForeignCurrency && (
-                                              <div className="text-[10px] text-gray-400 font-normal">
-                                                ≈ {fCur ? fCur(runningTotalBase, baseCurrency) : runningTotalBase}
-                                              </div>
-                                            )}
-                                          </>
-                                        ) : isSplit ? (
-                                          <div className="text-xs sm:text-sm font-black">{item.splitFrom || 1} : {item.splitTo || 1}</div>
-                                        ) : (
-                                          <>
-                                            <div className="text-xs sm:text-sm">{prefix}{fCur ? fCur(displayAmount, adjustedNode.currency) : displayAmount}</div>
-                                            {isForeignCurrency && (
-                                              <div className="text-[10px] text-gray-400 font-normal">
-                                                ≈ {fCur ? fCur(displayAmount * usedRate, baseCurrency) : (displayAmount * usedRate).toFixed(2)}
-                                              </div>
-                                            )}
-                                          </>
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    {/* Middle Row: Subcategory & Asset-Specific Pills (Shares, Price, FX, Running Balance) */}
-                                    <div className="mt-1.5 pl-6 flex flex-wrap items-center gap-1.5">
-                                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                                        {categoryDisplay}
+                                <tr 
+                                  key={item.id} 
+                                  title={hoverText}
+                                  draggable={!isAndroidEnv && !item._isBal && !item._isAutoValuation && !filterQuery && !filterType && !filterDateFrom && !filterDateTo}
+                                  onDragStart={(e) => {
+                                      e.stopPropagation();
+                                      setDraggedRowId(item.id);
+                                      e.dataTransfer.effectAllowed = 'move';
+                                  }}
+                                  onDragOver={(e) => {
+                                      e.preventDefault(); 
+                                      e.stopPropagation();
+                                      if (draggedRowId && draggedRowId !== item.id && !item._isBal) {
+                                          setDragOverRowId(item.id);
+                                      }
+                                  }}
+                                  onDragLeave={() => setDragOverRowId(null)}
+                                  onDrop={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      if (draggedRowId && draggedRowId !== item.id) {
+                                          handleRowDrop(draggedRowId, item.id);
+                                      }
+                                      setDragOverRowId(null);
+                                      setDraggedRowId(null);
+                                  }}
+                                  onDragEnd={() => {
+                                      setDragOverRowId(null);
+                                      setDraggedRowId(null);
+                                  }}
+                                  className={`cursor-pointer transition-colors duration-100 group border-l-[3px]
+                                              ${isActiveRow
+                                                ? 'border-l-blue-600 bg-blue-50/60 dark:bg-blue-900/25'
+                                                : isSelected
+                                                  ? 'border-l-indigo-500 bg-indigo-50/45 dark:bg-indigo-900/20'
+                                                  : 'border-l-transparent hover:bg-slate-50/90 dark:hover:bg-slate-800/45'}
+                                              ${dragOverRowId === item.id ? 'border-t-2 border-t-blue-500 bg-blue-50 dark:bg-blue-900/30' : ''} 
+                                              ${draggedRowId === item.id ? 'opacity-40' : ''}`} 
+                                  onClick={() => { if (setSelectedNode) setSelectedNode({ ...adjustedNode, selectedBooking: item }); }}
+                                >
+                                  <td className={`${pClass} print-hide relative`} onClick={(e) => { e.stopPropagation(); toggleBookingSelection(item.id); }}>
+                                      <input type="checkbox" checked={isSelected} readOnly className="w-3.5 h-3.5 text-indigo-600 rounded cursor-pointer" />
+                                      {!isAndroidEnv && !item._isBal && !item._isAutoValuation && !filterQuery && !filterType && !filterDateFrom && !filterDateTo && (
+                                          <Icon name="Menu" size={12} className="absolute left-8 top-1/2 -translate-y-1/2 text-slate-300 dark:text-slate-600 opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing" />
+                                      )}
+                                  </td>
+                                  <td className={`${pClass} whitespace-nowrap tabular-nums`}>
+                                      <span className="font-mono font-medium text-[11.5px] text-slate-600 dark:text-slate-300">{safeFormatDate(item.date)}</span>
+                                  </td>
+                                  <td className={`${pClass} whitespace-nowrap`}>
+                                      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold rounded-full ${vis.badge}`}>
+                                        <span className={`w-1.5 h-1.5 rounded-full ${vis.dot}`} />
+                                        {item._isBal ? safeT(t, 'balanceLabel', 'SALDO') : typeLabel}
                                       </span>
-
-                                      {!item._isBal && ['Kauf', 'Verkauf'].includes(item.type) && item.shares && (
-                                        <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-mono font-semibold border border-blue-200/60 dark:border-blue-800/60">
-                                          {item.shares} {safeT(t, 'pcsAt', 'Stk. à')} {item.price} {adjustedNode.currency}
-                                        </span>
-                                      )}
-
-                                      {isSecurities && (
-                                        <span className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 text-[10px] font-mono">
-                                          {safeT(t, 'labelInventoryShort', 'Bestand')}: {runningShares.toLocaleString('de-CH', { maximumFractionDigits: 4 })} {safeT(t, 'labelPcs', 'Stk.')} • {safeT(t, 'rateLabel', 'Kurs:')} {runningPrice}
-                                        </span>
-                                      )}
-
-                                      {item.bookingExchangeRate && Number(item.bookingExchangeRate) !== 1 && (
-                                        <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 text-[10px] font-mono">
-                                          FX: {item.bookingExchangeRate}
-                                        </span>
+                                  </td>
+                                  
+                                  <td className={`${pClass} w-full`}>
+                                      <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 min-w-0">
+                                          <span className="text-slate-800 dark:text-slate-200 font-semibold text-xs shrink-0">
+                                              {categoryDisplay} {bonusInfo && <span className="text-slate-400 font-mono font-normal text-[11px]">{bonusInfo}</span>}
+                                          </span>
+                                          {!item._isBal && (
+                                              editingCommentId === item.id ? (
+                                                  <input
+                                                      type="text"
+                                                      autoFocus
+                                                      value={tempComment}
+                                                      onChange={e => setTempComment(e.target.value)}
+                                                      onBlur={() => saveInlineComment(item)}
+                                                      onKeyDown={e => { 
+                                                          if (e.key === 'Enter') {
+                                                              e.preventDefault();
+                                                              e.currentTarget.blur();
+                                                          }
+                                                          if (e.key === 'Escape') {
+                                                              cancelCommentEditRef.current = true;
+                                                              setEditingCommentId(null);
+                                                          }
+                                                      }}
+                                                      onClick={e => e.stopPropagation()}
+                                                      className="w-full sm:w-64 text-xs p-1 border border-blue-400 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none focus:ring-1 focus:ring-blue-500"
+                                                      placeholder={safeT(t, 'placeholderNoteTag', 'Notiz/Tag eingeben...')}
+                                                  />
+                                              ) : (
+                                                  <span 
+                                                      className="text-[11px] text-slate-500 dark:text-slate-400 cursor-text hover:text-blue-600 dark:hover:text-blue-400 transition-colors py-0.2 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 rounded px-1 truncate max-w-md"
+                                                      onClick={(e) => { e.stopPropagation(); cancelCommentEditRef.current = false; setTempComment(item.comment || ''); setEditingCommentId(item.id); }}
+                                                      title={item.comment || safeT(t, 'titleClickToEdit', 'Klicken zum Bearbeiten')}
+                                                  >
+                                                      {item.comment ? renderSmartTags(item.comment) : <span className="opacity-0 group-hover:opacity-60 italic inline-flex items-center gap-1 transition-opacity"><Icon name="Edit3" size={9}/> {safeT(t, 'labelAddNote', 'Notiz...')}</span>}
+                                                  </span>
+                                              )
+                                          )}
+                                      </div>
+                                  </td>
+                                  
+                                  <td className={`${pClass} text-right font-mono font-bold whitespace-nowrap tabular-nums text-xs sm:text-[13px] ${vis.amount}`}>
+                                    <div className="flex flex-col items-end">
+                                      {isSecurities && activeTab === 'marketData' ? (
+                                        <>
+                                          <span className="tracking-tight">{safeFCur(runningTotal, adjustedNode.currency)}</span>
+                                          {isForeignCurrency && !isCompactMode && (
+                                              <span className="text-[10px] opacity-60 font-medium text-slate-500 tabular-nums">
+                                                  ≈ {safeFCur(runningTotalBase, baseCurrency)}
+                                              </span>
+                                          )}
+                                        </>
+                                      ) : isSplit ? (
+                                        <span className="tracking-tight">{item.splitFrom || 1} : {item.splitTo || 1}</span>
+                                      ) : (
+                                        <>
+                                          <span className="tracking-tight">{prefix}{safeFCur(displayAmount, adjustedNode.currency)}</span>
+                                          {isForeignCurrency && !isCompactMode && (
+                                              <span className="text-[10px] opacity-60 font-medium text-slate-500 tabular-nums">
+                                                  ≈ {safeFCur(displayAmount * usedRate, baseCurrency)}
+                                              </span>
+                                          )}
+                                        </>
                                       )}
                                     </div>
-
-                                    {/* Bottom Row: Inline Note / SmartTags & Delete Button */}
-                                    <div className="mt-1.5 pl-6 flex items-center justify-between gap-2">
-                                      <div className="flex-1 min-w-0">
-                                        {!item._isBal && (
-                                          editingCommentId === item.id ? (
-                                            <input
-                                              type="text"
-                                              autoFocus
-                                              value={tempComment}
-                                              onChange={e => setTempComment(e.target.value)}
-                                              onBlur={() => saveInlineComment(item)}
-                                              onKeyDown={e => {
-                                                if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
-                                                if (e.key === 'Escape') { cancelCommentEditRef.current = true; setEditingCommentId(null); }
+                                  </td>
+                                  
+                                  <td className={`${pClass} text-center print-hide opacity-70 sm:opacity-0 group-hover:opacity-100 transition-opacity duration-150 whitespace-nowrap`}>
+                                      {!item._isAutoValuation ? (
+                                        <div className="inline-flex items-center gap-0.5">
+                                          {!item._isBal && (
+                                            <span
+                                              className="inline-flex p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:text-slate-500 dark:hover:text-blue-400 dark:hover:bg-blue-900/30 transition-colors cursor-pointer"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                const { id, _timestamp, ...rest } = item;
+                                                setModalObj({
+                                                  type: 'addBooking',
+                                                  assetId: adjustedNode.id,
+                                                  defaultType: item.type,
+                                                  prefill: { ...rest, date: todayStr }
+                                                });
                                               }}
-                                              onClick={e => e.stopPropagation()}
-                                              className="w-full text-xs p-1.5 border border-blue-400 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 outline-none"
-                                              placeholder={safeT(t, 'placeholderNoteTag', 'Notiz/Tag eingeben...')}
-                                            />
-                                          ) : (
-                                            <div
-                                              onClick={(e) => { e.stopPropagation(); cancelCommentEditRef.current = false; setTempComment(item.comment || ''); setEditingCommentId(item.id); }}
-                                              className="text-[11px] text-gray-500 dark:text-gray-400 truncate py-0.5 cursor-text"
+                                              title={safeT(t, 'btnDuplicateBooking', 'Buchung duplizieren (heutiges Datum)')}
                                             >
-                                              {item.comment ? renderSmartTags(item.comment) : (
-                                                <span className="opacity-40 italic inline-flex items-center gap-1">
-                                                  <Icon name="Edit3" size={10} /> {safeT(t, 'labelAddNote', 'Notiz hinzufügen...')}
-                                                </span>
-                                              )}
-                                            </div>
-                                          )
-                                        )}
-                                      </div>
-
-                                      <div className="shrink-0">
-                                        {!item._isAutoValuation ? (
-                                          <button
-                                            type="button"
-                                            onClick={(e) => handleDeleteEntry(item, e)}
-                                            className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors"
-                                            title={safeT(t, 'btnDelete', 'Löschen')}
+                                              <Icon name="Copy" size={13}/>
+                                            </span>
+                                          )}
+                                          <span 
+                                             className="inline-flex p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-500 dark:hover:text-rose-400 dark:hover:bg-rose-900/30 transition-colors cursor-pointer" 
+                                             onClick={(e) => handleDeleteEntry(item, e)} 
+                                             title={safeT(t, 'btnDelete', 'Löschen')}
                                           >
-                                            <Icon name="Trash" size={14} />
-                                          </button>
-                                        ) : (
-                                          <span className="inline-flex p-1.5 text-gray-300 dark:text-slate-700" title={safeT(t, 'titleSystemEntry', "System-Eintrag")}>
-                                            <Icon name="Lock" size={13} />
+                                             <Icon name="Trash" size={13}/>
                                           </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      });
-                    })()
-                  )}
-                </div>
-
-                <table className="hidden md:table w-full text-left text-xs sm:text-sm border-collapse">
-                  <thead className="bg-gray-50/95 dark:bg-slate-800/95 backdrop-blur-md sticky top-0 z-10 shadow-xs">
-                    <tr>
-                      <th className="w-8 py-2 px-2.5 border-b border-gray-200 dark:border-slate-700 print-hide">
-                          <input 
-                              type="checkbox" 
-                              checked={isAllSelected} 
-                              onChange={handleSelectAll} 
-                              className="w-3.5 h-3.5 text-indigo-600 rounded cursor-pointer" 
-                              title={safeT(t, 'titleSelectAllVisible', 'Alle sichtbaren auswählen')} 
-                          />
-                      </th>
-                      <th className="py-2 px-2.5 text-[11px] font-bold tracking-wider uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-slate-700">
-                          {safeT(t, 'date', 'Datum')}
-                      </th>
-                      <th className="py-2 px-2.5 text-[11px] font-bold tracking-wider uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-slate-700">
-                          {safeT(t, 'entryType', 'Eintrag')}
-                      </th>
-                      <th className="py-2 px-2.5 text-[11px] font-bold tracking-wider uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-slate-700">
-                          {isSecurities && activeTab === 'marketData' 
-                              ? safeT(t, 'colMarketPriceDetails', 'Börsenkurs / Details') 
-                              : safeT(t, 'entryDetail', 'Detail')}
-                      </th>
-                      <th className="py-2 px-2.5 text-right text-[11px] font-bold tracking-wider uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-slate-700">
-                          {isSecurities && activeTab === 'marketData' 
-                              ? safeT(t, 'colAssetValueAtDate', 'Asset-Wert am Stichtag') 
-                              : safeT(t, 'amount', 'Betrag')}
-                      </th>
-                      <th className="py-2 px-2 border-b border-gray-200 dark:border-slate-700 print-hide w-9"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-slate-800/60 bg-white dark:bg-slate-900">
-                    {(() => {
-                      const groupedByMonth = {};
-                      sortedItems.forEach(item => {
-                        const monthYear = item.date.substring(0, 7);
-                        if (!groupedByMonth[monthYear]) groupedByMonth[monthYear] = [];
-                        groupedByMonth[monthYear].push(item);
-                      });
-
-                      const getEndDayStr = (y, m) => {
-                        const d = new Date(y, m, 0); 
-                        return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                      };
-
-                      const monthNames = [
-                          safeT(t, 'month01', "Januar"), safeT(t, 'month02', "Februar"), safeT(t, 'month03', "März"), safeT(t, 'month04', "April"), 
-                          safeT(t, 'month05', "Mai"), safeT(t, 'month06', "Juni"), safeT(t, 'month07', "Juli"), safeT(t, 'month08', "August"), 
-                          safeT(t, 'month09', "September"), safeT(t, 'month10', "Oktober"), safeT(t, 'month11', "November"), safeT(t, 'month12', "Dezember")
-                      ];
-
-                      return Object.keys(groupedByMonth).sort((a,b) => b.localeCompare(a)).map(monthYear => {
-                        const items = groupedByMonth[monthYear];
-                        const [year, month] = monthYear.split('-');
-                        
-                        let flowIn = 0; let flowOut = 0;
-                        let flowInBase = 0; let flowOutBase = 0;
-                        
-                        items.forEach(item => {
-                          if (!item._isBal && item.type !== 'Wertanpassung' && item.type !== 'Split') {
-                            const flow = getBookingFlow(item);
-                            const bRate = item.bookingExchangeRate ? parseRate(item.bookingExchangeRate) : (parseRate(adjustedNode.exchangeRate) || 1);
-                            if (flow.isPositive) {
-                              flowIn += flow.amount;
-                              flowInBase += flow.amount * bRate;
-                            } else {
-                              flowOut += flow.amount;
-                              flowOutBase += flow.amount * bRate;
-                            }
-                          }
-                        });
-
-                        const endOfMonthStr = getEndDayStr(year, parseInt(month));
-                        const endOfPrevMonthStr = getEndDayStr(year, parseInt(month) - 1);
-                        
-                        const startBal = calcSplitAwareRawValueAtDate(adjustedNode, endOfPrevMonthStr);
-                        const endBal = calcSplitAwareRawValueAtDate(adjustedNode, endOfMonthStr);
-                        const startBalBase = calcSplitAwareBaseValueAtDate(adjustedNode, endOfPrevMonthStr, allAssets);
-                        const endBalBase = calcSplitAwareBaseValueAtDate(adjustedNode, endOfMonthStr, allAssets);
-
-                        return (
-                          <React.Fragment key={`group-${monthYear}`}>
-                            <tr className="bg-slate-100/80 dark:bg-slate-800/80 border-y border-gray-200 dark:border-slate-700">
-                                <td colSpan="6" className="px-3 py-1.5">
-                                    <div className="flex flex-wrap justify-between items-center gap-2">
-                                        <span className="font-bold text-slate-700 dark:text-slate-300 text-[11px] uppercase tracking-wider">{`${monthNames[parseInt(month)-1]} ${year}`}</span>
-                                        <div className="flex flex-wrap gap-3 sm:gap-5 text-[11px] tabular-nums">
-                                            <span className="text-gray-500">
-                                                <span className="hidden sm:inline">{safeT(t, 'labelStart', 'Start:')} </span>{safeFCur(startBal, adjustedNode.currency)}
-                                                {isForeignCurrency && <span className="text-[10px] opacity-60 ml-1">(≈ {safeFCur(startBalBase, baseCurrency)})</span>}
-                                            </span>
-                                            {(!isSecurities || activeTab === 'transactions') && (
-                                              <>
-                                                <span className={flowIn > 0 ? 'text-emerald-600 font-medium' : 'text-gray-400 font-normal'}>
-                                                    <span className="hidden sm:inline">{safeT(t, 'labelIn', 'In:')} </span>+{safeFCur(flowIn, adjustedNode.currency)}
-                                                </span>
-                                                <span className={flowOut > 0 ? 'text-rose-600 font-medium' : 'text-gray-400 font-normal'}>
-                                                    <span className="hidden sm:inline">{safeT(t, 'labelOut', 'Out:')} </span>-{safeFCur(flowOut, adjustedNode.currency)}
-                                                </span>
-                                              </>
-                                            )}
-                                            <span className="font-bold text-slate-800 dark:text-slate-200">
-                                                <span className="hidden sm:inline">{safeT(t, 'labelEnd', 'Ende:')} </span>{safeFCur(endBal, adjustedNode.currency)}
-                                                {isForeignCurrency && <span className="text-[10px] opacity-60 ml-1">(≈ {safeFCur(endBalBase, baseCurrency)})</span>}
-                                            </span>
                                         </div>
-                                    </div>
-                                </td>
-                            </tr>
-                            
-                            {items.map(item => {
-                              const flow = getBookingFlow(item);
-                              let displayAmount = flow.amount;
-                              let isPositiveType = flow.isPositive;
-
-                              const bookingRate = item.bookingExchangeRate ? parseFloat(String(item.bookingExchangeRate).replace(',', '.')) : 0;
-                              const nodeRate = adjustedNode.exchangeRate ? parseFloat(String(adjustedNode.exchangeRate).replace(',', '.')) : 1;
-                              let usedRate = bookingRate;
-                              if ((!usedRate || usedRate === 1) && (adjustedNode.currency && adjustedNode.currency !== baseCurrency)) usedRate = nodeRate;
-                              if (!usedRate) usedRate = 1;
-
-                              const runningShares = calcSplitAwareSharesAtDate(adjustedNode, item.date);
-                              const runningPrice = calcSplitAwarePriceAtDate(adjustedNode, item.date);
-                              const runningTotal = calcSplitAwareRawValueAtDate(adjustedNode, item.date);
-                              const runningTotalBase = runningTotal * usedRate; 
-                              
-                              let hoverText = `${safeT(t, 'balanceAt', 'Bestand am')} ${safeFormatDate(item.date)}: ${fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}`;
-                              if (isSecurities) {
-                                  hoverText = `${safeT(t, 'labelDateAt', 'Stichtag')}: ${safeFormatDate(item.date)}\n${safeT(t, 'labelSharesAtDate', 'Stücke am Tag')}: ${runningShares} ${safeT(t, 'labelPcs', 'Stk.')}\n${safeT(t, 'labelMarketPrice', 'Börsenkurs')}: ${runningPrice} ${adjustedNode.currency}\n${safeT(t, 'labelValue', 'Wert')} (${adjustedNode.currency}): ${fCur ? fCur(runningTotal, adjustedNode.currency) : runningTotal}`;
-                              }
-                              if (isForeignCurrency) {
-                                  hoverText += `\n${safeT(t, 'labelExchangeRate', 'Wechselkurs')}: ${usedRate}`;
-                                  hoverText += `\n${safeT(t, 'inBaseCurrency', 'In Basiswährung')} (${baseCurrency}): ${fCur ? fCur(runningTotalBase, baseCurrency) : runningTotalBase}`;
-                              }
-
-                              const isSplit = !item._isBal && item.type === 'Split';
-                              const badgeColor = isSplit
-                                  ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-600/25 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/30'
-                                  : (item._isBal 
-                                      ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-500/20' 
-                                      : (isPositiveType 
-                                          ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/20' 
-                                          : 'bg-rose-50 text-rose-700 ring-1 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-400 dark:ring-rose-500/20'));
-                              
-                              const amountColor = isSplit ? 'text-violet-600 dark:text-violet-400' : (item._isBal ? 'text-blue-600 dark:text-blue-400' : (isPositiveType ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'));
-                              const prefix = (!item._isBal && !isSplit) ? (isPositiveType ? '+' : '-') : '';
-                              
-                              let typeLabel = item.type;
-                              if (!item._isBal) {
-                                const typeMap = { 'Einzahlung': 'typeDeposit', 'Auszahlung': 'typeWithdrawal', 'Kauf': 'typeBuy', 'Verkauf': 'typeSell', 'Split': 'typeSplit', 'Abzahlung': 'typeAmortization', 'Wertanpassung': 'typeReval', 'Zinszahlung': 'typeInterest', 'Dividende': 'typeDiv', 'Schulderhöhung': 'typeDebtInc', 'Gebühr': 'typeFee', 'Umbuchung': 'typeTransfer' };
-                                if (typeMap[item.type]) typeLabel = safeT(t, typeMap[item.type], item.type);
-                              }
-
-                              let categoryDisplay = item._isBal ? safeT(t, 'systemManual', 'System/Manuell') : (item.subCategory || '-');
-                              if (isSplit) {
-                                  const sFrom = Number(item.splitFrom) || 1;
-                                  const sTo = Number(item.splitTo) || 1;
-                                  const sRatio = Number(item.splitRatio) || (sTo / sFrom);
-                                  categoryDisplay = `${safeT(t, 'typeSplit', 'Aktiensplit')} (${sFrom} → ${sTo}, ×${sRatio.toFixed(4)})`;
-                              } else if (isSecurities && item.type === 'Wertanpassung') {
-                                  categoryDisplay = `${safeT(t, 'typeReval', 'Wertanpassung')}: ${item.price ? `${item.price}${adjustedNode.currency}` : safeT(t, 'catManualAdjustment', 'Manuelle Anpassung')}`;
-                              }
-                              
-                              let bonusInfo = '';
-                              if (!item._isBal && ['Kauf', 'Verkauf'].includes(item.type) && item.shares) bonusInfo += ` (${item.shares} ${safeT(t, 'pcsAt', 'Stk. à')} ${item.price})`;
-                              if (item.bookingExchangeRate && item.bookingExchangeRate !== 1) bonusInfo += ` [${safeT(t, 'labelFxRateShort', 'FX-Kurs')}: ${item.bookingExchangeRate}]`;
-                              if (isSecurities && item.type === 'Wertanpassung' && item.bookingExchangeRate && item.bookingExchangeRate !== 1) {
-                                  bonusInfo += ` [${safeT(t, 'labelExchangeRate', 'Wechselkurs')}: ${item.bookingExchangeRate}]`;
-                              }
-                              
-                              const isSelected = selectedBookingIds.has(item.id);
-
-                              return (
-                              <tr 
-                                key={item.id} 
-                                title={hoverText}
-                                draggable={!item._isBal && !item._isAutoValuation && !filterQuery && !filterType && !filterDateFrom && !filterDateTo}
-                                onDragStart={(e) => {
-                                    e.stopPropagation();
-                                    setDraggedRowId(item.id);
-                                    e.dataTransfer.effectAllowed = 'move';
-                                }}
-                                onDragOver={(e) => {
-                                    e.preventDefault(); 
-                                    e.stopPropagation();
-                                    if (draggedRowId && draggedRowId !== item.id && !item._isBal) {
-                                        setDragOverRowId(item.id);
-                                    }
-                                }}
-                                onDragLeave={() => setDragOverRowId(null)}
-                                onDrop={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    if (draggedRowId && draggedRowId !== item.id) {
-                                        handleRowDrop(draggedRowId, item.id);
-                                    }
-                                    setDragOverRowId(null);
-                                    setDraggedRowId(null);
-                                }}
-                                onDragEnd={() => {
-                                    setDragOverRowId(null);
-                                    setDraggedRowId(null);
-                                }}
-                                className={`cursor-pointer transition-colors duration-150 group 
-                                            ${isSelected ? 'bg-indigo-50/50 dark:bg-indigo-900/20' : 'even:bg-gray-50/50 dark:even:bg-slate-800/20 hover:bg-gray-100 dark:hover:bg-slate-800/60'} 
-                                            ${adjustedNode?.selectedBooking?.id === item.id ? '!bg-blue-100 dark:!bg-blue-900/40' : ''}
-                                            ${dragOverRowId === item.id ? 'border-t-2 border-t-blue-500 bg-blue-50 dark:bg-blue-900/30' : ''} 
-                                            ${draggedRowId === item.id ? 'opacity-40' : ''}`} 
-                                onClick={() => { if (setSelectedNode) setSelectedNode({ ...adjustedNode, selectedBooking: item }); }}
-                              >
-                                <td className={`${pClass} print-hide relative`} onClick={(e) => { e.stopPropagation(); toggleBookingSelection(item.id); }}>
-                                    <input type="checkbox" checked={isSelected} readOnly className="w-3.5 h-3.5 text-indigo-600 rounded cursor-pointer" />
-                                    {!item._isBal && !item._isAutoValuation && !filterQuery && !filterType && !filterDateFrom && !filterDateTo && (
-                                        <Icon name="Menu" size={12} className="absolute left-8 top-1/2 -translate-y-1/2 text-gray-300 dark:text-gray-600 opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing" />
-                                    )}
-                                </td>
-                                <td className={`${pClass} whitespace-nowrap tabular-nums`}>
-                                    <span className="font-medium text-xs text-gray-700 dark:text-gray-300">{safeFormatDate(item.date)}</span>
-                                </td>
-                                <td className={`${pClass} whitespace-nowrap`}>
-                                    {item._isBal ? (
-                                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold rounded-full shadow-xs ${badgeColor}`}><Icon name="Activity" size={9}/> {safeT(t, 'balanceLabel', 'SALDO')}</span>
-                                    ) : (
-                                        <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-semibold rounded-full shadow-xs ${badgeColor}`}>{typeLabel}</span>
-                                    )}
-                                </td>
-                                
-                                <td className={`${pClass} w-full`}>
-                                    <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2">
-                                        <span className="text-gray-700 dark:text-gray-300 font-medium text-xs">
-                                            {categoryDisplay} {bonusInfo && <span className="text-gray-400 font-normal">{bonusInfo}</span>}
+                                      ) : (
+                                        <span className="inline-flex p-1 rounded-md text-slate-300 dark:text-slate-700 cursor-not-allowed" title={safeT(t, 'titleSystemEntry', 'System-Eintrag (wird bei Bereinigung automatisch entfernt)')}>
+                                           <Icon name="Lock" size={13}/>
                                         </span>
-                                        {!item._isBal && (
-                                            editingCommentId === item.id ? (
-                                                <input
-                                                    type="text"
-                                                    autoFocus
-                                                    value={tempComment}
-                                                    onChange={e => setTempComment(e.target.value)}
-                                                    onBlur={() => saveInlineComment(item)}
-                                                    onKeyDown={e => { 
-                                                        if (e.key === 'Enter') {
-                                                            e.preventDefault();
-                                                            e.currentTarget.blur();
-                                                        }
-                                                        if (e.key === 'Escape') {
-                                                            cancelCommentEditRef.current = true;
-                                                            setEditingCommentId(null);
-                                                        }
-                                                    }}
-                                                    onClick={e => e.stopPropagation()}
-                                                    className="w-full sm:w-64 text-xs p-1 border border-blue-300 rounded bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 outline-none focus:ring-1 focus:ring-blue-500"
-                                                    placeholder={safeT(t, 'placeholderNoteTag', 'Notiz/Tag eingeben...')}
-                                                />
-                                            ) : (
-                                                <span 
-                                                    className="text-[11px] text-gray-500 cursor-text hover:text-blue-500 transition-colors py-0.2 border border-transparent hover:border-gray-200 dark:hover:border-slate-700 rounded px-1"
-                                                    onClick={(e) => { e.stopPropagation(); cancelCommentEditRef.current = false; setTempComment(item.comment || ''); setEditingCommentId(item.id); }}
-                                                    title={safeT(t, 'titleClickToEdit', 'Klicken zum Bearbeiten')}
-                                                >
-                                                    {item.comment ? renderSmartTags(item.comment) : <span className="opacity-0 group-hover:opacity-60 italic inline-flex items-center gap-1 transition-opacity"><Icon name="Edit3" size={9}/> {safeT(t, 'labelAddNote', 'Notiz...')}</span>}
-                                                </span>
-                                            )
-                                        )}
-                                    </div>
-                                </td>
-                                
-                                <td className={`${pClass} text-right font-bold whitespace-nowrap flex flex-col items-end ${amountColor} tabular-nums text-xs sm:text-sm`}>
-                                  {isSecurities && activeTab === 'marketData' ? (
-                                    <>
-                                      <span className="tracking-tight">{safeFCur(runningTotal, adjustedNode.currency)}</span>
-                                      {isForeignCurrency && !isCompactMode && (
-                                          <span className="text-[10px] opacity-60 font-medium tracking-wider text-gray-500 tabular-nums">
-                                              ≈ {safeFCur(runningTotalBase, baseCurrency)}
-                                          </span>
                                       )}
-                                    </>
-                                  ) : isSplit ? (
-                                    <span className="tracking-tight font-mono">{item.splitFrom || 1} : {item.splitTo || 1}</span>
-                                  ) : (
-                                    <>
-                                      <span className="tracking-tight">{prefix}{safeFCur(displayAmount, adjustedNode.currency)}</span>
-                                      {(adjustedNode.currency && adjustedNode.currency !== baseCurrency) && !isCompactMode && (
-                                          <span className="text-[10px] opacity-60 font-medium tracking-wider text-gray-500 tabular-nums">
-                                              ≈ {safeFCur(displayAmount * usedRate, baseCurrency)}
-                                          </span>
-                                      )}
-                                    </>
-                                  )}
-                                </td>
-                                
-                                <td className={`${pClass} text-center print-hide opacity-60 sm:opacity-0 group-hover:opacity-100 transition-all duration-200 whitespace-nowrap`}>
-                                    {!item._isAutoValuation ? (
-                                      <div className="inline-flex items-center gap-0.5">
-                                        {!item._isBal && (
-                                          <span
-                                            className="inline-flex p-1 rounded-md text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:text-gray-500 dark:hover:text-blue-400 dark:hover:bg-blue-900/30 transition-colors cursor-pointer"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              const { id, _timestamp, ...rest } = item;
-                                              setModalObj({
-                                                type: 'addBooking',
-                                                assetId: adjustedNode.id,
-                                                defaultType: item.type,
-                                                prefill: { ...rest, date: todayStr }
-                                              });
-                                            }}
-                                            title={safeT(t, 'btnDuplicateBooking', 'Buchung duplizieren (heutiges Datum)')}
-                                          >
-                                            <Icon name="Copy" size={13}/>
-                                          </span>
-                                        )}
-                                        <span 
-                                           className="inline-flex p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 dark:text-gray-500 dark:hover:text-red-400 dark:hover:bg-red-900/30 transition-colors cursor-pointer" 
-                                           onClick={(e) => handleDeleteEntry(item, e)} 
-                                           title={safeT(t, 'btnDelete', 'Löschen')}
-                                        >
-                                           <Icon name="Trash" size={14}/>
-                                        </span>
-                                      </div>
-                                    ) : (
-                                      <span className="inline-flex p-1 rounded-md text-gray-300 dark:text-slate-700 cursor-not-allowed" title={safeT(t, 'titleSystemEntry', 'System-Eintrag (wird bei Bereinigung automatisch entfernt)')}>
-                                         <Icon name="Lock" size={14}/>
-                                      </span>
-                                    )}
-                                </td>
-                              </tr>
-                            )})}
-                          </React.Fragment>
-                        );
-                      });
-                    })()}
-                  </tbody>
-                </table>
+                                  </td>
+                                </tr>
+                              )})}
+                            </React.Fragment>
+                          );
+                        });
+                      })()}
+                    </tbody>
+                  </table>
+                )}
 
+                {/* Progressiver Nachlade-Balken bei großen Konten (> 60 Einträge) */}
+                {remainingHiddenCount > 0 && (
+                  <div className="print-hide px-3 py-2.5 bg-slate-50/90 dark:bg-slate-900/80 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-500 dark:text-slate-400 font-medium">
+                      {renderedItems.length} / {sortedItems.length} {safeT(t, 'lblEntriesShown', 'Einträge angezeigt')}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleRowLimit(prev => prev + 60)}
+                        className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] cursor-pointer transition-colors"
+                      >
+                        +{Math.min(60, remainingHiddenCount)} {safeT(t, 'btnLoadMoreEntries', 'weitere laden')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVisibleRowLimit(sortedItems.length)}
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-400 font-semibold text-[11px] cursor-pointer transition-colors"
+                      >
+                        {safeT(t, 'btnShowAllEntries', 'Alle anzeigen')} ({sortedItems.length})
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Kompakter einzeiliger Summen-Footer (rechnet immer über ALLE gefilterten Einträge) */}
                 {sortedItems.length > 0 && (!isSecurities || activeTab === 'transactions') && (
-                    <div className="sticky bottom-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-gray-200 dark:border-slate-700 py-2 px-3 sm:px-4 flex flex-wrap justify-between items-center gap-2 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-20 print-hide">
-                        <div className="text-xs font-bold text-gray-600 dark:text-gray-300">
-                            {safeT(t, 'labelSumDisplayedEntries', 'Summe der angezeigten Einträge')} ({sortedItems.filter(i=>!i._isBal && i.type !== 'Wertanpassung' && i.type !== 'Split').length})
+                    <div className="sticky bottom-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700 py-1.5 px-3 flex flex-wrap justify-between items-center gap-2 shadow-[0_-2px_6px_rgba(15,23,42,0.04)] z-20 print-hide">
+                        <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                            <span className="hidden sm:inline">{safeT(t, 'labelSumDisplayedEntries', 'Summe der angezeigten Einträge')}</span>
+                            <span className="sm:hidden">{safeT(t, 'labelTotalShort', 'Total')}</span>
+                            <span className="px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[10px]">
+                              {totalBookingCount}
+                            </span>
                         </div>
-                        <div className="flex gap-4 sm:gap-6 text-xs tabular-nums">
-                            <div className="flex flex-col items-end">
-                                <span className="text-[10px] text-gray-400 uppercase tracking-wider leading-none">{safeT(t, 'labelInflows', 'Eingänge')}</span>
-                                <span className={`font-bold mt-0.5 ${totalInRaw > 0 ? 'text-emerald-600' : 'text-gray-400'}`}>+{safeFCur(totalInRaw, adjustedNode.currency)}</span>
-                            </div>
-                            <div className="flex flex-col items-end">
-                                <span className="text-[10px] text-gray-400 uppercase tracking-wider leading-none">{safeT(t, 'labelOutflows', 'Ausgänge')}</span>
-                                <span className={`font-bold mt-0.5 ${totalOutRaw > 0 ? 'text-rose-600' : 'text-gray-400'}`}>-{safeFCur(totalOutRaw, adjustedNode.currency)}</span>
-                            </div>
-                            <div className="flex flex-col items-end border-l border-gray-200 dark:border-slate-700 pl-4">
-                                <span className="text-[10px] text-gray-400 uppercase tracking-wider leading-none">{safeT(t, 'labelNet', 'Netto')}</span>
-                                <span className={`font-black mt-0.5 ${netFlowVal >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                    {netFlowVal >= 0 ? '+' : ''}{safeFCur(netFlowVal, adjustedNode.currency)}
-                                </span>
-                            </div>
+                        <div className="flex items-center gap-3 sm:gap-4 text-[11px] font-mono tabular-nums">
+                            <span className={totalInRaw > 0 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400'}>
+                                <span className="hidden md:inline font-sans text-[10px] font-semibold text-slate-400 mr-1">{safeT(t, 'labelInflows', 'Eingänge')}:</span>
+                                +{safeFCur(totalInRaw, adjustedNode.currency)}
+                            </span>
+                            <span className={totalOutRaw > 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-400'}>
+                                <span className="hidden md:inline font-sans text-[10px] font-semibold text-slate-400 mr-1">{safeT(t, 'labelOutflows', 'Ausgänge')}:</span>
+                                -{safeFCur(totalOutRaw, adjustedNode.currency)}
+                            </span>
+                            <span className={`font-black border-l border-slate-200 dark:border-slate-700 pl-3 ${netFlowVal >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                <span className="hidden md:inline font-sans text-[10px] font-semibold text-slate-400 mr-1">{safeT(t, 'labelNet', 'Netto')}:</span>
+                                {netFlowVal >= 0 ? '+' : ''}{safeFCur(netFlowVal, adjustedNode.currency)}
+                            </span>
                         </div>
                     </div>
                 )}

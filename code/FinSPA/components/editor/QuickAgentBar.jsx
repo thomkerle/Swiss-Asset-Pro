@@ -200,7 +200,16 @@ const SpeechToTextButton = ({ onTranscript, isProcessing = false, showToast, dat
 const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selectedNode, setSelectedNode, setActiveReport, setViewMode, fCur, onOpenGlobalSearch, isPrivacyMode, onTogglePrivacy, onQuickSyncActive }) => {
   const [prompt, setPrompt] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(true);
+  const isAndroidOrCompact = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const ua = navigator.userAgent || navigator.vendor || '';
+      const capAndroid = window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android';
+      const urlForce = new URLSearchParams(window.location.search).get('android') === 'true';
+      return /android/i.test(ua) || Boolean(capAndroid) || urlForce || window.innerWidth < 768;
+    } catch (e) { return false; }
+  })();
+  const [isExpanded, setIsExpanded] = useState(() => !isAndroidOrCompact);
   const [isCenterOpen, setIsCenterOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [agentProvider, setAgentProvider] = useState(() => {
@@ -312,7 +321,7 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
 
   return (
     <>
-      <div className="print-hide border-b border-gray-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-2.5 sm:px-4 py-1.5 z-30 transition-all shadow-xs shrink-0 relative">
+      <div className={`print-hide border-b border-gray-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-2 sm:px-4 ${isExpanded ? "py-1.5" : "py-1"} z-30 transition-all shadow-xs shrink-0 relative`}>
         <div className="flex items-center justify-between gap-2">
           
           <div className="flex items-center gap-1.5 shrink-0">
@@ -387,8 +396,30 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
               </button>
             </div>
           ) : (
-            <div className="flex-1 text-[11px] text-gray-400 italic truncate">
-              {safeT(t, 'msgCopilotReady', 'Copilot bereit...')}
+            <div className="flex-1 flex items-center gap-1.5 min-w-0">
+              <SpeechToTextButton 
+                onTranscript={(spokenText, isFinal) => {
+                  setIsExpanded(true);
+                  setPrompt(spokenText);
+                  if (isFinal) {
+                    setTimeout(() => inputRef.current?.focus(), 40);
+                    if (showToast) showToast(safeT(t, 'msgSpeechRecognized', 'Text erkannt! Bitte kurz prüfen und mit Enter oder Buchen bestätigen.'), 'info');
+                  }
+                }}
+                isProcessing={isLoading}
+                lang={data?.settings?.language || 'de'}
+                showToast={showToast}
+                data={data}
+                updateTreeData={updateTreeData}
+                t={t}
+              />
+              <button
+                type="button"
+                onClick={() => { setIsExpanded(true); setTimeout(() => inputRef.current?.focus(), 40); }}
+                className="flex-1 min-w-0 text-left px-2.5 py-1 rounded-full bg-gray-100/90 dark:bg-slate-800/80 border border-gray-200/80 dark:border-slate-700/80 text-[11px] text-slate-500 dark:text-slate-400 truncate cursor-pointer hover:border-blue-400 transition-colors"
+              >
+                {safeT(t, 'lblTapForCopilot', 'Schnellbuchung oder /Befehl tippen...')}
+              </button>
             </div>
           )}
 

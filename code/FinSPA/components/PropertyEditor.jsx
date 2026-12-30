@@ -34,7 +34,7 @@ const {
   getAssetValueAtDate = () => 0
 } = DataEngine;
 
-const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, updateTreeData, syncExchangeRates, t }) => {
+const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, updateTreeData, syncExchangeRates, isMobile = false, onClose = null, t }) => {
   const [transferTargetId, setTransferTargetId] = React.useState('');
   const [moveTargetAssetId, setMoveTargetAssetId] = React.useState('');
   const [isFetchingBookingFx, setIsFetchingBookingFx] = React.useState(false);
@@ -204,9 +204,13 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
       </span>
   );
 
+  const containerClass = isMobile
+      ? "print-hide w-full bg-gray-50 dark:bg-slate-900/50 p-3 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar h-full"
+      : "print-hide w-80 border-l border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/50 p-3 pr-7 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar shrink-0 shadow-inner h-full";
+
   if (activeReport || !selectedNode) {
       return (
-<div className="print-hide w-80 xl:border-l border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/50 p-3 pr-7 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar shrink-0 shadow-inner h-full">
+          <div className={containerClass}>
               {safeT('propEditorInactive', 'Eigenschaften inaktiv.')}
           </div>
       );
@@ -1916,7 +1920,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
         .custom-tree-scrollbar::-webkit-scrollbar-thumb:hover { background-color: rgba(107, 114, 128, 0.6); }
       `}</style>
       
-<div className="print-hide w-80 xl:border-l border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/50 p-3 pr-7 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar shrink-0 shadow-inner h-full">
+      <div className={containerClass}>
         <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-700 pb-2 shrink-0">
             <div className="flex items-center gap-1.5 min-w-0 pr-2">
                 <Icon name={selectedNode.selectedBooking ? "Edit" : "Settings"} size={13} className="text-gray-500 shrink-0" />
@@ -1928,10 +1932,27 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                      safeT('propEditorTitle', 'Eigenschaften')}
                 </h3>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
                <AutoSaveIndicator />
                {selectedNode.selectedBooking && (
-                   <Icon name="X" size={14} className="cursor-pointer text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors" onClick={() => setSelectedNode({ ...selectedNode, selectedBooking: null })} title={safeT('titleCloseEditor', "Editor schließen")} />
+                   <button
+                     type="button"
+                     onClick={() => setSelectedNode({ ...selectedNode, selectedBooking: null })}
+                     className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-200/80 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                     title={safeT('titleCloseEditor', "Buchung schließen")}
+                   >
+                     <Icon name="X" size={14} />
+                   </button>
+               )}
+               {!isMobile && typeof onClose === 'function' && (
+                   <button
+                     type="button"
+                     onClick={onClose}
+                     className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-200/80 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                     title={safeT('titleHidePropsPanel', "Eigenschaften ausblenden")}
+                   >
+                     <Icon name={selectedNode.selectedBooking ? "ChevronRight" : "X"} size={14} />
+                   </button>
                )}
             </div>
         </div>

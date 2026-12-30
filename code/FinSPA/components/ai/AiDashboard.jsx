@@ -125,6 +125,38 @@ const extractCodeFromText = (inputText) => {
     }
 };
 
+const isTruncatedHtml = (code) => {
+    if (!code || typeof code !== 'string') return false;
+    const low = code.toLowerCase();
+    const hasOpenScript = low.includes('<script');
+    const lastOpenScript = low.lastIndexOf('<script');
+    const lastCloseScript = low.lastIndexOf('</script>');
+    if (hasOpenScript && lastCloseScript < lastOpenScript) return true;
+    if (low.includes('<html') && !low.includes('</html>')) return true;
+    if (low.includes('<body') && !low.includes('</body>')) return true;
+    return false;
+};
+
+// Maximale Output-Token-Staffeln je Modellfamilie (mit automatischem HTTP-400 Step-Down-Fallback)
+const getOpenAiMaxTokenTiers = (modelId) => {
+    const id = String(modelId || '').toLowerCase();
+    if (/^gpt-4(?!\.5)/.test(id)) return [16384, 8192];
+    return [128000, 65536, 32768, 16384];
+};
+
+const getClaudeMaxTokenTiers = (modelId) => {
+    const id = String(modelId || '').toLowerCase();
+    if (/claude-3/.test(id)) return [16384, 8192];
+    return [64000, 32000, 16384, 8192];
+};
+
+const getGeminiMaxTokenTiers = (modelId) => {
+    const id = String(modelId || '').toLowerCase();
+    // Gemini 4 Carbon non-streaming REST unterstützt 32'768/Hop; Neon/Argon/Hydrogen/Helium/3.8 unterstützen 65'536/Hop
+    if (/carbon/.test(id)) return [32768, 16384];
+    return [65536, 32768, 16384];
+};
+
 const formatTokenCount = (num) => {
     if (num >= 1000) return (num / 1000).toFixed(1) + 'k';
     return String(num);
@@ -444,6 +476,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
             [
                 { id: 'gemini-3.8-flash', name: `Gemini 3.8 Flash ${tCloud}` },
                 { id: 'gemini-helium', name: `Gemini Helium ${tCloud}` },
+                { id: 'gemini-4-carbon', name: `Gemini 4 Carbon ${tCloud}` },
                 { id: 'gemini-4-argon', name: `Gemini 4 Argon ${tCloud}` },
                 { id: 'gemini-4-hydrogen', name: `Gemini 4 Hydrogen ${tCloud}` },
                 { id: 'gemini-4-neon', name: `Gemini 4 Neon ${tCloud}` },
@@ -461,9 +494,11 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
             ].forEach(om => modelMap.set(om.id, { ...om, provider: 'openai' }));
         }
 
-        // 5. Aktuelle Anthropic Claude 5.5 / Fable 5.2 Modelle
+        // 5. Aktuelle Anthropic Claude 5.6 / 5.5 / Fable 5.2 Modelle
         if (keys.anthropic) {
             [
+                { id: 'claude-sonnet-5-6', name: `Claude Sonnet 5.6 ${tCloud}` },
+                { id: 'claude-opus-5-6', name: `Claude Opus 5.6 ${tCloud}` },
                 { id: 'claude-sonnet-5-5', name: `Claude Sonnet 5.5 ${tCloud}` },
                 { id: 'claude-haiku-5-5', name: `Claude Haiku 5.5 ${tCloud}` },
                 { id: 'claude-opus-5-5', name: `Claude Opus 5.5 ${tCloud}` },
@@ -536,7 +571,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
     const [showSidebar, setShowSidebar] = useState(false);
     const [sidebarTab, setSidebarTab] = useState('prompts'); // 'prompts' | 'settings'
     const [aiTemperature, setAiTemperature] = useState(0.1);
-    const [aiContextWindow, setAiContextWindow] = useState(16384);
+    const [aiContextWindow, setAiContextWindow] = useState(32768);
     const [geminiThinkingLevel, setGeminiThinkingLevel] = useState('MEDIUM'); // 'LOW' | 'MEDIUM' | 'HIGH'
 
     // Modal State: Plugin Speichern
@@ -761,74 +796,116 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                 }));
 
             if (isOpenAI(selectedModel)) {
-                const openaiBody = {
-                    model: selectedModel,
-                    messages: [
-                        { role: 'system', content: systemPrompt },
-                        ...mappedHistory
-                    ]
+                const callOpenAiOnce = async (msgs) => {
+                    const tiers = getOpenAiMaxTokenTiers(selectedModel);
+                    let resp = null;
+                    for (let ti = 0; ti < tiers.length; ti++) {
+                        const openaiBody = {
+                            model: selectedModel,
+                            messages: [
+                                { role: 'system', content: systemPrompt },
+                                ...msgs
+                            ]
+                        };
+                        if (supportsTemperature(selectedModel)) {
+                            openaiBody.temperature = aiTemperature;
+                            openaiBody.max_tokens = tiers[ti];
+                        } else {
+                            // GPT-5.6 / GPT-6 / o-Serie: bis 128K max_completion_tokens (mit automatischem HTTP-400 Step-Down)
+                            openaiBody.max_completion_tokens = tiers[ti];
+                        }
+                        resp = await fetch('https://api.openai.com/v1/chat/completions', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${apiKeys.openai}`
+                            },
+                            body: JSON.stringify(openaiBody)
+                        });
+                        if (resp.status !== 400 || ti === tiers.length - 1) break;
+                    }
+                    if (!resp.ok) {
+                        const errData = await resp.json().catch(() => ({}));
+                        throw new Error(`OpenAI API: ${errData.error?.message || resp.statusText}`);
+                    }
+                    const resJson = await resp.json();
+                    const rawChoiceContent = resJson.choices?.[0]?.message?.content;
+                    const txt = Array.isArray(rawChoiceContent)
+                        ? rawChoiceContent.filter(p => p && (p.type === 'text' || typeof p.text === 'string')).map(p => p.text || '').join('\n')
+                        : (rawChoiceContent || '');
+                    return { text: txt, finishReason: resJson.choices?.[0]?.finish_reason || '', model: resJson.model || selectedModel };
                 };
-                if (supportsTemperature(selectedModel)) {
-                    openaiBody.temperature = aiTemperature;
-                    openaiBody.max_tokens = 16384;
-                } else {
-                    // GPT-5.6 / GPT-6 / o-Serie lehnt max_tokens & temperature mit HTTP 400 ab -> max_completion_tokens verwenden
-                    openaiBody.max_completion_tokens = 16384;
-                }
 
-                const response = await fetch('https://api.openai.com/v1/chat/completions', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${apiKeys.openai}`
-                    },
-                    body: JSON.stringify(openaiBody)
-                });
-                if (!response.ok) {
-                    const errData = await response.json().catch(() => ({}));
-                    throw new Error(`OpenAI API: ${errData.error?.message || response.statusText}`);
-                }
-                const result = await response.json();
-                const rawChoiceContent = result.choices?.[0]?.message?.content;
-                if (Array.isArray(rawChoiceContent)) {
-                    textContent = rawChoiceContent
-                        .filter(p => p && (p.type === 'text' || typeof p.text === 'string'))
-                        .map(p => p.text || '')
-                        .join('\n');
+                let oaiRes = await callOpenAiOnce(mappedHistory);
+                if (oaiRes.finishReason === 'length' || isTruncatedHtml(extractCodeFromText(oaiRes.text))) {
+                    const retryMsgs = mappedHistory.map((m, idx) =>
+                        idx === mappedHistory.length - 1
+                            ? { ...m, content: `${m.content}\n\n[COMPLETE OUTPUT REQUIRED]: Previous HTML response was truncated before </html>. Regenerate a complete, concise HTML widget ending cleanly with </script></body></html> using inline <svg> charts.` }
+                            : m
+                    );
+                    const retryOai = await callOpenAiOnce(retryMsgs);
+                    if (retryOai.text.trim() && !isTruncatedHtml(extractCodeFromText(retryOai.text))) {
+                        oaiRes = retryOai;
+                        returnedModel = `${retryOai.model} (Compact Retry)`;
+                    } else {
+                        returnedModel = oaiRes.model;
+                    }
                 } else {
-                    textContent = rawChoiceContent || '';
+                    returnedModel = oaiRes.model;
                 }
-                returnedModel = result.model || selectedModel;
+                textContent = oaiRes.text;
 
             } else if (isClaude(selectedModel)) {
-                const claudeBody = {
-                    model: selectedModel,
-                    system: systemPrompt,
-                    messages: mappedHistory,
-                    max_tokens: 16384
-                };
-                if (supportsTemperature(selectedModel)) claudeBody.temperature = aiTemperature;
+                const callClaudeOnce = async (msgs) => {
+                    const tiers = getClaudeMaxTokenTiers(selectedModel);
+                    let resp = null;
+                    for (let ti = 0; ti < tiers.length; ti++) {
+                        const claudeBody = {
+                            model: selectedModel,
+                            system: systemPrompt,
+                            messages: msgs,
+                            max_tokens: tiers[ti]
+                        };
+                        if (supportsTemperature(selectedModel)) claudeBody.temperature = aiTemperature;
 
-                const response = await fetch('https://api.anthropic.com/v1/messages', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'x-api-key': apiKeys.anthropic,
-                        'anthropic-version': '2023-06-01',
-                        'anthropic-dangerous-direct-browser-access': 'true'
-                    },
-                    body: JSON.stringify(claudeBody)
-                });
-                if (!response.ok) {
-                    const errData = await response.json().catch(() => ({}));
-                    throw new Error(`Anthropic API: ${errData.error?.message || response.statusText}`);
+                        resp = await fetch('https://api.anthropic.com/v1/messages', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'x-api-key': apiKeys.anthropic,
+                                'anthropic-version': '2023-06-01',
+                                'anthropic-dangerous-direct-browser-access': 'true'
+                            },
+                            body: JSON.stringify(claudeBody)
+                        });
+                        // Falls Anthropic für >32K Non-Streaming HTTP 400 meldet, sauber auf nächstes Maximum herunterstufen
+                        if (resp.status !== 400 || ti === tiers.length - 1) break;
+                    }
+                    if (!resp.ok) {
+                        const errData = await resp.json().catch(() => ({}));
+                        throw new Error(`Anthropic API: ${errData.error?.message || resp.statusText}`);
+                    }
+                    const resJson = await resp.json();
+                    const blocks = Array.isArray(resJson.content)
+                        ? resJson.content.filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text)
+                        : [];
+                    return { text: blocks.join('\n'), stopReason: resJson.stop_reason || '' };
+                };
+
+                let claudeRes = await callClaudeOnce(mappedHistory);
+                const claudeCandidateCode = extractCodeFromText(claudeRes.text);
+                if (claudeRes.stopReason === 'max_tokens' || isTruncatedHtml(claudeCandidateCode)) {
+                    const compactDirective = '\n\n[COMPLETE OUTPUT REQUIRED]: Previous HTML output was truncated before </html>. Regenerate a COMPLETE HTML widget ending cleanly with </script></body></html> using concise I18N and inline <svg> charts.';
+                    const retryMsgs = mappedHistory.map((m, idx) =>
+                        idx === mappedHistory.length - 1 ? { ...m, content: `${m.content}${compactDirective}` } : m
+                    );
+                    const retryClaude = await callClaudeOnce(retryMsgs);
+                    if (retryClaude.text.trim() && !isTruncatedHtml(extractCodeFromText(retryClaude.text))) {
+                        claudeRes = retryClaude;
+                        returnedModel = `${selectedModel} (Compact Retry)`;
+                    }
                 }
-                const result = await response.json();
-                // Claude 5.5 / Fable 5.2 liefert bei aktivem Thinking zuerst 'thinking'-Blöcke -> alle 'text'-Blöcke einsammeln
-                const claudeTextBlocks = Array.isArray(result.content)
-                    ? result.content.filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text)
-                    : [];
-                textContent = claudeTextBlocks.join('\n');
+                textContent = claudeRes.text;
 
             } else if (isGemini(selectedModel)) {
                 const baseGeminiMessages = mappedHistory.map(h => ({
@@ -853,27 +930,35 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                         });
                     };
 
-                    // Direkte non-streaming REST-Calls auf Gemini 4 erlauben max. 32'768 Output-Tokens pro Request (65'536 liefert HTTP 400!)
+                    // Maximale Output-Tokens je Gemini-Modell (65'536 für Gemini 4 Neon/Argon/Hydrogen/Helium/3.8, 32'768 für Carbon) mit automatischem HTTP-400 Step-Down
+                    const gemTiers = getGeminiMaxTokenTiers(modelId);
                     let activeCfg = {
-                        maxOutputTokens: 32768,
+                        maxOutputTokens: gemTiers[0],
                         thinkingConfig: { thinkingLevel: level },
                         ...extraGenCfg
                     };
 
                     let response = await postOnce(activeCfg);
 
-                    // Falls optionale Sampling-Parameter (z.B. seed/topP) ein HTTP 400 erzeugen, sauber ohne sie wiederholen
+                    // Falls optionale Sampling-Parameter (z.B. seed/topP) HTTP 400 erzeugen, sauber ohne sie wiederholen
                     if (response.status === 400 && Object.keys(extraGenCfg).length > 0) {
                         activeCfg = {
-                            maxOutputTokens: 32768,
+                            maxOutputTokens: gemTiers[0],
                             thinkingConfig: { thinkingLevel: level }
                         };
                         response = await postOnce(activeCfg);
                     }
 
-                    // Falls ein Modell thinkingConfig oder 32768 ablehnt, mit Basis-Config wiederholen
+                    // Schrittweises Fallback (z.B. 65536 -> 32768 -> 16384), zuerst mit thinkingConfig, dann ohne
+                    for (let ti = 1; ti < gemTiers.length && response.status === 400; ti++) {
+                        activeCfg = {
+                            maxOutputTokens: gemTiers[ti],
+                            thinkingConfig: { thinkingLevel: level }
+                        };
+                        response = await postOnce(activeCfg);
+                    }
                     if (response.status === 400) {
-                        activeCfg = { maxOutputTokens: 16384 };
+                        activeCfg = { maxOutputTokens: gemTiers[gemTiers.length - 1] };
                         response = await postOnce(activeCfg);
                     }
 
@@ -894,10 +979,10 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                     };
                     collectAnswerParts(candidate);
 
-                    // Gemini 4 Long-Decode CONTINUATION-Hops automatisch einsammeln (max. 3 Hops)
+                    // Gemini 4 Long-Decode CONTINUATION-Hops automatisch einsammeln (max. 5 Hops = bis >320K Tokens)
                     let contToken = candidate?.continuationToken || candidate?.continuation_token || result.continuationToken || result.continuation_token || null;
                     let hops = 0;
-                    while (finishReason === 'CONTINUATION' && contToken && hops < 3) {
+                    while (finishReason === 'CONTINUATION' && contToken && hops < 5) {
                         hops++;
                         const nextResp = await postOnce(activeCfg, contToken);
                         if (!nextResp.ok) break;
@@ -919,19 +1004,28 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                 let attempt = await executeGeminiCall(selectedModel, baseGeminiMessages, geminiThinkingLevel);
                 let finalModelLabel = `${selectedModel} (${attempt.usedLevel})`;
 
-                // 2. Automatische Recovery bei RECITATION / MAX_TOKENS / leerer Antwort (häufig bei Gemini 4 Neon & Boilerplate-HTML)
+                // 2. Automatische Recovery bei RECITATION / MAX_TOKENS / leerer ODER abgeschnittener HTML-Antwort!
+                const extractedFirst = extractCodeFromText(attempt.text);
+                const isTruncatedAttempt = attempt.finishReason === 'MAX_TOKENS' || isTruncatedHtml(extractedFirst);
                 const isRetryableEmpty = !attempt.text.trim() && ['RECITATION', 'MAX_TOKENS', 'OTHER', 'MALFORMED_RESPONSE', 'STOP', ''].includes(attempt.finishReason);
-                if (isRetryableEmpty) {
-                    const retryLevel = attempt.finishReason === 'MAX_TOKENS'
+                if (isRetryableEmpty || isTruncatedAttempt) {
+                    const retryLevel = isTruncatedAttempt
                         ? 'LOW'
                         : (geminiThinkingLevel === 'HIGH' ? 'MEDIUM' : 'LOW');
                     const reqNonce = `fb_${Date.now().toString(36)}_${Math.floor(Math.random() * 10000)}`;
-                    const antiRecitationSuffix = [
-                        '',
-                        `[Originality Directive ${reqNonce}]:`,
-                        'Schreibe den gesamten HTML-, CSS- und JavaScript-Code vollständig frisch, kompakt und eigenständig.',
-                        'Verwende eigene Funktions- und Variablennamen und kopiere keine Standard-Boilerplate-Vorlagen oder Beispiel-Snippets wörtlich.'
-                    ].join('\n');
+                    const antiRecitationSuffix = isTruncatedAttempt
+                        ? [
+                            '',
+                            `[Complete Output Directive ${reqNonce}]:`,
+                            'Die vorherige Antwort wurde wegen Token-Limit mitten im HTML/JS abgeschnitten!',
+                            'Schreibe das gesamte Widget sauber, ohne unnötige Wiederholungen (kompaktes I18N, reine Inline-SVG-Grafiken ohne ECharts-Abhängigkeit) und stelle zwingend sicher, dass es vollständig mit </script></body></html> endet!'
+                        ].join('\n')
+                        : [
+                            '',
+                            `[Originality Directive ${reqNonce}]:`,
+                            'Schreibe den gesamten HTML-, CSS- und JavaScript-Code vollständig frisch, kompakt und eigenständig.',
+                            'Verwende eigene Funktions- und Variablennamen und kopiere keine Standard-Boilerplate-Vorlagen oder Beispiel-Snippets wörtlich.'
+                        ].join('\n');
 
                     const retryMessages = baseGeminiMessages.map((m, idx) =>
                         idx === baseGeminiMessages.length - 1
@@ -945,9 +1039,10 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                         topP: 0.95
                     });
 
-                    if (retryAttempt.text.trim()) {
+                    const retryClean = extractCodeFromText(retryAttempt.text);
+                    if (retryAttempt.text.trim() && !isTruncatedHtml(retryClean)) {
                         attempt = retryAttempt;
-                        finalModelLabel = `${selectedModel} (${retryAttempt.usedLevel}, Retry)`;
+                        finalModelLabel = `${selectedModel} (${retryAttempt.usedLevel}, ${isTruncatedAttempt ? 'Complete Retry' : 'Retry'})`;
                     } else if (selectedModel !== 'gemini-3.8-flash') {
                         // 3. Transparenter Smart-Fallback auf gemini-3.8-flash, falls Gemini 4 weiterhin durch RECITATION blockiert wird
                         const prevReason = retryAttempt.finishReason || attempt.finishReason || 'EMPTY';
@@ -990,7 +1085,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                             ...mappedHistory
                         ],
                         stream: false,
-                        options: { temperature: aiTemperature, num_ctx: aiContextWindow }
+                        options: { temperature: aiTemperature, num_ctx: aiContextWindow, num_predict: -1 }
                     })
                 });
                 if (!response.ok) throw new Error(`Ollama Error: ${response.status}`);
@@ -1000,6 +1095,16 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
             }
 
             const cleanCode = extractCodeFromText(textContent);
+            const cleanCodeTruncated = isTruncatedHtml(cleanCode);
+            if (cleanCodeTruncated) {
+                const toastFn = showToast || (typeof window !== 'undefined' && window.showToast);
+                if (toastFn) {
+                    toastFn(
+                        safeT(t, 'aiWarnTruncatedHtml', 'Hinweis: Der generierte KI-Code wurde vor </html> abgeschnitten (Token-Limit). Tipp: Denkaufwand auf Gering (LOW) stellen oder einfacher formulieren.'),
+                        'warning'
+                    );
+                }
+            }
 
             if (!cleanCode) {
                 const safeFallbackText = (ProjectSecurityGuard && typeof ProjectSecurityGuard.sanitizePlainText === 'function')
@@ -1107,6 +1212,26 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
         <script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"><\/script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
         <script>
+            (function(){
+              var showWidgetErr = function(msg) {
+                try {
+                  var box = document.getElementById('__finbundle_widget_err');
+                  if (!box) {
+                    box = document.createElement('div');
+                    box.id = '__finbundle_widget_err';
+                    box.style.cssText = 'margin:12px;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font:600 12px/1.45 system-ui,sans-serif;white-space:pre-wrap;';
+                    (document.body || document.documentElement).prepend(box);
+                  }
+                  box.textContent = (box.textContent ? box.textContent + '\n' : '') + '⚠ Widget-Fehler: ' + msg;
+                } catch(e) {}
+              };
+              window.addEventListener('error', function(ev) {
+                showWidgetErr((ev && ev.message ? ev.message : 'Script-Fehler') + (ev && ev.lineno ? ' (Zeile ' + ev.lineno + ')' : ''));
+              });
+              window.addEventListener('unhandledrejection', function(ev) {
+                showWidgetErr(ev && ev.reason ? String(ev.reason.message || ev.reason) : 'Unbehandelter Promise-Fehler');
+              });
+            })();
             if (window.Chart) {
                 window.Chart.defaults.animation = false;
                 window.Chart.defaults.responsiveAnimationDuration = 0;
@@ -1469,8 +1594,9 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                                 >
                                     <option value={8192}>{safeT(t, 'aiCtxOpt8k', "8K Tokens")}</option>
                                     <option value={16384}>{safeT(t, 'aiCtxOpt16k', "16K Tokens (Empfohlen)")}</option>
-                                    <option value={32768}>{safeT(t, 'aiCtxOpt32k', "32K Tokens")}</option>
+                                    <option value={32768}>{safeT(t, 'aiCtxOpt32k', "32K Tokens (Empfohlen)")}</option>
                                     <option value={65536}>{safeT(t, 'aiCtxOpt64k', "64K Tokens")}</option>
+                                    <option value={131072}>{safeT(t, 'aiCtxOpt128k', "128K Tokens (Max)")}</option>
                                 </select>
                             </div>
                         )}

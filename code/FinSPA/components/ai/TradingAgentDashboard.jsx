@@ -189,6 +189,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
       [
         { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (Cloud)', provider: 'gemini' },
         { id: 'gemini-helium', name: 'Gemini Helium (Cloud)', provider: 'gemini' },
+        { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon (Cloud)', provider: 'gemini' },
         { id: 'gemini-4-argon', name: 'Gemini 4 Argon (Cloud)', provider: 'gemini' },
         { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen (Cloud)', provider: 'gemini' },
         { id: 'gemini-4-neon', name: 'Gemini 4 Neon (Cloud)', provider: 'gemini' },
@@ -205,6 +206,8 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
     }
     if (keys.anthropic) {
       [
+        { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6 (Cloud)', provider: 'anthropic' },
+        { id: 'claude-opus-5-6', name: 'Claude Opus 5.6 (Cloud)', provider: 'anthropic' },
         { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5 (Cloud)', provider: 'anthropic' },
         { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5 (Cloud)', provider: 'anthropic' },
         { id: 'claude-opus-5-5', name: 'Claude Opus 5.5 (Cloud)', provider: 'anthropic' },
@@ -962,19 +965,24 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
       let usedModelLabel = selectedModel;
 
       if (activeModelObj.provider === 'openai') {
-        const openaiBody = {
-          model: selectedModel,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPromptStr }
-          ],
-          max_completion_tokens: 16384
-        };
-        const resp = await fetch('https://api.openai.com/v1/chat/completions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKeys.openai}` },
-          body: JSON.stringify(openaiBody)
-        });
+        const oaiTiers = /^gpt-4(?!\.5)/i.test(String(selectedModel || '')) ? [16384, 8192] : [128000, 65536, 32768, 16384];
+        let resp = null;
+        for (let ti = 0; ti < oaiTiers.length; ti++) {
+          const openaiBody = {
+            model: selectedModel,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPromptStr }
+            ],
+            max_completion_tokens: oaiTiers[ti]
+          };
+          resp = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKeys.openai}` },
+            body: JSON.stringify(openaiBody)
+          });
+          if (resp.status !== 400 || ti === oaiTiers.length - 1) break;
+        }
         if (!resp.ok) {
           const e = await resp.json().catch(() => ({}));
           throw new Error(`OpenAI API: ${e.error?.message || resp.statusText}`);
@@ -985,21 +993,26 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
         usedModelLabel = j.model || selectedModel;
 
       } else if (activeModelObj.provider === 'anthropic') {
-        const resp = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': apiKeys.anthropic,
-            'anthropic-version': '2023-06-01',
-            'anthropic-dangerous-direct-browser-access': 'true'
-          },
-          body: JSON.stringify({
-            model: selectedModel,
-            system: systemPrompt,
-            messages: [{ role: 'user', content: userPromptStr }],
-            max_tokens: 16384
-          })
-        });
+        const claudeTiers = /claude-3/i.test(String(selectedModel || '')) ? [16384, 8192] : [64000, 32000, 16384, 8192];
+        let resp = null;
+        for (let ti = 0; ti < claudeTiers.length; ti++) {
+          resp = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-api-key': apiKeys.anthropic,
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true'
+            },
+            body: JSON.stringify({
+              model: selectedModel,
+              system: systemPrompt,
+              messages: [{ role: 'user', content: userPromptStr }],
+              max_tokens: claudeTiers[ti]
+            })
+          });
+          if (resp.status !== 400 || ti === claudeTiers.length - 1) break;
+        }
         if (!resp.ok) {
           const e = await resp.json().catch(() => ({}));
           throw new Error(`Anthropic API: ${e.error?.message || resp.statusText}`);
@@ -1025,14 +1038,19 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
             });
           };
 
-          let activeCfg = { maxOutputTokens: 32768, thinkingConfig: { thinkingLevel: level }, ...extraCfg };
+          const gemTiers = /carbon/i.test(String(modelId || '')) ? [32768, 16384] : [65536, 32768, 16384];
+          let activeCfg = { maxOutputTokens: gemTiers[0], thinkingConfig: { thinkingLevel: level }, ...extraCfg };
           let resp = await postOnce(activeCfg);
           if (resp.status === 400 && Object.keys(extraCfg).length > 0) {
-            activeCfg = { maxOutputTokens: 32768, thinkingConfig: { thinkingLevel: level } };
+            activeCfg = { maxOutputTokens: gemTiers[0], thinkingConfig: { thinkingLevel: level } };
+            resp = await postOnce(activeCfg);
+          }
+          for (let ti = 1; ti < gemTiers.length && resp.status === 400; ti++) {
+            activeCfg = { maxOutputTokens: gemTiers[ti], thinkingConfig: { thinkingLevel: level } };
             resp = await postOnce(activeCfg);
           }
           if (resp.status === 400) {
-            activeCfg = { maxOutputTokens: 16384 };
+            activeCfg = { maxOutputTokens: gemTiers[gemTiers.length - 1] };
             resp = await postOnce(activeCfg);
           }
           if (!resp.ok) {
@@ -1053,7 +1071,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
 
           let contToken = cand?.continuationToken || cand?.continuation_token || j.continuationToken || null;
           let hops = 0;
-          while (reason === 'CONTINUATION' && contToken && hops < 3) {
+          while (reason === 'CONTINUATION' && contToken && hops < 5) {
             hops++;
             const nr = await postOnce(activeCfg, contToken);
             if (!nr.ok) break;

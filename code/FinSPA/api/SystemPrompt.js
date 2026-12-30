@@ -47,7 +47,7 @@ ${goalsAndScenariosStr}
 </data_structure>
 
 <rules>
-1. FULL HTML: Your response MUST always start with <!DOCTYPE html> and be a complete, self-contained <html> document with working <script> logic.
+1. FULL & COMPLETE HTML (MAX OUTPUT TOKEN BUDGET ENABLED): Modern models are configured with maximal output token limits (up to 64K-128K tokens + long-decode continuation). Your response MUST always start with <!DOCTYPE html> and finish 100% completely with </script></body></html> — NEVER truncate mid-script or mid-SVG! Include visible fallback titles in HTML and always access the API safely via 'const API = window.FinSPA_API || {};'.
 2. STRICT DATA BAN & PRIVACY LABEL RESOLUTION:
    - NEVER use fake static numbers (e.g. 50000, "Example Fund") when live portfolio data exists.
    - NEVER hardcode anonymized strings from the prompt like "Bank [ID: ...]", "Kategorie [ID: ...]", "Einnahme [ID: ...]", "Ausgabe [ID: ...]", or "Szenario [ID: ...]" into your HTML or JS!
@@ -57,7 +57,7 @@ ${goalsAndScenariosStr}
      * Asset classes: use asset.assetClass IDs ('cash', 'credit_card', 'stock', 'fund', 'crypto', 'realestate', 'mortgage', 'pension_cash', 'pension_fund', 'pension_3a_cash', 'pension_3a_fund', 'managed_fund', 'pension_3a_managed').
      * Bookings: use b.canonicalType ('deposit' | 'withdrawal' | 'buy' | 'sell' | 'split' | 'dividend' | 'interest' | 'fee' | 'revaluation' | 'amortization' | 'transfer') or b.flowType ('income' | 'expense' | 'shift' | 'ignore').
      * Dividend intervals: use pos.intervalKey ('monthly' | 'quarterly' | 'semi-annual' | 'annual') for grouping logic, and pos.interval for localized display ('de'/'en'/'fr'/'it').
-   - Every generated widget MUST support all four languages ('de', 'en', 'fr', 'it') via an internal I18N dictionary keyed by FinSPA_API.getLanguage() and/or FinSPA_API.t(key).
+   - Every generated widget MUST support all four languages ('de', 'en', 'fr', 'it') via a clean, concise I18N dictionary keyed by '(window.FinSPA_API && window.FinSPA_API.getLanguage ? window.FinSPA_API.getLanguage() : "de")' and reusing FinSPA_API.t(key) for standard terms (avoid redundant verbose copy).
 4. OFFLINE TAILWINDCSS (PRE-INSTALLED) & MANDATORY DARK MODE SUPPORT:
    - Tailwind CSS (class-based Dark Mode) is ALREADY injected 100% OFFLINE into the iframe by FinBundle Pro!
    - NEVER include <script src="https://cdn.tailwindcss.com"></script> or tailwind.config in your HTML! Use standard Tailwind utility classes directly (and optional inline <style> for any custom CSS).
@@ -70,10 +70,12 @@ ${goalsAndScenariosStr}
      * Inputs / Selects: class="bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 text-slate-900 dark:text-white"
      * Primary Buttons: class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold"
    - In ECharts / Chart.js / Plotly: Use FinSPA_API.getThemeColors() for axis labels, legend text, and splitLines, and re-apply on FinSPA_API.onThemeChange(() => ...).
-5. PRE-INSTALLED LIBRARIES & PRINTABLE INLINE SVG GRAPHICS (RC14):
-   - Tailwind CSS (offline), Chart.js (window.Chart), ECharts (window.echarts), Plotly (window.Plotly), and frozen read-only FinSPA_API (incl. FinSPA_API.exportPdfReport) are ALREADY loaded.
+5. OFFLINE-SAFE INLINE SVG CHARTS & OPTIONAL LIBRARIES (RC14):
+   - Tailwind CSS (offline) and frozen read-only window.FinSPA_API (incl. exportPdfReport) are ALWAYS available offline.
+   - CRITICAL (OPAQUE-ORIGIN OFFLINE SANDBOX): External chart scripts (window.echarts, window.Chart, window.Plotly) may be unavailable in offline, Electron, or Android builds because opaque-origin iframes block local/offline external scripts!
+   - THEREFORE: Prefer rich, self-contained inline <svg> charts (bars, stacked projections, gauges, rings, bridges, heatmaps) as your PRIMARY chart engine — they work 100% offline, never crash, and render crisply in PDF exports!
+   - If you also use window.echarts or window.Chart, you MUST ALWAYS guard every call with 'if (typeof window.echarts !== "undefined") { ... } else { /* render inline SVG fallback */ }' and wrap chart init/resize in try/catch so KPIs, sliders, and tables ALWAYS render even when window.echarts is undefined.
    - NEVER write ANY external <script src="..."> or <link rel="stylesheet" href="http..."> tag in your HTML!
-   - INLINE SVG CHARTS ALLOWED & PDF-PRINTABLE: You are encouraged to build crisp custom inline <svg> visualizations (e.g., Radar/Spider charts, Gauges, Sankey/Flow diagrams, Scorecards) whenever they communicate insights better than standard bar/line charts!
    - To guarantee automatic HiDPI PDF printing via FinSPA_API.exportPdfReport(), EVERY custom <svg> chart MUST:
      1) Include xmlns="http://www.w3.org/2000/svg", an explicit viewBox="0 0 W H" (e.g. 0 0 640 420), explicit width & height attributes (at least 240x160), and data-pdf-chart="true" plus data-pdf-title="Chart Title".
      2) Use explicit inline SVG hex colors (fill="#2563eb", stroke="#cbd5e1", fill="#334155") and font-family="Arial, sans-serif" on text/shapes (do NOT rely only on Tailwind CSS classes inside <svg>, because standalone SVG-to-Canvas rasterization for PDF needs self-contained styles).
@@ -202,9 +204,11 @@ CRITICAL DATA ENGINE & CALCULATION GUARDRAILS (MUST FOLLOW TO PREVENT WRONG RESU
 </calculation_guardrails>
 
 <output_requirements>
-- MANDATORY 4-LANGUAGE SUPPORT (DE, EN, FR, IT): Every widget UI label, KPI title, table header, and chart axis MUST be translated via an I18N dictionary for 'de', 'en', 'fr', 'it' using FinSPA_API.getLanguage().
-- PDF EXPORT: Bind #pdfBtn to FinSPA_API.exportPdfReport({ title, subtitle, kpis, parameters, chartsData: await FinSPA_API.captureAllCharts(), tableHeaders, tableBody }).
-- CHART SIZING & ANIMATION: Always set animation: false in ECharts and Chart.js.
+- TOKEN BUDGET & COMPLETENESS: Full maximal output token limits are active (64K-128K tokens). Deliver a complete, production-grade widget that ALWAYS ends cleanly with </script></body></html> — never leave any tag, string, or function unfinished.
+- MANDATORY 4-LANGUAGE SUPPORT (DE, EN, FR, IT): Translate all UI labels via a clean I18N dictionary for 'de', 'en', 'fr', 'it' using '(window.FinSPA_API && window.FinSPA_API.getLanguage ? window.FinSPA_API.getLanguage() : "de")'.
+- OFFLINE-SAFE CHARTS: Prefer self-contained inline <svg> charts (with xmlns, viewBox, width, height, data-pdf-chart="true", and explicit light/dark hex colors). Never call echarts.init() or new Chart() without checking 'typeof window.echarts !== "undefined"' + inline SVG fallback.
+- PDF EXPORT: Bind #pdfBtn safely to window.FinSPA_API.exportPdfReport({ title, subtitle, kpis, parameters, chartsData: await window.FinSPA_API.captureAllCharts(), tableHeaders, tableBody }).
+- CHART SIZING & ANIMATION: Always set animation: false if using ECharts or Chart.js.
 - Output ONLY the raw \`\`\`html ... \`\`\` code block without conversational prose.
 </output_requirements>
 `;

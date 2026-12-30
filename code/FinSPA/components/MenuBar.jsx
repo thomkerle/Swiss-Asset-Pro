@@ -27,7 +27,7 @@ const MenuBarLogo = ({ className = "w-full h-full" }) => (
 
 const FX_CURRENCIES = ['CHF', 'EUR', 'USD', 'GBP', 'JPY', 'CAD', 'AUD', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'SGD', 'HKD'];
 
-const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValue, offlineBadge = false, t }) => {
+const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValue, offlineBadge = false, compact = false, t }) => {
   const [hoverIdx, setHoverIdx] = React.useState(null);
 
   if (!history || history.length === 0 || history.every(v => v === 0)) return null;
@@ -42,8 +42,8 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
   const max = Math.max(...history);
   const range = (max - min) || 0.0001; 
 
-  const width = 50;
-  const height = 24;
+  const width = compact ? 38 : 50;
+  const height = compact ? 20 : 24;
 
   const ptsObj = history.map((val, i) => {
       const x = history.length > 1 ? (i / (history.length - 1)) * width : width;
@@ -54,13 +54,18 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
   const linePath = `M ${ptsObj.map(p => `${p.x},${p.y}`).join(' L ')}`;
   const areaPath = `${linePath} L ${width},${height} L 0,${height} Z`;
 
-  const handleMouseMove = (e) => {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-      const pct = x / rect.width;
+  const updateHoverAtClientX = (clientX, targetEl) => {
+      const rect = targetEl.getBoundingClientRect();
+      const x = Math.max(0, Math.min(clientX - rect.left, rect.width));
+      const pct = rect.width > 0 ? (x / rect.width) : 1;
       const MathIdx = Math.round(pct * (history.length - 1));
       const idx = Math.min(Math.max(MathIdx, 0), history.length - 1);
       setHoverIdx(idx);
+  };
+
+  const handleMouseMove = (e) => updateHoverAtClientX(e.clientX, e.currentTarget);
+  const handleTouchMove = (e) => {
+      if (e.touches && e.touches[0]) updateHoverAtClientX(e.touches[0].clientX, e.currentTarget);
   };
 
   const displayVal = hoverIdx !== null ? history[hoverIdx] : last;
@@ -70,7 +75,7 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
   return (
     <div className="flex items-center gap-1.5 opacity-95 hover:opacity-100 transition-opacity relative group" onMouseLeave={() => setHoverIdx(null)}>
       {labelNode ? labelNode : <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">{label}</span>}
-      <svg width={width} height={height} className="overflow-visible cursor-crosshair ml-1 mr-1" onMouseMove={handleMouseMove}>
+      <svg width={width} height={height} className="overflow-visible cursor-crosshair ml-0.5 mr-0.5 shrink-0" onMouseMove={handleMouseMove} onTouchStart={handleTouchMove} onTouchMove={handleTouchMove} onTouchEnd={() => setHoverIdx(null)}>
         <defs>
           <linearGradient id={`grad-${id}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={activeColor} stopOpacity="0.5" />
@@ -89,7 +94,7 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
         )}
       </svg>
       <div className="flex flex-col justify-center items-end">
-          <span className="font-mono text-[13px] font-bold text-slate-100 leading-tight tracking-tight">{formatValue(displayVal)}</span>
+          <span className={`font-mono ${compact ? 'text-[11px]' : 'text-[13px]'} font-bold text-slate-100 leading-tight tracking-tight whitespace-nowrap`}>{formatValue(displayVal)}</span>
           {offlineBadge ? (
             <span className="text-[8.5px] font-black px-1.5 py-[2px] rounded mt-0.5 leading-none tracking-wider bg-rose-500/20 text-rose-300">
               OFFLINE
@@ -110,7 +115,8 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
   );
 };
 
-const BankSparklines = ({ data, isPrivacyMode = false, t }) => {
+const BankSparklines = ({ data, isPrivacyMode = false, t, variant = 'desktop' }) => {
+  const isMobileVariant = variant === 'mobile';
   const banks = data?.banks || [];
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
   const [fxData, setFxData] = React.useState(null);
@@ -172,7 +178,11 @@ const BankSparklines = ({ data, isPrivacyMode = false, t }) => {
       }
     };
     window.addEventListener('mousedown', handleOutside);
-    return () => window.removeEventListener('mousedown', handleOutside);
+    window.addEventListener('touchstart', handleOutside);
+    return () => {
+      window.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('touchstart', handleOutside);
+    };
   }, [isPickerOpen]);
 
   const allAssets = React.useMemo(() => {
@@ -316,16 +326,23 @@ const BankSparklines = ({ data, isPrivacyMode = false, t }) => {
   };
 
   return (
-    <div ref={pickerRef} className="hidden lg:flex items-center gap-2 px-2.5 py-1 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-1.5 relative z-30 shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>
+    <div
+      ref={pickerRef}
+      className={isMobileVariant
+        ? "flex items-center gap-2 px-2 py-0.5 bg-slate-950/75 border border-slate-800 rounded-full shadow-inner relative z-30 shrink-0"
+        : "hidden lg:flex items-center gap-2 px-2.5 py-1 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-1.5 relative z-30 shrink-0"}
+      style={{ WebkitAppRegion: 'no-drag' }}
+    >
       {hasWealth && (
         <>
-          <MiniSparkline id="total-wealth" label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={formatWealthCompact} t={t} />
-          <div className="hidden xl:block w-px h-5 bg-slate-800"></div>
+          <MiniSparkline id={`total-wealth-${variant}`} label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={formatWealthCompact} compact={isMobileVariant} t={t} />
+          <div className={isMobileVariant ? "w-px h-4 bg-slate-800 shrink-0" : "hidden xl:block w-px h-5 bg-slate-800"}></div>
         </>
       )}
-      <div className="hidden xl:flex items-center gap-1.5 relative">
+      <div className={isMobileVariant ? "flex items-center gap-1 relative" : "hidden xl:flex items-center gap-1.5 relative"}>
         <MiniSparkline
-          id={`fx-rate-${fxFrom}-${fxTo}`}
+          id={`fx-rate-${variant}-${fxFrom}-${fxTo}`}
+          compact={isMobileVariant}
           label={`${fxFrom}/${fxTo}`}
           labelNode={
             <button
@@ -445,7 +462,7 @@ const BankSparklines = ({ data, isPrivacyMode = false, t }) => {
 
 const MenuBar = ({ 
   data, viewMode, setViewMode, activeReport, setActiveReport, setSelectedNode, 
-  theme, setTheme, isPrivacyMode = false, togglePrivacyMode, canUndo = false, canRedo = false, undoCount = 0, redoCount = 0, onUndo, onRedo, showRunningBar = false, toggleRunningBar, lang, setLang, setModalObj, updateTreeData, t, 
+  theme, setTheme, isPrivacyMode = false, togglePrivacyMode, canUndo = false, canRedo = false, undoCount = 0, redoCount = 0, onUndo, onRedo, showRunningBar = false, toggleRunningBar, isPropsVisible = true, togglePropsVisible, hideSparklines = false, lang, setLang, setModalObj, updateTreeData, t, 
   handleNewProject, handleOpenProject, handleSaveProject, 
   handleImportCSV, handleImportParqetCSV, handleExportCSV, handlePrint, handleExportPDF
 }) => {
@@ -738,6 +755,14 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
                   onClick={togglePrivacyMode}
                   rightText={isPrivacyMode ? '✓' : (isMac ? '⌘⇧P' : 'Ctrl+Shift+P')}
                 />
+                {typeof togglePropsVisible === 'function' && (
+                  <MenuSubItem
+                    label={safeT(t, 'menuPropsPanel', 'Eigenschaften-Leiste')}
+                    iconName="Settings"
+                    onClick={togglePropsVisible}
+                    rightText={isPropsVisible ? '✓' : ''}
+                  />
+                )}
               </>
             )}
             {isStandalone && window.__finspaFrameless === undefined && (
@@ -858,7 +883,7 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
       </div>
 
       <div className="ml-auto flex items-center h-full relative z-20 gap-0.5 pl-3 shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>      
-         <BankSparklines data={data} isPrivacyMode={isPrivacyMode} t={t} />
+         {!hideSparklines && <BankSparklines data={data} isPrivacyMode={isPrivacyMode} t={t} />}
 
          {/* Undo / Redo Buttons (RC14 Welle 1: Strg+Z / Strg+Y) */}
          {(typeof onUndo === 'function' || typeof onRedo === 'function') && (
@@ -952,4 +977,5 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
   );
 };
 
+MenuBar.BankSparklines = BankSparklines;
 module.exports = MenuBar;
