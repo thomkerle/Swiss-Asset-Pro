@@ -1,6 +1,6 @@
 {
   "name": "FinBundle-Pro",
-  "version": "1.0.0-rc.10",
+  "version": "1.0.0-rc.14",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
