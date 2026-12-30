@@ -102,6 +102,24 @@ const App = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMobileReportsOpen, setIsMobileReportsOpen] = useState(false);
   const [isMobilePropsOpen, setIsMobilePropsOpen] = useState(false);
+  const [isPropsVisible, setIsPropsVisible] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = localStorage.getItem('finbundle_props_visible');
+      return saved === null ? true : saved === 'true';
+    } catch (e) { return true; }
+  });
+  const setPropsVisiblePersist = (nextVal) => {
+    setIsPropsVisible(Boolean(nextVal));
+    try { localStorage.setItem('finbundle_props_visible', String(Boolean(nextVal))); } catch (e) {}
+  };
+  const togglePropsVisible = () => {
+    setIsPropsVisible(prev => {
+      const next = !prev;
+      try { localStorage.setItem('finbundle_props_visible', String(next)); } catch (e) {}
+      return next;
+    });
+  };
   const [showRunningBar, setShowRunningBar] = useState(() => {
     if (typeof window === 'undefined') return true;
     try {
@@ -487,6 +505,8 @@ const App = () => {
       if (node.selectedBooking) {
         setIsMobilePropsOpen(true);
       }
+    } else if (!isMobile && node && node.selectedBooking) {
+      setPropsVisiblePersist(true);
     }
   };
 
@@ -643,15 +663,37 @@ const App = () => {
       clearTimeout(timer1);
       clearTimeout(timer2);
     };
-  }, [isTreeVisible, activeReport, viewMode, isMobile]);
+  }, [isTreeVisible, isPropsVisible, activeReport, viewMode, isMobile]);
+
+  const latestDataRef = useRef(data);
+  latestDataRef.current = data;
 
   useEffect(() => {
-    try {
-      localStorage.setItem('finbundle_pro_autosave', JSON.stringify(data));
-      setLastAutoSave(new Date());
-    } catch (e) {
-      console.error("[FinBundle] Fehler beim localStorage-Autosave:", e);
-    }
+    const flushLocalSave = () => {
+      try {
+        localStorage.setItem('finbundle_pro_autosave', JSON.stringify(latestDataRef.current));
+      } catch (e) {}
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') flushLocalSave();
+    };
+    window.addEventListener('beforeunload', flushLocalSave);
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      window.removeEventListener('beforeunload', flushLocalSave);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    const localTimer = setTimeout(() => {
+      try {
+        localStorage.setItem('finbundle_pro_autosave', JSON.stringify(data));
+        setLastAutoSave(new Date());
+      } catch (e) {
+        console.error("[FinBundle] Fehler beim localStorage-Autosave:", e);
+      }
+    }, 350);
 
     const writeToDisk = async () => {
       if (fileHandle && fileHandle.name && fileHandle.name.endsWith('.json')) {
@@ -669,8 +711,11 @@ const App = () => {
       }
     };
 
-    const timer = setTimeout(writeToDisk, 500);
-    return () => clearTimeout(timer);
+    const diskTimer = setTimeout(writeToDisk, 600);
+    return () => {
+      clearTimeout(localTimer);
+      clearTimeout(diskTimer);
+    };
   }, [data, fileHandle]);
 
   const showToast = (message, type = 'success') => {
@@ -1477,15 +1522,17 @@ const App = () => {
     }
   ];
 
-  // --- KOMPAKTE ANDROID / TABLET TOP BAR (h-10 statt h-14) ---
+  // --- KOMPAKTE ANDROID / TABLET TOP BAR (inkl. Vermögensverlauf-, FX-Sparklines & Running-Bar-Toggle) ---
   const renderMobileTopBar = () => {
     if (!isMobile) return null;
     const showPropsBtn = !activeReport && selectedNode && viewMode !== 'liveEditor';
+    const MobileBankSparklines = MenuBar && MenuBar.BankSparklines ? MenuBar.BankSparklines : null;
 
     return (
-      <div className="print-hide flex items-center justify-between bg-slate-900 text-white px-2.5 h-10 border-b border-slate-800 shrink-0 z-50 select-none">
-        <div className="flex items-center gap-1.5">
+      <div className="print-hide flex flex-wrap md:flex-nowrap items-center justify-between gap-x-2 gap-y-1 bg-slate-900 text-white px-2.5 py-1 md:py-0 md:min-h-11 border-b border-slate-800 shrink-0 z-50 select-none">
+        <div className="order-1 flex items-center gap-1.5 shrink-0">
           <button
+            type="button"
             onClick={() => {
               setMobileMenuSection('main');
               setIsMobileMenuOpen(true);
@@ -1496,24 +1543,23 @@ const App = () => {
             <Icon name="Menu" size={16} />
           </button>
 
-          {(
-            <button
-              onClick={() => setIsTreeVisible(!isTreeVisible)}
-              className={`h-7 px-2.5 flex items-center gap-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                isTreeVisible
-                  ? 'bg-blue-600 border-blue-500 text-white'
-                  : 'bg-slate-800/90 border-slate-700 text-slate-200'
-              }`}
-            >
-              <Icon name="FolderOpen" size={13} className={isTreeVisible ? "text-white" : "text-yellow-400"} />
-              <span className="truncate max-w-[120px] sm:max-w-[180px]">
-                {selectedNode ? selectedNode.name : (viewMode === 'budget' ? safeT('menuBudget', 'Budget') : safeT('tree', 'Strukturbaum'))}
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setIsTreeVisible(!isTreeVisible)}
+            className={`h-7 px-2.5 flex items-center gap-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+              isTreeVisible
+                ? 'bg-blue-600 border-blue-500 text-white'
+                : 'bg-slate-800/90 border-slate-700 text-slate-200'
+            }`}
+          >
+            <Icon name="FolderOpen" size={13} className={isTreeVisible ? "text-white" : "text-yellow-400"} />
+            <span className="truncate max-w-[100px] sm:max-w-[150px]">
+              {selectedNode ? selectedNode.name : (viewMode === 'budget' ? safeT('menuBudget', 'Budget') : safeT('tree', 'Strukturbaum'))}
+            </span>
+          </button>
         </div>
 
-        <div className="flex items-center gap-1.5 cursor-pointer" onClick={() => { setViewMode('vermoegen'); handleSelectReport('allocation'); handleSelectNode(null); }}>
+        <div className="order-2 flex items-center gap-1.5 cursor-pointer shrink-0" onClick={() => { setViewMode('vermoegen'); handleSelectReport('allocation'); handleSelectNode(null); }}>
           <div className="w-6 h-6 rounded-lg bg-blue-600 flex items-center justify-center p-0.5 shadow-sm shrink-0">
             <FinBundleLogo className="w-full h-full" inverted={true} />
           </div>
@@ -1522,32 +1568,68 @@ const App = () => {
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <div className="hidden sm:flex items-center gap-1.5 bg-slate-800/90 border border-slate-700/80 px-2 py-0.5 rounded-lg">
-            <span className="text-[9px] uppercase font-bold text-slate-400">
-              {viewMode === 'budget' ? safeT('labelCashflow', 'Cashflow') : safeT('labelTotalShort', 'Total')}
-            </span>
-            <span className="text-[11px] font-mono font-bold text-emerald-400">
-              {viewMode === 'budget'
-                ? `${budgetNet >= 0 ? '+' : ''}${fCur(budgetNet, baseCur)}`
-                : fCur(totalWealth, baseCur)}
-            </span>
-          </div>
+        {/* Vermögensverlauf (GESAMT-Sparkline) & Währungsticker (FX-Sparkline mit Paar-Auswahl) */}
+        <div className="order-4 md:order-3 w-full md:w-auto flex items-center justify-center md:justify-end border-t border-slate-800/80 md:border-t-0 pt-1 md:pt-0">
+          {MobileBankSparklines ? (
+            <MobileBankSparklines data={data} isPrivacyMode={isPrivacyMode} t={t} variant="mobile" />
+          ) : (
+            <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700/80 px-2 py-0.5 rounded-lg">
+              <span className="text-[9px] uppercase font-bold text-slate-400">
+                {viewMode === 'budget' ? safeT('labelCashflow', 'Cashflow') : safeT('labelTotalShort', 'Total')}
+              </span>
+              <span className="text-[11px] font-mono font-bold text-emerald-400">
+                {viewMode === 'budget'
+                  ? `${budgetNet >= 0 ? '+' : ''}${fCur(budgetNet, baseCur)}`
+                  : fCur(totalWealth, baseCur)}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="order-3 md:order-4 flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={toggleRunningBar}
+            className={`w-7 h-7 flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              showRunningBar
+                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                : 'bg-slate-800/90 border-slate-700/80 text-slate-400 active:bg-slate-700'
+            }`}
+            title={showRunningBar ? safeT('titleHideRunningBar', 'Börsen-Laufband ausblenden') : safeT('titleShowRunningBar', 'Börsen-Laufband einblenden')}
+          >
+            <Icon name="Activity" size={13} />
+          </button>
+
+          <button
+            type="button"
+            onClick={togglePrivacyMode}
+            className={`w-7 h-7 flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              isPrivacyMode
+                ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                : 'bg-slate-800/90 border-slate-700/80 text-slate-300 active:bg-slate-700'
+            }`}
+            title={isPrivacyMode ? safeT('titlePrivacyOff', 'Diskret-Modus deaktivieren') : safeT('titlePrivacyOn', 'Diskret-Modus aktivieren')}
+          >
+            <Icon name={isPrivacyMode ? "Lock" : "Eye"} size={13} />
+          </button>
 
           {showPropsBtn && (
             <button
+              type="button"
               onClick={() => setIsMobilePropsOpen(true)}
-              className="h-7 px-2.5 flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold shadow-xs cursor-pointer"
+              className="h-7 px-2 flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold shadow-xs cursor-pointer"
               title={selectedNode.selectedBooking ? safeT('btnEdit', 'Buchung bearbeiten') : safeT('fileSettings', 'Eigenschaften')}
             >
               <Icon name="Edit" size={12} />
-              <span className="hidden xs:inline">{selectedNode.selectedBooking ? safeT('btnEdit', 'Buchung') : safeT('fileSettings', 'Details')}</span>
+              <span className="hidden sm:inline">{selectedNode.selectedBooking ? safeT('btnEdit', 'Buchung') : safeT('fileSettings', 'Details')}</span>
             </button>
           )}
 
           <button
+            type="button"
             onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-            className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-800/90 text-slate-300 active:bg-slate-700 cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-800/90 border border-slate-700/80 text-slate-300 active:bg-slate-700 cursor-pointer"
+            title={theme === 'light' ? 'Dark Mode' : 'Light Mode'}
           >
             <Icon name={theme === 'light' ? "Moon" : "Sun"} size={14} />
           </button>
@@ -1644,6 +1726,35 @@ const App = () => {
                     {viewMode === item.id && <Icon name="CheckCircle" size={14} className="text-blue-500" />}
                   </button>
                 ))}
+
+                <hr className="border-gray-200 dark:border-slate-800 my-2" />
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={toggleRunningBar}
+                    className={`flex items-center justify-center gap-1.5 p-2 rounded-lg font-bold text-[11px] border transition-colors ${
+                      showRunningBar
+                        ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                        : 'bg-gray-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-gray-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <Icon name="Activity" size={13} />
+                    <span className="truncate">{safeT('menuRunningBar', 'Börsen-Laufband')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={togglePrivacyMode}
+                    className={`flex items-center justify-center gap-1.5 p-2 rounded-lg font-bold text-[11px] border transition-colors ${
+                      isPrivacyMode
+                        ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                        : 'bg-gray-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-gray-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <Icon name={isPrivacyMode ? "Lock" : "Eye"} size={13} />
+                    <span className="truncate">{safeT('menuPrivacyMode', 'Diskret-Modus')}</span>
+                  </button>
+                </div>
 
                 <hr className="border-gray-200 dark:border-slate-800 my-2" />
 
@@ -1981,74 +2092,79 @@ const App = () => {
     );
   };
 
-  // --- KOMPAKTE ANDROID BOTTOM NAVIGATION BAR (h-11 statt h-16) ---
+  // --- MATERIAL-3 ANDROID BOTTOM NAVIGATION BAR (kompakt, mit Active-Pill-Indikator) ---
   const renderMobileBottomNav = () => {
     if (!isMobile) return null;
+    const isTreeTab = isTreeVisible;
+    const isWealthTab = viewMode === 'vermoegen' && !isTreeVisible && !isMobileReportsOpen && !(activeReport && !selectedNode);
+    const isBudgetTab = viewMode === 'budget' && !isTreeVisible;
+    const isReportsTab = isMobileReportsOpen || (viewMode === 'vermoegen' && Boolean(activeReport) && !selectedNode);
+    const isAiTab = viewMode === 'ai' && !isTreeVisible;
+
+    const pillCls = (active) => active
+      ? 'px-3.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 transition-colors'
+      : 'px-3.5 py-0.5 rounded-full text-slate-500 dark:text-slate-400 transition-colors';
+
     return (
-      <div className="print-hide bg-white dark:bg-slate-900 border-t border-gray-200 dark:border-slate-800 flex justify-around items-center h-11 px-1 shrink-0 z-50 select-none shadow-[0_-2px_8px_rgba(0,0,0,0.04)]">
+      <div className="print-hide bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 flex justify-around items-center h-12 px-1.5 shrink-0 z-50 select-none shadow-[0_-2px_10px_rgba(15,23,42,0.05)]">
         <button
+          type="button"
           onClick={() => setIsTreeVisible(!isTreeVisible)}
-          className={`flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer ${
-            isTreeVisible ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-gray-500 dark:text-gray-400'
-          }`}
+          className="flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer"
         >
-          <Icon name="FolderOpen" size={15} />
-          <span className="text-[9px] tracking-tight leading-none">{safeT('tree', 'Strukturbaum')}</span>
+          <span className={pillCls(isTreeTab)}><Icon name="FolderOpen" size={15} /></span>
+          <span className={`text-[9.5px] tracking-tight leading-none ${isTreeTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('tree', 'Strukturbaum')}</span>
         </button>
 
         <button
+          type="button"
           onClick={() => {
             setViewMode('vermoegen');
             setIsTreeVisible(false);
             if (!selectedNode && !activeReport) handleSelectReport('allocation');
           }}
-          className={`flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer ${
-            viewMode === 'vermoegen' && !isTreeVisible && !isMobileReportsOpen ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-gray-500 dark:text-gray-400'
-          }`}
+          className="flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer"
         >
-          <Icon name="Shield" size={15} />
-          <span className="text-[9px] tracking-tight leading-none">{safeT('menuWealth', 'Vermögen')}</span>
+          <span className={pillCls(isWealthTab)}><Icon name="Shield" size={15} /></span>
+          <span className={`text-[9.5px] tracking-tight leading-none ${isWealthTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('menuWealth', 'Vermögen')}</span>
         </button>
 
         <button
+          type="button"
           onClick={() => {
             setViewMode('budget');
             handleSelectReport(null);
             handleSelectNode(null);
             setIsTreeVisible(false);
           }}
-          className={`flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer ${
-            viewMode === 'budget' && !isTreeVisible ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-gray-500 dark:text-gray-400'
-          }`}
+          className="flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer"
         >
-          <Icon name="DollarSign" size={15} />
-          <span className="text-[9px] tracking-tight leading-none">{safeT('menuBudget', 'Budget')}</span>
+          <span className={pillCls(isBudgetTab)}><Icon name="DollarSign" size={15} /></span>
+          <span className={`text-[9.5px] tracking-tight leading-none ${isBudgetTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('menuBudget', 'Budget')}</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setIsMobileReportsOpen(true)}
-          className={`flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer ${
-            isMobileReportsOpen || (viewMode === 'vermoegen' && activeReport && !selectedNode) ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-gray-500 dark:text-gray-400'
-          }`}
+          className="flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer"
         >
-          <Icon name="PieChart" size={15} />
-          <span className="text-[9px] tracking-tight leading-none">{safeT('menuReports', 'Reports')}</span>
+          <span className={pillCls(isReportsTab)}><Icon name="PieChart" size={15} /></span>
+          <span className={`text-[9.5px] tracking-tight leading-none ${isReportsTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('menuReports', 'Reports')}</span>
         </button>
 
         {data?.settings?.aiEnabled !== false && (
           <button
+            type="button"
             onClick={() => {
               setViewMode('ai');
               handleSelectReport(null);
               handleSelectNode(null);
               setIsTreeVisible(false);
             }}
-            className={`flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer ${
-              viewMode === 'ai' ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-gray-500 dark:text-gray-400'
-            }`}
+            className="flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer"
           >
-            <Icon name="Sparkles" size={15} />
-            <span className="text-[9px] tracking-tight leading-none">{safeT('flyInCopilotFooter', 'Copilot')}</span>
+            <span className={pillCls(isAiTab)}><Icon name="Sparkles" size={15} /></span>
+            <span className={`text-[9.5px] tracking-tight leading-none ${isAiTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('flyInCopilotFooter', 'Copilot')}</span>
           </button>
         )}
       </div>
@@ -2171,6 +2287,9 @@ const App = () => {
           onRedo={handleRedo}
           showRunningBar={showRunningBar}
           toggleRunningBar={toggleRunningBar}
+          isPropsVisible={isPropsVisible}
+          togglePropsVisible={togglePropsVisible}
+          hideSparklines={isMobile}
           setModalObj={setModalObj} 
           updateTreeData={updateTreeData} 
           t={t} 
@@ -2183,19 +2302,21 @@ const App = () => {
           handlePrint={handlePrint} 
           handleExportPDF={handleExportPDF} 
         />
-        <MarketRunningBar
-          key={`mrb_${projectSessionKey}`}
-          data={data}
-          isVisible={showRunningBar}
-          onClose={toggleRunningBar}
-          onSelectAsset={(assetNode) => handleSelectNode({ ...assetNode, selectedBooking: null })}
-          isPrivacyMode={isPrivacyMode}
-          t={t}
-        />
       </div>
 
       {/* Mobile Top App Bar */}
       {renderMobileTopBar()}
+
+      {/* Live Börsen-Laufband (Running-Bar): sowohl auf Desktop als auch auf Android/Tablet direkt unter der Top-Leiste */}
+      <MarketRunningBar
+        key={`mrb_${projectSessionKey}`}
+        data={data}
+        isVisible={showRunningBar}
+        onClose={toggleRunningBar}
+        onSelectAsset={(assetNode) => handleSelectNode({ ...assetNode, selectedBooking: null })}
+        isPrivacyMode={isPrivacyMode}
+        t={t}
+      />
       {renderMobileMenuDrawer()}
       {renderMobileReportsSheet()}
       
@@ -2254,7 +2375,7 @@ const App = () => {
           />
         )}
 
-        <div className="flex-1 relative overflow-auto" id="printable-editor">
+        <div className="flex-1 min-w-0 relative overflow-auto" id="printable-editor">
           <EditorArea 
             key={`ea_${projectSessionKey}`}
             data={data} 
@@ -2278,18 +2399,10 @@ const App = () => {
           />
         </div>
 
-        {/* PropertyEditor: Auf Desktop rechts angedockt, auf Android als zentrierter kompakter Pill-Button + Slide-Over-Sheet (verdeckt niemals die Netto-Summe rechts!) */}
+        {/* PropertyEditor: Auf Desktop rechts angedockt, auf Android als Slide-Over-Sheet über den Bearbeiten-Button in der Top-Bar */}
         {!activeReport && selectedNode && viewMode !== 'liveEditor' && viewMode !== 'tradingAgent' && viewMode !== 'ai' && (
           isMobile ? (
             <>
-              <button
-                onClick={() => setIsMobilePropsOpen(true)}
-                className="print-hide fixed bottom-12 left-1/2 -translate-x-1/2 z-[90] flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-600/95 hover:bg-blue-700 text-white font-bold text-[11px] shadow-lg shadow-blue-600/30 active:scale-95 transition-transform cursor-pointer border border-blue-400/40 backdrop-blur-xs"
-              >
-                <Icon name="Edit" size={13} />
-                <span>{selectedNode.selectedBooking ? safeT('btnEdit', 'Buchung bearbeiten') : safeT('fileSettings', 'Eigenschaften')}</span>
-              </button>
-
               {isMobilePropsOpen && (
                 <div className="fixed inset-0 z-[130] flex justify-end">
                   <div
@@ -2308,7 +2421,7 @@ const App = () => {
                         <Icon name="X" size={15} />
                       </button>
                     </div>
-                    <div className="flex-1 overflow-y-auto flex">
+                    <div className="flex-1 min-h-0 flex w-full overflow-hidden">
                       <PropertyEditor 
                         key={`pem_${projectSessionKey}`}
                         data={data} 
@@ -2317,6 +2430,8 @@ const App = () => {
                         setSelectedNode={handleSelectNode} 
                         updateTreeData={updateTreeData} 
                         syncExchangeRates={syncExchangeRates} 
+                        isMobile={true}
+                        onClose={() => setIsMobilePropsOpen(false)}
                         t={t} 
                       />
                     </div>
@@ -2325,16 +2440,39 @@ const App = () => {
               )}
             </>
           ) : (
-            <PropertyEditor 
-              key={`ped_${projectSessionKey}`}
-              data={data} 
-              activeReport={activeReport} 
-              selectedNode={selectedNode} 
-              setSelectedNode={handleSelectNode} 
-              updateTreeData={updateTreeData} 
-              syncExchangeRates={syncExchangeRates} 
-              t={t} 
-            />
+            isPropsVisible ? (
+              <PropertyEditor 
+                key={`ped_${projectSessionKey}`}
+                data={data} 
+                activeReport={activeReport} 
+                selectedNode={selectedNode} 
+                setSelectedNode={handleSelectNode} 
+                updateTreeData={updateTreeData} 
+                syncExchangeRates={syncExchangeRates} 
+                isMobile={false}
+                onClose={() => setPropsVisiblePersist(false)}
+                t={t} 
+              />
+            ) : (
+              <div className="print-hide w-9 border-l border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/60 flex flex-col items-center pt-2.5 gap-2 shrink-0 select-none">
+                <button
+                  type="button"
+                  onClick={() => setPropsVisiblePersist(true)}
+                  className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-blue-600 hover:border-blue-400 shadow-xs transition-colors cursor-pointer"
+                  title={safeT('titleShowPropsPanel', 'Eigenschaften einblenden')}
+                >
+                  <Icon name="ChevronLeft" size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPropsVisiblePersist(true)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  title={safeT('titleShowPropsPanel', 'Eigenschaften einblenden')}
+                >
+                  <Icon name="Settings" size={14} />
+                </button>
+              </div>
+            )
           )
         )}
       </div>
