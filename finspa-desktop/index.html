@@ -189,7 +189,7 @@
             FinBundle <span class="text-blue-600 font-extrabold">PRO</span>
         </h1>
         <div class="bg-emerald-50 text-emerald-700 font-bold px-4 py-1 rounded-full text-xs mb-8 sm:mb-10 border border-emerald-200/80 shadow-xs tracking-wide">
-            VERSION 1.0.0 RC15
+            VERSION 1.0.0 RC16
         </div>
 
         <!-- Status Texte -->
@@ -240,7 +240,7 @@
                     { main: "Schnellstart aus lokalem Cache...", sub: "Integritätsgeprüfte Module werden aktiviert" },
                     { main: "Visualisierungsmodule werden gestartet...", sub: "Bereite ECharts & Diagramm-Engines vor" },
                     { main: "API-Gateways werden etabliert...", sub: "Bereite Marktdaten-Schnittstellen vor" },
-                    { main: "System einsatzbereit.", sub: "Starte FinBundle PRO RC15" }
+                    { main: "System einsatzbereit.", sub: "Starte FinBundle PRO RC16" }
                 ],
                 errorCrit: "Kritischer Fehler beim Laden",
                 diagTitle: "Modul nicht gefunden",
@@ -266,7 +266,7 @@
                     { main: "Fast boot from local cache...", sub: "Activating integrity-verified modules" },
                     { main: "Warming up visualization modules...", sub: "Preparing ECharts & chart engines" },
                     { main: "Establishing API gateways...", sub: "Preparing market data connections" },
-                    { main: "System operational.", sub: "Launching FinBundle PRO RC15" }
+                    { main: "System operational.", sub: "Launching FinBundle PRO RC16" }
                 ],
                 errorCrit: "Critical loading error",
                 diagTitle: "Module not found",
@@ -292,7 +292,7 @@
                     { main: "Démarrage rapide depuis le cache...", sub: "Activation des modules vérifiés" },
                     { main: "Démarrage des modules visuels...", sub: "Préparation des moteurs graphiques" },
                     { main: "Établissement des passerelles API...", sub: "Préparation des connexions de marché" },
-                    { main: "Système opérationnel.", sub: "Lancement de FinBundle PRO RC15" }
+                    { main: "Système opérationnel.", sub: "Lancement de FinBundle PRO RC16" }
                 ],
                 errorCrit: "Erreur critique de chargement",
                 diagTitle: "Module introuvable",
@@ -318,7 +318,7 @@
                     { main: "Avvio rapido dalla cache locale...", sub: "Attivazione moduli verificati" },
                     { main: "Avvio moduli di visualizzazione...", sub: "Preparazione motori grafici" },
                     { main: "Creazione gateway API...", sub: "Preparazione connessioni dati di mercato" },
-                    { main: "Sistema operativo.", sub: "Avvio di FinBundle PRO RC15" }
+                    { main: "Sistema operativo.", sub: "Avvio di FinBundle PRO RC16" }
                 ],
                 errorCrit: "Errore critico di caricamento",
                 diagTitle: "Modulo non trovato",
@@ -423,7 +423,7 @@
 
         document.documentElement.lang = userLang;
         window.__finbundleSystemLang = userLang;
-        window.__finbundleLoaderVersion = '1.0.0 RC15';
+        window.__finbundleLoaderVersion = '1.0.0 RC16';
         if (!window.__finspaLang) window.__finspaLang = userLang;
 
         const elMain = document.getElementById('main-status');
@@ -537,15 +537,16 @@
         }
 
         // --- Persistenter, integritätsgeprüfter IndexedDB Transpile-Cache (RC15) ---
-        const CACHE_DB_NAME = 'FinBundleTranspileCache_RC15';
+        const CACHE_DB_NAME = 'FinBundleTranspileCache_RC16';
         const CACHE_STORE_NAME = 'bundles';
-        const CACHE_SCHEMA_VER = 'rc15_v1';
+        const CACHE_SCHEMA_VER = 'rc16_v1';
 
         // Veraltete Vorgänger-Caches im Hintergrund aufräumen
         try {
             if (typeof indexedDB !== 'undefined' && typeof indexedDB.deleteDatabase === 'function') {
                 indexedDB.deleteDatabase('FinBundleTranspileCache_RC10');
                 indexedDB.deleteDatabase('FinBundleTranspileCache_RC14');
+                indexedDB.deleteDatabase('FinBundleTranspileCache_RC15');
             }
         } catch (e) {}
 
@@ -1083,7 +1084,7 @@
                 if (entryPoint) {
                     updateLoaderUI(6, 100);
                     const totalMs = Math.round(performance.now() - bootStartMs);
-                    console.log(`[FinBundle RC15] Boot bereit in ${totalMs} ms (${cachedModules ? 'Turbo-Cache ✓' : 'Erstkompilierung'}, ${isAndroidRuntime ? 'Android' : 'Desktop'}).`);
+                    console.log(`[FinBundle RC16] Boot bereit in ${totalMs} ms (${cachedModules ? 'Turbo-Cache ✓' : 'Erstkompilierung'}, ${isAndroidRuntime ? 'Android' : 'Desktop'}).`);
 
                     await sleep(isAndroidRuntime ? 60 : 220);
 
