@@ -1,11 +1,17 @@
 {
-  "name": "FinBundle-Pro",
-  "version": "1.0.0-rc.14",
+  "name": "finbundle-pro",
+  "version": "1.0.0-rc.15",
+  "description": "FinBundle PRO – Local-First Wealth Management, Portfolio & Reporting",
+  "homepage": "https://github.com/thomkerle/Swiss-Asset-Pro",
+  "author": "Thomas Kerle <deine-email@beispiel.ch>",
+  "license": "ISC",
+  "type": "commonjs",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "build:win": "electron-builder --win",
-    "build:mac": "electron-builder --mac"
+    "build:mac": "electron-builder --mac",
+    "build:linux": "electron-builder --linux AppImage deb"
   },
   "build": {
     "appId": "com.finspa.app",
@@ -16,7 +22,7 @@
     "files": [
       "index.html",
       "main.js",
-      "FinBundle.zip",
+      "FinSPA.zip",
       "FinSPA_Logo_Modern.ico",
       "installer-sidebar.png",
       "libs/**/*",
@@ -43,15 +49,19 @@
     "mac": {
       "target": "dmg",
       "icon": "FinSPA_Logo_Modern.icns"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Finance",
+      "maintainer": "Thomas Kerle <deine-email@beispiel.ch>"
     }
   },
   "devDependencies": {
     "electron": "^42.3.0",
     "electron-builder": "^25.1.0"
   },
-  "description": "",
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs"
+  "keywords": []
 }
