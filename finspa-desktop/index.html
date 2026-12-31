@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>FinBundle PRO</title>
     <meta name="theme-color" content="#0f172a">
+    <meta name="referrer" content="no-referrer">
+    <!-- RC15 Host-Level Content Security Policy:
+         - frame-src 'self' blob: data: blockiert Self-Navigation/Exfiltration (location.href = 'https://...') aus KI-Widget-Iframes!
+         - connect-src erlaubt ausschliesslich die definierten KI-, Markt-, FX-, Logo- & OCR-Endpunkte sowie lokales Ollama.
+         - object-src 'none', base-uri 'self', form-action 'self'. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: 'unsafe-inline' 'unsafe-eval' blob: https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.plot.ly https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; font-src 'self' file: data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' file: data: blob: https://api.elbstream.com https://eodhd.com https://img.logo.dev https://icon.horse https://www.google.com https://*.gstatic.com; media-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self' file: blob: data:; connect-src 'self' blob: data: http://localhost:11434 http://127.0.0.1:11434 https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com https://eodhd.com https://www.alphavantage.co https://api.frankfurter.dev https://api.frankfurter.app https://api.elbstream.com https://img.logo.dev https://icon.horse https://www.google.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://tessdata.projectnaptha.com; object-src 'none'; base-uri 'self'; form-action 'self';">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Ccircle cx='50' cy='50' r='36' stroke='%23ffffff' stroke-opacity='0.92' stroke-width='5' fill='none'/%3E%3Cpath d='M31 60 L43 68 L65 43 M53 43 L65 43 L65 55' stroke='%2334d399' stroke-width='6.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='37' y='34' width='7' height='7' rx='2' fill='%2334d399'/%3E%3Crect x='51' y='26' width='7' height='7' rx='2' fill='%236ee7b7'/%3E%3C/svg%3E">
 
     <script>
@@ -52,19 +58,17 @@
     <script src="./libs/crypto-js.min.js"></script>
 
     <script>
+        // Temporäre UMD-Schutz-Variablen sauber entfernen (keine unnötigen Node/Electron-Referenzen im globalen Scope)
         if (window.__electronModule) {
-            window.module = window.__electronModule;
             delete window.__electronModule;
         }
         if (window.__electronExports) {
-            window.exports = window.__electronExports;
             delete window.__electronExports;
         }
     </script>
 
     <style>
         body.splash-active {
-            /* Dunkles Blaugrau für maximalen Kontrast zur weißen Karte */
             background-color: #475569;
             background-image: radial-gradient(circle at 50% 0%, #64748b 0%, transparent 70%);
             color: #0f172a;
@@ -78,7 +82,6 @@
             user-select: none;
         }
 
-        /* Weiche Transitions für Text & Balken */
         .fade-text {
             transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
             will-change: opacity, transform;
@@ -92,7 +95,6 @@
             transform: translateY(0);
         }
 
-        /* GPU-beschleunigte, ruckelfreie 60-fps Splash-Logo- & Ladebalken-Animationen */
         @keyframes splashOrbit {
             from { transform: rotate(0deg); }
             to { transform: rotate(360deg); }
@@ -173,14 +175,10 @@
                         <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
                     </linearGradient>
                 </defs>
-                <!-- Dezenter Grundring -->
                 <circle cx="50" cy="50" r="43" stroke="#ffffff" stroke-opacity="0.28" stroke-width="4.5" fill="none" class="splash-breathe-ring" />
-                <!-- Weich rotierender Highlight-Bogen -->
                 <circle cx="50" cy="50" r="43" stroke="url(#splashOrbitGrad)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="78 195" fill="none" class="splash-orbit-ring" />
-                <!-- FinBundle Trend-Pfeil -->
                 <path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round" class="splash-line-pulse" />
                 <path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round" class="splash-line-pulse" />
-                <!-- Schwebende Datenwürfel -->
                 <rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#34d399" class="splash-cube-1" />
                 <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#6ee7b7" class="splash-cube-2" />
             </svg>
@@ -191,7 +189,7 @@
             FinBundle <span class="text-blue-600 font-extrabold">PRO</span>
         </h1>
         <div class="bg-emerald-50 text-emerald-700 font-bold px-4 py-1 rounded-full text-xs mb-8 sm:mb-10 border border-emerald-200/80 shadow-xs tracking-wide">
-            VERSION 1.0.0 RC14
+            VERSION 1.0.0 RC15
         </div>
 
         <!-- Status Texte -->
@@ -215,7 +213,7 @@
 
             <div class="w-full h-px bg-slate-100 mb-4"></div>
             <p class="text-[10px] font-bold text-slate-300 tracking-widest uppercase">
-                © 2026 THOMAS KERLE
+                © 2026 – 2027 THOMAS KERLE
             </p>
         </div>
     </div>
@@ -225,6 +223,9 @@
     <div id="app-root" class="w-full h-full hidden"></div>
 
     <script>
+    (function () {
+        'use strict';
+
         // --- Mehrsprachigkeit (i18n) Setup — Automatisch gemäss Betriebssystemsprache ---
         const translations = {
             de: {
@@ -233,13 +234,13 @@
                 initMain: "System wird hochgefahren...",
                 initSub: "Initialisiere Boot-Sequenz",
                 phases: [
-                    { main: "Sicherheitsumgebung wird verifiziert...", sub: "Lokale Zertifikate werden geprüft" },
+                    { main: "Sicherheitsumgebung wird verifiziert...", sub: "Prüfe Integrität & Sandbox-Richtlinien" },
                     { main: "Enterprise-Module werden geladen...", sub: "Öffne FinBundle.zip" },
                     { main: "Systemarchitektur wird kompiliert...", sub: "Erstmalige Optimierung für Schnellstart" },
-                    { main: "Schnellstart aus lokalem Cache...", sub: "Vorkompilierte Module werden aktiviert" },
+                    { main: "Schnellstart aus lokalem Cache...", sub: "Integritätsgeprüfte Module werden aktiviert" },
                     { main: "Visualisierungsmodule werden gestartet...", sub: "Bereite ECharts & Diagramm-Engines vor" },
                     { main: "API-Gateways werden etabliert...", sub: "Bereite Marktdaten-Schnittstellen vor" },
-                    { main: "System einsatzbereit.", sub: "Starte FinBundle PRO RC14" }
+                    { main: "System einsatzbereit.", sub: "Starte FinBundle PRO RC15" }
                 ],
                 errorCrit: "Kritischer Fehler beim Laden",
                 diagTitle: "Modul nicht gefunden",
@@ -250,6 +251,7 @@
                 errZipNotFoundLocal: "FinBundle.zip wurde lokal nicht gefunden unter:",
                 errZipFetchFailed: "Konnte FinBundle.zip nicht laden (Status: {status}).",
                 errNoEntryPoint: "Kein Einstiegspunkt (main.jsx, App.jsx, index.jsx) im ZIP-Archiv gefunden!",
+                errZipSafetyLimit: "Sicherheitslimit überschritten: Das ZIP-Archiv überschreitet die zulässige Datei- oder Grössenbegrenzung.",
                 errMissingLibs: "Fehlende lokale Bibliothek(en) im Ordner ./libs/: {libs}. Bitte mit OfflinePackager neu packen oder den libs-Ordner neben index.html kopieren."
             },
             en: {
@@ -258,13 +260,13 @@
                 initMain: "Starting system...",
                 initSub: "Initializing boot sequence",
                 phases: [
-                    { main: "Authenticating secure environment...", sub: "Verifying local runtime" },
+                    { main: "Authenticating secure environment...", sub: "Verifying integrity & sandbox policies" },
                     { main: "Loading Enterprise modules...", sub: "Opening FinBundle.zip" },
                     { main: "Compiling system architecture...", sub: "One-time optimization for fast boot" },
-                    { main: "Fast boot from local cache...", sub: "Activating precompiled modules" },
+                    { main: "Fast boot from local cache...", sub: "Activating integrity-verified modules" },
                     { main: "Warming up visualization modules...", sub: "Preparing ECharts & chart engines" },
                     { main: "Establishing API gateways...", sub: "Preparing market data connections" },
-                    { main: "System operational.", sub: "Launching FinBundle PRO RC14" }
+                    { main: "System operational.", sub: "Launching FinBundle PRO RC15" }
                 ],
                 errorCrit: "Critical loading error",
                 diagTitle: "Module not found",
@@ -275,6 +277,7 @@
                 errZipNotFoundLocal: "FinBundle.zip was not found locally at:",
                 errZipFetchFailed: "Could not load FinBundle.zip (Status: {status}).",
                 errNoEntryPoint: "No entry point (main.jsx, App.jsx, index.jsx) found in the ZIP archive!",
+                errZipSafetyLimit: "Security limit exceeded: The ZIP archive exceeds the allowed file count or uncompressed size limit.",
                 errMissingLibs: "Missing local library file(s) in ./libs/: {libs}. Please rebuild or copy the libs folder next to index.html."
             },
             fr: {
@@ -283,13 +286,13 @@
                 initMain: "Démarrage du système...",
                 initSub: "Initialisation de la séquence de démarrage",
                 phases: [
-                    { main: "Authentification de l'environnement...", sub: "Vérification locale" },
+                    { main: "Authentification de l'environnement...", sub: "Vérification d'intégrité & politiques sandbox" },
                     { main: "Chargement des modules Enterprise...", sub: "Ouverture de FinBundle.zip" },
                     { main: "Compilation de l'architecture...", sub: "Optimisation initiale pour démarrage rapide" },
-                    { main: "Démarrage rapide depuis le cache...", sub: "Activation des modules précompilés" },
+                    { main: "Démarrage rapide depuis le cache...", sub: "Activation des modules vérifiés" },
                     { main: "Démarrage des modules visuels...", sub: "Préparation des moteurs graphiques" },
                     { main: "Établissement des passerelles API...", sub: "Préparation des connexions de marché" },
-                    { main: "Système opérationnel.", sub: "Lancement de FinBundle PRO RC14" }
+                    { main: "Système opérationnel.", sub: "Lancement de FinBundle PRO RC15" }
                 ],
                 errorCrit: "Erreur critique de chargement",
                 diagTitle: "Module introuvable",
@@ -300,6 +303,7 @@
                 errZipNotFoundLocal: "FinBundle.zip est introuvable localement sous :",
                 errZipFetchFailed: "Impossible de charger FinBundle.zip (Statut : {status}).",
                 errNoEntryPoint: "Aucun point d'entrée (main.jsx, App.jsx, index.jsx) trouvé dans l'archive ZIP !",
+                errZipSafetyLimit: "Limite de sécurité dépassée : l'archive ZIP dépasse le nombre maximal de fichiers ou la taille autorisée.",
                 errMissingLibs: "Bibliothèque(s) locale(s) manquante(s) dans ./libs/ : {libs}. Veuillez copier le dossier libs à côté de index.html."
             },
             it: {
@@ -308,13 +312,13 @@
                 initMain: "Avvio del sistema...",
                 initSub: "Inizializzazione della sequenza di avvio",
                 phases: [
-                    { main: "Autenticazione dell'ambiente sicuro...", sub: "Verifica locale" },
+                    { main: "Autenticazione dell'ambiente sicuro...", sub: "Verifica integrità e criteri sandbox" },
                     { main: "Caricamento moduli Enterprise...", sub: "Apertura di FinBundle.zip" },
                     { main: "Compilazione architettura di sistema...", sub: "Ottimizzazione iniziale per avvio rapido" },
-                    { main: "Avvio rapido dalla cache locale...", sub: "Attivazione moduli precompilati" },
+                    { main: "Avvio rapido dalla cache locale...", sub: "Attivazione moduli verificati" },
                     { main: "Avvio moduli di visualizzazione...", sub: "Preparazione motori grafici" },
                     { main: "Creazione gateway API...", sub: "Preparazione connessioni dati di mercato" },
-                    { main: "Sistema operativo.", sub: "Avvio di FinBundle PRO RC14" }
+                    { main: "Sistema operativo.", sub: "Avvio di FinBundle PRO RC15" }
                 ],
                 errorCrit: "Errore critico di caricamento",
                 diagTitle: "Modulo non trovato",
@@ -325,16 +329,47 @@
                 errZipNotFoundLocal: "FinBundle.zip non è stato trovato localmente in:",
                 errZipFetchFailed: "Impossibile caricare FinBundle.zip (Stato: {status}).",
                 errNoEntryPoint: "Nessun punto di ingresso (main.jsx, App.jsx, index.jsx) trovato nell'archivio ZIP!",
+                errZipSafetyLimit: "Limite di sicurezza superato: l'archivio ZIP supera il numero di file o la dimensione consentita.",
                 errMissingLibs: "Libreria/e locale/i mancante/i in ./libs/: {libs}. Copia la cartella libs accanto a index.html."
             }
         };
+
+        // --- Sicherheits-Konstanten (RC15 Loader Hardening) ---
+        const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+        const ALLOWED_WINDOW_ACTIONS = new Set(['minimize', 'maximize', 'close', 'print']);
+        const BLOCKED_NODE_MODULES = new Set([
+            'electron', 'fs', 'path', 'crypto', 'stream', 'util', 'buffer',
+            'events', 'zlib', 'os', 'http', 'https', 'net', 'tls', 'dns', 'child_process', 'vm', 'worker_threads'
+        ]);
+        const ALLOWED_IPC_FETCH_HOSTS = new Set([
+            'eodhd.com', 'www.alphavantage.co', 'api.frankfurter.dev', 'api.frankfurter.app',
+            'api.elbstream.com', 'img.logo.dev', 'icon.horse', 'www.google.com'
+        ]);
+        const ALLOWED_LOCAL_LIB_RX = /^\.\/libs\/[A-Za-z0-9._-]+\.js$/;
+        let appMounted = false;
+        const MAX_ZIP_FILES = 600;
+        const MAX_ZIP_TOTAL_CHARS = 30 * 1024 * 1024; // 30 MB Schutz gegen ZIP-Bomben
+
+        function safeJsonParse(rawStr) {
+            return JSON.parse(rawStr, (key, value) => {
+                if (DANGEROUS_KEYS.has(key)) return undefined;
+                return value;
+            });
+        }
+
+        function isSafeZipEntryPath(rawPath) {
+            const p = String(rawPath || '');
+            if (!p || p.includes('\0') || p.includes('\\') || p.startsWith('/')) return false;
+            const segments = p.split('/');
+            return segments.every(seg => seg !== '..' && !DANGEROUS_KEYS.has(seg));
+        }
 
         function detectWindowsSystemLanguage() {
             const normalizeToSupported = (raw) => {
                 if (!raw || typeof raw !== 'string') return null;
                 const base = raw.trim().toLowerCase().split(/[-_.@]/)[0];
                 if (base === 'gsw' || base === 'rm') return 'de';
-                return translations[base] ? base : null;
+                return Object.prototype.hasOwnProperty.call(translations, base) ? base : null;
             };
 
             try {
@@ -388,7 +423,7 @@
 
         document.documentElement.lang = userLang;
         window.__finbundleSystemLang = userLang;
-        window.__finbundleLoaderVersion = '1.0.0 RC14';
+        window.__finbundleLoaderVersion = '1.0.0 RC15';
         if (!window.__finspaLang) window.__finspaLang = userLang;
 
         const elMain = document.getElementById('main-status');
@@ -414,7 +449,6 @@
             const nextSub = customSub !== null ? customSub : phase.sub;
 
             if (isAndroidRuntime) {
-                // Auf Android sofortige Text-Aktualisierung ohne 400ms-Timer-Verzögerung
                 elMain.innerText = nextMain;
                 elSub.innerText = nextSub;
                 return;
@@ -445,9 +479,12 @@
         });
         const sleep = ms => (ms > 0 ? new Promise(r => setTimeout(r, ms)) : Promise.resolve());
 
-        // --- Dynamischer Script-Loader mit Electron-UMD-Schutz (für Babel, ECharts, Chart.js, Plotly, PDF.js) ---
-        const loadedScriptsMap = {};
+        // --- Dynamischer Script-Loader (strikt auf lokale ./libs/*.js-Pfade beschränkt!) ---
+        const loadedScriptsMap = Object.create(null);
         function loadLibScript(src) {
+            if (typeof src !== 'string' || !ALLOWED_LOCAL_LIB_RX.test(src)) {
+                return Promise.reject(new Error(`Blockierter Script-Pfad: ${String(src)}`));
+            }
             if (loadedScriptsMap[src]) return loadedScriptsMap[src];
             loadedScriptsMap[src] = new Promise((resolve, reject) => {
                 const existing = document.querySelector(`script[src="${src}"]`);
@@ -492,45 +529,72 @@
             try {
                 const raw = localStorage.getItem('finbundle_pro_autosave') || localStorage.getItem('finspa_pro_autosave');
                 if (!raw) return 'echarts';
-                const parsed = JSON.parse(raw);
+                const parsed = safeJsonParse(raw);
                 return parsed?.settings?.chartEngine || 'echarts';
             } catch (e) {
                 return 'echarts';
             }
         }
 
-        // --- Persistenter IndexedDB Transpile-Cache (Macht Android-Neustarts 10–15× schneller!) ---
-        const CACHE_DB_NAME = 'FinBundleTranspileCache_RC14';
+        // --- Persistenter, integritätsgeprüfter IndexedDB Transpile-Cache (RC15) ---
+        const CACHE_DB_NAME = 'FinBundleTranspileCache_RC15';
         const CACHE_STORE_NAME = 'bundles';
-        const CACHE_SCHEMA_VER = 'rc14_v1';
+        const CACHE_SCHEMA_VER = 'rc15_v1';
 
-        // Veralteten Vorgänger-Cache beim ersten RC14-Start sauber im Hintergrund entfernen
+        // Veraltete Vorgänger-Caches im Hintergrund aufräumen
         try {
             if (typeof indexedDB !== 'undefined' && typeof indexedDB.deleteDatabase === 'function') {
                 indexedDB.deleteDatabase('FinBundleTranspileCache_RC10');
+                indexedDB.deleteDatabase('FinBundleTranspileCache_RC14');
             }
         } catch (e) {}
 
-        function computeZipFingerprint(arrayBuffer) {
-            const bytes = new Uint8Array(arrayBuffer);
-            const len = bytes.length;
+        function computeFnv64Hex(bytes) {
             let h1 = 0x811c9dc5;
-            let h2 = 0x811c9dc5;
-            // Schneller 2-Wege FNV-1a Fingerprint über die gesamte ZIP-Datei
-            const stride = len > 262144 ? 17 : 1;
-            for (let i = 0; i < len; i += stride) {
-                h1 ^= bytes[i];
+            let h2 = 0x9e3779b9;
+            for (let i = 0; i < bytes.length; i++) {
+                const b = bytes[i];
+                h1 ^= b;
                 h1 = Math.imul(h1, 0x01000193);
-            }
-            // Zusätzlich Anfang & Ende byte-exakt hashen (fängt jede 1-Byte-Änderung im ZIP-Central-Directory)
-            const edge = Math.min(len, 8192);
-            for (let i = 0; i < edge; i++) {
-                h2 ^= bytes[i];
-                h2 = Math.imul(h2, 0x01000193);
-                h2 ^= bytes[len - 1 - i];
+                h2 ^= (b + (i & 0xff));
                 h2 = Math.imul(h2, 0x01000193);
             }
-            return `${CACHE_SCHEMA_VER}_${len}_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
+            return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+        }
+
+        async function computeSha256OrFallbackHex(arrayBuffer) {
+            try {
+                if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+                    const hashBuf = await crypto.subtle.digest('SHA-256', arrayBuffer);
+                    return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+                }
+            } catch (e) {}
+            return `fnv_${computeFnv64Hex(new Uint8Array(arrayBuffer))}`;
+        }
+
+        async function computeZipFingerprint(arrayBuffer) {
+            const digest = await computeSha256OrFallbackHex(arrayBuffer);
+            return `${CACHE_SCHEMA_VER}_${arrayBuffer.byteLength}_${digest}`;
+        }
+
+        function computeModulesIntegrityTag(modulesObj) {
+            // Deterministischer Integritäts-Hash über alle gecachten Modul-Pfade & -Inhalte (schützt gegen Cache-Poisoning)
+            const keys = Object.keys(modulesObj || {}).sort();
+            let h1 = 0x811c9dc5;
+            let h2 = 0x9e3779b9;
+            for (let k = 0; k < keys.length; k++) {
+                const key = keys[k];
+                const entry = modulesObj[key];
+                const sig = `${key}|${entry?.t || ''}|${entry?.c || ''}\n`;
+                for (let j = 0; j < sig.length; j++) {
+                    const ch = sig.charCodeAt(j);
+                    h1 ^= (ch & 0xff);
+                    h1 = Math.imul(h1, 0x01000193);
+                    h2 ^= ((ch >>> 8) ^ (j & 0xff));
+                    h2 = Math.imul(h2, 0x01000193);
+                }
+            }
+            return `${keys.length}_${(h1 >>> 0).toString(16).padStart(8, '0')}_${(h2 >>> 0).toString(16).padStart(8, '0')}`;
         }
 
         function openTranspileCacheDB() {
@@ -562,9 +626,19 @@
                     const req = tx.objectStore(CACHE_STORE_NAME).get('latest');
                     req.onsuccess = () => {
                         const rec = req.result;
-                        if (rec && rec.fingerprint === fingerprint && rec.modules && typeof rec.modules === 'object') {
+                        if (
+                            rec &&
+                            rec.fingerprint === fingerprint &&
+                            rec.modules &&
+                            typeof rec.modules === 'object' &&
+                            typeof rec.integrity === 'string' &&
+                            rec.integrity === computeModulesIntegrityTag(rec.modules)
+                        ) {
                             resolve(rec.modules);
                         } else {
+                            if (rec && rec.fingerprint === fingerprint) {
+                                console.warn('[FinBundle Security] IndexedDB-Cache-Integrität ungültig – kompiliere sicher neu.');
+                            }
                             resolve(null);
                         }
                     };
@@ -579,9 +653,11 @@
             const db = await openTranspileCacheDB();
             if (!db) return;
             try {
+                const integrity = computeModulesIntegrityTag(compiledModulesObj);
                 const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
                 tx.objectStore(CACHE_STORE_NAME).put({
                     fingerprint,
+                    integrity,
                     savedAt: Date.now(),
                     modules: compiledModulesObj
                 }, 'latest');
@@ -590,30 +666,55 @@
             }
         }
 
-        // --- Original Electron / Modul-Logik ---
+        // --- Gehärtete Electron-Host-Bridge (nativeRequire bleibt strikt privat in dieser IIFE!) ---
         const nativeRequire = typeof window.require === 'function' ? window.require : null;
 
-        if (nativeRequire) {
+        // Bestehende Preload-API (contextBridge) respektieren; falls nicht vorhanden, minimal & eingefroren bereitstellen
+        if (!window.finspaHostAPI && nativeRequire) {
             try {
-                const { ipcRenderer } = nativeRequire('electron');
-                window.finspaHostAPI = {
-                    send: (channel, action) => {
-                        if (channel === 'window-control') {
-                            ipcRenderer.send(channel, action);
+                const electronMod = nativeRequire('electron');
+                const ipcRenderer = electronMod && electronMod.ipcRenderer;
+                if (ipcRenderer && typeof ipcRenderer.send === 'function') {
+                    const frozenHostApi = Object.freeze({
+                        send: (channel, action) => {
+                            if (channel === 'window-control' && ALLOWED_WINDOW_ACTIONS.has(String(action || ''))) {
+                                ipcRenderer.send('window-control', String(action));
+                            }
+                        },
+                        fetchLivePrice: async (rawUrl) => {
+                            if (typeof ipcRenderer.invoke !== 'function') {
+                                throw new Error('IPC invoke unavailable');
+                            }
+                            const parsed = new URL(String(rawUrl || ''));
+                            if (parsed.protocol !== 'https:' || !ALLOWED_IPC_FETCH_HOSTS.has(parsed.hostname.toLowerCase())) {
+                                throw new Error(`Host nicht auf Marktdaten-Whitelist: ${parsed.hostname}`);
+                            }
+                            return await ipcRenderer.invoke('fetch-live-price', parsed.href);
                         }
+                    });
+                    try {
+                        Object.defineProperty(window, 'finspaHostAPI', {
+                            value: frozenHostApi,
+                            writable: false,
+                            configurable: false
+                        });
+                    } catch (e) {
+                        window.finspaHostAPI = frozenHostApi;
                     }
-                };
+                }
             } catch (e) {
-                console.log("Electron host API not detected.");
+                // Kein direktes Electron-IPC (erwartet bei contextIsolation: true / Web / WebView2 / Android)
             }
         }
 
-        window.__FinSPAModules = {};
+        // Null-Prototype Modul-Registry (verhindert Prototype-Pollution bei Modul-Lookups)
+        window.__FinSPAModules = Object.create(null);
 
         function resolveRelativePath(callingFilePath, targetPath) {
             if (!targetPath.startsWith('.')) return targetPath;
-            const dirParts = callingFilePath.split('/'); dirParts.pop();
-            const targetParts = targetPath.split('/');
+            const dirParts = String(callingFilePath || '').split('/');
+            dirParts.pop();
+            const targetParts = String(targetPath || '').split('/');
             for (const part of targetParts) {
                 if (part === '.' || part === '') continue;
                 else if (part === '..') dirParts.pop();
@@ -656,12 +757,17 @@
             overlay.classList.remove('hidden');
         }
 
+        // RC15 Security: Kein Durchreichen von Node-/Electron-Core-Modulen (fs, child_process, electron, http, ...) an App-Module!
+        // Wichtig: Blockierte Node-Module und optionale Laufzeit-Probes werfen einen sauberen Error (für try/catch Fallbacks)
+        // statt die laufende App mit dem Boot-Fehler-Overlay zu überdecken!
         function makeRequire(callingPath) {
             return function(name) {
-                if (name === 'react') return React;
-                if (name === 'react-dom') return ReactDOM;
+                const reqName = String(name || '').trim();
+                if (!reqName || DANGEROUS_KEYS.has(reqName)) return null;
 
-                if (name === 'react/jsx-runtime') {
+                if (reqName === 'react') return React;
+                if (reqName === 'react-dom') return ReactDOM;
+                if (reqName === 'react/jsx-runtime') {
                     return {
                         jsx: React.createElement,
                         jsxs: React.createElement,
@@ -669,26 +775,31 @@
                     };
                 }
 
-                const nodeCoreModules = [
-                    'electron', 'fs', 'path', 'crypto', 'stream',
-                    'util', 'buffer', 'events', 'zlib', 'os', 'http', 'https'
-                ];
-
-                if (nodeCoreModules.includes(name) && nativeRequire) {
-                    return nativeRequire(name);
+                if (BLOCKED_NODE_MODULES.has(reqName) || reqName.startsWith('node:')) {
+                    throw new Error(`Direkter Zugriff auf Node/Electron-Modul '${reqName}' durch RC15 Loader-Härtung gesperrt.`);
                 }
 
-                let resolvedPath = resolveRelativePath(callingPath, name);
+                let resolvedPath = resolveRelativePath(callingPath, reqName);
+                if (!resolvedPath || DANGEROUS_KEYS.has(resolvedPath)) return null;
+
+                const mods = window.__FinSPAModules;
+                const hasMod = (k) => Object.prototype.hasOwnProperty.call(mods, k);
 
                 if (!resolvedPath.match(/\.(js|jsx|json)$/)) {
-                    if (window.__FinSPAModules[resolvedPath + '.jsx']) resolvedPath += '.jsx';
-                    else if (window.__FinSPAModules[resolvedPath + '.js']) resolvedPath += '.js';
-                    else if (window.__FinSPAModules[resolvedPath + '.json']) resolvedPath += '.json';
+                    if (hasMod(resolvedPath + '.jsx')) resolvedPath += '.jsx';
+                    else if (hasMod(resolvedPath + '.js')) resolvedPath += '.js';
+                    else if (hasMod(resolvedPath + '.json')) resolvedPath += '.json';
                 }
 
-                const mod = window.__FinSPAModules[resolvedPath];
-                if (!mod) { showDiagnosticError(callingPath, name, resolvedPath); return null; }
+                if (!hasMod(resolvedPath)) {
+                    if (!appMounted) {
+                        showDiagnosticError(callingPath, reqName, resolvedPath);
+                        return null;
+                    }
+                    throw new Error(`Modul nicht gefunden: ${reqName} (${resolvedPath})`);
+                }
 
+                const mod = mods[resolvedPath];
                 if (!mod.loaded) {
                     mod.loaded = true;
                     const localRequire = makeRequire(resolvedPath);
@@ -698,12 +809,22 @@
             };
         }
 
-        window.require = makeRequire('index.html');
+        // Ersetzt jegliches ggf. von Electron injiziertes window.require durch den eingeschränkten FinBundle-Modul-Loader
+        const rootModuleRequire = makeRequire('index.html');
+        try {
+            Object.defineProperty(window, 'require', {
+                value: rootModuleRequire,
+                writable: false,
+                configurable: false
+            });
+        } catch (e) {
+            window.require = rootModuleRequire;
+        }
 
         async function loadFinSPAAutomatically() {
             const bootStartMs = performance.now();
 
-            // Primäre Chart-Engine parallel zum ZIP-Laden starten (keine Blockierung des Splash-Screens!)
+            // Primäre Chart-Engine parallel zum ZIP-Laden starten
             const savedEngine = getSavedChartEngine();
             const criticalLibsPromises = [
                 loadLibScript('./libs/echarts.min.js').catch(() => {}),
@@ -714,7 +835,7 @@
             }
 
             try {
-                // Phase 1: ZIP laden (ohne künstliche Wartezeiten!)
+                // Phase 1: ZIP laden
                 updateLoaderUI(1, 15);
                 let zipData;
 
@@ -801,24 +922,24 @@
                     throw new Error(t.errMissingLibs.replace('{libs}', missingCoreLibs.join(', ')));
                 }
 
-                window.__FinSPAModules = {};
+                window.__FinSPAModules = Object.create(null);
 
-                // --- TURBO-CACHE-PRÜFUNG (Überspringt Babel komplett auf jedem Folge-Start!) ---
-                const zipFingerprint = computeZipFingerprint(zipData);
+                // --- SHA-256 INTEGRITÄTSGEPRÜFTER TURBO-CACHE ---
+                const zipFingerprint = await computeZipFingerprint(zipData);
                 const cachedModules = await readTranspileCache(zipFingerprint);
 
                 if (cachedModules) {
                     updateLoaderUI(3, 72);
                     await yieldToMain();
 
-                    const cachedKeys = Object.keys(cachedModules);
+                    const cachedKeys = Object.keys(cachedModules).filter(isSafeZipEntryPath);
                     let lastYield = performance.now();
 
                     for (let i = 0; i < cachedKeys.length; i++) {
                         const cleanPath = cachedKeys[i];
                         const entry = cachedModules[cleanPath];
                         const factory = entry.t === 'json'
-                            ? (function(rawJson) { return function(require, module) { module.exports = JSON.parse(rawJson); }; })(entry.c)
+                            ? (function(rawJson) { return function(require, module) { module.exports = safeJsonParse(rawJson); }; })(entry.c)
                             : new Function('require', 'module', 'exports', entry.c);
                         window.__FinSPAModules[cleanPath] = { exports: {}, factory, loaded: false };
 
@@ -829,7 +950,7 @@
                         }
                     }
                 } else {
-                    // --- COLD START: Parallel entpacken, reine .js-Dateien ohne Babel parsen, nur .jsx durch Babel ---
+                    // --- COLD START: ZIP-Slip & ZIP-Bomb Prüfung, Parallel-Entpacken, Fast-Path .js, Babel für .jsx ---
                     updateLoaderUI(2, 25);
                     await yieldToMain();
 
@@ -851,8 +972,13 @@
                     const fileNames = Object.keys(zip.files).filter(name =>
                         !zip.files[name].dir &&
                         !isExcludedZipPath(name) &&
+                        isSafeZipEntryPath(name) &&
                         (name.endsWith('.js') || name.endsWith('.jsx') || name.endsWith('.json'))
                     );
+
+                    if (fileNames.length > MAX_ZIP_FILES) {
+                        throw new Error(t.errZipSafetyLimit);
+                    }
 
                     let commonPrefix = "";
                     if (fileNames.length > 0) {
@@ -872,14 +998,18 @@
                         }
                     }
 
-                    // Alle Dateien parallel aus dem ZIP lesen + Babel parallel nachladen (nur bei Cache-Miss!)
                     const hasJsxFiles = fileNames.some(n => n.endsWith('.jsx'));
                     const [rawContents] = await Promise.all([
                         Promise.all(fileNames.map(p => zip.file(p).async('string'))),
                         hasJsxFiles && typeof Babel === 'undefined' ? loadLibScript('./libs/babel.min.js') : Promise.resolve()
                     ]);
 
-                    const compiledForCache = {};
+                    const totalChars = rawContents.reduce((sum, s) => sum + (s ? s.length : 0), 0);
+                    if (totalChars > MAX_ZIP_TOTAL_CHARS) {
+                        throw new Error(t.errZipSafetyLimit);
+                    }
+
+                    const compiledForCache = Object.create(null);
                     const totalFiles = fileNames.length;
                     let lastYield = performance.now();
 
@@ -887,11 +1017,13 @@
                         const relativePath = fileNames[i];
                         let content = rawContents[i];
                         const cleanPath = (commonPrefix && relativePath.startsWith(commonPrefix) ? relativePath.substring(commonPrefix.length) : relativePath).replace(/^\//, '');
+                        if (!isSafeZipEntryPath(cleanPath)) continue;
+
                         let factory;
 
                         if (relativePath.endsWith('.json')) {
                             const rawJsonStr = content;
-                            factory = function(require, module) { module.exports = JSON.parse(rawJsonStr); };
+                            factory = function(require, module) { module.exports = safeJsonParse(rawJsonStr); };
                             compiledForCache[cleanPath] = { t: 'json', c: rawJsonStr };
                         } else {
                             content = content.replace(/^\s*return\s+(module\.)?exports\s*;?\s*$/gm, '').replace(/return\s+(module\.)?exports\s*;?\s*$/, '');
@@ -899,14 +1031,12 @@
 
                             let wrappedCode = null;
 
-                            // Fast-Path für reine CommonJS .js-Dateien (spart ~400 KB Babel-Arbeit!)
                             if (relativePath.endsWith('.js')) {
                                 const directCandidate = `"use strict";\n${content}\nreturn module.exports;`;
                                 try {
                                     factory = new Function('require', 'module', 'exports', directCandidate);
                                     wrappedCode = directCandidate;
                                 } catch (syntaxErr) {
-                                    // Falls eine .js-Datei doch ESM/JSX enthält, sauber auf Babel zurückfallen
                                     wrappedCode = null;
                                 }
                             }
@@ -941,7 +1071,6 @@
                         }
                     }
 
-                    // Cache asynchron im Hintergrund wegschreiben (blockiert den App-Start nicht!)
                     writeTranspileCache(zipFingerprint, compiledForCache);
                 }
 
@@ -949,14 +1078,13 @@
                 updateLoaderUI(4, 92);
                 await Promise.all(criticalLibsPromises);
 
-                const entryPoint = ['main.jsx', 'App.jsx', 'index.jsx'].find(p => window.__FinSPAModules[p]);
+                const entryPoint = ['main.jsx', 'App.jsx', 'index.jsx'].find(p => Object.prototype.hasOwnProperty.call(window.__FinSPAModules, p));
 
                 if (entryPoint) {
                     updateLoaderUI(6, 100);
                     const totalMs = Math.round(performance.now() - bootStartMs);
-                    console.log(`[FinBundle RC14] Boot bereit in ${totalMs} ms (${cachedModules ? 'Turbo-Cache' : 'Erstkompilierung'}, ${isAndroidRuntime ? 'Android' : 'Desktop'}).`);
+                    console.log(`[FinBundle RC15] Boot bereit in ${totalMs} ms (${cachedModules ? 'Turbo-Cache ✓' : 'Erstkompilierung'}, ${isAndroidRuntime ? 'Android' : 'Desktop'}).`);
 
-                    // Kurzes visuelles Finish: Auf Android minimal (60ms), auf Desktop dezent (220ms)
                     await sleep(isAndroidRuntime ? 60 : 220);
 
                     const loader = document.getElementById('loader-ui');
@@ -966,7 +1094,7 @@
                     const fadeMs = isAndroidRuntime ? 140 : 260;
                     setTimeout(() => {
                         document.body.classList.remove('splash-active');
-                        document.body.style = "";
+                        document.body.removeAttribute('style');
                         loader.classList.add('hidden');
 
                         const appRoot = document.getElementById('app-root');
@@ -976,13 +1104,13 @@
                         if (!document.getElementById('app-keyframes')) {
                             const style = document.createElement('style');
                             style.id = 'app-keyframes';
-                            style.innerHTML = `@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }`;
+                            style.textContent = `@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }`;
                             document.head.appendChild(style);
                         }
 
-                        const rootRequire = makeRequire('index.html');
-                        const entryExports = rootRequire(entryPoint);
+                        const entryExports = rootModuleRequire(entryPoint);
                         const AppComp = entryExports.default || entryExports;
+                        appMounted = true;
                         ReactDOM.createRoot(appRoot).render(React.createElement(AppComp));
 
                         // Schwere Zusatz-Engines (Plotly 3.5 MB & PDF.js 1 MB) erst nach dem ersten Render im Hintergrund laden
@@ -1014,15 +1142,21 @@
                 elFill.classList.replace('from-blue-500', 'from-red-500');
                 elFill.classList.replace('to-teal-400', 'to-orange-500');
 
-                document.getElementById('loader-ui').innerHTML += `
-                    <div class="mt-4 p-4 bg-red-50 text-red-600 rounded-xl text-sm text-left border border-red-200 overflow-auto max-h-32 w-full">
-                        <div class="font-mono text-xs whitespace-pre-wrap">${escapeHtmlSafe(err && err.message ? err.message : String(err))}</div>
-                    </div>
-                `;
+                const loaderEl = document.getElementById('loader-ui');
+                if (loaderEl) {
+                    const errWrap = document.createElement('div');
+                    errWrap.className = 'mt-4 p-4 bg-red-50 text-red-600 rounded-xl text-sm text-left border border-red-200 overflow-auto max-h-32 w-full';
+                    const errBody = document.createElement('div');
+                    errBody.className = 'font-mono text-xs whitespace-pre-wrap';
+                    errBody.textContent = err && err.message ? err.message : String(err);
+                    errWrap.appendChild(errBody);
+                    loaderEl.appendChild(errWrap);
+                }
             }
         }
 
         document.addEventListener("DOMContentLoaded", loadFinSPAAutomatically);
+    })();
     </script>
 </body>
 </html>
