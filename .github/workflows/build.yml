@@ -29,7 +29,7 @@ jobs:
             artifact_path: finspa-desktop/dist/*.exe
           - os: ubuntu-latest
             platform: Linux
-            build_cmd: npx electron-builder --linux --publish never
+            build_cmd: npx electron-builder --linux AppImage deb --publish never
             artifact_name: FinSPA-Linux
             artifact_path: |
               finspa-desktop/dist/*.AppImage
@@ -55,6 +55,13 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: ${{ matrix.build_cmd }}
+
+      - name: Linux-Pakete verifizieren (AppImage + deb)
+        if: matrix.platform == 'Linux'
+        working-directory: ./finspa-desktop
+        run: |
+          ls -lh dist/*.AppImage
+          ls -lh dist/*.deb
 
       - name: Fertigen Installer hochladen
         uses: actions/upload-artifact@v7
