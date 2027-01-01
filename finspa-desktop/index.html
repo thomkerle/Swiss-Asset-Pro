@@ -6,11 +6,12 @@
     <title>FinBundle PRO</title>
     <meta name="theme-color" content="#0f172a">
     <meta name="referrer" content="no-referrer">
-    <!-- RC15 Host-Level Content Security Policy:
+    <!-- RC17 Host-Level Content Security Policy:
          - frame-src 'self' blob: data: blockiert Self-Navigation/Exfiltration (location.href = 'https://...') aus KI-Widget-Iframes!
+         - media-src erlaubt zusätzlich mediastream: für den lokalen Live-Kamera-Dokumentenscanner auf Android & Desktop.
          - connect-src erlaubt ausschliesslich die definierten KI-, Markt-, FX-, Logo- & OCR-Endpunkte sowie lokales Ollama.
          - object-src 'none', base-uri 'self', form-action 'self'. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: 'unsafe-inline' 'unsafe-eval' blob: https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.plot.ly https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; font-src 'self' file: data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' file: data: blob: https://api.elbstream.com https://eodhd.com https://img.logo.dev https://icon.horse https://www.google.com https://*.gstatic.com; media-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self' file: blob: data:; connect-src 'self' blob: data: http://localhost:11434 http://127.0.0.1:11434 https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com https://eodhd.com https://www.alphavantage.co https://api.frankfurter.dev https://api.frankfurter.app https://api.elbstream.com https://img.logo.dev https://icon.horse https://www.google.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://tessdata.projectnaptha.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: 'unsafe-inline' 'unsafe-eval' blob: https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.plot.ly https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; font-src 'self' file: data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' file: data: blob: https://api.elbstream.com https://eodhd.com https://img.logo.dev https://icon.horse https://www.google.com https://*.gstatic.com; media-src 'self' blob: data: mediastream:; worker-src 'self' blob:; frame-src 'self' file: blob: data:; connect-src 'self' blob: data: http://localhost:11434 http://127.0.0.1:11434 https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com https://eodhd.com https://www.alphavantage.co https://api.frankfurter.dev https://api.frankfurter.app https://api.elbstream.com https://img.logo.dev https://icon.horse https://www.google.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://tessdata.projectnaptha.com; object-src 'none'; base-uri 'self'; form-action 'self';">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Ccircle cx='50' cy='50' r='36' stroke='%23ffffff' stroke-opacity='0.92' stroke-width='5' fill='none'/%3E%3Cpath d='M31 60 L43 68 L65 43 M53 43 L65 43 L65 55' stroke='%2334d399' stroke-width='6.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='37' y='34' width='7' height='7' rx='2' fill='%2334d399'/%3E%3Crect x='51' y='26' width='7' height='7' rx='2' fill='%236ee7b7'/%3E%3C/svg%3E">
 
     <script>
@@ -73,7 +74,8 @@
             background-image: radial-gradient(circle at 50% 0%, #64748b 0%, transparent 70%);
             color: #0f172a;
             margin: 0;
-            padding: 0;
+            padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0;
+            box-sizing: border-box;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -189,7 +191,7 @@
             FinBundle <span class="text-blue-600 font-extrabold">PRO</span>
         </h1>
         <div class="bg-emerald-50 text-emerald-700 font-bold px-4 py-1 rounded-full text-xs mb-8 sm:mb-10 border border-emerald-200/80 shadow-xs tracking-wide">
-            VERSION 1.0.0 RC16
+            VERSION 1.0.0 RC17
         </div>
 
         <!-- Status Texte -->
@@ -240,7 +242,7 @@
                     { main: "Schnellstart aus lokalem Cache...", sub: "Integritätsgeprüfte Module werden aktiviert" },
                     { main: "Visualisierungsmodule werden gestartet...", sub: "Bereite ECharts & Diagramm-Engines vor" },
                     { main: "API-Gateways werden etabliert...", sub: "Bereite Marktdaten-Schnittstellen vor" },
-                    { main: "System einsatzbereit.", sub: "Starte FinBundle PRO RC16" }
+                    { main: "System einsatzbereit.", sub: "Starte FinBundle PRO RC17" }
                 ],
                 errorCrit: "Kritischer Fehler beim Laden",
                 diagTitle: "Modul nicht gefunden",
@@ -266,7 +268,7 @@
                     { main: "Fast boot from local cache...", sub: "Activating integrity-verified modules" },
                     { main: "Warming up visualization modules...", sub: "Preparing ECharts & chart engines" },
                     { main: "Establishing API gateways...", sub: "Preparing market data connections" },
-                    { main: "System operational.", sub: "Launching FinBundle PRO RC16" }
+                    { main: "System operational.", sub: "Launching FinBundle PRO RC17" }
                 ],
                 errorCrit: "Critical loading error",
                 diagTitle: "Module not found",
@@ -292,7 +294,7 @@
                     { main: "Démarrage rapide depuis le cache...", sub: "Activation des modules vérifiés" },
                     { main: "Démarrage des modules visuels...", sub: "Préparation des moteurs graphiques" },
                     { main: "Établissement des passerelles API...", sub: "Préparation des connexions de marché" },
-                    { main: "Système opérationnel.", sub: "Lancement de FinBundle PRO RC16" }
+                    { main: "Système opérationnel.", sub: "Lancement de FinBundle PRO RC17" }
                 ],
                 errorCrit: "Erreur critique de chargement",
                 diagTitle: "Module introuvable",
@@ -318,7 +320,7 @@
                     { main: "Avvio rapido dalla cache locale...", sub: "Attivazione moduli verificati" },
                     { main: "Avvio moduli di visualizzazione...", sub: "Preparazione motori grafici" },
                     { main: "Creazione gateway API...", sub: "Preparazione connessioni dati di mercato" },
-                    { main: "Sistema operativo.", sub: "Avvio di FinBundle PRO RC16" }
+                    { main: "Sistema operativo.", sub: "Avvio di FinBundle PRO RC17" }
                 ],
                 errorCrit: "Errore critico di caricamento",
                 diagTitle: "Modulo non trovato",
@@ -334,7 +336,7 @@
             }
         };
 
-        // --- Sicherheits-Konstanten (RC15 Loader Hardening) ---
+        // --- Sicherheits-Konstanten (RC17 Loader Hardening) ---
         const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
         const ALLOWED_WINDOW_ACTIONS = new Set(['minimize', 'maximize', 'close', 'print']);
         const BLOCKED_NODE_MODULES = new Set([
@@ -423,7 +425,7 @@
 
         document.documentElement.lang = userLang;
         window.__finbundleSystemLang = userLang;
-        window.__finbundleLoaderVersion = '1.0.0 RC16';
+        window.__finbundleLoaderVersion = '1.0.0 RC17';
         if (!window.__finspaLang) window.__finspaLang = userLang;
 
         const elMain = document.getElementById('main-status');
@@ -536,10 +538,10 @@
             }
         }
 
-        // --- Persistenter, integritätsgeprüfter IndexedDB Transpile-Cache (RC15) ---
-        const CACHE_DB_NAME = 'FinBundleTranspileCache_RC16';
+        // --- Persistenter, integritätsgeprüfter IndexedDB Transpile-Cache (RC17) ---
+        const CACHE_DB_NAME = 'FinBundleTranspileCache_RC17';
         const CACHE_STORE_NAME = 'bundles';
-        const CACHE_SCHEMA_VER = 'rc16_v1';
+        const CACHE_SCHEMA_VER = 'rc17_v1';
 
         // Veraltete Vorgänger-Caches im Hintergrund aufräumen
         try {
@@ -547,6 +549,7 @@
                 indexedDB.deleteDatabase('FinBundleTranspileCache_RC10');
                 indexedDB.deleteDatabase('FinBundleTranspileCache_RC14');
                 indexedDB.deleteDatabase('FinBundleTranspileCache_RC15');
+                indexedDB.deleteDatabase('FinBundleTranspileCache_RC16');
             }
         } catch (e) {}
 
@@ -758,9 +761,9 @@
             overlay.classList.remove('hidden');
         }
 
-        // RC15 Security: Kein Durchreichen von Node-/Electron-Core-Modulen (fs, child_process, electron, http, ...) an App-Module!
-        // Wichtig: Blockierte Node-Module und optionale Laufzeit-Probes werfen einen sauberen Error (für try/catch Fallbacks)
-        // statt die laufende App mit dem Boot-Fehler-Overlay zu überdecken!
+        // RC17 Security: Kein Durchreichen von Node-/Electron-Core-Modulen (fs, child_process, electron, http, ...) an App-Module!
+        // Optionale @capacitor/* Probes (z.B. @capacitor/app, @capacitor/camera) werden sauber über window.Capacitor.Plugins aufgelöst
+        // oder werfen einen fangbaren Error, ohne jemals das Boot-Fehler-Overlay auszulösen.
         function makeRequire(callingPath) {
             return function(name) {
                 const reqName = String(name || '').trim();
@@ -776,8 +779,18 @@
                     };
                 }
 
+                if (reqName.startsWith('@capacitor/')) {
+                    const rawPlugin = reqName.slice('@capacitor/'.length).replace(/[^a-zA-Z0-9_-]/g, '');
+                    const pascalPlugin = rawPlugin.split(/[-_]/).map(s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '').join('');
+                    const capPlugins = window.Capacitor && window.Capacitor.Plugins;
+                    if (capPlugins && capPlugins[pascalPlugin]) {
+                        return { [pascalPlugin]: capPlugins[pascalPlugin], default: capPlugins[pascalPlugin] };
+                    }
+                    throw new Error(`Optionales Capacitor-Plugin '${reqName}' ist in dieser Laufzeit nicht installiert.`);
+                }
+
                 if (BLOCKED_NODE_MODULES.has(reqName) || reqName.startsWith('node:')) {
-                    throw new Error(`Direkter Zugriff auf Node/Electron-Modul '${reqName}' durch RC15 Loader-Härtung gesperrt.`);
+                    throw new Error(`Direkter Zugriff auf Node/Electron-Modul '${reqName}' durch RC17 Loader-Härtung gesperrt.`);
                 }
 
                 let resolvedPath = resolveRelativePath(callingPath, reqName);
@@ -1084,7 +1097,7 @@
                 if (entryPoint) {
                     updateLoaderUI(6, 100);
                     const totalMs = Math.round(performance.now() - bootStartMs);
-                    console.log(`[FinBundle RC16] Boot bereit in ${totalMs} ms (${cachedModules ? 'Turbo-Cache ✓' : 'Erstkompilierung'}, ${isAndroidRuntime ? 'Android' : 'Desktop'}).`);
+                    console.log(`[FinBundle RC17] Boot bereit in ${totalMs} ms (${cachedModules ? 'Turbo-Cache ✓' : 'Erstkompilierung'}, ${isAndroidRuntime ? 'Android' : 'Desktop'}).`);
 
                     await sleep(isAndroidRuntime ? 60 : 220);
 
