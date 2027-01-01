@@ -65,7 +65,7 @@ const ensureDefaultAssetClasses = (loadedData) => {
 };
 
 const initialData = {
-  version: "Version 1.0.0 RC14", 
+  version: "Version 1.0.0 RC16", 
   lastModified: new Date().toISOString(), 
   settings: { 
       homeCountry: 'CH',
@@ -83,7 +83,24 @@ const initialData = {
       birthDate: '',
       pdfCompanyName: 'FINBUNDLE PRO',
       pdfSubtitle: 'ENTERPRISE ASSET MANAGEMENT & REPORTING',
+      appProfile: 'pro_investor',
+      profileOverrides: {},
+      onboardingCompleted: false,
+      investorProfile: {
+          riskProfile: 'balanced',
+          horizonYears: 15,
+          strategyFocus: 'balanced',
+          targetCashPct: 10,
+          rebalancingTolerancePct: 5,
+          monthlySavingsTarget: '',
+          esgPreference: 'neutral',
+          experienceLevel: 'intermediate'
+      },
       saveMethod: 'plaintext',
+      baseDirectoryName: '',
+      defaultProjectFileName: 'FinBundle_Projekt',
+      autoBackupOnSave: true,
+      maxBackupCount: 10,
       showAssetLogos: true,
       fxSparklinePair: null,
       employmentStatus: 'employed',
@@ -303,7 +320,8 @@ const getAssetSharesAtDate = (asset, targetDate) => {
                 }
                 return;
             }
-            if (['kauf', 'einzahlung', 'dividende', 'ausschüttung'].includes(bType) && b.shares) {
+            // RC16 Hotfix: Bar-Dividenden/Ausschüttungen dürfen niemals Stückzahlen addieren (Reinvestitionen werden als 'Kauf' gebucht)
+            if (['kauf', 'einzahlung'].includes(bType) && b.shares) {
                 sh += Number(b.shares);
                 hadShareHistory = true;
             }

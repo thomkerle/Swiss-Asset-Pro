@@ -1,6 +1,6 @@
 {
   "title": "User Manual",
-  "version": "1.0.0 RC14 (2027-ready)",
+  "version": "1.0.0 RC16 (2027-ready)",
   "sections": [
     {
       "id": "intro",
@@ -9,13 +9,13 @@
       "content": [
         {
           "type": "h4",
-          "text": "Welcome to FinBundle Pro (RC14)"
+          "text": "Welcome to FinBundle Pro (RC16)"
         },
         {
           "type": "badges",
           "items": [
             "Local-First",
-            "6 Countries (CH/DE/FR/IT/UK/US)",
+            "8 Countries (CH/DE/AT/ES/FR/IT/UK/US)",
             "4 Languages (DE/EN/FR/IT)",
             "Privacy Mode",
             "Desktop & Android Fast-Boot",
@@ -42,9 +42,11 @@
             "**Workspace (Center):** Interactive command center for booking journals (incl. inline Quick-Add), 3-way sparklines, the upgraded bank dashboard, 15 financial reports, budget analytics, AI Copilot, and the optional Trading Agent.",
             "**Property Editor (Right):** Direct master-data editing and full post-booking corrections (currency, FX rate, ticker/ISIN, logos, credit card limit, Swiss fees, splits, forward yield, pension certificate profile & broker fee profile) with continuous auto-save.",
             "**Menu & Status Bar:** Features a customizable **FX Sparkline** for any currency pair (`USD/CHF`, `EUR/CHF`, `EUR/USD`, swap `⇄`) plus a strictly offline-safe **API System Status** monitor (Frankfurter FX, EODHD, Alpha Vantage, Cloud AIs & local Ollama).",
-            "**Refined MenuBar & macOS Window Controls:** Clean FinTech title bar with compact brand block, direct **Privacy Mode toggle (`Lock`/`Eye`)**, and unified window controls (Minimize, Maximize, Close) on the right for both Windows **and** macOS.",
+            "**Compact MenuBar & Window Controls:** Space-efficient FinTech header with tight menu spacing, `TOTAL` & FX sparkline (`USD/CHF`), **Undo/Redo with Change History (`History`)**, central **Market Pulse (`Globe`)**, ticker bar toggle (`Activity`), **Privacy Mode (`Lock`/`Eye`)**, and automatic window controls (compact `— □ ×` buttons on frameless Windows/Linux desktop, native traffic-light spacing on macOS, none in web browsers).",
             "**Professional Settings Dialog:** Left icon-sidebar navigation, show/hide eye toggle on all API key fields, `Esc` shortcut, and country-aware retirement settings.",
-            "**Direct Structure Tree → Editor Navigation:** Clicking any asset, category, or bank in the Structure Tree immediately opens the Editor Area and Property Editor from any view (including AI Copilot, Trading Agent, API LiveEditor, or Plugins)."
+            "**Direct Structure Tree → Editor Navigation:** Clicking any asset, category, or bank in the Structure Tree immediately opens the Editor Area and Property Editor from any view (including AI Copilot, Trading Agent, API LiveEditor, or Plugins).",
+            "**RC16 Modular Usage Profiles & Dynamic Design Scripts (`ProfileRegistry`):** Switch seamlessly between **Basic · Bookkeeping** (`design_bookkeeper.js` with a calm accounts & budget home dashboard and large Android touch targets), **Smart AI** (`design_ai.js` adding Copilot, PDF Scanner, retirement & taxes), and **PRO Investor** (`design_pro.js` with EODHD market data, Market Pulse, ticker bar & Trading Agent). Switching profiles under *Settings → Profile & Design* (or via the top-left profile badge) loads the design script live while keeping 100% of your data intact.",
+            "**RC16 First-Start Setup Wizard (`OnboardingWizard`):** On a fresh launch without cached data, the adaptive wizard guides you through profile choice, region/privacy, base folder, optional AI & EODHD setup, investor profile, and starter accounts — or lets you import an existing `.json`/`.zip` project directly. Reopen anytime via *Help → Setup Wizard*."
           ]
         },
         {
@@ -65,6 +67,14 @@
             [
               "Ctrl + S / Cmd + S",
               "Save project immediately (JSON or encrypted ZIP)"
+            ],
+            [
+              "Ctrl + Z / Cmd + Z",
+              "Undo last change (with Change History & selective single-booking undo)"
+            ],
+            [
+              "Ctrl + Y / Cmd + Shift + Z",
+              "Redo reverted action (with selective single-booking redo)"
             ],
             [
               "Ctrl + Shift + P",
@@ -259,7 +269,7 @@
             "**Quick-Add Inline Row:** Use the **Quick** button in any asset toolbar to enter simple transactions inline without opening a modal.",
             "**Dynamic Local Trade Costs (RC10):** The transaction cost section (`TradeCostSection`) and Property Editor automatically adapt fee/tax fields, 1-click rate presets, and generated `Fee` subcategories to your selected country (CH Stamp Duty & 35% WHT, DE Commission & 26.375% tax without stamp duty, FR FTT & 30% PFU, IT IFTT & 26%, UK 0.5% SDRT, US SEC/FINRA).",
             "**Swiss US Dividend Taxes (DA-1 + R-US 164):** Under `CH`, US dividends provide two separate tax fields — **Withholding Tax (15% US/DBA)** and **Additional US Tax Retention (15% R-US 164)** — booked individually, deducted accurately from net cash settlement, and tracked in the Tax Report.",
-            "**RC14 Undo/Redo (`Ctrl+Z` / `Ctrl+Y`) & 1-Click Broker CSV Presets:** Up to 30 local undo snapshots plus 11 built-in broker CSV profiles (Parqet.de, DEGIRO, Swissquote, IBKR, Yuh, Trade Republic, Scalable Capital, Migros Bank, PostFinance, UBS/Raiffeisen)."
+            "**Undo/Redo with Change History & Selective Single-Booking Revert (`Ctrl+Z` / `Ctrl+Y`) & Broker CSV Presets:** Up to 30 local history steps with concrete action tooltips, interactive **History popover** (revert or restore a single booking without losing later entries), plus 11 built-in broker CSV profiles (Parqet.de, DEGIRO, Swissquote, IBKR, Yuh, Trade Republic, Scalable Capital, Migros Bank, PostFinance, UBS/Raiffeisen)."
           ]
         },
         {
@@ -379,7 +389,7 @@
             "**Multi-Format Input:** Supports digital and scanned **PDFs** (3-stage reader: text layer + **AcroForm form fields** + automatic **2.0× high-res Canvas rendering** for scans or corrupted CMaps), **image files (PNG, JPG, WebP, BMP)**, and direct **Clipboard Paste (`Ctrl + V`)** for screenshots.",
             "**4 Automatic Document Profiles:** Detects and extracts **Bank & Credit Card Statements**, **Securities & Dividend Confirmations**, **Swiss Pillar 2 Pension Certificates (BVG/PK)**, and **Pillar 3a Statements**.",
             "**Path A – 100% Local Browser OCR (Tesseract.js):** Reads scanned PDFs and screenshots entirely locally (`deu+fra+ita+eng`). The multi-layer **Privacy Sanitizer** then masks IBANs, Swiss AHV/SSN numbers, birth dates, policy/member IDs, names, employers, addresses, phone numbers, and bank names before any text reaches local Ollama or Cloud AI.",
-            "**Path B – Visual Redaction Editor + Vision AI:** Use the built-in **Visual Blackout Canvas** to draw solid black redaction boxes directly over sensitive regions on document images (with Undo/Clear) before sending the redacted pages to a multimodal Vision AI.",
+            "**Path B – Visual Redaction Editor + Smart Auto-Blackout + Vision AI:** The built-in **Visual Blackout Canvas** automatically pre-places solid redaction boxes over detected personal data (name, street/stem, ZIP, city, employer, custom terms, IBAN & national ID) using PDF text coordinates (*Auto-Redact*) before sending permanently redacted images to a Vision AI.",
             "**Direct Pension Certificate Sync (`pensionProfile`):** Extracted Pillar 2 / 3a metrics (vested capital, mandatory vs. extra-mandatory BVG, 1e plans, max buy-in potential, WEF withdrawals, conversion rate, projected pension, employee/employer contributions) are saved straight into the target account's `pensionProfile`.",
             "**Multi-Country PII Protection & RC10 UI:** In addition to Swiss AHV (`756.xxxx.xxxx.xx`), the local privacy sanitizer and PII audit automatically redact **US SSN**, **UK NINO**, **IT Codice Fiscale**, **FR NIR**, and **DE Tax IDs / TINs**."
           ]
@@ -436,22 +446,22 @@
             [
               "Local (Ollama)",
               "qwen3-coder:30b, gpt-oss:20b, qwen2.5-coder:14b",
-              "100% offline via localhost:11434, live discovery"
+              "100% offline via localhost:11434, live discovery, unlimited output"
             ],
             [
               "Google Gemini",
-              "Gemini Helium, Gemini 4 Hydrogen/Neon, 3.8 Flash",
-              "Thinking effort control (Low / Medium / High)"
+              "Gemini 4 Carbon/Neon/Argon/Hydrogen, Helium, 3.8 Flash",
+              "Up to 65K output tokens/hop (long-decode), thinking level (Low/Medium/High)"
             ],
             [
               "OpenAI",
-              "GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna, 6.3 Astra",
-              "Adaptive reasoning without legacy temperature"
+              "GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna",
+              "Up to 128K output tokens, adaptive reasoning"
             ],
             [
               "Anthropic Claude",
-              "Claude Sonnet 5.5, Haiku 5.5, Opus 5.5, Fable 5.2",
-              "High-precision code & JSON extraction"
+              "Claude Sonnet 5.6, Opus 5.6, Sonnet 5.5, Haiku 5.5, Fable 5.2",
+              "Up to 64K output tokens, precise code & JSON extraction"
             ]
           ]
         },
@@ -464,7 +474,7 @@
             "**Fullscreen & Regenerate:** Expand widgets to fullscreen, regenerate responses with one click, or save any widget permanently as a plugin.",
             "**Multi-Provider Microphone (Gemini, OpenAI & Browser):** Voice dictation supports Google Gemini, OpenAI Audio Transcriptions (`gpt-4o-mini-transcribe` / `whisper-1`), and the built-in browser Web Speech API (Anthropic Claude currently has no native audio input).",
             "**PDF-Printable Inline SVG Graphics:** Copilot widgets can render custom inline `<svg>` visualizations (e.g., radar/spider charts) that are automatically rasterized at 2× HiDPI onto white paper during PDF export.",
-            "**RC14 AI Security Shield (`ProjectSecurityGuard`):** Protects project loading, plugin imports, AI Copilot HTML responses (scan & quarantine), Trading Agent recommendations, PDF LLM extractions, and voice/prompt inputs. AI iframes run under strict CSP (`connect-src 'none'`) with all API keys redacted."
+            "**AI Security Shield (`ProjectSecurityGuard`) & Prompt Transparency:** Protects project loading, plugin imports, AI Copilot, Trading Agent, PDF Scanner, and voice inputs. AI iframes run inside a minimal opaque-origin sandbox (`sandbox=\"allow-scripts\"`, CSP `connect-src 'none'`, `RTCPeerConnection` blocked, zero API keys, no budget/scenario amounts in cloud prompts). Use the **Eye** button to inspect the exact anonymized prompt before or after sending, and **edit** previous prompts directly."
           ]
         }
       ]
@@ -498,7 +508,8 @@
             "**API Keys:** Requires at least one **Cloud AI API key** (Google Gemini, OpenAI GPT-6, or Anthropic Claude 5.5). An **EODHD API key** (*Settings → General*) is optional but enriches analysis with technical indicators (SMA, RSI, 52W range).",
             "**Institution Fee Profiles:** Select any bank or broker in the tree and configure its **Trading Agent: Fee Profile** in the Property Editor — via 1-click presets (**CH Bank 45+**, **Broker 1–10**, **Read-Only** for pensions) or custom values (min/max brokerage, %, Swiss stamp duty, FX spread %, min order volume).",
             "**Session Cache & Deletable Project History (RC10):** AI recommendations, settings, and market data persist across view switches. Every run is also saved in your project (`tradingAgentHistory`, up to 20 entries) with a history bar to switch, delete individual runs, or clear all.",
-            "**Country-Aware Broker Presets & Tax Guards:** Bank/broker fee presets and the trading tax guard adapt automatically to your home country (*CH ESTV 6M*, *DE Capital Gains Tax*, *UK 30-day Bed & Breakfast*, *US 1-Year LTCG & 30-day Wash-Sale*)."
+            "**Country-Aware Broker Presets & Tax Guards:** Bank/broker fee presets and the trading tax guard adapt automatically to your home country (*CH ESTV 6M*, *DE Capital Gains Tax*, *UK 30-day Bed & Breakfast*, *US 1-Year LTCG & 30-day Wash-Sale*).",
+            "**RC16 Personal Investor Profile (`investorProfile`):** Your risk profile, strategy focus (dividends, balanced, growth, preservation), investment horizon, and target cash allocation from Setup Wizard or *Settings → Profile & Design* pre-populate the Trading Agent automatically and guide every analysis."
           ]
         },
         {
@@ -545,7 +556,8 @@
             "**TreeView Toggle & Privacy Mode (RC10):** Use the TreeView button in the API LiveEditor header to show or hide the structure tree next to the Data Grid; clicking an asset opens it directly in the editor. Full Privacy Mode masking applies.",
             "**EODHD All-World ($19.99/mo) Fully Utilized:** Multi-ticker batch live sync (`/api/real-time/?s=...`), dividend history (`/api/div/`) with 1-click `forwardYield` & payout-months import, split history (`/api/splits/`), plus 52W High/Low, SMA 50/200 & RSI (14) calculated from EOD data.",
             "**Persistent Local Intraday Snapshot Cache:** Every live quote fetch (from LiveEditor, Market Radar, or Running-Bar) is cached locally per ticker & trading day so intraday curves work in *Chart Comparisons* even on the $19.99 plan.",
-            "**Market Running-Bar:** Toggle the live ticker tape via the `Activity` icon in the MenuBar to compare live EODHD quotes against your last booked FinBundle price (`Δ %`), pause on hover, and click any ticker to jump directly to the asset."
+            "**Market Running-Bar:** Toggle the live ticker tape via the `Activity` icon in the MenuBar to compare live EODHD quotes against your last booked FinBundle price (`Δ %`), pause on hover, and click any ticker to jump directly to the asset.",
+            "**Central Market Pulse (`Globe`):** Calm index cockpit in the top bar (Desktop & Android, separate from the ticker bar) with customizable market indices under *Settings → General* (defaults: `SMI`, `S&P 500`, `NASDAQ 100`, `DAX`, `Euro Stoxx 50`, `Gold`, `Bitcoin` incl. daily %, intraday range & 10-minute cache)."
           ]
         }
       ]
@@ -594,15 +606,15 @@
             "**Booking Analysis & Cashflow:** Isolates real income and expenses from neutral internal transfers to compute your true savings rate.",
             "**Passive Income:** Complete history of dividends, interest, and rent with monthly, annual, and cumulative views.",
             "**Top Flow Assets:** Ranks top winners and losers — toggleable between absolute delta and relative performance (%).",
-            "**Dividend Calendar:** Toggle between **Next 12M (Rolling)** and **Calendar Year** with monthly payouts and net yields.",
+            "**Dividend Calendar & Fixed-Cost Coverage Radar:** Toggle between **Next 12M (Rolling)** and **Calendar Year** with monthly payouts, net yields, and the **Dividend Fixed-Cost Coverage Radar** (shows % of budget fixed costs covered by net dividends, covered expense badges & 12M YoY growth).",
             "**Pension & Pillar 3a:** Pillar 2 (PF), Pillar 3a (incl. 2027 limits & buy-in tracker), and free Pillar 3b.",
             "**Securities Performance:** Free-market return analysis including a dedicated **Individual Positions** performance ranking tab.",
             "**Tax Report:** Key-date statement as of Dec 31 for any selectable tax year, incl. 3a deduction and 35% withholding tax refund.",
             "**Future Projection (Regression):** Configurable projection horizon and custom monthly savings slider with compound leverage.",
             "**Scenarios & FIRE:** Simulates planned life events along your trajectory toward financial independence.",
             "**Passive Income (Net / Gross) & Journal Excel Export:** Switch seamlessly between **Net (after WHT, default — 100% legacy-compatible)** and **Gross (before WHT)** in *Passive Income*. The *Print Journal* dialog now exports filtered journals as **PDF** or **Excel (`.xlsx`)**.",
-            "**RC14 Wave 3 — Institutional Returns (TWR / XIRR) & Price vs. FX Attribution:** Securities & Retirement reports now compute Time-Weighted (**TWR**), Money-Weighted (**XIRR p.a.**) returns and exact **Price vs. FX vs. Dividend** attribution (with printable SVG chart).",
-            "**RC14 Wave 4 — Tax Lots (FIFO / AVG) & Withholding Tax Statement:** The Tax Report now computes realized capital gains/losses per disposal (FIFO or Average Cost / UK Section-104 incl. splits & fees, CH DA-1/R-US 164, DE Anlage KAP loss pots, US Short/Long & 30d Wash-Sale, UK Bed & Breakfast) with 1-click **Excel Tax Statement (`.xlsx`)** export."
+            "**Institutional Returns (TWR / XIRR) & Price vs. FX Attribution:** Securities & Retirement reports compute Time-Weighted (**TWR**) and Money-Weighted (**XIRR p.a.**) returns plus the exact split into **pure price effect**, **currency effect (FX)**, and **dividends** (with printable attribution SVG).",
+            "**Tax Lots (FIFO / AVG) & Withholding Tax Statement:** The Tax Report `TaxLotEngine` computes realized capital gains/losses per disposal (FIFO or Average Cost / UK Section-104 incl. splits & fees, CH ESTV 6M & DA-1/R-US 164, DE Anlage KAP loss pools, US Short/Long & 30d Wash-Sale, UK Bed-&-Breakfast) with 1-click **Excel Tax Statement (`.xlsx`)**."
           ]
         }
       ]
@@ -772,7 +784,10 @@
             "**Discreet Privacy Mode (`Ctrl + Shift + P`):** Instantly obscures all currency amounts with `••••`.",
             "**Strict Offline Status & Auto-Save:** When offline, both the API Status monitor and FX Sparkline accurately report `Offline` (bypassing stale caches), while local Ollama, all 15 reports, recurring bookings, and local OCR continue working seamlessly.",
             "**App-Wide Privacy Mode (`Ctrl + Shift + P` or MenuBar toggle):** Masks all monetary values consistently with `••••` across the Structure Tree, Status Bar, Mobile Bar, all 15 Reports, Budget, LiveEditor, Global Search, and **all charts** (Y-axes, tooltips & data labels in ECharts, Chart.js, and Plotly), while PDF exports remain unmasked.",
-            "**Android Fast-Boot & IndexedDB Transpile Cache (RC10):** `index.html` caches compiled modules locally in IndexedDB after the first run, bypasses Babel for pure `.js` and split i18n `.json` bundles, and cuts subsequent Android and desktop startups to a fraction of a second (`?nocache=1` bypasses cache)."
+            "**Android Fast-Boot & IndexedDB Transpile Cache (RC10):** `index.html` caches compiled modules locally in IndexedDB after the first run, bypasses Babel for pure `.js` and split i18n `.json` bundles, and cuts subsequent Android and desktop startups to a fraction of a second (`?nocache=1` bypasses cache).",
+            "**Opaque-Origin Sandbox, WebRTC Block & Privacy Profile:** AI widgets and plugins execute strictly with `sandbox=\"allow-scripts\"` (no `allow-same-origin` or `allow-forms`), strict CSP (`connect-src 'none'`), and blocked `RTCPeerConnection`. Stored address details (street & stem, ZIP, city, employer & custom redaction terms under *Settings → User*) are masked automatically before PDF or cloud AI requests.",
+            "**1-Click Security & Data Hygiene Monitor (*Help → Security & Data Health Check*):** Local audit dialog (0–100 score) checks sandbox protection, plugin/widget quarantine status, privacy profile completeness, AES-256 encryption, missing tickers/ISINs, stale quotes (> 14 days), and potential duplicate bookings.",
+            "**RC16 Base Directory, Automatic Project Backups & Hardened Loader:** Configure your project base folder once under *Settings → General* (`ProjectStorageEngine`). Saving (`Ctrl+S`) writes directly without re-picking folders and automatically creates a timestamped backup of the previous file inside `backups/` plus the local IndexedDB backup archive (falling back cleanly to the standard directory if unreachable). The RC16 loader (`index.html`) adds Host CSP (`frame-src 'self'`), SHA-256 ZIP integrity checks, and strict Node/Electron isolation."
           ]
         },
         {

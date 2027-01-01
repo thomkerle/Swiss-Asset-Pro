@@ -45,7 +45,7 @@ const migrateProjectData = (raw) => {
   let migrated = typeof ensureDefaultAssetClasses === 'function' ? ensureDefaultAssetClasses(safeRaw) : { ...safeRaw };
   migrated = {
     ...migrated,
-    version: "Version 1.0.0 RC14",
+    version: "Version 1.0.0 RC16",
     banks: Array.isArray(migrated.banks) ? migrated.banks : [],
     scenarios: Array.isArray(migrated.scenarios) ? migrated.scenarios : [],
     alerts: Array.isArray(migrated.alerts) ? migrated.alerts : [],
@@ -74,6 +74,10 @@ const migrateProjectData = (raw) => {
       currencyDecimals: '2',
       eodhdPlan: 'auto',
       showAssetLogos: true,
+      baseDirectoryName: '',
+      defaultProjectFileName: 'FinBundle_Projekt',
+      autoBackupOnSave: true,
+      maxBackupCount: 10,
       fxSparklinePair: null,
       employmentStatus: 'employed',
       annualNetIncome: '',
@@ -82,6 +86,24 @@ const migrateProjectData = (raw) => {
       reportStartDate: '',
       tradingAgentEnabled: false,
       tradingAgentWatchlist: [],
+      appProfile: 'pro_investor',
+      profileOverrides: {},
+      onboardingCompleted: Boolean(
+        (Array.isArray(migrated.banks) && migrated.banks.length > 0) ||
+        (migrated.budget && ((migrated.budget.incomeSources?.length || 0) + (migrated.budget.expenses?.length || 0) + (migrated.budget.subscriptions?.length || 0) > 0)) ||
+        (migrated.settings && (migrated.settings.userName || migrated.settings.onboardingCompleted))
+      ),
+      investorProfile: {
+        riskProfile: migrated.settings?.tradingAgentDefaults?.riskProfile || 'balanced',
+        horizonYears: 15,
+        strategyFocus: 'balanced',
+        targetCashPct: 10,
+        rebalancingTolerancePct: 5,
+        monthlySavingsTarget: '',
+        esgPreference: 'neutral',
+        experienceLevel: 'intermediate',
+        ...(migrated.settings?.investorProfile || {})
+      },
       tradingAgentDefaults: {
         mandate: 'optimize',
         riskProfile: 'balanced',
@@ -89,6 +111,25 @@ const migrateProjectData = (raw) => {
         estvGuard: true
       },
       ...(migrated.settings || {}),
+      investorProfile: {
+        riskProfile: migrated.settings?.tradingAgentDefaults?.riskProfile || 'balanced',
+        horizonYears: 15,
+        strategyFocus: 'balanced',
+        targetCashPct: 10,
+        rebalancingTolerancePct: 5,
+        monthlySavingsTarget: '',
+        esgPreference: 'neutral',
+        experienceLevel: 'intermediate',
+        ...(migrated.settings?.investorProfile || {})
+      },
+      profileOverrides: (migrated.settings?.profileOverrides && typeof migrated.settings.profileOverrides === 'object') ? migrated.settings.profileOverrides : {},
+      ...(Array.isArray(migrated.settings?.marketIndices) ? {
+        marketIndices: migrated.settings.marketIndices.map(idx =>
+          (idx && String(idx.ticker || '').trim().toUpperCase() === 'SMI.INDX')
+            ? { ...idx, ticker: 'SSMI.INDX' }
+            : idx
+        )
+      } : {}),
       finApiKeys: {
         alphavantage: '',
         eodhd: '',
@@ -141,7 +182,7 @@ const computeDefaultDateRange = (settings = {}) => {
 };
 
 const createEmptyProject = (existingSettings = {}) => migrateProjectData({
-  version: 'Version 1.0.0 RC14',
+  version: 'Version 1.0.0 RC16',
   lastModified: new Date().toISOString(),
   settings: existingSettings,
   banks: [],

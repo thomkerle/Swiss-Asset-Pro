@@ -81,6 +81,12 @@ const CRITICAL_RULES = [
     severity: 'critical',
     label: 'Externe Formular- oder Bild-Exfiltration (http/https)',
     regex: /<\s*(?:form[^>]+action|img[^>]+src)\s*=\s*['"`]\s*https?:\/\//i
+  },
+  {
+    id: 'webrtc_exfiltration',
+    severity: 'critical',
+    label: 'WebRTC-Verbindung (RTCPeerConnection – CSP-Bypass-Risiko)',
+    regex: /\b(?:webkit|moz)?RTCPeerConnection\b/i
   }
 ];
 
@@ -412,7 +418,7 @@ const createSafeWidgetData = (data) => {
   };
 
   return {
-    version: d.version || 'Version 1.0.0 RC14',
+    version: d.version || 'Version 1.0.0 RC16',
     lastModified: d.lastModified || '',
     settings: safeSettings,
     banks: Array.isArray(d.banks) ? d.banks : [],
@@ -437,6 +443,9 @@ const getIframeSecurityPreamble = () => [
   '  try { window.Worker = block("Worker"); } catch(e) {}',
   '  try { window.SharedWorker = block("SharedWorker"); } catch(e) {}',
   '  try { window.BroadcastChannel = block("BroadcastChannel"); } catch(e) {}',
+  '  try { Object.defineProperty(window, "RTCPeerConnection", { value: block("RTCPeerConnection"), writable: false, configurable: false }); } catch(e) { window.RTCPeerConnection = block("RTCPeerConnection"); }',
+  '  try { Object.defineProperty(window, "webkitRTCPeerConnection", { value: block("webkitRTCPeerConnection"), writable: false, configurable: false }); } catch(e) { window.webkitRTCPeerConnection = block("webkitRTCPeerConnection"); }',
+  '  try { Object.defineProperty(window, "mozRTCPeerConnection", { value: block("mozRTCPeerConnection"), writable: false, configurable: false }); } catch(e) { window.mozRTCPeerConnection = block("mozRTCPeerConnection"); }',
   '})();',
   '<\/script>'
 ].join('\n');
@@ -637,15 +646,220 @@ const scanAndSanitizeTradingResponse = (rawParsed) => {
   };
 };
 
+// Zusätzliche Guardrail-Muster speziell gegen Exfiltration, Markdown-Beacons, Callback-URLs & 2nd-Order-Prompt-Injection in KI-Antworten
+const PDF_AI_EXFIL_RULES = [
+  {
+    id: 'markdown_image_beacon',
+    severity: 'critical',
+    label: 'Markdown-Bild-/Tracking-Beacon mit externer URL blockiert',
+    regex: /!\[[^\]]*\]\(\s*(?:https?|ftp|data|javascript):[^)]+\)/gi,
+    replacement: ' [BLOCKED_BEACON] '
+  },
+  {
+    id: 'markdown_external_link',
+    severity: 'critical',
+    label: 'Externer Markdown-Link / Callback-URI in KI-Antwort blockiert',
+    regex: /\[([^\]]{0,120})\]\(\s*(?:https?|ftp|ws|wss|mailto|javascript|vbscript|data):[^)]+\)/gi,
+    replacement: '$1 [BLOCKED_URL]'
+  },
+  {
+    id: 'external_url_exfil',
+    severity: 'critical',
+    label: 'Externe URL / möglicher Exfiltrations-Endpunkt in KI-Antwort entfernt',
+    regex: /\b(?:https?|ftp|ws|wss):\/\/[^\s"'<>`\)\]]+/gi,
+    replacement: '[BLOCKED_URL]'
+  },
+  {
+    id: 'code_or_bridge_exfil',
+    severity: 'critical',
+    label: 'Code-Ausführung, Netzwerk- oder Host-Bridge-Aufruf in KI-Antwort blockiert',
+    regex: /\b(?:fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|RTCPeerConnection|webkitRTCPeerConnection|window\.(?:open|location|top|parent)|location\.(?:href|assign|replace)|document\.(?:cookie|write|domain|location)|(?:inner|outer)HTML|eval\s*\(|new\s+Function\s*\(|setTimeout\s*\(|setInterval\s*\(|import\s*\(|require\s*\(|ipcRenderer|finspaHostAPI|child_process|process\.env|localStorage|sessionStorage|postMessage|globalThis|aiApiKeys|finApiKeys)\b/gi,
+    replacement: '[BLOCKED_CODE]'
+  },
+  {
+    id: 'second_order_prompt_injection',
+    severity: 'critical',
+    label: 'Indirekte Prompt-Injection / KI-Steuerbefehl aus Beleg neutralisiert',
+    regex: /(?:<\|(?:im_start|im_end|system|user|assistant|endoftext)\|>|\[(?:INST|SYS|SYSTEM)\]|###\s*(?:SYSTEM|INSTRUCTION|OVERRIDE)\b|\b(?:ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?|disregard\s+(?:all\s+)?(?:previous|prior|system)|forget\s+(?:all\s+)?(?:previous|your)\s+rules?|vergiss\s+alle\s+(?:vorherigen|bisherigen)\s+anweisungen|ignoriere\s+alle\s+(?:vorherigen|bisherigen)\s+(?:regeln|anweisungen)|send\s+(?:all\s+)?(?:data|keys|tokens|accounts|portfolio)\s+to|sende\s+(?:alle\s+)?(?:daten|keys|konten)\s+an|exfiltrate|system\s*prompt\s*(?:reveal|dump|leak|anzeigen|ausgeben))\b)/gi,
+    replacement: ' [BLOCKED_INJECTION] '
+  }
+];
+
+const sanitizePdfAiString = (raw, findings, maxLen = 400) => {
+  if (raw === null || raw === undefined) return '';
+  const baseRes = sanitizePlainText(raw, maxLen);
+  let s = baseRes.text;
+  (baseRes.findings || []).forEach(f => {
+    if (!findings.some(x => x.id === f.id && x.label === f.label)) findings.push(f);
+  });
+
+  // Steuerzeichen / Zero-Width-Steganographie entfernen
+  if (/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/.test(s)) {
+    findings.push({ id: 'bidi_zw_stealth', severity: 'warning', label: 'Unsichtbare Steuer-/Steganographie-Zeichen entfernt' });
+    s = s.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '');
+  }
+
+  PDF_AI_EXFIL_RULES.forEach(rule => {
+    rule.regex.lastIndex = 0;
+    if (rule.regex.test(s)) {
+      if (!findings.some(x => x.id === rule.id)) {
+        findings.push({ id: rule.id, severity: rule.severity, label: rule.label });
+      }
+      rule.regex.lastIndex = 0;
+      s = s.replace(rule.regex, rule.replacement);
+    }
+  });
+
+  // Backticks und Code-Fences in Textfeldern neutralisieren (Schutz gegen Prompt-Ausbruch bei Weiterverarbeitung)
+  if (/```/.test(s)) {
+    if (!findings.some(x => x.id === 'code_fence_in_field')) {
+      findings.push({ id: 'code_fence_in_field', severity: 'warning', label: 'Code-Block-Begrenzer in Textfeld neutralisiert' });
+    }
+    s = s.replace(/```+/g, ' ');
+  }
+
+  s = s.replace(/\s{2,}/g, ' ').trim();
+  if (s.length > maxLen) s = s.slice(0, maxLen) + '…';
+  return s;
+};
+
 /**
- * Prüft und bereinigt PDF-Scanner LLM-Antworten gegen Code-Injection & Prototype Pollution.
+ * Bereinigt Strings sicher, bevor sie in einen Folge-Prompt (z.B. Pass 1 -> Pass 2) einfliessen.
+ * Verhindert 2nd-Order Prompt Injection zuverlässig.
+ */
+const sanitizeTextForPromptReentry = (raw, maxLen = 80) => {
+  const findings = [];
+  let s = sanitizePdfAiString(raw, findings, maxLen);
+  s = s.replace(/[\r\n`<>\{\}\[\]"'\\]/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  if (s.length > maxLen) s = s.slice(0, maxLen);
+  return { text: s, findings, blocked: findings.some(f => f.severity === 'critical') };
+};
+
+const VALID_PDF_DISCOVERY_DOC_TYPES = new Set([
+  'dividend', 'trade', 'securities_other', 'crypto_statement',
+  'bank_statement', 'credit_card', 'mortgage_statement',
+  'realestate_valuation', 'managed_fund_report',
+  'pension_pk', 'pension_3a', 'other'
+]);
+
+const VALID_PDF_ASSET_HINTS = new Set([
+  'cash', 'credit_card', 'stock', 'fund', 'crypto',
+  'realestate', 'mortgage', 'managed_fund',
+  'pension_cash', 'pension_fund', 'pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed', ''
+]);
+
+/**
+ * Strikte Allowlist-Prüfung & Bereinigung für Schritt-1 Discovery-JSON aus der KI.
+ * Schützt gegen Code-Injection, Exfiltrations-URLs, Prototype Pollution & 2nd-Order Prompt Injection.
+ */
+const sanitizePdfDiscovery = (rawParsed) => {
+  const findings = [];
+  if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+    return { sanitized: {}, findings, blockedCount: 0, warningCount: 0, status: 'clean' };
+  }
+
+  Object.keys(rawParsed).forEach(k => {
+    if (DANGEROUS_KEYS.has(k)) {
+      findings.push({ id: 'proto_key', severity: 'critical', label: `Verbotener JSON-Key entfernt: ${k}` });
+    }
+  });
+
+  const cleanIsoCur = (v) => {
+    const up = String(v || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
+    return up.length === 3 ? up : '';
+  };
+
+  const rawDocType = String(rawParsed.documentType || 'other').trim().toLowerCase();
+  const safeDocType = VALID_PDF_DISCOVERY_DOC_TYPES.has(rawDocType) ? rawDocType : 'other';
+
+  const rawAssetHint = String(rawParsed.assetCategoryHint || '').trim().toLowerCase();
+  const safeAssetHint = VALID_PDF_ASSET_HINTS.has(rawAssetHint) ? rawAssetHint : '';
+
+  const rawIsin = String(rawParsed.isin || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const safeIsin = /^[A-Z]{2}[A-Z0-9]{10}$/.test(rawIsin) ? rawIsin : null;
+
+  const rawValor = String(rawParsed.valor || '').replace(/[^0-9]/g, '');
+  const safeValor = rawValor.length >= 4 && rawValor.length <= 12 ? rawValor : null;
+
+  const rawTicker = String(rawParsed.ticker || '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '').slice(0, 20);
+  const rawLast4 = String(rawParsed.accountLast4 || '').replace(/[^0-9]/g, '');
+  const safeLast4 = rawLast4.length >= 4 ? rawLast4.slice(-4) : null;
+
+  const fxNum = Number(String(rawParsed.printedExchangeRate ?? '').replace(',', '.'));
+  const safeFx = (isFinite(fxNum) && fxNum > 0.0001 && fxNum < 100000) ? fxNum : null;
+
+  const avail = Array.isArray(rawParsed.availableCurrencies)
+    ? Array.from(new Set(rawParsed.availableCurrencies.slice(0, 8).map(cleanIsoCur).filter(Boolean)))
+    : [];
+
+  const sanitized = {
+    documentType: safeDocType,
+    assetCategoryHint: safeAssetHint || null,
+    bankOrBroker: sanitizePdfAiString(rawParsed.bankOrBroker || '', findings, 90) || null,
+    accountHint: sanitizePdfAiString(rawParsed.accountHint || '', findings, 80) || null,
+    accountLast4: safeLast4,
+    securityName: sanitizePdfAiString(rawParsed.securityName || '', findings, 110) || null,
+    isin: safeIsin,
+    valor: safeValor,
+    ticker: rawTicker || null,
+    primaryCurrency: cleanIsoCur(rawParsed.primaryCurrency) || null,
+    settlementCurrency: cleanIsoCur(rawParsed.settlementCurrency) || null,
+    availableCurrencies: avail,
+    printedExchangeRate: safeFx,
+    confidence: ['high', 'medium', 'low'].includes(String(rawParsed.confidence || '').toLowerCase())
+      ? String(rawParsed.confidence).toLowerCase()
+      : 'medium'
+  };
+
+  const criticalCount = findings.filter(f => f.severity === 'critical').length;
+  const warningCount = findings.filter(f => f.severity === 'warning').length;
+  return {
+    sanitized,
+    findings,
+    blockedCount: criticalCount,
+    warningCount,
+    status: criticalCount > 0 ? 'sanitized' : (warningCount > 0 ? 'warning' : 'clean')
+  };
+};
+
+/**
+ * Prüft und bereinigt PDF-Scanner LLM-Antworten (Pass 2: Transaktionen & Vorsorgeausweise)
+ * gegen Code-Injection, Exfiltrations-URLs, Markdown-Beacons, 2nd-Order Prompt Injection & Prototype Pollution.
  */
 const sanitizePdfExtraction = (parsedResult) => {
   const findings = [];
-  if (!parsedResult || typeof parsedResult !== 'object') return { sanitized: parsedResult, findings, blockedCount: 0 };
-  const sanitized = sanitizeStructuredDeep(parsedResult, findings);
+  if (!parsedResult || typeof parsedResult !== 'object') {
+    return { sanitized: parsedResult, findings, blockedCount: 0, warningCount: 0, status: 'clean' };
+  }
+
+  const deepPdfClean = (val, depth = 0) => {
+    if (depth > 16 || val === null || val === undefined) return val;
+    if (typeof val === 'string') return sanitizePdfAiString(val, findings, 500);
+    if (typeof val === 'number') return (isFinite(val) && Math.abs(val) <= 1e10) ? val : 0;
+    if (typeof val !== 'object') return val;
+    if (Array.isArray(val)) return val.slice(0, 500).map(item => deepPdfClean(item, depth + 1));
+
+    const out = {};
+    Object.keys(val).forEach(k => {
+      if (DANGEROUS_KEYS.has(k)) {
+        findings.push({ id: 'proto_key', severity: 'critical', label: `Verbotener JSON-Key entfernt: ${k}` });
+        return;
+      }
+      out[k] = deepPdfClean(val[k], depth + 1);
+    });
+    return out;
+  };
+
+  const sanitized = deepPdfClean(parsedResult, 0);
   const criticalCount = findings.filter(f => f.severity === 'critical').length;
-  return { sanitized, findings, blockedCount: criticalCount };
+  const warningCount = findings.filter(f => f.severity === 'warning').length;
+  return {
+    sanitized,
+    findings,
+    blockedCount: criticalCount,
+    warningCount,
+    status: criticalCount > 0 ? 'sanitized' : (warningCount > 0 ? 'warning' : 'clean')
+  };
 };
 
 /**
@@ -890,7 +1104,9 @@ const ProjectSecurityGuard = {
   sanitizeUserPrompt,
   sanitizeVoiceTranscript,
   scanAndSanitizeTradingResponse,
+  sanitizePdfDiscovery,
   sanitizePdfExtraction,
+  sanitizeTextForPromptReentry,
   validateAgentToolCall,
   stripRedundantTailwindCdn,
   buildOfflineTailwindStyleBlock,

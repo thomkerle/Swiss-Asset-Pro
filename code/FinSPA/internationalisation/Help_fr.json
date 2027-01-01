@@ -1,6 +1,6 @@
 {
   "title": "Manuel d'utilisation",
-  "version": "1.0.0 RC14 (prêt pour 2027)",
+  "version": "1.0.0 RC16 (prêt pour 2027)",
   "sections": [
     {
       "id": "intro",
@@ -9,13 +9,13 @@
       "content": [
         {
           "type": "h4",
-          "text": "Bienvenue dans FinBundle Pro (RC14)"
+          "text": "Bienvenue dans FinBundle Pro (RC16)"
         },
         {
           "type": "badges",
           "items": [
             "Local-First",
-            "6 Pays (CH/DE/FR/IT/UK/US)",
+            "8 Pays (CH/DE/AT/ES/FR/IT/UK/US)",
             "4 Langues (DE/EN/FR/IT)",
             "Mode Privé",
             "Desktop & Android Fast-Boot",
@@ -42,9 +42,11 @@
             "**Espace de travail (Centre) :** Centre de commande pour les journaux (avec saisie rapide Quick-Add), sparklines 3 modes, vue bancaire avancée, 15 rapports financiers, budget, Copilote IA et Trading Agent optionnel.",
             "**Éditeur de propriétés (Droite) :** Modification des données de base et correction complète des écritures (devise, FX, ticker/ISIN, logo, limite carte, frais suisses, splits, profil LPP & profil de courtage bancaire) avec sauvegarde automatique.",
             "**Barre de menu & statut :** Intègre une **Sparkline FX personnalisable** pour toute paire de devises (`USD/CHF`, `EUR/CHF`, `EUR/USD`, inversion `⇄`) ainsi qu'un **moniteur d'état des API** fiable hors ligne (Frankfurter FX, EODHD, Alpha Vantage, IA Cloud & Ollama local).",
-            "**Barre de menu modernisée & boutons macOS :** En-tête FinTech épuré avec bouton direct **Mode Privé (`Lock`/`Eye`)** et boutons de fenêtre unifiés (Réduire, Agrandir, Fermer) à droite sur Windows **et** macOS.",
+            "**Barre de menu compacte & contrôle de fenêtre :** En-tête FinTech optimisé avec espacement resserré, Sparkline `TOTAL` & taux de change (`USD/CHF`), **Annuler/Rétablir avec Historique (`History`)**, **Pouls des marchés (`Globe`)**, bandeau boursier (`Activity`), **Mode Privé (`Lock`/`Eye`)** et gestion automatique de fenêtre (boutons compacts `— □ ×` sous Windows/Linux sans bordure, espace natif à gauche sur macOS, aucun bouton dans le navigateur).",
             "**Paramètres professionnalisés :** Barre latérale d'icônes à gauche, bouton œil pour afficher/masquer les clés API, fermeture via `Échap` et paramètres de prévoyance adaptés au pays.",
-            "**Navigation directe Arborescence → Éditeur :** Un clic sur un actif, une catégorie ou une banque dans l'arborescence ouvre immédiatement l'éditeur depuis n'importe quelle vue (Copilote IA, Trading Agent, API LiveEditor ou Plugins)."
+            "**Navigation directe Arborescence → Éditeur :** Un clic sur un actif, une catégorie ou une banque dans l'arborescence ouvre immédiatement l'éditeur depuis n'importe quelle vue (Copilote IA, Trading Agent, API LiveEditor ou Plugins).",
+            "**RC16 Profils modulaires & Scripts de design dynamiques (`ProfileRegistry`) :** Basculez entre **Essentiel · Comptabilité** (`design_bookkeeper.js` avec tableau de bord comptes & budget épuré et grands boutons Android), **Smart IA** (`design_ai.js` avec Copilote, Scanner PDF, prévoyance & impôts) et **PRO Investisseur** (`design_pro.js` avec cours EODHD, Pouls des marchés, bandeau & Trading Agent). Le changement de profil sous *Paramètres → Profil & Design* charge le script en direct sans aucune perte de données.",
+            "**RC16 Assistant de configuration initial (`OnboardingWizard`) :** Au premier démarrage sans cache, l'assistant adaptatif guide le choix du profil, région/confidentialité, dossier de base, IA & EODHD, profil investisseur et comptes modèles — ou permet d'importer directement un projet `.json`/`.zip` existant (*Aide → Assistant de configuration*)."
           ]
         },
         {
@@ -65,6 +67,14 @@
             [
               "Ctrl + S / Cmd + S",
               "Enregistrer le projet immédiatement (JSON ou ZIP crypté)"
+            ],
+            [
+              "Ctrl + Z / Cmd + Z",
+              "Annuler la dernière modification (avec Historique & annulation sélective)"
+            ],
+            [
+              "Ctrl + Y / Cmd + Shift + Z",
+              "Rétablir l'action annulée (avec rétablissement sélectif)"
             ],
             [
               "Ctrl + Shift + P",
@@ -258,7 +268,7 @@
             "**Ligne Quick-Add :** Le bouton **Quick** permet d'enregistrer une écriture simple directement dans le tableau sans ouvrir de fenêtre.",
             "**Frais boursiers locaux dynamiques (RC10) :** La carte de coûts (`TradeCostSection`) et l'éditeur de propriétés adaptent champs, préréglages fiscaux et sous-catégories de frais à votre pays (CH droit de timbre & IA 35 %, DE sans timbre & 26.375 %, FR TTF & PFU 30 %, IT IFTT & 26 %, UK SDRT 0.5 %, US SEC/FINRA).",
             "**Impôts suisses sur dividendes US (DA-1 + R-US 164) :** Sous `CH`, deux champs fiscaux distincts permettent de saisir les **15 % d'impôt à la source US** et les **15 % de retenue supplémentaire USA (R-US 164)** avec calcul net exact.",
-            "**RC14 Annuler/Rétablir (`Ctrl+Z` / `Ctrl+Y`) & Profils CSV courtiers :** Jusqu'à 30 étapes locales et 11 profils courtiers (Parqet.de, DEGIRO, Swissquote, IBKR, Yuh, Trade Republic, Scalable Capital, etc.)."
+            "**Annuler/Rétablir avec Historique & Annulation sélective (`Ctrl+Z` / `Ctrl+Y`) & Profils CSV courtiers :** Jusqu'à 30 étapes locales avec infobulles détaillées, **fenêtre Historique** (annuler ou rétablir une seule écriture sans perdre les suivantes) et 11 profils courtiers (Parqet.de, DEGIRO, Swissquote, IBKR, Yuh, Trade Republic, Scalable Capital, Migros Bank, PostFinance, UBS/Raiffeisen)."
           ]
         },
         {
@@ -377,7 +387,7 @@
             "**Entrée multi-format :** Prend en charge les **PDF** numériques ou scannés (lecteur 3 étapes : texte + **champs de formulaire AcroForm** + **rendu Canvas 2.0×** pour scans/CMaps défectueuses), les **images (PNG, JPG, WebP, BMP)** et le collage direct depuis le **presse-papiers (`Ctrl + V`)**.",
             "**4 profils de documents automatiques :** Détecte et extrait les **relevés bancaires & cartes de crédit**, **avis de titres & dividendes**, **certificats de caisse de pension (2e pilier / LPP)** et **attestations Pilier 3a**.",
             "**Voie A – OCR 100 % local dans le navigateur (Tesseract.js) :** Extrait le texte des scans et captures entièrement en local (`deu+fra+ita+eng`), puis applique l'**anonymiseur PII local** (IBAN, numéro AVS `756.xxxx.xxxx.xx`, date de naissance, n° de police/d'assuré, noms, employeur, adresses) avant tout traitement IA.",
-            "**Voie B – Caviardage visuel + Vision IA :** Dessinez directement sur l'image des bandeaux noirs opaques (*Visual Blackout Canvas* avec Annuler/Effacer) pour masquer les zones sensibles avant l'envoi vers une IA Vision multimodale.",
+            "**Voie B – Caviardage visuel + Auto-caviardage intelligent + Vision IA :** Le *Visual Blackout Canvas* pré-positionne automatiquement des bandeaux noirs sur les données personnelles détectées (nom, rue, NPA, localité, employeur, termes personnalisés, IBAN & AVS) via les coordonnées PDF (*Auto-caviarder*) avant tout envoi vers une IA Vision.",
             "**Import direct de certificats LPP (`pensionProfile`) :** Enregistre avoir de vieillesse, part obligatoire/surobligatoire, plan 1e, potentiel de rachat, retrait EPL, taux de conversion, rente projetée et cotisations employé/employeur directement dans le profil du compte de prévoyance.",
             "**Protection PII multi-pays & design RC10 :** En plus de l'AVS suisse (`756.xxxx.xxxx.xx`), l'anonymiseur local masque automatiquement les **NIR français**, **US SSN**, **UK NINO**, **Codice Fiscale IT** et **Steuer-ID DE**."
           ]
@@ -434,22 +444,22 @@
             [
               "Local (Ollama)",
               "qwen3-coder:30b, gpt-oss:20b, qwen2.5-coder:14b",
-              "100 % hors ligne via localhost:11434, détection live"
+              "100 % hors ligne via localhost:11434, détection live, sortie illimitée"
             ],
             [
               "Google Gemini",
-              "Gemini Helium, Gemini 4 Hydrogen/Neon, 3.8 Flash",
-              "Contrôle de réflexion (Faible / Moyen / Élevé)"
+              "Gemini 4 Carbon/Neon/Argon/Hydrogen, Helium, 3.8 Flash",
+              "Jusqu'à 65K tokens/hop (Long-Decode), niveau de réflexion réglable"
             ],
             [
               "OpenAI",
-              "GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna, 6.3 Astra",
-              "Raisonnement adaptatif sans température héritée"
+              "GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna",
+              "Jusqu'à 128K tokens de sortie, raisonnement adaptatif"
             ],
             [
               "Anthropic Claude",
-              "Claude Sonnet 5.5, Haiku 5.5, Opus 5.5, Fable 5.2",
-              "Extraction JSON et génération de code précises"
+              "Claude Sonnet 5.6, Opus 5.6, Sonnet 5.5, Haiku 5.5, Fable 5.2",
+              "Jusqu'à 64K tokens de sortie, extraction code & JSON précise"
             ]
           ]
         },
@@ -462,7 +472,7 @@
             "**Plein écran & Régénération :** Affichez un widget en plein écran, régénérez une analyse ou enregistrez-la comme plugin.",
             "**Microphone multi-fournisseurs (Gemini, OpenAI & Navigateur) :** Prend en charge Google Gemini, OpenAI Audio Transcriptions et la Web Speech API du navigateur (Anthropic Claude ne propose pas d'audio natif).",
             "**Graphiques SVG inline imprimables en PDF :** Les graphiques `<svg>` personnalisés générés par le Copilote (ex. graphiques radar) sont rasterisés automatiquement en 2× HiDPI lors de l'export PDF.",
-            "**RC14 Bouclier Sécurité IA (`ProjectSecurityGuard`) :** Analyse et met en quarantaine tout code HTML/JS suspect au chargement, dans le Copilote IA, le Trading Agent, le scanner PDF et les entrées micro/prompt, avec CSP stricte (`connect-src 'none'`) sans exposition des clés API."
+            "**Bouclier Sécurité IA (`ProjectSecurityGuard`) & Transparence des prompts :** Protège le chargement de projets, les plugins, le Copilote IA, le Trading Agent, le Scanner PDF et la dictée vocale. Les iframes IA tournent en sandbox Opaque-Origin minimale (`sandbox=\"allow-scripts\"`, CSP `connect-src 'none'`, `RTCPeerConnection` bloqué, zéro clé API, aucun montant de budget/scénario envoyé). L'icône **Œil (`Eye`)** affiche le prompt anonymisé avant/après envoi et permet de **corriger** un prompt."
           ]
         }
       ]
@@ -496,7 +506,8 @@
             "**Clés API :** Requiert au moins une **clé IA Cloud** (Google Gemini, OpenAI GPT-6 ou Anthropic Claude 5.5). Une clé **EODHD** (*Paramètres → Général*) ajoute les indicateurs techniques (SMA, RSI, plage 52S).",
             "**Profils de frais par établissement :** Sélectionnez une banque/un courtier dans l'arborescence et configurez son profil dans l'éditeur de propriétés (préréglages **Banque CH 45+**, **Courtier 1–10**, **Lecture seule** pour la prévoyance, courtage min/max/%, timbre fédéral, spread FX).",
             "**Cache de session & historique supprimable (RC10) :** Les recommandations IA et données de marché restent en mémoire lors des changements de vue et sont enregistrées dans le projet (`tradingAgentHistory`, jusqu'à 20 analyses) avec barre de sélection et suppression unitaire ou globale.",
-            "**Préréglages courtiers & garde fiscale par pays :** Les profils bancaires et la garde fiscale s'adaptent automatiquement (*FR PFU 30 % & PEA 5 ans*, *CH AFC 6 mois*, *UK Bed & Breakfast 30j*, *US LTCG 1 an & Wash-Sale*)."
+            "**Préréglages courtiers & garde fiscale par pays :** Les profils bancaires et la garde fiscale s'adaptent automatiquement (*FR PFU 30 % & PEA 5 ans*, *CH AFC 6 mois*, *UK Bed & Breakfast 30j*, *US LTCG 1 an & Wash-Sale*).",
+            "**RC16 Profil d'investisseur personnel (`investorProfile`) :** Profil de risque, stratégie (dividendes, équilibré, croissance, préservation), horizon et part de liquidités cible configurés dans l'assistant ou *Paramètres → Profil & Design* alimentent automatiquement le Trading Agent."
           ]
         },
         {
@@ -542,7 +553,8 @@
             "**Bouton Arborescence & Mode Privé (RC10) :** Le bouton dédié dans l'en-tête de l'API LiveEditor affiche/masque l'arborescence à côté du Data Grid, et le mode privé masque tous les montants.",
             "**Abonnement EODHD All-World (19.99 $/mois) exploité à 100 % :** Synchronisation groupée multi-tickers (`/api/real-time/?s=...`), historique des dividendes (`/api/div/`), splits (`/api/splits/`) et indicateurs techniques (52S, SMA 50/200, RSI 14).",
             "**Cache Intraday local persistant :** Chaque cours en direct récupéré est mémorisé localement par jour de bourse pour tracer des courbes intraday dans *Comparaisons graphiques* même sans l'abonnement à 29.99 $.",
-            "**Bandeau boursier défilant (Running-Bar) :** Activable depuis la barre de menu (`Activity`) pour comparer les cours en direct au dernier cours enregistré (`Δ %`) avec pause au survol et accès direct par clic."
+            "**Bandeau boursier défilant (Running-Bar) :** Activable depuis la barre de menu (`Activity`) pour comparer les cours en direct au dernier cours enregistré (`Δ %`) avec pause au survol et accès direct par clic.",
+            "**Pouls des marchés central (`Globe`) :** Moniteur d'indices discret dans la barre supérieure (Desktop & Android, hors bandeau défilant) avec indices configurables sous *Paramètres → Général* (`SMI`, `S&P 500`, `NASDAQ 100`, `DAX`, `Euro Stoxx 50`, `Or`, `Bitcoin`, variation %, plage du jour & cache 10 min)."
           ]
         }
       ]
@@ -591,15 +603,15 @@
             "**Analyse des écritures & Cashflow :** Isole revenus et dépenses réels des virements internes neutres.",
             "**Revenus passifs :** Historique mensuel, annuel et cumulé des dividendes, intérêts et loyers.",
             "**Top Flow Assets :** Classement des gagnants/perdants commutable entre delta absolu et rendement relatif (%).",
-            "**Calendrier des dividendes :** Bascule **12 prochains mois** / **Année civile** avec échéancier mensuel net.",
+            "**Calendrier dividendes & Radar de couverture des frais fixes :** Bascule entre **12 mois glissants** et **Année civile** avec échéancier mensuel et **Radar de couverture des frais fixes** (% des charges du budget couvertes par les dividendes nets + croissance YoY).",
             "**Prévoyance & Pilier 3a :** 2e pilier (LPP), Pilier 3a (plafonds 2027 & rachats) et Pilier 3b libre.",
             "**Performance des titres :** Rendements du portefeuille libre avec onglet **Positions individuelles**.",
             "**Rapport fiscal :** État au 31.12 pour l'année fiscale choisie, déduction 3a et impôt anticipé (35%).",
             "**Projection future (Régression) :** Horizon ajustable, épargne mensuelle personnalisable et levier des intérêts composés.",
             "**Scénarios & FIRE :** Simulation des événements futurs sur votre trajectoire vers l'indépendance financière.",
             "**Revenu passif (Net / Brut) & Export Excel du journal :** Basculez entre **Net (après impôt, par défaut)** et **Brut** dans *Revenu passif*, et exportez le journal des écritures en **PDF** ou **Excel (`.xlsx`)**.",
-            "**RC14 Vague 3 — Rendements TWR / XIRR & Effet Cours vs. Change (FX) :** Calcul bancaire des rendements pondérés temps (**TWR**), capital (**XIRR p.a.**) et décomposition **Cours / FX / Dividendes**.",
-            "**RC14 Vague 4 — Lots fiscaux (FIFO / AVG) & Relevé impôt à la source :** Plus-/moins-values réalisées par cession (FIFO ou coût moyen / UK Section-104 avec splits et frais, CH DA-1/R-US 164, DE Anlage KAP, US Wash-Sale) + export **Excel (`.xlsx`)**."
+            "**Rendements TWR / XIRR & Effet Cours vs. Change (FX) :** Calcul bancaire des rendements pondérés temps (**TWR**), capital (**XIRR p.a.**) et décomposition en **effet cours**, **effet change (FX)** et **dividendes** (avec SVG imprimable).",
+            "**Lots fiscaux (FIFO / AVG) & Relevé impôt à la source :** Plus-/moins-values réalisées par cession (FIFO ou coût moyen / UK Section-104 avec splits & frais, CH AFC 6M & DA-1/R-US 164, DE Anlage KAP, US Wash-Sale 30j) et export **Excel fiscal (`.xlsx`)** en 1 clic."
           ]
         }
       ]
@@ -769,7 +781,10 @@
             "**Mode discret (`Ctrl + Shift + P`) :** Masque tous les montants par `••••`.",
             "**Détection hors ligne stricte :** Sans Internet, le moniteur d'API et la Sparkline FX indiquent immédiatement `Offline` (sans faux positifs du cache), tandis qu'Ollama local, les 15 rapports, les ordres permanents et l'OCR local restent pleinement opérationnels.",
             "**Mode Privé global (`Ctrl + Shift + P` ou barre de menu) :** Masque tous les montants par `••••` dans l'arborescence, la barre d'état, les 15 rapports, le budget, le LiveEditor, la recherche et **tous les graphiques** (ECharts, Chart.js, Plotly), tout en gardant les exports PDF lisibles.",
-            "**Démarrage rapide Android & Cache IndexedDB (RC10) :** `index.html` met en cache les modules compilés dans IndexedDB et évite Babel pour les `.js` purs et les dictionnaires `.json`, accélérant drastiquement les démarrages suivants (`?nocache=1` pour forcer le rechargement)."
+            "**Démarrage rapide Android & Cache IndexedDB (RC10) :** `index.html` met en cache les modules compilés dans IndexedDB et évite Babel pour les `.js` purs et les dictionnaires `.json`, accélérant drastiquement les démarrages suivants (`?nocache=1` pour forcer le rechargement).",
+            "**Sandbox Opaque-Origin, blocage WebRTC & Profil de confidentialité :** Les widgets IA et plugins s'exécutent avec `sandbox=\"allow-scripts\"` (sans `allow-same-origin` ni `allow-forms`), CSP stricte (`connect-src 'none'`) et `RTCPeerConnection` bloqué. L'adresse, le NPA, la localité, l'employeur et les termes personnalisés (*Paramètres → Utilisateur*) sont masqués automatiquement avant tout appel PDF ou IA cloud.",
+            "**Audit Sécurité & Hygiène en 1 clic (*Aide → Audit Sécurité & Hygiène*) :** Diagnostic local (score 0–100) vérifiant sandbox, quarantaine, profil de confidentialité, chiffrement AES-256, tickers/ISIN manquants, cours anciens (> 14 jours) et doublons potentiels.",
+            "**RC16 Répertoire de base, sauvegardes automatiques & chargeur durci :** Définissez une fois votre dossier projet sous *Paramètres → Général* (`ProjectStorageEngine`). Chaque enregistrement (`Ctrl+S`) écrit directement sans redemander le dossier et crée automatiquement une copie horodatée de l'ancien fichier dans `backups/` ainsi que dans l'archive IndexedDB locale (avec bascule automatique sur le dossier par défaut si introuvable). Le chargeur RC16 (`index.html`) ajoute une CSP hôte, la vérification SHA-256 du ZIP et l'isolation Node/Electron."
           ]
         },
         {

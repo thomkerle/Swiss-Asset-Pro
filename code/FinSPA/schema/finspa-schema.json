@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "FinBundle Pro RC14 Projekt Schema",
+  "title": "FinBundle Pro RC16 Projekt Schema",
   "type": "object",
   "required": [
     "version",

@@ -24,6 +24,7 @@ const { initialData, generateId, getAllAssets, getAssetValueAtDate, getTotalWeal
 const FormatUtils = getModule('FormatUtils.js', () => safeRequire('./utils/FormatUtils.js')) || null;
 const UndoRedoEngine = getModule('UndoRedoEngine.js', () => safeRequire('./utils/UndoRedoEngine.js')) || null;
 const ProjectSecurityGuard = getModule('ProjectSecurityGuard.js', () => safeRequire('./utils/ProjectSecurityGuard.js')) || null;
+const ProjectStorageEngine = getModule('ProjectStorageEngine.js', () => safeRequire('./utils/ProjectStorageEngine.js')) || null;
 const MenuBar = getModule('MenuBar.jsx', () => safeRequire('./components/MenuBar.jsx'));
 const MarketRunningBar = getModule('MarketRunningBar.jsx', () => safeRequire('./components/MarketRunningBar.jsx')) || (() => null);
 const TreeView = getModule('TreeView.jsx', () => safeRequire('./components/TreeView.jsx'));
@@ -63,13 +64,36 @@ const Env = EnvRuntime.Env || {
 };
 const FinBundleLogo = getModule('FinBundleLogo.jsx', () => safeRequire('./components/FinBundleLogo.jsx')) || (() => null);
 const AboutDialog = getModule('AboutDialog.jsx', () => safeRequire('./components/AboutDialog.jsx')) || (() => null);
+const SecurityHealthModal = getModule('SecurityHealthModal.jsx', () => safeRequire('./components/SecurityHealthModal.jsx')) || (() => null);
+const OnboardingWizard = getModule('OnboardingWizard.jsx', () => safeRequire('./components/OnboardingWizard.jsx')) || (() => null);
 const ProjectMigration = getModule('ProjectMigration.js', () => safeRequire('./data/ProjectMigration.js')) || {};
 const migrateProjectData = ProjectMigration.migrateProjectData || ((raw) => raw);
 const computeDefaultDateRange = ProjectMigration.computeDefaultDateRange || (() => ({ from: `${new Date().getFullYear() - 1}-01-01`, to: new Date().toISOString().split('T')[0] }));
 const JurisdictionRegistry = getModule('JurisdictionRegistry.js', () => safeRequire('./jurisdictions/JurisdictionRegistry.js')) || null;
+const ProfileRegistry = getModule('ProfileRegistry.js', () => safeRequire('./profiles/ProfileRegistry.js')) || null;
+const PlatformRegistry = getModule('PlatformRegistry.js', () => safeRequire('./platforms/PlatformRegistry.js')) || null;
+const PlatformShell = getModule('PlatformShell.jsx', () => safeRequire('./components/platform/PlatformShell.jsx')) || {};
+const LocationTrailBar = getModule('LocationTrailBar.jsx', () => safeRequire('./components/platform/LocationTrailBar.jsx')) || null;
 
 const App = () => {
   const [fileHandle, setFileHandle] = useState(null);
+  const [activeProjectFileName, setActiveProjectFileName] = useState(() => (
+    ProjectStorageEngine?.getRememberedFileName ? ProjectStorageEngine.getRememberedFileName() : ''
+  ));
+  const sessionAutosaveBackupDoneRef = useRef(false);
+
+  // Beim Start gespeicherten letzten FileHandle wiederherstellen (falls Browser/Desktop dies unterstützt)
+  useEffect(() => {
+    let cancelled = false;
+    if (!ProjectStorageEngine?.getSavedLastFileHandle) return;
+    ProjectStorageEngine.getSavedLastFileHandle().then((h) => {
+      if (!cancelled && h && h.name) {
+        setFileHandle(prev => prev || h);
+        setActiveProjectFileName(prev => prev || h.name);
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const [projectSessionKey, setProjectSessionKey] = useState(() => {
     if (typeof window !== 'undefined' && !window.__finbundleProjectSessionId) {
       window.__finbundleProjectSessionId = `proj_${Date.now()}_init`;
@@ -77,6 +101,7 @@ const App = () => {
     return 1;
   });
   
+  const hadCachedAutosaveRef = useRef(false);
   const [data, setData] = useState(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -84,6 +109,7 @@ const App = () => {
         if (localData) {
           const parsed = JSON.parse(localData);
           if (parsed && parsed.version) {
+            hadCachedAutosaveRef.current = true;
             return migrateProjectData(parsed);
           }
         }
@@ -94,7 +120,16 @@ const App = () => {
     return migrateProjectData(initialData);
   });
 
-  // --- RESPONSIVE & ANDROID RUNTIME DETECTION ---
+  // RC16 Welle 2: Erststart-Einrichtungsassistent erscheint nur, wenn noch kein Cache & keine Konten vorliegen
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(() => (
+    !hadCachedAutosaveRef.current &&
+    (!Array.isArray(data?.banks) || data.banks.length === 0) &&
+    !data?.settings?.onboardingCompleted
+  ));
+  const [onboardingManualReopen, setOnboardingManualReopen] = useState(false);
+
+  // --- RESPONSIVE & MULTI-OS RUNTIME DETECTION (RC16 OS-Switcher) ---
+  const [viewportTick, setViewportTick] = useState(0);
   const [isMobile, setIsMobile] = useState(() => {
     if (typeof window === 'undefined') return false;
     return Env.isAndroid() || window.innerWidth < 768;
@@ -164,7 +199,19 @@ const App = () => {
   const [lang, setLang] = useState(() => data?.settings?.language || 'de');
   const [theme, setTheme] = useState('light');
   const [viewMode, setViewMode] = useState('vermoegen');
-  const [activeReport, setActiveReport] = useState('allocation');
+  const [activeReport, setActiveReport] = useState(() => {
+    const initProf = ProfileRegistry?.resolveEffectiveProfile
+      ? ProfileRegistry.resolveEffectiveProfile(data?.settings || {})
+      : null;
+    const initPlat = PlatformRegistry?.resolveEffectivePlatform
+      ? PlatformRegistry.resolveEffectivePlatform(data?.settings || {})
+      : null;
+    if (PlatformRegistry?.resolveDefaultReport) {
+      return PlatformRegistry.resolveDefaultReport(initPlat, initProf);
+    }
+    if (typeof window !== 'undefined' && (Env.isAndroid() || window.innerWidth < 768)) return 'accountsHub';
+    return initProf?.defaultReport || 'allocation';
+  });
   const [selectedNode, setSelectedNode] = useState(null);
   const [isTreeVisible, setIsTreeVisible] = useState(() => {
     if (typeof window !== 'undefined' && (Env.isAndroid() || window.innerWidth < 768)) {
@@ -199,8 +246,18 @@ const App = () => {
   if (!undoStackRef.current && UndoRedoEngine && typeof UndoRedoEngine.createUndoRedoStack === 'function') {
     undoStackRef.current = UndoRedoEngine.createUndoRedoStack(30);
   }
+  // Tiefgeklonte, unveränderliche Baseline: schützt Undo/Redo und Aktions-Diffing selbst bei In-Place-Mutationen!
+  const cleanStateBaselineRef = useRef(null);
+  if (!cleanStateBaselineRef.current && UndoRedoEngine?.extractTrackedState) {
+    cleanStateBaselineRef.current = UndoRedoEngine.extractTrackedState(data);
+  }
+  const syncUndoBaseline = (stateObj) => {
+    if (UndoRedoEngine?.extractTrackedState && stateObj) {
+      cleanStateBaselineRef.current = UndoRedoEngine.extractTrackedState(stateObj);
+    }
+  };
   const [undoRedoState, setUndoRedoState] = useState({
-    canUndo: false, canRedo: false, undoCount: 0, redoCount: 0, lastUndoLabel: '', lastRedoLabel: ''
+    canUndo: false, canRedo: false, undoCount: 0, redoCount: 0, lastUndoLabel: '', lastRedoLabel: '', undoEntries: [], redoEntries: []
   });
 
   const [dateRange, setDateRange] = useState(() => computeDefaultDateRange(data?.settings));
@@ -446,6 +503,11 @@ const App = () => {
     if (!Array.isArray(data?.recurringBookings) || data.recurringBookings.length === 0) return;
     const res = RecurringBookingEngine.processDueRecurringBookings(data, appTodayStr);
     if (res && res.changed) {
+      syncUndoBaseline({
+        ...(cleanStateBaselineRef.current || data || {}),
+        banks: res.nextBanks,
+        recurringBookings: res.nextRecurringBookings
+      });
       setData(prev => ({
         ...prev,
         lastModified: new Date().toISOString(),
@@ -473,6 +535,7 @@ const App = () => {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleResize = () => {
+      setViewportTick(t => t + 1);
       const mobileDetected = Env.isAndroid() || window.innerWidth < 768;
       setIsMobile(prev => {
         if (!prev && mobileDetected) {
@@ -500,19 +563,19 @@ const App = () => {
         setViewMode('vermoegen');
       }
     }
-    if (isMobile && node) {
+    if (useMobileShell && node) {
       setIsTreeVisible(false);
       if (node.selectedBooking) {
         setIsMobilePropsOpen(true);
       }
-    } else if (!isMobile && node && node.selectedBooking) {
+    } else if (!useMobileShell && node && node.selectedBooking) {
       setPropsVisiblePersist(true);
     }
   };
 
   const handleSelectReport = (rep) => {
     setActiveReport(rep);
-    if (isMobile && rep) {
+    if (useMobileShell && rep) {
       setIsTreeVisible(false);
       setIsMobileReportsOpen(false);
       setIsMobileMenuOpen(false);
@@ -532,10 +595,142 @@ const App = () => {
   };
 
   const activeJurisdiction = JurisdictionRegistry?.getActiveJurisdiction ? JurisdictionRegistry.getActiveJurisdiction(data?.settings) : null;
+  const activeProfile = React.useMemo(() => {
+    if (ProfileRegistry && typeof ProfileRegistry.resolveEffectiveProfile === 'function') {
+      return ProfileRegistry.resolveEffectiveProfile(data?.settings || {});
+    }
+    return { id: 'pro_investor', scriptName: 'design_pro.js', density: 'compact', features: {}, allowedAssetClasses: 'all', allowedReports: 'all' };
+  }, [
+    data?.settings?.appProfile,
+    JSON.stringify(data?.settings?.profileOverrides || {}),
+    data?.settings?.aiEnabled,
+    data?.settings?.tradingAgentEnabled,
+    data?.settings?.showMarketPulse,
+    data?.settings?.showAssetLogos,
+    JSON.stringify(data?.settings?.investorProfile || {})
+  ]);
+
+  const activePlatform = React.useMemo(() => {
+    if (PlatformRegistry && typeof PlatformRegistry.resolveEffectivePlatform === 'function') {
+      return PlatformRegistry.resolveEffectivePlatform(data?.settings || {});
+    }
+    const androidNow = Env.isAndroid();
+    return {
+      id: androidNow ? 'android' : 'web',
+      os: androidNow ? 'android' : 'web',
+      formFactor: androidNow ? 'phone' : 'desktop',
+      isAndroid: androidNow,
+      isMac: Env.isMac ? Env.isMac() : false,
+      isMobileLayout: androidNow || isMobile,
+      preferTileHub: androidNow || isMobile,
+      navigationMode: (androidNow || isMobile) ? 'tile_hub' : 'desktop_tree',
+      defaultReport: (androidNow || isMobile) ? 'accountsHub' : null
+    };
+  }, [data?.settings?.platformUiMode, data?.settings?.fontFamily, data?.settings?.numericFontMode, isMobile, viewportTick]);
+
+  const useMobileShell = Boolean(
+    activePlatform && typeof activePlatform.useMobileShell === 'boolean'
+      ? activePlatform.useMobileShell
+      : isMobile
+  );
+
+  const defaultHomeReport = PlatformRegistry?.resolveDefaultReport
+    ? PlatformRegistry.resolveDefaultReport(activePlatform, activeProfile)
+    : (activePlatform?.preferTileHub ? 'accountsHub' : (activeProfile?.defaultReport || 'allocation'));
+
+  useEffect(() => {
+    if (PlatformRegistry && typeof PlatformRegistry.applyPlatformDesignToDocument === 'function') {
+      PlatformRegistry.applyPlatformDesignToDocument(activePlatform);
+    }
+  }, [activePlatform]);
+
+  // Im Kachel-Modus (Android / Tablet / Touch & Kacheln) bleibt der klassische Strukturbaum beim Editor-Wechsel konsequent ausgeblendet
+  useEffect(() => {
+    if (activePlatform?.preferTileHub && isTreeVisible) {
+      setIsTreeVisible(false);
+    }
+  }, [activePlatform?.preferTileHub, viewMode, activeReport]);
+
+  // Reagiert live auf Wechsel des Darstellungsmodus (Automatisch / Touch-Kacheln / Desktop) aus Einstellungen oder Mobile-Drawer
+  const prevUiModeRef = useRef(data?.settings?.platformUiMode || 'auto');
+  useEffect(() => {
+    const curMode = data?.settings?.platformUiMode || 'auto';
+    if (prevUiModeRef.current === curMode) return;
+    prevUiModeRef.current = curMode;
+    if (activePlatform?.preferTileHub) {
+      setIsTreeVisible(false);
+      if (viewMode === 'vermoegen' && !selectedNode) {
+        setActiveReport('accountsHub');
+      }
+    } else {
+      if (!useMobileShell) setIsTreeVisible(true);
+      if (viewMode === 'vermoegen' && activeReport === 'accountsHub') {
+        setActiveReport(activeProfile?.defaultReport || 'allocation');
+      }
+    }
+  }, [data?.settings?.platformUiMode, activePlatform?.preferTileHub, useMobileShell]);
+
+  const handleChangePlatformUiMode = (nextMode) => {
+    const cleanMode = PlatformRegistry?.normalizeUiMode ? PlatformRegistry.normalizeUiMode(nextMode) : (nextMode || 'auto');
+    updateTreeData({
+      settings: {
+        ...(data?.settings || {}),
+        platformUiMode: cleanMode
+      }
+    }, { skipHistory: true });
+    const modeLabels = {
+      auto: safeT('platformModeAutoShort', 'Auto'),
+      tiles: safeT('platformModeTilesShort', 'Kacheln'),
+      desktop: safeT('platformModeDesktopShort', 'Desktop')
+    };
+    showToast(`${safeT('platformUiModeShortLabel', 'Darstellungsmodus')}: ${modeLabels[cleanMode] || cleanMode}`, 'info');
+  };
+
+  const hasProfileFeature = (featKey) => {
+    if (ProfileRegistry && typeof ProfileRegistry.isFeatureEnabled === 'function') {
+      return ProfileRegistry.isFeatureEnabled(activeProfile, featKey);
+    }
+    return true;
+  };
+  const isProfileReportAllowed = (repId) => {
+    if (ProfileRegistry && typeof ProfileRegistry.isReportAllowed === 'function') {
+      return ProfileRegistry.isReportAllowed(activeProfile, repId);
+    }
+    return true;
+  };
+
+  useEffect(() => {
+    if (ProfileRegistry && typeof ProfileRegistry.applyProfileDesignToDocument === 'function') {
+      ProfileRegistry.applyProfileDesignToDocument(activeProfile);
+    }
+    // Laufband sauber ausblenden, falls das gewählte Profil kein Laufband aktiviert
+    if (activeProfile?.features?.runningBar === false && showRunningBar) {
+      setShowRunningBar(false);
+    }
+    // Safety-Redirect: Falls aktuelle Ansicht oder Report im neuen Profil deaktiviert ist, sauber auf Profil-Standard wechseln
+    const viewBlocked =
+      (viewMode === 'ai' && !hasProfileFeature('aiCopilot')) ||
+      (viewMode === 'tradingAgent' && !hasProfileFeature('tradingAgent')) ||
+      (viewMode === 'liveEditor' && !hasProfileFeature('liveEditor')) ||
+      (viewMode === 'datensicht' && !hasProfileFeature('dataView')) ||
+      ((viewMode === 'plugin' || viewMode === 'managePlugins') && !hasProfileFeature('plugins'));
+    if (viewBlocked) {
+      setViewMode(activeProfile?.defaultView || 'vermoegen');
+      setActiveReport(defaultHomeReport);
+      setSelectedNode(null);
+    } else if (viewMode === 'vermoegen' && activeReport && !isProfileReportAllowed(activeReport)) {
+      setActiveReport(defaultHomeReport);
+    }
+    if (mobileMenuSection === 'plugins' && !hasProfileFeature('plugins')) {
+      setMobileMenuSection('main');
+    }
+  }, [activeProfile, viewMode, activeReport]);
+
   if (typeof window !== 'undefined') {
     window.__finbundleLang = lang;
     window.__finbundleHomeCountry = data?.settings?.homeCountry || 'CH';
     window.__finbundleJurisdiction = activeJurisdiction;
+    window.__finbundleActiveProfile = activeProfile;
     if (FormatUtils && typeof FormatUtils.syncFromSettings === 'function') {
       FormatUtils.syncFromSettings(data?.settings || {}, lang);
     }
@@ -699,7 +894,24 @@ const App = () => {
       if (fileHandle && fileHandle.name && fileHandle.name.endsWith('.json')) {
         try {
           const opts = { mode: 'readwrite' };
-          if ((await fileHandle.queryPermission(opts)) === 'granted' || (await fileHandle.requestPermission(opts)) === 'granted') {
+          // Im Hintergrund nur queryPermission prüfen (kein unerlaubtes requestPermission ohne Klick)
+          if (typeof fileHandle.queryPermission === 'function' && (await fileHandle.queryPermission(opts)) === 'granted') {
+            if (!sessionAutosaveBackupDoneRef.current && data?.settings?.autoBackupOnSave !== false && ProjectStorageEngine) {
+              sessionAutosaveBackupDoneRef.current = true;
+              try {
+                const prevFile = await fileHandle.getFile();
+                if (prevFile && prevFile.size > 0) {
+                  const prevBuf = await prevFile.arrayBuffer();
+                  await ProjectStorageEngine.saveLocalIndexedDbBackup({
+                    fileName: fileHandle.name,
+                    content: prevBuf,
+                    isZip: false,
+                    maxBackups: data?.settings?.maxBackupCount || 10,
+                    source: 'pre-autosave'
+                  });
+                }
+              } catch (bakErr) {}
+            }
             const writable = await fileHandle.createWritable();
             await writable.write(JSON.stringify(data, null, 2));
             await writable.close();
@@ -765,48 +977,136 @@ const App = () => {
         return null;
       };
       const foundNode = findInTree(nextBanks || []);
-      return foundNode ? { ...foundNode, selectedBooking: null } : null;
+      if (!foundNode) return null;
+      return {
+        ...foundNode,
+        bookings: Array.isArray(foundNode.bookings) ? [...foundNode.bookings] : foundNode.bookings,
+        balances: Array.isArray(foundNode.balances) ? [...foundNode.balances] : foundNode.balances,
+        selectedBooking: null
+      };
     });
   };
 
   const handleUndo = React.useCallback(() => {
     if (!undoStackRef.current) return;
-    setData(prev => {
-      const res = undoStackRef.current.undo(prev);
-      if (!res) return prev;
-      const restoredBanks = res.snapshot?.banks ?? prev.banks;
-      const restoredBudget = res.snapshot?.budget ?? prev.budget;
-      setTimeout(() => {
-        setUndoRedoState(res.state);
-        syncSelectedAfterRestore(restoredBanks, restoredBudget);
-        showToast(`${safeT('msgUndone', 'Rückgängig')}: ${res.label}`, 'info');
-      }, 0);
-      return {
-        ...prev,
-        ...res.snapshot,
-        lastModified: new Date().toISOString()
-      };
-    });
+    const currentSnapshotSource = cleanStateBaselineRef.current || latestDataRef.current;
+    const res = undoStackRef.current.undo(currentSnapshotSource);
+    if (!res) return;
+
+    const restored = res.snapshot || {};
+    syncUndoBaseline(restored);
+    setUndoRedoState(res.state);
+
+    setData(prev => ({
+      ...prev,
+      ...restored,
+      lastModified: new Date().toISOString()
+    }));
+    syncSelectedAfterRestore(restored.banks, restored.budget);
+    showToast(`${safeT('msgUndone', 'Rückgängig')}: ${res.label}`, 'info');
   }, [lang]);
 
   const handleRedo = React.useCallback(() => {
     if (!undoStackRef.current) return;
-    setData(prev => {
-      const res = undoStackRef.current.redo(prev);
-      if (!res) return prev;
-      const restoredBanks = res.snapshot?.banks ?? prev.banks;
-      const restoredBudget = res.snapshot?.budget ?? prev.budget;
-      setTimeout(() => {
-        setUndoRedoState(res.state);
-        syncSelectedAfterRestore(restoredBanks, restoredBudget);
-        showToast(`${safeT('msgRedone', 'Wiederhergestellt')}: ${res.label}`, 'info');
-      }, 0);
-      return {
-        ...prev,
-        ...res.snapshot,
-        lastModified: new Date().toISOString()
-      };
-    });
+    const currentSnapshotSource = cleanStateBaselineRef.current || latestDataRef.current;
+    const res = undoStackRef.current.redo(currentSnapshotSource, lang);
+    if (!res) return;
+
+    const restored = res.snapshot || {};
+    syncUndoBaseline(restored);
+    setUndoRedoState(res.state);
+
+    setData(prev => ({
+      ...prev,
+      ...restored,
+      lastModified: new Date().toISOString()
+    }));
+    syncSelectedAfterRestore(restored.banks, restored.budget);
+    showToast(`${safeT('msgRedone', 'Wiederhergestellt')}: ${res.label}`, 'info');
+  }, [lang]);
+
+  const handleUndoTo = React.useCallback((steps) => {
+    if (!undoStackRef.current || typeof undoStackRef.current.undoTo !== 'function') return;
+    const currentSnapshotSource = cleanStateBaselineRef.current || latestDataRef.current;
+    const res = undoStackRef.current.undoTo(steps, currentSnapshotSource);
+    if (!res) return;
+
+    const restored = res.snapshot || {};
+    syncUndoBaseline(restored);
+    setUndoRedoState(res.state);
+
+    setData(prev => ({
+      ...prev,
+      ...restored,
+      lastModified: new Date().toISOString()
+    }));
+    syncSelectedAfterRestore(restored.banks, restored.budget);
+    showToast(`${safeT('msgUndone', 'Rückgängig')} (${res.steps}×): ${res.label}`, 'info');
+  }, [lang]);
+
+  const handleRedoTo = React.useCallback((steps) => {
+    if (!undoStackRef.current || typeof undoStackRef.current.redoTo !== 'function') return;
+    const currentSnapshotSource = cleanStateBaselineRef.current || latestDataRef.current;
+    const res = undoStackRef.current.redoTo(steps, currentSnapshotSource, lang);
+    if (!res) return;
+
+    const restored = res.snapshot || {};
+    syncUndoBaseline(restored);
+    setUndoRedoState(res.state);
+
+    setData(prev => ({
+      ...prev,
+      ...restored,
+      lastModified: new Date().toISOString()
+    }));
+    syncSelectedAfterRestore(restored.banks, restored.budget);
+    showToast(`${safeT('msgRedone', 'Wiederhergestellt')} (${res.steps}×): ${res.label}`, 'info');
+  }, [lang]);
+
+  const handleSelectiveUndo = React.useCallback((entryId) => {
+    if (!undoStackRef.current || typeof undoStackRef.current.selectiveUndo !== 'function') return;
+    const currentSnapshotSource = cleanStateBaselineRef.current || latestDataRef.current;
+    const res = undoStackRef.current.selectiveUndo(entryId, currentSnapshotSource, lang);
+    if (!res) return;
+    if (!res.applied) {
+      showToast(safeT('msgSelectiveUndoNotFound', 'Diese Buchung wurde bereits geändert oder entfernt.'), 'warning');
+      return;
+    }
+
+    const restored = res.snapshot || {};
+    syncUndoBaseline(restored);
+    setUndoRedoState(res.state);
+
+    setData(prev => ({
+      ...prev,
+      ...restored,
+      lastModified: new Date().toISOString()
+    }));
+    syncSelectedAfterRestore(restored.banks, restored.budget);
+    showToast(`${safeT('msgSelectiveUndone', 'Einzelne Buchung rückgängig')}: ${res.label}`, 'success');
+  }, [lang]);
+
+  const handleSelectiveRedo = React.useCallback((entryId) => {
+    if (!undoStackRef.current || typeof undoStackRef.current.selectiveRedo !== 'function') return;
+    const currentSnapshotSource = cleanStateBaselineRef.current || latestDataRef.current;
+    const res = undoStackRef.current.selectiveRedo(entryId, currentSnapshotSource, lang);
+    if (!res) return;
+    if (!res.applied) {
+      showToast(safeT('msgSelectiveUndoNotFound', 'Diese Buchung wurde bereits geändert oder entfernt.'), 'warning');
+      return;
+    }
+
+    const restored = res.snapshot || {};
+    syncUndoBaseline(restored);
+    setUndoRedoState(res.state);
+
+    setData(prev => ({
+      ...prev,
+      ...restored,
+      lastModified: new Date().toISOString()
+    }));
+    syncSelectedAfterRestore(restored.banks, restored.budget);
+    showToast(`${safeT('msgSelectiveRedone', 'Einzelne Buchung wiederhergestellt')}: ${res.label}`, 'success');
   }, [lang]);
 
   useEffect(() => {
@@ -938,10 +1238,12 @@ const App = () => {
       setSelectedNode(null);
       setExpandedNodes({});
       setModalObj(null);
+      setIsOnboardingOpen(false);
+      setOnboardingManualReopen(false);
       setIsMobileMenuOpen(false);
       setIsMobilePropsOpen(false);
       setIsMobileReportsOpen(false);
-      setActiveReport('allocation');
+      setActiveReport(defaultHomeReport);
       setViewMode('vermoegen');
       setProjectSessionKey(k => k + 1);
   };
@@ -950,14 +1252,17 @@ const App = () => {
       if (window.confirm(t('msgNewProjectWarning') || 'Achtung: Alle nicht gespeicherten Änderungen gehen verloren. Neues Projekt starten?')) {
           resetProjectRuntimeCaches();
           setFileHandle(null);
+          setActiveProjectFileName('');
+          sessionAutosaveBackupDoneRef.current = false;
+          if (ProjectStorageEngine?.clearLastFileHandle) ProjectStorageEngine.clearLastFileHandle().catch(() => {});
           const freshProject = {
-              version: "Version 1.0.0 RC14", lastModified: new Date().toISOString(), settings: data.settings, 
+              version: "Version 1.0.0 RC16", lastModified: new Date().toISOString(), settings: data.settings, 
               banks: [], recurringBookings: [], budget: { incomeSources: [], expenses: [], subscriptions: [] },
               goals: { fire: { target: 0, year: new Date().getFullYear() + 15 } }, scenarios: [],
               alerts: [], logoCache: {}, plugins: [], tradingAgentLog: [], tradingAgentHistory: [],
               aiContext: { history: [], apiMessages: [] }
           };
-          setData(freshProject);
+          setData(freshProject); syncUndoBaseline(freshProject);
           setDateRange(computeDefaultDateRange(freshProject.settings));
           try { localStorage.setItem('finbundle_pro_autosave', JSON.stringify(freshProject)); } catch (e) {}
           showToast(t('msgNewProjectSuccess') || 'Neues Projekt erstellt', "success");
@@ -982,12 +1287,20 @@ const App = () => {
   };
 
   const handleOpenProject = async (e) => {
-    if (typeof window.showOpenFilePicker === 'function' && (!e || !e.target || !e.target.files)) {
+    if (typeof window.showOpenFilePicker === 'function' && !Env.isAndroid() && (!e || !e.target || !e.target.files)) {
       try {
-        const [handle] = await window.showOpenFilePicker({
+        const openOpts = {
+          id: 'finbundle-project-io',
           types: [{ description: safeT('fileDescProject', 'FinBundle Projekt'), accept: { 'application/json': ['.json'], 'application/zip': ['.zip'] } }],
           multiple: false
-        });
+        };
+        try {
+          const savedBaseDir = ProjectStorageEngine?.getSavedBaseDirHandle ? await ProjectStorageEngine.getSavedBaseDirHandle() : null;
+          openOpts.startIn = savedBaseDir || fileHandle || 'documents';
+        } catch (dirErr) {
+          openOpts.startIn = 'documents';
+        }
+        const [handle] = await window.showOpenFilePicker(openOpts);
         const file = await handle.getFile();
         const isZip = file.name.endsWith('.zip');
 
@@ -1017,8 +1330,11 @@ const App = () => {
                             };
                             imported.budget = safeBudget;
                             resetProjectRuntimeCaches();
-                            setFileHandle(handle); 
-                            const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
+                            sessionAutosaveBackupDoneRef.current = false;
+                            setFileHandle(handle);
+                            setActiveProjectFileName(file.name);
+                            if (ProjectStorageEngine?.saveLastFileHandle) ProjectStorageEngine.saveLastFileHandle(handle).catch(() => {});
+                            const mig = migrateProjectData(imported); setData(mig); syncUndoBaseline(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
                             if (imported.settings?.language) setLang(imported.settings.language);
                             showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
                             notifyProjectSecurityAudit();
@@ -1040,8 +1356,11 @@ const App = () => {
               };
               imported.budget = safeBudget;
               resetProjectRuntimeCaches();
-              setFileHandle(handle); 
-              const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
+              sessionAutosaveBackupDoneRef.current = false;
+              setFileHandle(handle);
+              setActiveProjectFileName(file.name);
+              if (ProjectStorageEngine?.saveLastFileHandle) ProjectStorageEngine.saveLastFileHandle(handle).catch(() => {});
+              const mig = migrateProjectData(imported); setData(mig); syncUndoBaseline(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
               if (imported.settings?.language) setLang(imported.settings.language);
               showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
               notifyProjectSecurityAudit();
@@ -1086,8 +1405,11 @@ const App = () => {
                             };
                             imported.budget = safeBudget;
                             resetProjectRuntimeCaches();
+                            sessionAutosaveBackupDoneRef.current = false;
                             setFileHandle(null);
-                            const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
+                            setActiveProjectFileName(file.name);
+                            if (ProjectStorageEngine?.setRememberedFileName) ProjectStorageEngine.setRememberedFileName(file.name);
+                            const mig = migrateProjectData(imported); setData(mig); syncUndoBaseline(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
                             if (imported.settings?.language) setLang(imported.settings.language);
                             showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
                             notifyProjectSecurityAudit();
@@ -1111,8 +1433,11 @@ const App = () => {
               };
               imported.budget = safeBudget;
               resetProjectRuntimeCaches();
+              sessionAutosaveBackupDoneRef.current = false;
               setFileHandle(null);
-              const mig = migrateProjectData(imported); setData(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
+              setActiveProjectFileName(file.name);
+              if (ProjectStorageEngine?.setRememberedFileName) ProjectStorageEngine.setRememberedFileName(file.name);
+              const mig = migrateProjectData(imported); setData(mig); syncUndoBaseline(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
               if (imported.settings?.language) setLang(imported.settings.language);
               showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
               notifyProjectSecurityAudit();
@@ -1135,29 +1460,90 @@ const App = () => {
   };
 
   const handleSaveProject = async (saveAs = false) => {
+    const autoBackup = data?.settings?.autoBackupOnSave !== false;
+    const maxBackups = Math.max(1, Math.min(50, Number(data?.settings?.maxBackupCount) || 10));
+
     let isZip = false;
-    if (!saveAs && fileHandle) {
+    if (!saveAs && fileHandle && fileHandle.name) {
         isZip = fileHandle.name.endsWith('.zip');
+    } else if (!saveAs && activeProjectFileName && data?.settings?.saveMethod === undefined) {
+        isZip = activeProjectFileName.endsWith('.zip');
     } else {
         isZip = data.settings?.saveMethod === 'zip';
     }
 
-    let targetHandle = saveAs ? null : fileHandle;
+    const rawDesiredName = (!saveAs && (fileHandle?.name || activeProjectFileName))
+        || data?.settings?.defaultProjectFileName
+        || `FinBundle_Projekt_${new Date().toISOString().split('T')[0]}`;
+    const preferredFileName = ProjectStorageEngine?.sanitizeFileName
+        ? ProjectStorageEngine.sanitizeFileName(rawDesiredName, isZip)
+        : `FinBundle_Projekt_${new Date().toISOString().split('T')[0]}.${isZip ? 'zip' : 'json'}`;
 
-    if ((saveAs || !targetHandle) && window.showSaveFilePicker && !Env.isAndroid()) {
+    // 1. Prüfen, ob ein Basisverzeichnis in den Einstellungen hinterlegt & erreichbar ist
+    let activeBaseDirHandle = null;
+    let baseDirFallbackTriggered = false;
+    if (!Env.isAndroid() && ProjectStorageEngine?.getSavedBaseDirHandle) {
         try {
-            targetHandle = await window.showSaveFilePicker({
-                suggestedName: targetHandle ? targetHandle.name : `FinBundle_Projekt_${new Date().toISOString().split('T')[0]}.${isZip ? 'zip' : 'json'}`,
-                types: isZip
-                    ? [{ description: safeT('fileDescEncrypted', 'FinBundle Verschlüsselt'), accept: { 'application/zip': ['.zip'] } }]
-                    : [{ description: safeT('fileDescProject', 'FinBundle Projekt'), accept: { 'application/json': ['.json'] } }]
-            });
-        } catch (err) {
-            if (err.name !== 'AbortError') {
-                console.error("[FinBundle Diagnose] FilePicker Fehler:", err);
-                showToast((t('msgSaveError') || "Fehler beim Dateidialog: ") + err.message, "error");
+            const savedDir = await ProjectStorageEngine.getSavedBaseDirHandle();
+            if (savedDir) {
+                const check = await ProjectStorageEngine.verifyDirectoryAccessible(savedDir, !saveAs);
+                if (check.ok) {
+                    activeBaseDirHandle = savedDir;
+                } else if (!saveAs) {
+                    baseDirFallbackTriggered = true;
+                }
             }
-            return;
+        } catch (dirErr) {
+            if (!saveAs) baseDirFallbackTriggered = true;
+        }
+    }
+
+    let targetHandle = saveAs ? null : fileHandle;
+    let useBaseDirDirectly = Boolean(!saveAs && activeBaseDirHandle && !Env.isAndroid());
+
+    // Falls ein direkter fileHandle existiert (ohne Basisverzeichnis), prüfen ob die Datei noch erreichbar ist
+    if (!useBaseDirDirectly && targetHandle && !Env.isAndroid()) {
+        try {
+            const permOk = ProjectStorageEngine?.verifyHandlePermission
+                ? await ProjectStorageEngine.verifyHandlePermission(targetHandle, 'readwrite', true)
+                : true;
+            if (!permOk) targetHandle = null;
+        } catch (e) {
+            targetHandle = null;
+        }
+    }
+
+    // 2. Nur wenn weder Basisverzeichnis noch gültiger fileHandle vorliegt (oder "Speichern unter"), den Dateidialog öffnen
+    if (!useBaseDirDirectly && (saveAs || !targetHandle) && window.showSaveFilePicker && !Env.isAndroid()) {
+        if (baseDirFallbackTriggered) {
+            showToast(
+                safeT('msgBaseDirFallback', 'Basisverzeichnis nicht erreichbar – weiche auf Standardverzeichnis aus.'),
+                'warning'
+            );
+        }
+        const pickerOpts = {
+            id: 'finbundle-project-io',
+            suggestedName: preferredFileName,
+            types: isZip
+                ? [{ description: safeT('fileDescEncrypted', 'FinBundle Verschlüsselt'), accept: { 'application/zip': ['.zip'] } }]
+                : [{ description: safeT('fileDescProject', 'FinBundle Projekt'), accept: { 'application/json': ['.json'] } }]
+        };
+        try {
+            pickerOpts.startIn = activeBaseDirHandle || fileHandle || 'documents';
+            targetHandle = await window.showSaveFilePicker(pickerOpts);
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            // Falls startIn wegen verschobenem Verzeichnis scheitert, sauber mit 'documents' (Standardverzeichnis) wiederholen
+            try {
+                pickerOpts.startIn = 'documents';
+                targetHandle = await window.showSaveFilePicker(pickerOpts);
+            } catch (err2) {
+                if (err2 && err2.name !== 'AbortError') {
+                    console.error("[FinBundle Diagnose] FilePicker Fehler:", err2);
+                    showToast((t('msgSaveError') || "Fehler beim Dateidialog: ") + err2.message, "error");
+                }
+                return;
+            }
         }
     }
 
@@ -1165,7 +1551,21 @@ const App = () => {
 
     const triggerBrowserDownload = async (content, zipped) => {
         const mime = zipped ? "application/zip" : "application/json";
-        const fileName = `FinBundle_Projekt_${new Date().toISOString().split('T')[0]}.${zipped ? 'zip' : 'json'}`;
+        const fileName = preferredFileName || `FinBundle_Projekt_${new Date().toISOString().split('T')[0]}.${zipped ? 'zip' : 'json'}`;
+        if (autoBackup && ProjectStorageEngine?.saveLocalIndexedDbBackup) {
+            try {
+                const prevAuto = localStorage.getItem('finbundle_pro_autosave');
+                if (prevAuto) {
+                    await ProjectStorageEngine.saveLocalIndexedDbBackup({
+                        fileName: activeProjectFileName || fileName,
+                        content: prevAuto,
+                        isZip: false,
+                        maxBackups,
+                        source: 'pre-download'
+                    });
+                }
+            } catch (e) {}
+        }
         const blob = new Blob([content], { type: mime });
         if (typeof window !== 'undefined' && typeof window.finbundleSaveOrShare === 'function') {
             await window.finbundleSaveOrShare(blob, fileName, mime);
@@ -1175,6 +1575,8 @@ const App = () => {
             a.download = fileName;
             a.click();
         }
+        setActiveProjectFileName(fileName);
+        if (ProjectStorageEngine?.setRememberedFileName) ProjectStorageEngine.setRememberedFileName(fileName);
         showToast(zipped ? (t('msgZipExportSuccess') || "Projekt verschlüsselt exportiert") : (t('msgSaveSuccess2') || "Projekt erfolgreich exportiert"), "success");
         setLastAutoSave(new Date());
     };
@@ -1196,20 +1598,119 @@ const App = () => {
 
             if (Env.isCapacitor() || Env.isAndroid()) {
                 await triggerBrowserDownload(finalContent, isZip);
-            } 
-            else if (targetHandle && window.showSaveFilePicker) {
+                return;
+            }
+
+            // A) Direktes Speichern ins konfigurierte Basisverzeichnis (+ physisches Backup im Unterordner backups/)
+            if (useBaseDirDirectly && activeBaseDirHandle && ProjectStorageEngine?.writeProjectToBaseDirectory) {
+                const res = await ProjectStorageEngine.writeProjectToBaseDirectory(
+                    activeBaseDirHandle,
+                    preferredFileName,
+                    isZip ? finalContent : jsonStr,
+                    { autoBackup, maxBackups }
+                );
+                if (res.ok) {
+                    // Zusätzlich lokale IndexedDB-Kopie sichern, falls Backup erzeugt wurde
+                    if (autoBackup && ProjectStorageEngine?.saveLocalIndexedDbBackup) {
+                        try {
+                            const prevAuto = localStorage.getItem('finbundle_pro_autosave');
+                            if (prevAuto) {
+                                await ProjectStorageEngine.saveLocalIndexedDbBackup({
+                                    fileName: preferredFileName,
+                                    content: prevAuto,
+                                    isZip: false,
+                                    maxBackups,
+                                    source: 'pre-save'
+                                });
+                            }
+                        } catch (e) {}
+                    }
+                    setFileHandle(res.fileHandle);
+                    setActiveProjectFileName(res.fileName);
+                    sessionAutosaveBackupDoneRef.current = true;
+                    setLastAutoSave(new Date());
+
+                    const baseMsg = isZip
+                        ? safeT('msgSavedInBaseDirZip', 'Verschlüsselt in „{dir}“ gespeichert').replace('{dir}', res.dirName || 'Basisverzeichnis')
+                        : safeT('msgSavedInBaseDir', 'In „{dir}“ gespeichert').replace('{dir}', res.dirName || 'Basisverzeichnis');
+                    const backupSuffix = res.backupInfo?.created
+                        ? ` (${safeT('msgBackupCreatedShort', 'Backup erstellt')})`
+                        : '';
+                    showToast(`${baseMsg}: ${res.fileName}${backupSuffix}`, 'success');
+                    return;
+                }
+
+                // Basisverzeichnis unerwartet nicht mehr erreichbar -> Fallback auf Standard-SavePicker!
+                showToast(
+                    safeT('msgBaseDirFallback', 'Basisverzeichnis nicht erreichbar – weiche auf Standardverzeichnis aus.'),
+                    'warning'
+                );
+                if (window.showSaveFilePicker) {
+                    try {
+                        targetHandle = await window.showSaveFilePicker({
+                            id: 'finbundle-project-io',
+                            startIn: 'documents',
+                            suggestedName: preferredFileName,
+                            types: isZip
+                                ? [{ description: safeT('fileDescEncrypted', 'FinBundle Verschlüsselt'), accept: { 'application/zip': ['.zip'] } }]
+                                : [{ description: safeT('fileDescProject', 'FinBundle Projekt'), accept: { 'application/json': ['.json'] } }]
+                        });
+                    } catch (fbErr) {
+                        if (fbErr && fbErr.name === 'AbortError') return;
+                        throw fbErr;
+                    }
+                }
+            }
+
+            // B) Direktes Speichern über targetHandle (mit automatischem Backup der vorherigen Dateiversion)
+            if (targetHandle && window.showSaveFilePicker) {
                 const opts = { mode: 'readwrite' };
                 if ((await targetHandle.queryPermission(opts)) !== 'granted') {
                     if ((await targetHandle.requestPermission(opts)) !== 'granted') {
                         throw new Error(t('msgPermissionDenied') || "Keine Schreibberechtigung für die Datei.");
                     }
                 }
+
+                let backupCreated = false;
+                if (autoBackup && ProjectStorageEngine) {
+                    try {
+                        const existingFile = await targetHandle.getFile();
+                        if (existingFile && existingFile.size > 0) {
+                            const oldBuf = await existingFile.arrayBuffer();
+                            await ProjectStorageEngine.saveLocalIndexedDbBackup({
+                                fileName: targetHandle.name,
+                                content: oldBuf,
+                                isZip: targetHandle.name.endsWith('.zip'),
+                                maxBackups,
+                                source: 'pre-save'
+                            });
+                            backupCreated = true;
+                        }
+                    } catch (readOldErr) {}
+
+                    // Falls zusätzlich ein Basisverzeichnis erreichbar ist, das alte Backup dort physisch in backups/ ablegen
+                    if (activeBaseDirHandle && ProjectStorageEngine.writeBackupInDirectory) {
+                        try {
+                            const dirBak = await ProjectStorageEngine.writeBackupInDirectory(activeBaseDirHandle, targetHandle.name, maxBackups);
+                            if (dirBak?.created) backupCreated = true;
+                        } catch (e) {}
+                    }
+                }
+
                 const writable = await targetHandle.createWritable();
                 await writable.write(isZip ? finalContent : jsonStr);
                 await writable.close();
                 
                 setFileHandle(targetHandle);
-                showToast(isZip ? (t('msgZipExportSuccess') || "Projekt verschlüsselt gespeichert") : (t('msgSaveSuccess2') || "Projekt erfolgreich gespeichert"), "success");
+                setActiveProjectFileName(targetHandle.name);
+                sessionAutosaveBackupDoneRef.current = true;
+                if (ProjectStorageEngine?.saveLastFileHandle) {
+                    ProjectStorageEngine.saveLastFileHandle(targetHandle).catch(() => {});
+                }
+                const mainMsg = isZip
+                    ? (t('msgZipExportSuccess') || "Projekt verschlüsselt gespeichert")
+                    : (t('msgSaveSuccess2') || "Projekt erfolgreich gespeichert");
+                showToast(backupCreated ? `${mainMsg} (${safeT('msgBackupCreatedShort', 'Backup erstellt')})` : mainMsg, "success");
                 setLastAutoSave(new Date());
             } 
             else {
@@ -1294,19 +1795,34 @@ const App = () => {
 
   const handleImportCSV = (e) => { e.target.value = null; alert(t('msgCsvNotSupported') || 'Noch nicht unterstützt'); };
 
-  const updateTreeData = (newData, options = {}) => setData(prev => {
+  const updateTreeData = (newData, options = {}) => {
       const skipHistory = Boolean(options?.skipHistory);
-      if (!skipHistory && undoStackRef.current && UndoRedoEngine?.hasTrackedKeys?.(newData)) {
-          const label = options?.historyLabel || UndoRedoEngine.inferChangeLabel(newData, prev);
-          const nextState = undoStackRef.current.push(prev, label, options?.coalesce !== false);
-          setTimeout(() => setUndoRedoState(nextState), 0);
+      const tracksChange = Boolean(undoStackRef.current && UndoRedoEngine?.hasTrackedKeys?.(newData));
+
+      if (!skipHistory && tracksChange) {
+          const baseline = cleanStateBaselineRef.current || latestDataRef.current;
+          const meta = typeof UndoRedoEngine.inferChangeMeta === 'function'
+              ? UndoRedoEngine.inferChangeMeta(newData, baseline, lang)
+              : { label: UndoRedoEngine.inferChangeLabel(newData, baseline, lang), delta: null };
+          const label = options?.historyLabel || meta.label;
+          const nextState = undoStackRef.current.push(baseline, label, options?.coalesce !== false, meta.delta || null);
+          setUndoRedoState(nextState);
       }
-      return {
+
+      if (tracksChange) {
+          const mergedForBaseline = {
+              ...(cleanStateBaselineRef.current || latestDataRef.current || {}),
+              ...newData
+          };
+          syncUndoBaseline(mergedForBaseline);
+      }
+
+      setData(prev => ({
           ...prev,
           lastModified: new Date().toISOString(),
           ...newData
-      };
-  });
+      }));
+  };
 
   const handlePropChangeTree = (id, key, val) => {
       const updateRecursive = (nodes) => nodes.map(n => {
@@ -1350,13 +1866,33 @@ const App = () => {
 
       if (modalObj.type === 'pinPrompt') {
           return (
-              <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-                  <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-sm border border-gray-200 dark:border-slate-700 overflow-hidden">
-                      <div className="p-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex items-center gap-2">
-                          <Icon name="Lock" className="text-blue-500" />
-                          <h3 className="font-bold text-base">
-                              {modalObj.action === 'save' ? (t('titleZipEncrypt') || 'Projekt verschlüsseln') : (t('titleZipDecrypt') || 'Projekt entschlüsseln')}
-                          </h3>
+              <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[210] ${useMobileShell ? 'items-end justify-center p-0' : 'items-center justify-center p-4'}`} onClick={() => setModalObj(null)}>
+                  <div
+                      data-android-sheet={useMobileShell ? 'true' : undefined}
+                      onClick={e => e.stopPropagation()}
+                      className={`bg-white dark:bg-slate-900 shadow-2xl w-full overflow-hidden ${useMobileShell ? 'max-w-lg rounded-t-3xl border-t border-slate-700/60' : 'max-w-sm rounded-2xl border border-gray-200 dark:border-slate-700'}`}
+                  >
+                      <div className={useMobileShell ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800' : 'p-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex items-center justify-between gap-2'}>
+                          {useMobileShell && (
+                              <div className="flex justify-center mb-2">
+                                  <span className="w-10 h-1 rounded-full bg-slate-600/80" />
+                              </div>
+                          )}
+                          <div className="flex items-center justify-between gap-2.5 w-full">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className={useMobileShell ? 'w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0' : 'shrink-0'}>
+                                      <Icon name="Lock" size={16} className={useMobileShell ? 'text-white' : 'text-blue-500'} />
+                                  </div>
+                                  <h3 className={`font-extrabold truncate ${useMobileShell ? 'text-sm text-white' : 'text-base text-slate-900 dark:text-white'}`}>
+                                      {modalObj.action === 'save' ? (t('titleZipEncrypt') || 'Projekt verschlüsseln') : (t('titleZipDecrypt') || 'Projekt entschlüsseln')}
+                                  </h3>
+                              </div>
+                              {useMobileShell && (
+                                  <button type="button" onClick={() => setModalObj(null)} className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0">
+                                      <Icon name="X" size={15} />
+                                  </button>
+                              )}
+                          </div>
                       </div>
                       <div className="p-5">
                           <p className="text-xs text-gray-700 dark:text-gray-300 mb-2.5">{t('labelEnterPin') || 'Bitte PIN eingeben:'}</p>
@@ -1364,17 +1900,18 @@ const App = () => {
                               type="password" 
                               id="zip-pin-input"
                               autoFocus
-                              className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent text-sm" 
+                              className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl dark:bg-slate-800 bg-transparent text-sm outline-none focus:ring-2 focus:ring-blue-500" 
                               onKeyDown={(e) => {
                                   if (e.key === 'Enter') document.getElementById('btn-submit-pin').click();
                               }}
                           />
                       </div>
-                      <div className="p-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex justify-end gap-2">
-                          <button onClick={() => setModalObj(null)} className="px-3.5 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-800 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-gray-200 font-bold rounded-lg transition-colors text-xs">
+                      <div className="fb-sheet-footer p-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 flex justify-end gap-2">
+                          <button type="button" onClick={() => setModalObj(null)} className="px-4 py-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold rounded-xl transition-colors text-xs cursor-pointer">
                               {t('btnCancel') || 'Abbrechen'}
                           </button>
                           <button 
+                              type="button"
                               id="btn-submit-pin"
                               onClick={() => {
                                   const pin = document.getElementById('zip-pin-input').value;
@@ -1383,7 +1920,7 @@ const App = () => {
                                       modalObj.onConfirm(pin); 
                                   }
                               }} 
-                              className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-colors text-xs">
+                              className={`px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-colors text-xs cursor-pointer ${useMobileShell ? 'flex-1' : ''}`}>
                               {t('btnConfirm') || 'Bestätigen'}
                           </button>
                       </div>
@@ -1401,7 +1938,7 @@ const App = () => {
       }
 
       if (modalObj.type === 'settings') {
-          return <SettingsModal data={data} updateTreeData={updateTreeData} setModalObj={setModalObj} showToast={showToast} defaultBookingCategories={defaultBookingCategories} t={t} />;
+          return <SettingsModal data={data} updateTreeData={updateTreeData} setModalObj={setModalObj} showToast={showToast} defaultBookingCategories={defaultBookingCategories} initialTab={modalObj.initialTab} activeProfile={activeProfile} activePlatform={activePlatform} t={t} />;
       }
       
       if (modalObj.type === 'help') {
@@ -1412,29 +1949,69 @@ const App = () => {
           return <AboutDialog setModalObj={setModalObj} t={t} />;
       }
 
+      if (modalObj.type === 'onboarding') {
+          setTimeout(() => {
+              setModalObj(null);
+              setOnboardingManualReopen(true);
+              setIsOnboardingOpen(true);
+          }, 0);
+          return null;
+      }
+
+      if (modalObj.type === 'securityHealth') {
+          return (
+              <SecurityHealthModal
+                  data={data}
+                  setModalObj={setModalObj}
+                  onSelectNode={(node) => { setViewMode('vermoegen'); handleSelectReport(null); handleSelectNode(node); }}
+                  t={t}
+              />
+          );
+      }
+
       if (modalObj.type === 'deleteNode') {
           const node = modalObj.node;
           return (
-              <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-                  <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-sm border border-gray-200 dark:border-slate-700 overflow-hidden">
-                      <div className="p-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex items-center gap-2">
-                          <Icon name="Trash" className="text-red-500" />
-                          <h3 className="font-bold text-base">{t('deleteNodeTitle') || 'Löschen'}</h3>
+              <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[210] ${useMobileShell ? 'items-end justify-center p-0' : 'items-center justify-center p-4'}`} onClick={() => setModalObj(null)}>
+                  <div
+                      data-android-sheet={useMobileShell ? 'true' : undefined}
+                      onClick={e => e.stopPropagation()}
+                      className={`bg-white dark:bg-slate-900 shadow-2xl w-full overflow-hidden ${useMobileShell ? 'max-w-lg rounded-t-3xl border-t border-slate-700/60' : 'max-w-sm rounded-2xl border border-gray-200 dark:border-slate-700'}`}
+                  >
+                      <div className={useMobileShell ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800' : 'p-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex items-center gap-2'}>
+                          {useMobileShell && (
+                              <div className="flex justify-center mb-2">
+                                  <span className="w-10 h-1 rounded-full bg-slate-600/80" />
+                              </div>
+                          )}
+                          <div className="flex items-center justify-between gap-2.5 w-full">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className={useMobileShell ? 'w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0' : 'shrink-0'}>
+                                      <Icon name="Trash" size={16} className={useMobileShell ? 'text-white' : 'text-red-500'} />
+                                  </div>
+                                  <h3 className={`font-extrabold truncate ${useMobileShell ? 'text-sm text-white' : 'text-base text-slate-900 dark:text-white'}`}>{t('deleteNodeTitle') || 'Löschen'}</h3>
+                              </div>
+                              {useMobileShell && (
+                                  <button type="button" onClick={() => setModalObj(null)} className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0">
+                                      <Icon name="X" size={15} />
+                                  </button>
+                              )}
+                          </div>
                       </div>
-                      <div className="p-5 text-xs text-gray-700 dark:text-gray-300">
-                          <p>{t('deleteNodeConfirmPrefix') || 'Möchten Sie'} <strong>{node.name}</strong> {t('deleteNodeConfirmSuffix') || 'wirklich löschen?'}</p>
+                      <div className="p-5 text-xs sm:text-sm text-gray-700 dark:text-gray-300">
+                          <p>{t('deleteNodeConfirmPrefix') || 'Möchten Sie'} <strong className="text-slate-900 dark:text-white">{node.name}</strong> {t('deleteNodeConfirmSuffix') || 'wirklich löschen?'}</p>
                       </div>
-                      <div className="p-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex flex-col gap-1.5">
+                      <div className="fb-sheet-footer p-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 flex flex-col gap-2">
                           {!node.isArchived && !node.budgetType && (
-                              <button onClick={() => { handlePropChangeTree(node.id, 'isArchived', true); setModalObj(null); showToast(t('msgArchived') || 'Archiviert', "success"); }} className="w-full py-2 bg-yellow-100 hover:bg-yellow-200 text-yellow-800 font-bold rounded-lg transition-colors text-xs">
+                              <button type="button" onClick={() => { handlePropChangeTree(node.id, 'isArchived', true); setModalObj(null); showToast(t('msgArchived') || 'Archiviert', "success"); }} className="w-full py-2.5 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:text-amber-300 text-amber-900 font-bold rounded-xl transition-colors text-xs cursor-pointer">
                                   {t('btnArchiveOnly') || 'Archivieren'}
                               </button>
                           )}
-                          <button onClick={() => { actuallyDeleteNode(node); setModalObj(null); showToast(t('msgDeletedPermanent') || 'Gelöscht', "success"); }} className="w-full py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition-colors text-xs">
+                          <button type="button" onClick={() => { actuallyDeleteNode(node); setModalObj(null); showToast(t('msgDeletedPermanent') || 'Gelöscht', "success"); }} className="w-full py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl transition-colors text-xs cursor-pointer">
                               {t('btnDeletePermanent') || 'Löschen'}
                           </button>
-                          <button onClick={() => setModalObj(null)} className="w-full py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-gray-200 font-bold rounded-lg transition-colors text-xs">
-                                  {t('btnCancel') || 'Abbrechen'}
+                          <button type="button" onClick={() => setModalObj(null)} className="w-full py-2.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold rounded-xl transition-colors text-xs cursor-pointer">
+                              {t('btnCancel') || 'Abbrechen'}
                           </button>
                       </div>
                   </div>
@@ -1452,6 +2029,7 @@ const App = () => {
           updateTreeData={updateTreeData} 
           t={t} 
           defaultBookingCategories={defaultBookingCategories} 
+          activeProfile={activeProfile}
       />;
   };
 
@@ -1493,6 +2071,8 @@ const App = () => {
     {
       title: safeT('menuHeaderStockReports', 'Bestandesreports'),
       items: [
+        ...(activePlatform?.preferTileHub ? [{ id: 'accountsHub', label: safeT('repAccountsHubTitle', 'Konten · Kachel-Übersicht'), icon: 'LayoutGrid' }] : []),
+        ...(activeProfile?.id === 'bookkeeper' ? [{ id: 'bookkeeperHome', label: safeT('repBookkeeperHomeTitle', 'Konten & Budget · Übersicht'), icon: 'Wallet' }] : []),
         { id: 'overview', label: safeT('repOverview', 'Banken & Kategorien'), icon: 'List' },
         { id: 'allocation', label: safeT('repAlloc', 'Allokation nach Banken'), icon: 'PieChart' },
         { id: 'liquidity', label: safeT('repLiq', 'Liquiditätsrisiko'), icon: 'Droplet' },
@@ -1520,656 +2100,12 @@ const App = () => {
         { id: 'scenarios', label: safeT('repScenFire', 'Szenarien & FIRE'), icon: 'Target' }
       ]
     }
-  ];
+  ].map(group => ({
+    ...group,
+    items: group.items.filter(rep => isProfileReportAllowed(rep.id))
+  })).filter(group => group.items.length > 0);
 
-  // --- KOMPAKTE ANDROID / TABLET TOP BAR (inkl. Vermögensverlauf-, FX-Sparklines & Running-Bar-Toggle) ---
-  const renderMobileTopBar = () => {
-    if (!isMobile) return null;
-    const showPropsBtn = !activeReport && selectedNode && viewMode !== 'liveEditor';
-    const MobileBankSparklines = MenuBar && MenuBar.BankSparklines ? MenuBar.BankSparklines : null;
-
-    return (
-      <div className="print-hide flex flex-wrap md:flex-nowrap items-center justify-between gap-x-2 gap-y-1 bg-slate-900 text-white px-2.5 py-1 md:py-0 md:min-h-11 border-b border-slate-800 shrink-0 z-50 select-none">
-        <div className="order-1 flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuSection('main');
-              setIsMobileMenuOpen(true);
-            }}
-            className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-800/90 active:bg-blue-600 text-slate-200 transition-colors cursor-pointer"
-            title={safeT('menuTitle', 'Menü')}
-          >
-            <Icon name="Menu" size={16} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsTreeVisible(!isTreeVisible)}
-            className={`h-7 px-2.5 flex items-center gap-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-              isTreeVisible
-                ? 'bg-blue-600 border-blue-500 text-white'
-                : 'bg-slate-800/90 border-slate-700 text-slate-200'
-            }`}
-          >
-            <Icon name="FolderOpen" size={13} className={isTreeVisible ? "text-white" : "text-yellow-400"} />
-            <span className="truncate max-w-[100px] sm:max-w-[150px]">
-              {selectedNode ? selectedNode.name : (viewMode === 'budget' ? safeT('menuBudget', 'Budget') : safeT('tree', 'Strukturbaum'))}
-            </span>
-          </button>
-        </div>
-
-        <div className="order-2 flex items-center gap-1.5 cursor-pointer shrink-0" onClick={() => { setViewMode('vermoegen'); handleSelectReport('allocation'); handleSelectNode(null); }}>
-          <div className="w-6 h-6 rounded-lg bg-blue-600 flex items-center justify-center p-0.5 shadow-sm shrink-0">
-            <FinBundleLogo className="w-full h-full" inverted={true} />
-          </div>
-          <span className="text-xs font-black tracking-wider uppercase text-white">
-            FinBundle <span className="text-sky-400">PRO</span>
-          </span>
-        </div>
-
-        {/* Vermögensverlauf (GESAMT-Sparkline) & Währungsticker (FX-Sparkline mit Paar-Auswahl) */}
-        <div className="order-4 md:order-3 w-full md:w-auto flex items-center justify-center md:justify-end border-t border-slate-800/80 md:border-t-0 pt-1 md:pt-0">
-          {MobileBankSparklines ? (
-            <MobileBankSparklines data={data} isPrivacyMode={isPrivacyMode} t={t} variant="mobile" />
-          ) : (
-            <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700/80 px-2 py-0.5 rounded-lg">
-              <span className="text-[9px] uppercase font-bold text-slate-400">
-                {viewMode === 'budget' ? safeT('labelCashflow', 'Cashflow') : safeT('labelTotalShort', 'Total')}
-              </span>
-              <span className="text-[11px] font-mono font-bold text-emerald-400">
-                {viewMode === 'budget'
-                  ? `${budgetNet >= 0 ? '+' : ''}${fCur(budgetNet, baseCur)}`
-                  : fCur(totalWealth, baseCur)}
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="order-3 md:order-4 flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={toggleRunningBar}
-            className={`w-7 h-7 flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-              showRunningBar
-                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
-                : 'bg-slate-800/90 border-slate-700/80 text-slate-400 active:bg-slate-700'
-            }`}
-            title={showRunningBar ? safeT('titleHideRunningBar', 'Börsen-Laufband ausblenden') : safeT('titleShowRunningBar', 'Börsen-Laufband einblenden')}
-          >
-            <Icon name="Activity" size={13} />
-          </button>
-
-          <button
-            type="button"
-            onClick={togglePrivacyMode}
-            className={`w-7 h-7 flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-              isPrivacyMode
-                ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                : 'bg-slate-800/90 border-slate-700/80 text-slate-300 active:bg-slate-700'
-            }`}
-            title={isPrivacyMode ? safeT('titlePrivacyOff', 'Diskret-Modus deaktivieren') : safeT('titlePrivacyOn', 'Diskret-Modus aktivieren')}
-          >
-            <Icon name={isPrivacyMode ? "Lock" : "Eye"} size={13} />
-          </button>
-
-          {showPropsBtn && (
-            <button
-              type="button"
-              onClick={() => setIsMobilePropsOpen(true)}
-              className="h-7 px-2 flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold shadow-xs cursor-pointer"
-              title={selectedNode.selectedBooking ? safeT('btnEdit', 'Buchung bearbeiten') : safeT('fileSettings', 'Eigenschaften')}
-            >
-              <Icon name="Edit" size={12} />
-              <span className="hidden sm:inline">{selectedNode.selectedBooking ? safeT('btnEdit', 'Buchung') : safeT('fileSettings', 'Details')}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-            className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-800/90 border border-slate-700/80 text-slate-300 active:bg-slate-700 cursor-pointer"
-            title={theme === 'light' ? 'Dark Mode' : 'Light Mode'}
-          >
-            <Icon name={theme === 'light' ? "Moon" : "Sun"} size={14} />
-          </button>
-        </div>
-      </div>
-    );
-  };
-
-  // --- KOMPAKTER ANDROID / TABLET VOLLMENÜ DRAWER ---
-  const renderMobileMenuDrawer = () => {
-    if (!isMobile || !isMobileMenuOpen) return null;
-    const plugins = data?.plugins || [];
-
-    return (
-      <div className="fixed inset-0 z-[150] flex">
-        <div
-          className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs animate-fade-in"
-          onClick={() => setIsMobileMenuOpen(false)}
-        />
-        <div className="relative w-[82vw] max-w-xs bg-white dark:bg-slate-900 h-full shadow-2xl border-r border-gray-200 dark:border-slate-800 flex flex-col z-10 overflow-hidden">
-          
-          <div className="p-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center p-1 shadow-sm shrink-0">
-                <FinBundleLogo className="w-full h-full" inverted={true} />
-              </div>
-              <div>
-                <div className="font-black text-sm tracking-wide leading-none">FinBundle <span className="text-sky-400">PRO</span></div>
-                <div className="text-[10px] text-emerald-400 font-mono mt-0.5">{fCur(totalWealth, baseCur)}</div>
-              </div>
-            </div>
-            <button
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-800 text-slate-300"
-            >
-              <Icon name="X" size={15} />
-            </button>
-          </div>
-
-          <div className="flex border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 p-1 gap-1 shrink-0">
-            {[
-              { id: 'main', label: safeT('menuViews', 'Ansichten'), icon: 'Layers' },
-              { id: 'file', label: safeT('menuFile', 'Datei'), icon: 'FolderOpen' },
-              { id: 'reports', label: safeT('menuReports', 'Reports'), icon: 'PieChart' },
-              { id: 'plugins', label: safeT('menuPlugins', 'Plugins'), icon: 'Box' }
-            ].map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setMobileMenuSection(tab.id)}
-                className={`flex-1 py-1.5 px-1 rounded-md text-[10px] font-bold flex flex-col items-center gap-0.5 transition-all ${
-                  mobileMenuSection === tab.id
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <Icon name={tab.icon} size={13} />
-                <span className="truncate">{tab.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-3 space-y-2 finspa-scrollbar">
-            {mobileMenuSection === 'main' && (
-              <div className="space-y-1.5">
-                <div className="text-[9px] font-black uppercase tracking-wider text-gray-400 px-1.5">
-                  {safeT('menuViews', 'Ansichten')}
-                </div>
-                {[
-                  { id: 'vermoegen', rep: 'allocation', label: safeT('viewWealth', 'Vermögensverwaltung'), icon: 'Shield' },
-                  { id: 'budget', rep: null, label: safeT('viewBudget', 'Budgetverwaltung'), icon: 'DollarSign' },
-                  { id: 'liveEditor', rep: null, label: safeT('viewLiveEditor', 'API LiveEditor'), icon: 'Cloud' },
-                  { id: 'datensicht', rep: null, label: safeT('viewData', 'Datensicht'), icon: 'Code' },
-                  ...(data?.settings?.aiEnabled !== false ? [{ id: 'ai', rep: null, label: safeT('menuAiAssistant', 'KI-Assistent (Copilot)'), icon: 'Cpu' }] : []),
-                  ...(data?.settings?.aiEnabled !== false && data?.settings?.tradingAgentEnabled ? [{ id: 'tradingAgent', rep: null, label: safeT('menuTradingAgent', 'Trading Agent (KI)'), icon: 'TrendingUp' }] : [])
-                ].map(item => (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setViewMode(item.id);
-                      handleSelectReport(item.rep);
-                      handleSelectNode(null);
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between p-2.5 rounded-lg font-bold text-xs transition-colors ${
-                      viewMode === item.id
-                        ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800'
-                        : 'bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Icon name={item.icon} size={15} />
-                      <span>{item.label}</span>
-                    </div>
-                    {viewMode === item.id && <Icon name="CheckCircle" size={14} className="text-blue-500" />}
-                  </button>
-                ))}
-
-                <hr className="border-gray-200 dark:border-slate-800 my-2" />
-
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={toggleRunningBar}
-                    className={`flex items-center justify-center gap-1.5 p-2 rounded-lg font-bold text-[11px] border transition-colors ${
-                      showRunningBar
-                        ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-gray-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-gray-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <Icon name="Activity" size={13} />
-                    <span className="truncate">{safeT('menuRunningBar', 'Börsen-Laufband')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={togglePrivacyMode}
-                    className={`flex items-center justify-center gap-1.5 p-2 rounded-lg font-bold text-[11px] border transition-colors ${
-                      isPrivacyMode
-                        ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                        : 'bg-gray-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-gray-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <Icon name={isPrivacyMode ? "Lock" : "Eye"} size={13} />
-                    <span className="truncate">{safeT('menuPrivacyMode', 'Diskret-Modus')}</span>
-                  </button>
-                </div>
-
-                <hr className="border-gray-200 dark:border-slate-800 my-2" />
-
-                <div className="text-[9px] font-black uppercase tracking-wider text-gray-400 px-1.5">
-                  {safeT('labelLanguageSelect', 'Sprache / Language')}
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {['de', 'en', 'fr', 'it'].map(l => (
-                    <button
-                      key={l}
-                      onClick={() => handleSetLang(l)}
-                      className={`py-1.5 rounded-lg font-bold text-[11px] uppercase border ${
-                        lang === l
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-gray-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-slate-700'
-                      }`}
-                    >
-                      {l}
-                    </button>
-                  ))}
-                </div>
-
-                <hr className="border-gray-200 dark:border-slate-800 my-2" />
-
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); setModalObj({ type: 'manageRecurring' }); }}
-                  className="w-full flex items-center justify-between p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon name="RefreshCw" size={15} className="text-emerald-500" />
-                    <span>{safeT('menuRecurringBookings', 'Automatische Buchungen')}</span>
-                  </div>
-                  {(data?.recurringBookings || []).filter(r => r.active !== false).length > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono">
-                      {(data?.recurringBookings || []).filter(r => r.active !== false).length}
-                    </span>
-                  )}
-                </button>
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); setModalObj({ type: 'settings' }); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="Settings" size={15} className="text-slate-500" />
-                  <span>{safeT('fileSettings', 'Einstellungen')}</span>
-                </button>
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); setModalObj({ type: 'help' }); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="Info" size={15} className="text-blue-500" />
-                  <span>{safeT('helpManual', 'Benutzerhandbuch')}</span>
-                </button>
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); setModalObj({ type: 'about' }); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="Star" size={15} className="text-amber-500" />
-                  <span>{safeT('helpAbout', 'Über FinBundle')}</span>
-                </button>
-              </div>
-            )}
-
-            {mobileMenuSection === 'file' && (
-              <div className="space-y-1.5">
-                <div className="text-[9px] font-black uppercase tracking-wider text-gray-400 px-1.5">
-                  {safeT('labelProjectManagement', 'Projektverwaltung')}
-                </div>
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); handleNewProject(); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="FilePlus" size={15} className="text-blue-500" />
-                  <span>{safeT('fileNew', 'Neu (Leeres Projekt)')}</span>
-                </button>
-
-                <label className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer">
-                  <Icon name="FolderOpen" size={15} className="text-amber-500" />
-                  <span>{safeT('fileOpen', 'Projekt öffnen (.json / .zip)')}</span>
-                  <input type="file" accept=".json,.zip" className="hidden" onChange={(e) => { setIsMobileMenuOpen(false); handleOpenProject(e); }} />
-                </label>
-
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); handleSaveProject(false); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-blue-600 text-white font-bold text-xs shadow-xs"
-                >
-                  <Icon name="Save" size={15} />
-                  <span>{safeT('fileSave', 'Speichern')}</span>
-                </button>
-
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); handleSaveProject(true); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="Copy" size={15} className="text-indigo-500" />
-                  <span>{safeT('fileSaveAs', 'Speichern unter...')}</span>
-                </button>
-
-                <hr className="border-gray-200 dark:border-slate-800 my-2" />
-
-                <div className="text-[9px] font-black uppercase tracking-wider text-gray-400 px-1.5">
-                  {safeT('fileImport', 'Importieren')}
-                </div>
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); setModalObj({ type: 'csvImport' }); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="List" size={15} className="text-emerald-500" />
-                  <span>{safeT('fileImportStandard', 'Buchungen (CSV Wizard)')}</span>
-                </button>
-
-                <label className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer">
-                  <Icon name="TrendingUp" size={15} className="text-purple-500" />
-                  <span>{safeT('fileImportParqet', 'Parqet CSV importieren')}</span>
-                  <input type="file" accept=".csv" className="hidden" onChange={(e) => { setIsMobileMenuOpen(false); handleImportParqetCSV(e); }} />
-                </label>
-
-                {data?.settings?.aiEnabled !== false && (
-                  <button
-                    onClick={() => { setIsMobileMenuOpen(false); setModalObj({ type: 'pdfImport' }); }}
-                    className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                  >
-                    <Icon name="FileText" size={15} className="text-rose-500" />
-                    <span>{safeT('fileImportPdfKI', 'PDF Rechnung scannen (KI)')}</span>
-                  </button>
-                )}
-
-                <hr className="border-gray-200 dark:border-slate-800 my-2" />
-
-                <div className="text-[9px] font-black uppercase tracking-wider text-gray-400 px-1.5">
-                  {safeT('fileExportTitle', 'Exportieren & Drucken')}
-                </div>
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); handleExportCSV(); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="List" size={15} className="text-blue-500" />
-                  <span>{safeT('fileExportCsv', 'Buchungen als CSV')}</span>
-                </button>
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); handleExportPDF(); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="FileText" size={15} className="text-rose-500" />
-                  <span>{safeT('filePrintPdf', 'Aktueller Report als PDF')}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    showToast(safeT('msgExportFullPdfStarted', "Generiere Gesamtreport im Hintergrund..."), "info");
-                    window.dispatchEvent(new Event('triggerFullPdfBatch'));
-                  }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="Layers" size={15} className="text-indigo-500" />
-                  <span>{safeT('fileExportFullPdf', 'Gesamtreport als PDF')}</span>
-                </button>
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); handleExportExcel(); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="FileExcel" size={15} className="text-emerald-600" />
-                  <span>{safeT('fileExportExcel', 'Als Excel (.xlsx) exportieren')}</span>
-                </button>
-                <button
-                  onClick={() => { setIsMobileMenuOpen(false); handlePrint(); }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="Printer" size={15} className="text-slate-500" />
-                  <span>{safeT('filePrint', 'Drucken')}</span>
-                </button>
-              </div>
-            )}
-
-            {mobileMenuSection === 'reports' && (
-              <div className="space-y-3">
-                {reportCategories.map((group, idx) => (
-                  <div key={idx} className="space-y-1">
-                    <div className="text-[9px] font-black uppercase tracking-wider text-gray-400 px-1.5">
-                      {group.title}
-                    </div>
-                    {group.items.map(rep => (
-                      <button
-                        key={rep.id}
-                        onClick={() => {
-                          setViewMode('vermoegen');
-                          handleSelectNode(null);
-                          handleSelectReport(rep.id);
-                        }}
-                        className={`w-full flex items-center justify-between p-2.5 rounded-lg text-xs font-bold transition-colors ${
-                          activeReport === rep.id && viewMode === 'vermoegen'
-                            ? 'bg-blue-600 text-white shadow-xs'
-                            : 'bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Icon name={rep.icon} size={14} />
-                          <span>{rep.label}</span>
-                        </div>
-                        <Icon name="ChevronRight" size={13} className="opacity-60" />
-                      </button>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {mobileMenuSection === 'plugins' && (
-              <div className="space-y-1.5">
-                <button
-                  onClick={() => {
-                    setViewMode('ai');
-                    handleSelectNode(null);
-                    handleSelectReport(null);
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-blue-600 text-white font-bold text-xs shadow-xs"
-                >
-                  <Icon name="PlusCircle" size={15} />
-                  <span>{safeT('menuNewPluginCopilot', 'Neues Plugin (AI Copilot)...')}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setViewMode('managePlugins');
-                    handleSelectNode(null);
-                    handleSelectReport(null);
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                >
-                  <Icon name="Settings" size={15} />
-                  <span>{safeT('menuManagePlugins', 'Plugins verwalten...')}</span>
-                </button>
-
-                <hr className="border-gray-200 dark:border-slate-800 my-2" />
-
-                {plugins.length === 0 ? (
-                  <div className="p-4 text-center text-xs text-gray-400 italic">
-                    {safeT('menuNoPluginsPresent', 'Keine Plugins vorhanden')}
-                  </div>
-                ) : (
-                  plugins.map(p => (
-                    <button
-                      key={p.id}
-                      onClick={() => {
-                        setViewMode('plugin');
-                        handleSelectReport(p.id);
-                        handleSelectNode(null);
-                        setIsMobileMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between p-2.5 rounded-lg text-xs font-bold ${
-                        viewMode === 'plugin' && activeReport === p.id
-                          ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border border-blue-200'
-                          : 'bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Icon name="Sparkles" size={14} className="text-amber-500 shrink-0" />
-                        <span className="truncate">{p.title || p.name}</span>
-                      </div>
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-200 dark:bg-slate-700 text-gray-600 dark:text-gray-300 shrink-0 ml-2">
-                        {p.category || safeT('catGeneral', 'Allgemein')}
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="p-2.5 bg-gray-50 dark:bg-slate-900 border-t border-gray-200 dark:border-slate-800 flex justify-between items-center text-[10px] text-gray-400">
-            <span className="flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-              {safeT('labelAutoSave', 'Auto-Save')}: {lastModTime}
-            </span>
-            <span>v1.0.0 RC14</span>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // --- KOMPAKTES ANDROID BOTTOM SHEET FÜR SCHNELLE REPORT-AUSWAHL ---
-  const renderMobileReportsSheet = () => {
-    if (!isMobile || !isMobileReportsOpen) return null;
-    return (
-      <div className="fixed inset-0 z-[140] flex flex-col justify-end">
-        <div
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
-          onClick={() => setIsMobileReportsOpen(false)}
-        />
-        <div className="relative bg-white dark:bg-slate-900 rounded-t-2xl max-h-[82vh] flex flex-col z-10 shadow-2xl border-t border-gray-200 dark:border-slate-800 overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between">
-            <h3 className="font-black text-sm flex items-center gap-2">
-              <Icon name="PieChart" className="text-blue-500" size={16} />
-              <span>{safeT('menuReports', 'Reports & Analysen')}</span>
-            </h3>
-            <button
-              onClick={() => setIsMobileReportsOpen(false)}
-              className="p-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-gray-500"
-            >
-              <Icon name="X" size={14} />
-            </button>
-          </div>
-          <div className="p-3 overflow-y-auto space-y-3 finspa-scrollbar pb-5">
-            {reportCategories.map((group, idx) => (
-              <div key={idx}>
-                <div className="text-[9px] font-black uppercase tracking-wider text-gray-400 mb-1.5 px-1">
-                  {group.title}
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {group.items.map(rep => (
-                    <button
-                      key={rep.id}
-                      onClick={() => {
-                        setViewMode('vermoegen');
-                        handleSelectNode(null);
-                        handleSelectReport(rep.id);
-                      }}
-                      className={`flex items-center gap-2 p-2.5 rounded-xl text-left text-xs font-bold border transition-all ${
-                        activeReport === rep.id && viewMode === 'vermoegen'
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                          : 'bg-gray-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-gray-200/60 dark:border-slate-700'
-                      }`}
-                    >
-                      <Icon name={rep.icon} size={14} className="shrink-0" />
-                      <span className="truncate">{rep.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // --- MATERIAL-3 ANDROID BOTTOM NAVIGATION BAR (kompakt, mit Active-Pill-Indikator) ---
-  const renderMobileBottomNav = () => {
-    if (!isMobile) return null;
-    const isTreeTab = isTreeVisible;
-    const isWealthTab = viewMode === 'vermoegen' && !isTreeVisible && !isMobileReportsOpen && !(activeReport && !selectedNode);
-    const isBudgetTab = viewMode === 'budget' && !isTreeVisible;
-    const isReportsTab = isMobileReportsOpen || (viewMode === 'vermoegen' && Boolean(activeReport) && !selectedNode);
-    const isAiTab = viewMode === 'ai' && !isTreeVisible;
-
-    const pillCls = (active) => active
-      ? 'px-3.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 transition-colors'
-      : 'px-3.5 py-0.5 rounded-full text-slate-500 dark:text-slate-400 transition-colors';
-
-    return (
-      <div className="print-hide bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 flex justify-around items-center h-12 px-1.5 shrink-0 z-50 select-none shadow-[0_-2px_10px_rgba(15,23,42,0.05)]">
-        <button
-          type="button"
-          onClick={() => setIsTreeVisible(!isTreeVisible)}
-          className="flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer"
-        >
-          <span className={pillCls(isTreeTab)}><Icon name="FolderOpen" size={15} /></span>
-          <span className={`text-[9.5px] tracking-tight leading-none ${isTreeTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('tree', 'Strukturbaum')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setViewMode('vermoegen');
-            setIsTreeVisible(false);
-            if (!selectedNode && !activeReport) handleSelectReport('allocation');
-          }}
-          className="flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer"
-        >
-          <span className={pillCls(isWealthTab)}><Icon name="Shield" size={15} /></span>
-          <span className={`text-[9.5px] tracking-tight leading-none ${isWealthTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('menuWealth', 'Vermögen')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setViewMode('budget');
-            handleSelectReport(null);
-            handleSelectNode(null);
-            setIsTreeVisible(false);
-          }}
-          className="flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer"
-        >
-          <span className={pillCls(isBudgetTab)}><Icon name="DollarSign" size={15} /></span>
-          <span className={`text-[9.5px] tracking-tight leading-none ${isBudgetTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('menuBudget', 'Budget')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setIsMobileReportsOpen(true)}
-          className="flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer"
-        >
-          <span className={pillCls(isReportsTab)}><Icon name="PieChart" size={15} /></span>
-          <span className={`text-[9.5px] tracking-tight leading-none ${isReportsTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('menuReports', 'Reports')}</span>
-        </button>
-
-        {data?.settings?.aiEnabled !== false && (
-          <button
-            type="button"
-            onClick={() => {
-              setViewMode('ai');
-              handleSelectReport(null);
-              handleSelectNode(null);
-              setIsTreeVisible(false);
-            }}
-            className="flex flex-col items-center justify-center flex-1 h-full gap-0.5 cursor-pointer"
-          >
-            <span className={pillCls(isAiTab)}><Icon name="Sparkles" size={15} /></span>
-            <span className={`text-[9.5px] tracking-tight leading-none ${isAiTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('flyInCopilotFooter', 'Copilot')}</span>
-          </button>
-        )}
-      </div>
-    );
-  };
+  // --- MOBILE / TOUCH SHELL AUSGELAGERT IN components/platform/PlatformShell.jsx (RC16 Welle 3) ---
 
   return (
     <div id="app-container" className="h-screen w-screen flex flex-col font-sans bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden">
@@ -2200,6 +2136,13 @@ const App = () => {
         }
         .dark .finspa-scrollbar::-webkit-scrollbar-thumb:hover {
           background-color: #64748b;
+        }
+        .no-scrollbar {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+          display: none;
         }
 
         @keyframes pulseCircle {
@@ -2264,8 +2207,8 @@ const App = () => {
         }
       `}</style>
 
-      {/* Desktop MenuBar bleibt immer gemountet (für globale Event-Listener), wird auf Android aber ausgeblendet */}
-      <div className={isMobile ? "hidden" : "block w-full shrink-0"}>
+      {/* Desktop MenuBar bleibt immer gemountet (für globale Event-Listener), wird in der Mobile-Shell ausgeblendet */}
+      <div className={useMobileShell ? "hidden" : "block w-full shrink-0"}>
         <MenuBar 
           data={data} 
           lang={lang} 
@@ -2283,13 +2226,23 @@ const App = () => {
           canRedo={undoRedoState.canRedo}
           undoCount={undoRedoState.undoCount}
           redoCount={undoRedoState.redoCount}
+          undoLabel={undoRedoState.lastUndoLabel}
+          redoLabel={undoRedoState.lastRedoLabel}
+          undoEntries={undoRedoState.undoEntries || []}
+          redoEntries={undoRedoState.redoEntries || []}
           onUndo={handleUndo}
           onRedo={handleRedo}
+          onUndoTo={handleUndoTo}
+          onRedoTo={handleRedoTo}
+          onSelectiveUndo={handleSelectiveUndo}
+          onSelectiveRedo={handleSelectiveRedo}
           showRunningBar={showRunningBar}
           toggleRunningBar={toggleRunningBar}
           isPropsVisible={isPropsVisible}
           togglePropsVisible={togglePropsVisible}
           hideSparklines={isMobile}
+          activeProfile={activeProfile}
+          activePlatform={activePlatform}
           setModalObj={setModalObj} 
           updateTreeData={updateTreeData} 
           t={t} 
@@ -2304,26 +2257,146 @@ const App = () => {
         />
       </div>
 
-      {/* Mobile Top App Bar */}
-      {renderMobileTopBar()}
+      {/* Mobile Top App Bar (ausgelagert in PlatformShell.jsx) */}
+      {PlatformShell.MobileTopBar && (
+        <PlatformShell.MobileTopBar
+          visible={useMobileShell}
+          data={data}
+          lang={lang}
+          viewMode={viewMode}
+          setViewMode={setViewMode}
+          activeReport={activeReport}
+          selectedNode={selectedNode}
+          isTreeVisible={isTreeVisible}
+          setIsTreeVisible={setIsTreeVisible}
+          activeProfile={activeProfile}
+          activePlatform={activePlatform}
+          ProfileRegistry={ProfileRegistry}
+          MenuBar={MenuBar}
+          defaultHomeReport={defaultHomeReport}
+          handleSelectNode={handleSelectNode}
+          handleSelectReport={handleSelectReport}
+          setMobileMenuSection={setMobileMenuSection}
+          setIsMobileMenuOpen={setIsMobileMenuOpen}
+          setIsMobilePropsOpen={setIsMobilePropsOpen}
+          hasProfileFeature={hasProfileFeature}
+          isPrivacyMode={isPrivacyMode}
+          togglePrivacyMode={togglePrivacyMode}
+          showRunningBar={showRunningBar}
+          toggleRunningBar={toggleRunningBar}
+          theme={theme}
+          setTheme={setTheme}
+          undoRedoState={undoRedoState}
+          handleUndo={handleUndo}
+          handleRedo={handleRedo}
+          handleUndoTo={handleUndoTo}
+          handleRedoTo={handleRedoTo}
+          handleSelectiveUndo={handleSelectiveUndo}
+          handleSelectiveRedo={handleSelectiveRedo}
+          setModalObj={setModalObj}
+          totalWealth={totalWealth}
+          budgetNet={budgetNet}
+          baseCur={baseCur}
+          fCur={fCur}
+          t={t}
+          safeT={safeT}
+        />
+      )}
 
-      {/* Live Börsen-Laufband (Running-Bar): sowohl auf Desktop als auch auf Android/Tablet direkt unter der Top-Leiste */}
-      <MarketRunningBar
-        key={`mrb_${projectSessionKey}`}
-        data={data}
-        isVisible={showRunningBar}
-        onClose={toggleRunningBar}
-        onSelectAsset={(assetNode) => handleSelectNode({ ...assetNode, selectedBooking: null })}
-        isPrivacyMode={isPrivacyMode}
-        t={t}
-      />
-      {renderMobileMenuDrawer()}
-      {renderMobileReportsSheet()}
+      {/* Live Börsen-Laufband (Running-Bar): nur wenn im aktiven Profil aktiviert */}
+      {hasProfileFeature('runningBar') && (
+        <MarketRunningBar
+          key={`mrb_${projectSessionKey}`}
+          data={data}
+          isVisible={showRunningBar}
+          onClose={toggleRunningBar}
+          onSelectAsset={(assetNode) => handleSelectNode({ ...assetNode, selectedBooking: null })}
+          isPrivacyMode={isPrivacyMode}
+          t={t}
+        />
+      )}
+      {PlatformShell.MobileMenuDrawer && (
+        <PlatformShell.MobileMenuDrawer
+          visible={useMobileShell}
+          isOpen={isMobileMenuOpen}
+          onClose={() => setIsMobileMenuOpen(false)}
+          data={data}
+          lang={lang}
+          handleSetLang={handleSetLang}
+          viewMode={viewMode}
+          setViewMode={setViewMode}
+          activeReport={activeReport}
+          activePlatform={activePlatform}
+          defaultHomeReport={defaultHomeReport}
+          handleSelectNode={handleSelectNode}
+          handleSelectReport={handleSelectReport}
+          mobileMenuSection={mobileMenuSection}
+          setMobileMenuSection={setMobileMenuSection}
+          hasProfileFeature={hasProfileFeature}
+          showRunningBar={showRunningBar}
+          toggleRunningBar={toggleRunningBar}
+          isPrivacyMode={isPrivacyMode}
+          togglePrivacyMode={togglePrivacyMode}
+          setModalObj={setModalObj}
+          setOnboardingManualReopen={setOnboardingManualReopen}
+          setIsOnboardingOpen={setIsOnboardingOpen}
+          onChangePlatformUiMode={handleChangePlatformUiMode}
+          handleNewProject={handleNewProject}
+          handleOpenProject={handleOpenProject}
+          handleSaveProject={handleSaveProject}
+          handleImportParqetCSV={handleImportParqetCSV}
+          handleExportCSV={handleExportCSV}
+          handleExportPDF={handleExportPDF}
+          handleExportExcel={handleExportExcel}
+          handlePrint={handlePrint}
+          reportCategories={reportCategories}
+          totalWealth={totalWealth}
+          baseCur={baseCur}
+          lastModTime={lastModTime}
+          fCur={fCur}
+          showToast={showToast}
+          safeT={safeT}
+        />
+      )}
+      {PlatformShell.MobileReportsSheet && (
+        <PlatformShell.MobileReportsSheet
+          visible={useMobileShell}
+          isOpen={isMobileReportsOpen}
+          onClose={() => setIsMobileReportsOpen(false)}
+          reportCategories={reportCategories}
+          activeReport={activeReport}
+          viewMode={viewMode}
+          setViewMode={setViewMode}
+          handleSelectNode={handleSelectNode}
+          handleSelectReport={handleSelectReport}
+          safeT={safeT}
+        />
+      )}
       
+      {/* Standort- & Mini-Baum-Übersicht (ersetzt die schwere Baum-Seitenleiste im Kachel-Modus konsequent) */}
+      {LocationTrailBar && activePlatform?.preferTileHub && (
+        <LocationTrailBar
+          visible={true}
+          useMobileShell={useMobileShell}
+          onOpenReportsSheet={() => setIsMobileReportsOpen(true)}
+          reportCategories={reportCategories}
+          data={data}
+          viewMode={viewMode}
+          setViewMode={setViewMode}
+          activeReport={activeReport}
+          selectedNode={selectedNode}
+          handleSelectNode={handleSelectNode}
+          handleSelectReport={handleSelectReport}
+          hasProfileFeature={hasProfileFeature}
+          fCur={fCur}
+          t={t}
+        />
+      )}
+
       <div className="flex-1 flex overflow-hidden relative">
         
-        {/* TreeView: Auf Desktop normal links angedockt, auf Android als Slide-Over Overlay */}
-        {isMobile ? (
+        {/* TreeView: Im Kachel-Modus komplett ausgeblendet (Standort-Übersicht via LocationTrailBar); sonst Desktop angedockt / Mobile Overlay */}
+        {activePlatform?.preferTileHub ? null : useMobileShell ? (
           isTreeVisible && (
             <div className="fixed inset-0 z-[120] flex">
               <div
@@ -2348,6 +2421,7 @@ const App = () => {
                   deleteNode={requestDeleteNode} 
                   setModalObj={setModalObj} 
                   updateTreeData={updateTreeData}
+                  activeProfile={activeProfile}
                   t={t} 
                 />
               </div>
@@ -2371,6 +2445,7 @@ const App = () => {
             deleteNode={requestDeleteNode} 
             setModalObj={setModalObj} 
             updateTreeData={updateTreeData}
+            activeProfile={activeProfile}
             t={t} 
           />
         )}
@@ -2393,33 +2468,63 @@ const App = () => {
             setDateRange={setDateRange} 
             setModalObj={setModalObj} 
             updateTreeData={updateTreeData} 
+            activeProfile={activeProfile}
+            activePlatform={activePlatform}
+            onOpenReportsSheet={useMobileShell ? () => setIsMobileReportsOpen(true) : null}
             fCur={fCur} 
             t={t} 
             showToast={showToast} 
           />
         </div>
 
-        {/* PropertyEditor: Auf Desktop rechts angedockt, auf Android als Slide-Over-Sheet über den Bearbeiten-Button in der Top-Bar */}
-        {!activeReport && selectedNode && viewMode !== 'liveEditor' && viewMode !== 'tradingAgent' && viewMode !== 'ai' && (
-          isMobile ? (
+        {/* PropertyEditor: Auf Desktop rechts angedockt, in der Mobile-Shell als Slide-Over-Sheet (bei Budget-Posten übernimmt der volle inline BudgetEditor) */}
+        {!activeReport && selectedNode && !selectedNode.budgetType && viewMode !== 'liveEditor' && viewMode !== 'tradingAgent' && viewMode !== 'ai' && (
+          useMobileShell ? (
             <>
               {isMobilePropsOpen && (
-                <div className="fixed inset-0 z-[130] flex justify-end">
+                <div className="fixed inset-0 z-[205] flex items-end justify-center">
                   <div
-                    className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+                    className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs"
                     onClick={() => setIsMobilePropsOpen(false)}
                   />
-                  <div className="relative z-10 h-full w-[88vw] max-w-sm bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden">
-                    <div className="px-3 py-2 bg-gray-100 dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 flex justify-between items-center shrink-0">
-                      <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate pr-2">
-                        {selectedNode.name} – {safeT('labelDetails', 'Details')}
-                      </span>
-                      <button
-                        onClick={() => setIsMobilePropsOpen(false)}
-                        className="p-1 rounded-lg bg-gray-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
-                      >
-                        <Icon name="X" size={15} />
-                      </button>
+                  <div
+                    data-android-sheet="true"
+                    className="relative z-10 w-full max-w-2xl max-h-[90vh] bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-700/60 shadow-2xl flex flex-col overflow-hidden"
+                  >
+                    <div className="bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0">
+                      <div className="flex justify-center mb-2">
+                        <span className="w-10 h-1 rounded-full bg-slate-600/80" />
+                      </div>
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                            <Icon name={selectedNode.selectedBooking ? 'Edit' : (selectedNode.type === 'bank' ? 'Building' : 'Settings')} size={16} className="text-white" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-sm font-extrabold text-white leading-tight truncate">
+                                {selectedNode.selectedBooking
+                                  ? (selectedNode.selectedBooking._isBal ? safeT('editBalance', 'Saldo bearbeiten') : safeT('editBooking', 'Buchung bearbeiten'))
+                                  : (selectedNode.type === 'bank' ? safeT('propBankTitle', 'Institut & Gebühren') : (selectedNode.type === 'category' ? safeT('category', 'Kategorie') : safeT('propEditorTitle', 'Eigenschaften')))}
+                              </h3>
+                              <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold uppercase shrink-0">
+                                {safeT('labelAutoSave', 'Auto-Save')}
+                              </span>
+                            </div>
+                            <p className="text-[10.5px] text-sky-300/90 truncate mt-0.5">
+                              {selectedNode.bankName ? `${selectedNode.bankName} · ` : ''}{selectedNode.name}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsMobilePropsOpen(false)}
+                          className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                          title={safeT('btnClose', 'Schliessen')}
+                        >
+                          <Icon name="X" size={15} />
+                        </button>
+                      </div>
                     </div>
                     <div className="flex-1 min-h-0 flex w-full overflow-hidden">
                       <PropertyEditor 
@@ -2431,6 +2536,7 @@ const App = () => {
                         updateTreeData={updateTreeData} 
                         syncExchangeRates={syncExchangeRates} 
                         isMobile={true}
+                        activeProfile={activeProfile}
                         onClose={() => setIsMobilePropsOpen(false)}
                         t={t} 
                       />
@@ -2450,6 +2556,7 @@ const App = () => {
                 updateTreeData={updateTreeData} 
                 syncExchangeRates={syncExchangeRates} 
                 isMobile={false}
+                activeProfile={activeProfile}
                 onClose={() => setPropsVisiblePersist(false)}
                 t={t} 
               />
@@ -2477,9 +2584,27 @@ const App = () => {
         )}
       </div>
 
-      {/* Android Bottom Navigation vs. Desktop Status Bar */}
-      {isMobile ? (
-        renderMobileBottomNav()
+      {/* Android Bottom Navigation (PlatformShell) vs. Desktop Status Bar */}
+      {useMobileShell ? (
+        PlatformShell.MobileBottomNav ? (
+          <PlatformShell.MobileBottomNav
+            visible={true}
+            viewMode={viewMode}
+            setViewMode={setViewMode}
+            activeReport={activeReport}
+            selectedNode={selectedNode}
+            isTreeVisible={isTreeVisible}
+            setIsTreeVisible={setIsTreeVisible}
+            isMobileReportsOpen={isMobileReportsOpen}
+            setIsMobileReportsOpen={setIsMobileReportsOpen}
+            activePlatform={activePlatform}
+            defaultHomeReport={defaultHomeReport}
+            handleSelectNode={handleSelectNode}
+            handleSelectReport={handleSelectReport}
+            hasProfileFeature={hasProfileFeature}
+            safeT={safeT}
+          />
+        ) : null
       ) : (
         <div className="print-hide flex justify-between items-center bg-gray-100 dark:bg-slate-900 border-t border-gray-300 dark:border-slate-800 px-4 py-1 text-[11px] text-gray-600 dark:text-gray-400 z-50 select-none">
             <div className="flex items-center gap-4 md:gap-6">
@@ -2496,6 +2621,18 @@ const App = () => {
                 <span className="hidden md:inline">
                     {t('statusBarMode') || 'Modus'}: <strong className="uppercase">{t(viewMode) || viewMode}</strong>
                 </span>
+                <button
+                    type="button"
+                    onClick={() => setModalObj({ type: 'settings', initialTab: 'profile' })}
+                    className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-200/80 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 hover:text-indigo-700 dark:hover:text-indigo-300 text-[10px] font-bold transition-colors cursor-pointer"
+                    title={safeT('statusBarOsTooltip', 'Aktives Betriebssystem & Darstellungsmodus (Klicken zum Anpassen)')}
+                >
+                    <Icon name={PlatformRegistry?.getOsDisplayMeta ? PlatformRegistry.getOsDisplayMeta(activePlatform?.os, lang).icon : 'Monitor'} size={10} />
+                    <span>
+                        {PlatformRegistry?.getOsDisplayMeta ? PlatformRegistry.getOsDisplayMeta(activePlatform?.os, lang).name : (activePlatform?.os || 'Web')}
+                        {activePlatform?.preferTileHub ? ` · ${safeT('platformModeTilesShort', 'Kacheln')}` : ''}
+                    </span>
+                </button>
             </div>
 
             <div className="hidden lg:flex items-center gap-4 opacity-90 relative">
@@ -2613,7 +2750,7 @@ const App = () => {
                         </strong>
                     </span>
                 )}
-                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC14</span>
+                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC16</span>
             </div>
         </div>
       )}
@@ -2627,8 +2764,57 @@ const App = () => {
       />
       
       {ModalHandler()}
+
+      {isOnboardingOpen && OnboardingWizard && (
+        <OnboardingWizard
+          data={data}
+          lang={lang}
+          setLang={handleSetLang}
+          theme={theme}
+          setTheme={setTheme}
+          isManualReopen={onboardingManualReopen}
+          onImportProject={(ev) => handleOpenProject(ev)}
+          onSkip={() => {
+            setIsOnboardingOpen(false);
+            setOnboardingManualReopen(false);
+            if (!data?.settings?.onboardingCompleted) {
+              updateTreeData({ settings: { ...(data.settings || {}), onboardingCompleted: true } }, { skipHistory: true });
+            }
+          }}
+          onComplete={({ settings: nextSettings, starterBanks, enableRunningBar }) => {
+            const patch = { settings: nextSettings };
+            if (Array.isArray(starterBanks) && starterBanks.length > 0 && (!data?.banks || data.banks.length === 0)) {
+              patch.banks = starterBanks;
+            }
+            const resolvedNext = ProfileRegistry?.resolveEffectiveProfile
+              ? ProfileRegistry.resolveEffectiveProfile(nextSettings)
+              : null;
+            updateTreeData(patch, { skipHistory: true });
+            if (nextSettings?.language && nextSettings.language !== lang) setLang(nextSettings.language);
+            if (resolvedNext?.defaultView) setViewMode(resolvedNext.defaultView);
+            const nextDefaultRep = PlatformRegistry?.resolveDefaultReport
+              ? PlatformRegistry.resolveDefaultReport(activePlatform, resolvedNext)
+              : (resolvedNext?.defaultReport || 'allocation');
+            if (nextDefaultRep) setActiveReport(nextDefaultRep);
+            setSelectedNode(null);
+            if (typeof enableRunningBar === 'boolean') {
+              setShowRunningBar(enableRunningBar);
+              try { localStorage.setItem('finbundle_running_bar', enableRunningBar ? '1' : '0'); } catch (e) {}
+            }
+            setIsOnboardingOpen(false);
+            setOnboardingManualReopen(false);
+            const profMeta = ProfileRegistry?.getProfileMeta ? ProfileRegistry.getProfileMeta(nextSettings.appProfile, nextSettings.language || lang) : null;
+            showToast(
+              `${safeT('msgOnboardingComplete', 'Einrichtung abgeschlossen')}: ${profMeta?.name || nextSettings.appProfile}`,
+              'success'
+            );
+          }}
+          showToast={showToast}
+          t={t}
+        />
+      )}
       
-      <div className={`fixed ${isMobile ? 'bottom-14' : 'bottom-4'} right-4 z-[200] space-y-1.5 pointer-events-none`}>
+      <div className={`fixed ${useMobileShell ? 'bottom-14' : 'bottom-4'} right-4 z-[200] space-y-1.5 pointer-events-none`}>
           {toasts.map(toast => (
               <div key={toast.id} className="px-3.5 py-2 rounded-lg shadow-xl border bg-slate-800 text-white border-slate-700 text-xs font-medium">
                   {toast.message}
