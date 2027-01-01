@@ -1,9 +1,18 @@
 <!DOCTYPE html>
-<html lang="de" class="dark scroll-smooth">
+<html lang="de" class="scroll-smooth">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FinBundle PRO — Das umfassende Referenzhandbuch (v1.0.0 RC4 / RC5 Enterprise Edition)</title>
+  <title>FinBundle PRO v1.0.0 — Das umfassende Referenzhandbuch (Enterprise Edition)</title>
+  <script>
+    (function() {
+      try {
+        if (localStorage.getItem('finbundle_docs_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -102,70 +111,127 @@
       .page-break { page-break-before: always; }
       svg { max-width: 100% !important; height: auto !important; }
     }
+
+    /* Echtes FinBundle Pro Light-Mode Theme (Standard) — sauber umschaltbar auf Dark Mode via html.dark */
+    html:not(.dark) body { background-color: #f8fafc !important; color: #0f172a !important; }
+    html:not(.dark) #sidebar { background-color: transparent !important; border-color: transparent !important; }
+    html:not(.dark) #sidebar .sidebar-panel { background-color: #ffffff !important; border-color: #e2e8f0 !important; }
+    html:not(.dark) #sidebar .toc-link { color: #334155 !important; }
+    html:not(.dark) #sidebar .toc-link:hover { background-color: #f1f5f9 !important; color: #0f172a !important; }
+    html:not(.dark) #sidebar .toc-active { background-color: #eff6ff !important; color: #1d4ed8 !important; border-left: 3px solid #2563eb !important; }
+    html:not(.dark) main section, html:not(.dark) main footer { border-color: #e2e8f0 !important; }
+    html:not(.dark) main h1, html:not(.dark) main h2, html:not(.dark) main h3, html:not(.dark) main h4,
+    html:not(.dark) main strong, html:not(.dark) main .text-white { color: #0f172a !important; }
+    html:not(.dark) main .text-slate-100, html:not(.dark) main .text-slate-200 { color: #1e293b !important; }
+    html:not(.dark) main .text-slate-300 { color: #334155 !important; }
+    html:not(.dark) main .text-slate-400, html:not(.dark) main .text-slate-500 { color: #475569 !important; }
+    html:not(.dark) main .text-sky-300, html:not(.dark) main .text-sky-400 { color: #1d4ed8 !important; }
+    html:not(.dark) main .text-emerald-300, html:not(.dark) main .text-emerald-400 { color: #047857 !important; }
+    html:not(.dark) main .text-amber-300, html:not(.dark) main .text-amber-400 { color: #b45309 !important; }
+    html:not(.dark) main .text-purple-300, html:not(.dark) main .text-purple-400,
+    html:not(.dark) main .text-indigo-300, html:not(.dark) main .text-indigo-400 { color: #4338ca !important; }
+    html:not(.dark) main .bg-slate-900, html:not(.dark) main .bg-slate-900\/80, html:not(.dark) main .bg-slate-900\/90,
+    html:not(.dark) main .bg-slate-900\/60, html:not(.dark) main .bg-slate-900\/50 { background-color: #ffffff !important; }
+    html:not(.dark) main .bg-slate-950, html:not(.dark) main .bg-slate-950\/80, html:not(.dark) main .bg-slate-950\/70,
+    html:not(.dark) main .bg-slate-950\/60, html:not(.dark) main .bg-slate-800, html:not(.dark) main .bg-slate-800\/60 { background-color: #f8fafc !important; }
+    html:not(.dark) main .bg-emerald-950\/40, html:not(.dark) main .bg-emerald-950\/30, html:not(.dark) main .bg-emerald-950\/20 { background-color: #ecfdf5 !important; }
+    html:not(.dark) main .bg-sky-950\/40, html:not(.dark) main .bg-sky-950\/30, html:not(.dark) main .bg-blue-950\/30 { background-color: #eff6ff !important; }
+    html:not(.dark) main .bg-amber-950\/30, html:not(.dark) main .bg-amber-950\/20 { background-color: #fffbeb !important; }
+    html:not(.dark) main .bg-indigo-950\/40, html:not(.dark) main .bg-indigo-950\/30, html:not(.dark) main .bg-purple-950\/30 { background-color: #eef2ff !important; }
+    html:not(.dark) main .border-slate-800, html:not(.dark) main .border-slate-700, html:not(.dark) main .border-slate-700\/80 { border-color: #e2e8f0 !important; }
+    html:not(.dark) main .border-emerald-800\/40, html:not(.dark) main .border-emerald-800\/50 { border-color: #a7f3d0 !important; }
+    html:not(.dark) main .border-sky-800\/40, html:not(.dark) main .border-sky-800\/50 { border-color: #bfdbfe !important; }
+    html:not(.dark) main .rule-card { background: #ffffff !important; border-color: #e2e8f0 !important; }
+    html:not(.dark) main .tip-box { background: #ecfdf5 !important; border-left-color: #059669 !important; color: #065f46 !important; }
+    html:not(.dark) main .warn-box { background: #fffbeb !important; border-left-color: #d97706 !important; color: #78350f !important; }
+    html:not(.dark) main .fixstern-box { background: #ecfdf5 !important; border-color: #a7f3d0 !important; border-left: 4px solid #059669 !important; }
+    html:not(.dark) main .math-box { background: #f8fafc !important; border-color: #cbd5e1 !important; border-left-color: #2563eb !important; color: #1e3a8a !important; }
+    html:not(.dark) main .code-box { background: #0f172a !important; border-color: #1e293b !important; color: #e2e8f0 !important; }
+    html:not(.dark) main .code-box * { color: inherit; }
+    html:not(.dark) main .btn-primary-solid, html:not(.dark) main .btn-primary-solid * { color: #ffffff !important; }
+    html:not(.dark) main table thead { background-color: #f8fafc !important; }
+    html:not(.dark) main table th, html:not(.dark) main table td { border-color: #e2e8f0 !important; }
+    html:not(.dark) main input, html:not(.dark) main select { background-color: #ffffff !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+    html:not(.dark) main svg.doc-diagram { border-radius: 12px; border: 1px solid #cbd5e1; }
+    /* Modals in Light Mode */
+    html:not(.dark) #calc-modal > div, html:not(.dark) #checklist-modal > div { background-color: #ffffff !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+    html:not(.dark) #calc-modal h3, html:not(.dark) #checklist-modal h3, html:not(.dark) #calc-modal strong, html:not(.dark) #checklist-modal strong { color: #0f172a !important; }
+    html:not(.dark) #calc-modal .text-slate-300, html:not(.dark) #calc-modal .text-slate-400,
+    html:not(.dark) #checklist-modal .text-slate-300, html:not(.dark) #checklist-modal .text-slate-400 { color: #475569 !important; }
+    html:not(.dark) #calc-modal .bg-slate-950, html:not(.dark) #calc-modal .bg-slate-900,
+    html:not(.dark) #checklist-modal .bg-slate-950, html:not(.dark) #checklist-modal .bg-slate-900 { background-color: #f8fafc !important; border-color: #e2e8f0 !important; }
+    html:not(.dark) #calc-modal input, html:not(.dark) #checklist-modal input[type="text"] { background-color: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+    html:not(.dark) #calc-modal button.btn-primary-solid, html:not(.dark) #checklist-modal button.btn-primary-solid { color: #ffffff !important; }
+
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased font-sans transition-colors duration-200 selection:bg-sky-500 selection:text-white">
 
-  <!-- Top Scroll Progress Bar -->
-  <div id="read-progress" class="fixed top-0 left-0 h-1 bg-gradient-to-r from-sky-500 via-indigo-500 to-emerald-400 z-50 transition-all duration-75 w-0"></div>
+  <!-- Top Scroll Progress Bar (Flat Solid Blue) -->
+  <div id="read-progress" class="fixed top-0 left-0 h-0.5 bg-blue-600 z-50 transition-all duration-75 w-0"></div>
 
-  <header id="header-bar" class="sticky top-0 z-40 w-full glass-nav bg-slate-950/85 border-b border-slate-800">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-      
-      <!-- Brand & Version -->
-      <div class="flex items-center gap-3">
-        <button id="toggle-mobile-sidebar" class="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 focus:outline-none" aria-label="Menü einblenden">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+  <header id="header-bar" class="sticky top-0 z-40 w-full bg-slate-900 border-b border-slate-800 text-slate-100">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="toggle-mobile-sidebar" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer" aria-label="Menü einblenden">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-600 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 text-white font-extrabold text-lg">
-            F
+        <a href="./index.html" class="flex items-center gap-2.5 min-w-0">
+          <svg viewBox="0 0 100 100" class="w-8 h-8 shrink-0 overflow-visible" aria-hidden="true">
+  <circle cx="50" cy="50" r="44" stroke="#2563eb" stroke-width="5.5" fill="none"/>
+  <path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#34d399"/>
+  <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#6ee7b7"/>
+</svg>
+          <div class="flex items-center gap-2">
+            <span class="font-black tracking-tight text-white text-base">FINBUNDLE</span>
+            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider bg-blue-600/20 text-blue-400 border border-blue-500/30">PRO</span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">v1.0.0</span>
           </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="font-extrabold tracking-tight text-white text-lg">FinBundle <span class="text-sky-400">PRO</span></span>
-              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                v1.0.0 RC4 / RC5
-              </span>
-            </div>
-            <p class="text-[11px] text-slate-400 hidden sm:block">Referenzhandbuch &bull; Fixsternpunkt-Mathematik &bull; Sandboxed AI Runtime</p>
-          </div>
-        </div>
+        </a>
       </div>
 
-      <!-- Quick Search Bar -->
       <div class="flex-1 max-w-md hidden md:block">
         <div class="relative">
           <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
           </span>
-          <input type="text" id="manual-search-input" placeholder="Referenz durchsuchen (z.B. Fixsternpunkt, Copilot, Auto-Valuation, 15 Reports)..." 
-                 class="w-full pl-9 pr-8 py-1.5 bg-slate-900 border border-slate-700/80 rounded-lg text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition">
-          <button id="clear-search-btn" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-white hidden">✕</button>
+          <input type="text" id="manual-search-input" placeholder="Referenz durchsuchen (z.B. TWR, XIRR, 8 Länder, Sandbox, Fixsternpunkt)..."
+                 class="w-full pl-9 pr-8 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+          <button id="clear-search-btn" type="button" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-white hidden cursor-pointer">✕</button>
         </div>
       </div>
 
-      <!-- Action Buttons -->
-      <div class="flex items-center gap-2 sm:gap-3">
-        <button onclick="toggleModal('calc-modal')" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
-          <span>⚡</span>
-          <span class="hidden sm:inline">Labor &amp; Simulatoren</span>
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button type="button" onclick="toggleModal('calc-modal')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 flex items-center gap-1.5 transition cursor-pointer">
+          <span class="hidden sm:inline">Labor &amp; Rechner</span>
+          <span class="sm:hidden">Labor</span>
         </button>
-
-        <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 flex items-center gap-1.5 transition" title="Handbuch drucken oder als PDF sichern">
-          <svg class="w-3.5 h-3.5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-          <span class="hidden md:inline">Drucken / PDF</span>
+        <button type="button" id="theme-toggle-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition cursor-pointer" title="Hell-/Dunkelmodus umschalten">
+          <span class="dark:hidden">☾</span>
+          <span class="hidden dark:inline">☀</span>
         </button>
-
-        <button id="download-html-btn" class="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-xs font-bold text-white shadow-md shadow-sky-500/25 flex items-center gap-1.5 transition transform active:scale-95" title="Dieses Handbuch als autarke HTML-Datei offline speichern">
-          <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-          <span>Herunterladen</span>
+        <button type="button" onclick="window.print()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 hidden sm:flex items-center gap-1.5 transition cursor-pointer" title="Drucken oder als PDF sichern">
+          <span>PDF</span>
+        </button>
+        <button type="button" id="download-html-btn" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white flex items-center gap-1.5 transition cursor-pointer" title="Als autarke HTML-Datei offline speichern">
+          <span>Download</span>
         </button>
       </div>
-
     </div>
   </header>
+
+  <div class="no-print bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+      <div class="flex items-center gap-2">
+        <a href="./index.html" class="font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600">← Übersicht</a>
+        <span>›</span>
+        <span class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-bold border border-blue-200/80 dark:border-blue-800/60">Referenzhandbuch v1.0.0</span>
+      </div>
+      <span class="hidden sm:inline font-mono text-[11px]">17 Kapitel · TWR/XIRR · 8 Länder · Opaque-Origin Sandbox</span>
+    </div>
+  </div>
 
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex gap-8">
 
@@ -173,7 +239,7 @@
     <aside id="sidebar" class="fixed lg:sticky top-20 left-0 h-[calc(100vh-5.5rem)] w-72 bg-slate-900/95 lg:bg-transparent backdrop-blur-lg lg:backdrop-blur-none p-4 rounded-xl border border-slate-800 lg:border-transparent z-30 overflow-y-auto hidden lg:block shrink-0 transition-all duration-200">
       <div class="flex items-center justify-between mb-3 px-2">
         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Kapitelübersicht</h2>
-        <span class="text-[11px] text-sky-400 font-semibold">16 Kapitel</span>
+        <span class="text-[11px] font-mono text-blue-600 dark:text-blue-400 font-bold">17 Kapitel</span>
       </div>
       <nav id="toc-nav" class="space-y-1 text-xs">
         <a href="#kapitel-1" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">1. Enterprise Systemphilosophie (Zero-Cloud)</a>
@@ -184,7 +250,7 @@
         <a href="#kapitel-6" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition font-bold text-sky-400">6. KI-Buchungsassistent (QuickAgentBar &amp; Gemini)</a>
         <a href="#kapitel-7" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">7. Beleg-Scanner &amp; Clientseitiges PII-Gate</a>
         <a href="#kapitel-8" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition font-bold text-amber-300">8. Auto-Valuation Engine v2 &amp; Total Return</a>
-        <a href="#kapitel-9" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition font-bold text-purple-400">9. Mitteilungszentrale &amp; Börsen-Radar (RC4/RC5)</a>
+        <a href="#kapitel-9" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition font-bold text-purple-400">9. Mitteilungszentrale &amp; Börsen-Radar (v1.0.0)</a>
         <a href="#kapitel-10" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">10. API LiveEditor &amp; EODHD Kurs-Sync</a>
         <a href="#kapitel-11" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">11. Die 15 Standard-Reports im Detail</a>
         <a href="#kapitel-12" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">12. Budgetierung (50/30/20) &amp; FIRE-Simulation</a>
@@ -192,12 +258,13 @@
         <a href="#kapitel-14" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">14. Fly-In Schnellzugriff (Cockpit Keyboard Flow)</a>
         <a href="#kapitel-15" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">15. Datenmigration &amp; Parqet/CAMT/ExcelJS</a>
         <a href="#kapitel-16" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">16. Enterprise Troubleshooting &amp; Fachglossar</a>
+        <a href="#kapitel-17" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition font-bold text-blue-600 dark:text-blue-400">17. Neu in v1.0.0: 8 Länder, TWR/XIRR &amp; Plattformen</a>
       </nav>
 
       <div class="mt-6 p-3 rounded-lg bg-slate-950/70 border border-slate-800 text-[11px] text-slate-400">
         <div class="flex items-center gap-2 mb-1 text-emerald-400 font-semibold">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          100% Autark &bull; RC4/RC5 Standard
+          100 % Autark &bull; Version 1.0.0
         </div>
         Vollständiges technisches Nachschlagewerk ohne externe Netzwerkabhängigkeiten. Alle SVGs, mathematischen Modelle und Algorithmen sind direkt eingebettet.
       </div>
@@ -206,91 +273,55 @@
     <!-- Main Content Area (Right) -->
     <main class="flex-1 min-w-0 max-w-4xl space-y-16">
 
-      <!-- Hero Header Section with Cover SVG -->
-      <section class="space-y-6">
-        <div class="p-1 rounded-2xl bg-gradient-to-r from-sky-500/30 via-indigo-500/20 to-purple-500/30 border border-slate-800 shadow-2xl">
-          <svg viewBox="0 0 920 330" width="100%" height="auto" class="rounded-xl w-full" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="bgCover" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#070a13"/>
-                <stop offset="40%" stop-color="#0f172a"/>
-                <stop offset="100%" stop-color="#1e1b4b"/>
-              </linearGradient>
-              <linearGradient id="accentGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#2563eb"/>
-                <stop offset="50%" stop-color="#38bdf8"/>
-                <stop offset="100%" stop-color="#a855f7"/>
-              </linearGradient>
-              <linearGradient id="cardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#1e293b" stop-opacity="0.95"/>
-                <stop offset="100%" stop-color="#0f172a" stop-opacity="0.95"/>
-              </linearGradient>
-            </defs>
-            <rect width="920" height="330" rx="14" fill="url(#bgCover)"/>
-            <rect x="2" y="2" width="916" height="326" rx="12" fill="none" stroke="#334155" stroke-width="1.5"/>
-            <circle cx="820" cy="70" r="140" fill="#2563eb" opacity="0.12"/>
-            <circle cx="120" cy="250" r="160" fill="#38bdf8" opacity="0.06"/>
-            <path d="M 430 270 C 580 180, 720 250, 890 100" fill="none" stroke="url(#accentGlow)" stroke-width="3.5" stroke-linecap="round" opacity="0.45"/>
-            
-            <g transform="translate(48, 36)">
-              <rect width="210" height="26" rx="13" fill="#1e293b" stroke="#38bdf8" stroke-width="1"/>
-              <circle cx="13" cy="13" r="4.5" fill="#38bdf8"/>
-              <text x="26" y="17" font-family="sans-serif" font-size="11" font-weight="700" fill="#e0f2fe" letter-spacing="1">VERSION 1.0.0 RC4 / RC5</text>
-            </g>
-
-            <text x="48" y="104" font-family="sans-serif" font-size="38" font-weight="800" fill="#ffffff" letter-spacing="-0.5">
-              FinBundle <tspan fill="url(#accentGlow)">PRO</tspan>
-            </text>
-            <text x="48" y="136" font-family="sans-serif" font-size="16" font-weight="500" fill="#94a3b8">
-              Das offizielle Referenzhandbuch &bull; Technische Spezifikation &bull; Enterprise-Architektur
-            </text>
-            <text x="48" y="160" font-family="sans-serif" font-size="13" font-weight="400" fill="#64748b">
-              Fixsternpunkt-Mathematik, Total Return Spikes, 15 Kern-Reports &bull; Sandboxed AI DataEngine-Injektor
-            </text>
-
-            <!-- 4 Badges -->
-            <g transform="translate(48, 205)">
-              <g transform="translate(0, 0)">
-                <rect width="195" height="82" rx="8" fill="url(#cardGrad)" stroke="#334155" stroke-width="1"/>
-                <circle cx="24" cy="26" r="6" fill="#10b981"/>
-                <text x="38" y="30" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">Fixsternpunkt-Kern</text>
-                <text x="14" y="52" font-family="sans-serif" font-size="9.5" fill="#94a3b8">Stichtags-Salden als unbestechliche</text>
-                <text x="14" y="66" font-family="sans-serif" font-size="9.5" fill="#94a3b8">Anker für jede historische Epoche</text>
-              </g>
-              <g transform="translate(208, 0)">
-                <rect width="195" height="82" rx="8" fill="url(#cardGrad)" stroke="#334155" stroke-width="1"/>
-                <circle cx="24" cy="26" r="6" fill="#38bdf8"/>
-                <text x="38" y="30" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">KI-Copilot &amp; Diktat</text>
-                <text x="14" y="52" font-family="sans-serif" font-size="9.5" fill="#94a3b8">QuickAgentBar &bull; Audio-Pipeline</text>
-                <text x="14" y="66" font-family="sans-serif" font-size="9.5" fill="#94a3b8">Batch-Buchungen &bull; PII-Gate</text>
-              </g>
-              <g transform="translate(416, 0)">
-                <rect width="195" height="82" rx="8" fill="url(#cardGrad)" stroke="#334155" stroke-width="1"/>
-                <circle cx="24" cy="26" r="6" fill="#f59e0b"/>
-                <text x="38" y="30" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">Auto-Valuation v2</text>
-                <text x="14" y="52" font-family="sans-serif" font-size="9.5" fill="#94a3b8">Total Return mit Dividenden-</text>
-                <text x="14" y="66" font-family="sans-serif" font-size="9.5" fill="#94a3b8">Synthese in Sparkline-Spikes</text>
-              </g>
-              <g transform="translate(624, 0)">
-                <rect width="198" height="82" rx="8" fill="url(#cardGrad)" stroke="#38bdf8" stroke-width="1.2"/>
-                <circle cx="24" cy="26" r="6" fill="#a855f7"/>
-                <text x="38" y="30" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Mitteilungs-Hub</text>
-                <text x="14" y="52" font-family="sans-serif" font-size="9.5" fill="#cbd5e1">10-Minuten Börsen-Radar</text>
-                <text x="14" y="66" font-family="sans-serif" font-size="9.5" fill="#cbd5e1">5% Abweichungs-Pulsieren</text>
-              </g>
-            </g>
-          </svg>
+      <!-- Hero Header Section — Real Flat FinBundle Pro Style (Zero Gradients) -->
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xs space-y-6">
+        <div class="space-y-3">
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/70 text-[11px] font-bold text-blue-700 dark:text-blue-300">
+            <span>TECHNISCHE SPEZIFIKATION</span>
+            <span>•</span>
+            <span class="font-mono">VERSION 1.0.0 (2027-READY)</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-3">
+            <svg viewBox="0 0 100 100" class="w-10 h-10 shrink-0 overflow-visible" aria-hidden="true">
+  <circle cx="50" cy="50" r="44" stroke="#2563eb" stroke-width="5.5" fill="none"/>
+  <path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#10b981"/>
+  <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#10b981"/>
+</svg>
+            <span>FinBundle PRO — Referenzhandbuch</span>
+          </h1>
+          <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            Vollständige Architektur-, Finanzmathematik- und Sicherheitsreferenz: Fixsternpunkt-Inventur, O(log B)-Performance-Engine (TWR, XIRR &amp; FX-Attribution), 8 Länder-Steuerpacks, 3 Nutzerprofile, 2-Pass-Belegscanner, Trading Agent und Opaque-Origin-Sandbox.
+          </p>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
-          <div>
-            <span class="text-slate-400">Architektur-Standard:</span>
-            <span class="font-semibold text-white ml-1">Zero-Cloud Offline-First &bull; W3C File System Access API &bull; AES-256 Vault</span>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-emerald-600">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Fixsternpunkt &amp; Engine</div>
+            <div class="font-black text-sm text-slate-900 dark:text-white mt-1">O(log B) + TWR/XIRR</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Stichtags-Anker &amp; FX-Split</div>
           </div>
-          <div class="flex items-center gap-4">
-            <span>Release: <strong class="text-sky-400">RC4 / RC5 Enterprise</strong></span>
-            <span>Basiswährung: <strong class="text-emerald-400">Multi-Currency (CHF / EUR / USD)</strong></span>
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-blue-600">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Multi-Country &amp; FX</div>
+            <div class="font-black text-sm text-slate-900 dark:text-white mt-1">8 Länder-Packs</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">CH·DE·AT·FR·IT·ES·UK·US</div>
           </div>
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-indigo-600">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">KI &amp; Trading Agent</div>
+            <div class="font-black text-sm text-slate-900 dark:text-white mt-1">Adaptiv + Sandbox</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Opaque-Origin &amp; Vollbild-Portal</div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-slate-500">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Plattformen &amp; Vault</div>
+            <div class="font-black text-sm text-slate-900 dark:text-white mt-1">5 OS · AES-256</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Win · macOS · Linux · Android · Web</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+          <span>Architektur: <strong class="text-slate-900 dark:text-white">Zero-Cloud Offline-First &bull; AES-256 Vault &bull; ProjectSecurityGuard</strong></span>
+          <span class="font-mono">Release: <strong class="text-blue-600 dark:text-blue-400">v1.0.0 Enterprise</strong></span>
         </div>
       </section>
 
@@ -306,7 +337,7 @@
             Moderne Cloud-FinTechs bergen für anspruchsvolle Privatanleger und Treuhänder fundamentale Risiken: Das Hochladen von Kontosalden, Wertpapierbeständen, IBANs und Steuerbelegen auf fremde Cloud-Server exponiert intime Finanzdaten gegenüber Data-Mining, unangekündigten Plattformabschaltungen und regulatorischen Durchgriffen.
           </p>
           <p>
-            <strong>FinBundle PRO</strong> setzt dem eine unbestechliche, lokale Desktop- und Web-Architektur entgegen: Sämtliche Berechnungen laufen auf der lokalen CPU/GPU des Endgeräts. Es existiert keine zentrale Nutzerdatenbank. Externe APIs (wie Google Gemini, EODHD oder die Frankfurter EZB-Schnittstelle) werden streng als <em>zustandslose Helferdienste</em> gekapselt[cite: 9, 10]. Zu keinem Zeitpunkt verlassen Vermögenssalden oder historische Transaktionsbeträge das Gerät.
+            <strong>FinBundle PRO</strong> setzt dem eine unbestechliche, lokale Desktop- und Web-Architektur entgegen: Sämtliche Berechnungen laufen auf der lokalen CPU/GPU des Endgeräts. Es existiert keine zentrale Nutzerdatenbank. Externe APIs (wie Google Gemini, EODHD oder die Frankfurter EZB-Schnittstelle) werden streng als <em>zustandslose Helferdienste</em> gekapselt. Zu keinem Zeitpunkt verlassen Vermögenssalden oder historische Transaktionsbeträge das Gerät.
           </p>
         </div>
       </section>
@@ -320,14 +351,14 @@
 
         <div class="prose prose-invert max-w-none space-y-4 text-slate-300 text-sm leading-relaxed">
           <p>
-            Das Interface gliedert sich in fünf präzise abgegrenzte Zonen, die verzögerungsfreie Arbeitsabläufe auch bei Portfolios mit Zehntausenden Buchungen garantieren[cite: 10, 11]:
+            Das Interface gliedert sich in fünf präzise abgegrenzte Zonen, die verzögerungsfreie Arbeitsabläufe auch bei Portfolios mit Zehntausenden Buchungen garantieren:
           </p>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 my-4 font-mono text-xs">
             <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
               <span class="text-sky-400 font-bold block text-sm">Zone 1: Menubar &amp; QuickAgentBar</span>
               <p class="font-sans text-slate-400">
-                Persistente Topbar mit Projekt-I/O, Sprachauswahl (DE/EN/FR/IT)[cite: 9], Live-Sparkline des Gesamtwerts, Audio-Diktat-Button, Freitext-Eingabefeld und Aktivitäts-Glocke mit Signal-Badge[cite: 10].
+                Persistente Topbar mit Projekt-I/O, Sprachauswahl (DE/EN/FR/IT), Live-Sparkline des Gesamtwerts, Audio-Diktat-Button, Freitext-Eingabefeld und Aktivitäts-Glocke mit Signal-Badge.
               </p>
             </div>
             <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
@@ -339,13 +370,13 @@
             <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
               <span class="text-amber-400 font-bold block text-sm">Zone 3: Haupt-Workspace (EditorArea)</span>
               <p class="font-sans text-slate-400">
-                Kontextsensitiver Arbeitsbereich: Transaktionsjournal mit fortlaufendem Saldo (Running Total), PropertyEditor, 15 Standard-Reports oder sandboxed Plugin-Container[cite: 11].
+                Kontextsensitiver Arbeitsbereich: Transaktionsjournal mit fortlaufendem Saldo (Running Total), PropertyEditor, 15 Standard-Reports oder sandboxed Plugin-Container.
               </p>
             </div>
             <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
               <span class="text-purple-400 font-bold block text-sm">Zone 4 &amp; 5: Drawer &amp; Fly-In Cockpit</span>
               <p class="font-sans text-slate-400">
-                Die Mitteilungszentrale als Slide-Over Panel (Börsen-Radar, Audit, Verlauf)[cite: 7] sowie das per Tastatur (<kbd>Cmd+K</kbd>) aufrufbare globale Cockpit.
+                Die Mitteilungszentrale als Slide-Over Panel (Börsen-Radar, Audit, Verlauf) sowie das per Tastatur (<kbd>Cmd+K</kbd>) aufrufbare globale Cockpit.
               </p>
             </div>
           </div>
@@ -417,12 +448,12 @@
 
         <div class="prose prose-invert max-w-none space-y-4 text-slate-300 text-sm leading-relaxed">
           <p>
-            FinBundle PRO unterscheidet strikt zwischen <strong>vermögensverändernden Transaktionen</strong> und <strong>rein internen Liquiditätsverschiebungen</strong>[cite: 9]:
+            FinBundle PRO unterscheidet strikt zwischen <strong>vermögensverändernden Transaktionen</strong> und <strong>rein internen Liquiditätsverschiebungen</strong>:
           </p>
           <ul class="list-disc pl-5 space-y-1.5 text-xs">
-            <li><strong>Einzahlung / Auszahlung:</strong> Echter externer Cashflow (Lohn, Miete, Konsum)[cite: 9]. Verändert das Nettovermögen[cite: 9].</li>
-            <li><strong>Umbuchung:</strong> Verschiebung zwischen zwei Konten (Girokonto ➔ Sparkonto)[cite: 9]. Der Umbuchungs-Assistent erzeugt automatisch eine verknüpfte Gegenbuchung[cite: 11]. Das Gesamtvermögen bleibt neutral[cite: 9].</li>
-            <li><strong>Wertanpassung:</strong> Berichtigung von Buchwerten oder Abbildung von Marktschwankungen ohne Geldfluss[cite: 9, 11].</li>
+            <li><strong>Einzahlung / Auszahlung:</strong> Echter externer Cashflow (Lohn, Miete, Konsum). Verändert das Nettovermögen.</li>
+            <li><strong>Umbuchung:</strong> Verschiebung zwischen zwei Konten (Girokonto ➔ Sparkonto). Der Umbuchungs-Assistent erzeugt automatisch eine verknüpfte Gegenbuchung. Das Gesamtvermögen bleibt neutral.</li>
+            <li><strong>Wertanpassung:</strong> Berichtigung von Buchwerten oder Abbildung von Marktschwankungen ohne Geldfluss.</li>
           </ul>
         </div>
       </section>
@@ -433,22 +464,22 @@
           <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-sky-500 text-slate-950 font-mono font-bold text-sm">06</span>
           <div>
             <h2 class="text-2xl font-bold tracking-tight text-white">KI-Buchungsassistent (QuickAgentBar, Gemini API &amp; WriteEngine)</h2>
-            <p class="text-xs text-sky-400">RC5 Enterprise Voice- &amp; Parameter-Extraction Pipeline</p>
+            <p class="text-xs text-sky-400">Version 1.0.0 Voice- &amp; Parameter-Extraction Pipeline</p>
           </div>
         </div>
 
         <div class="prose prose-invert max-w-none space-y-4 text-slate-300 text-sm leading-relaxed">
           <p>
-            In Version RC5 ist der Buchungsassistent tief in die Kopfleiste integriert[cite: 10]. Er verarbeitet Freitext und Audiodiktate in Sekundenschnelle[cite: 10].
+            In Version 1.0.0 ist der Buchungsassistent tief in die Kopfleiste integriert. Er verarbeitet Freitext und Audiodiktate in Sekundenschnelle.
           </p>
 
           <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3 text-xs">
             <h4 class="font-bold text-white text-sm">Die 4 Phasen der Copilot-Pipeline:</h4>
             <ol class="list-decimal pl-5 space-y-2">
-              <li><strong>Audio-Erfassung &amp; Transkription:</strong> Das Audiosignal wird lokal im Opus-Format aufgenommen und als Base64-Payload an <code>gemini-3.8-flash</code> übergeben[cite: 10]. Die KI liefert den exakt transkribierten Text zurück[cite: 10].</li>
+              <li><strong>Audio-Erfassung &amp; Transkription:</strong> Das Audiosignal wird lokal im Opus-Format aufgenommen und als Base64-Payload an <code>gemini-3.8-flash</code> übergeben. Die KI liefert den exakt transkribierten Text zurück.</li>
               <li><strong>Sichtprüfung im Eingabefeld:</strong> Der erkannte Wortlaut landet direkt im Textfeld der QuickAgentBar. Der Anwender sieht Beträge und Namen vor der Ausführung.</li>
-              <li><strong>Function Calling &amp; Metadaten:</strong> Gemini analysiert den Text gegen den Systemkontext (vorhandene Bank- und Kontonamen, erlaubte Kategorien, Händler-Memory)[cite: 10]. Relative Datumsangaben („vorgestern“) werden in ein valides ISO-Datum (<code>YYYY-MM-DD</code>) umgewandelt[cite: 10].</li>
-              <li><strong>Lokale Ausführung (FinBundleWriteEngine):</strong> Die KI führt selbst keine Schreiboperationen durch[cite: 10, 11]. Sie liefert typisierte Parameter an die lokale <code>FinBundleWriteEngine</code>, welche das Zielkonto im Baum auflöst und die Buchung transaktionssicher schreibt[cite: 10, 11].</li>
+              <li><strong>Function Calling &amp; Metadaten:</strong> Gemini analysiert den Text gegen den Systemkontext (vorhandene Bank- und Kontonamen, erlaubte Kategorien, Händler-Memory). Relative Datumsangaben („vorgestern“) werden in ein valides ISO-Datum (<code>YYYY-MM-DD</code>) umgewandelt.</li>
+              <li><strong>Lokale Ausführung (FinBundleWriteEngine):</strong> Die KI führt selbst keine Schreiboperationen durch. Sie liefert typisierte Parameter an die lokale <code>FinBundleWriteEngine</code>, welche das Zielkonto im Baum auflöst und die Buchung transaktionssicher schreibt.</li>
             </ol>
           </div>
 
@@ -502,7 +533,7 @@
 
         <div class="prose prose-invert max-w-none space-y-4 text-slate-300 text-sm leading-relaxed">
           <p>
-            Börsengehandelte Titel unterliegen Kursschwankungen und schütten Erträge aus[cite: 9]. Die <strong>Auto-Valuation Engine v2</strong> trennt den reinen Buchwert mathematisch vom realen Börsenwert[cite: 9]:
+            Börsengehandelte Titel unterliegen Kursschwankungen und schütten Erträge aus. Die <strong>Auto-Valuation Engine v2</strong> trennt den reinen Buchwert mathematisch vom realen Börsenwert:
           </p>
           <div class="math-box text-xs">
             Principal (Investiertes Kapital) = Summe(Käufe) - Summe(Verkäufe)
@@ -524,38 +555,38 @@
         <div class="flex items-center gap-3">
           <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-purple-500 text-slate-950 font-mono font-bold text-sm">09</span>
           <div>
-            <h2 class="text-2xl font-bold tracking-tight text-white">Mitteilungszentrale &amp; Börsen-Radar (RC4 / RC5)</h2>
+            <h2 class="text-2xl font-bold tracking-tight text-white">Mitteilungszentrale &amp; Börsen-Radar (v1.0.0)</h2>
             <p class="text-xs text-purple-400">Automatischer 10-Minuten Takt, Signal-Pulsieren &bull; Keine ungewollten Buchungen</p>
           </div>
         </div>
 
         <div class="prose prose-invert max-w-none space-y-4 text-slate-300 text-sm leading-relaxed">
           <p>
-            Die <strong>Mitteilungszentrale</strong> (Slide-Over Drawer) dient als reines Informations-Cockpit[cite: 7]. Sie nimmt keine eigenmächtigen Buchungen vor[cite: 7].
+            Die <strong>Mitteilungszentrale</strong> (Slide-Over Drawer) dient als reines Informations-Cockpit. Sie nimmt keine eigenmächtigen Buchungen vor.
           </p>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4 my-4">
             <div class="rule-card p-4 space-y-2">
               <span class="text-emerald-400 font-bold block text-sm">1. Börsen-Radar</span>
               <p class="text-xs text-slate-400">
-                Vergleicht hinterlegte Buchungskurse alle 10 Minuten mit den EODHD-Live-Kursen[cite: 9]. Farbige Kacheln zeigen Kursgewinne/Verluste in % und den absoluten Gesamteffekt in CHF.
+                Vergleicht hinterlegte Buchungskurse alle 10 Minuten mit den EODHD-Live-Kursen. Farbige Kacheln zeigen Kursgewinne/Verluste in % und den absoluten Gesamteffekt in CHF.
               </p>
               <div class="p-2 rounded bg-amber-950/40 border border-amber-800/40 text-[11px] text-amber-300 font-bold">
-                ⚠️ Ab &ge; 5% Abweichung pulsiert die Kachel mit orangem Rand als Handlungsaufforderung (Rebalancing)[cite: 7, 9].
+                ⚠️ Ab &ge; 5% Abweichung pulsiert die Kachel mit orangem Rand als Handlungsaufforderung (Rebalancing).
               </div>
             </div>
 
             <div class="rule-card p-4 space-y-2">
               <span class="text-sky-400 font-bold block text-sm">2. Buchungs-Audit</span>
               <p class="text-xs text-slate-400">
-                Echtzeit-Protokoll aller Transaktionen der letzten 2 Stunden[cite: 7, 9]. Erlaubt das sofortige Gegenprüfen frisch diktierter Buchungen[cite: 7, 9]. Klick öffnet das Konto direkt im Arbeitsbereich[cite: 7].
+                Echtzeit-Protokoll aller Transaktionen der letzten 2 Stunden. Erlaubt das sofortige Gegenprüfen frisch diktierter Buchungen. Klick öffnet das Konto direkt im Arbeitsbereich.
               </p>
             </div>
 
             <div class="rule-card p-4 space-y-2">
               <span class="text-purple-400 font-bold block text-sm">3. Nahtloser Verlauf</span>
               <p class="text-xs text-slate-400">
-                Speichert die letzten 10 besuchten Kontexte (Assets, Berichte, Budget-Kategorien)[cite: 7, 9]. Klick stellt den Viewport und Zustand lückenlos wieder her[cite: 7].
+                Speichert die letzten 10 besuchten Kontexte (Assets, Berichte, Budget-Kategorien). Klick stellt den Viewport und Zustand lückenlos wieder her.
               </p>
             </div>
           </div>
@@ -666,12 +697,12 @@
           </p>
           <div class="code-box">
 <span class="text-slate-400">// Injected FinSPA_API Runtime Bridge:</span>
-<span class="text-sky-400">const</span> wealth = FinSPA_API.getTotalWealth(); <span class="text-slate-400">// Berechnet Gesamtsaldo in CHF[cite: 13]</span>
-<span class="text-sky-400">const</span> liquid = FinSPA_API.getTotalLiquidWealth(); <span class="text-slate-400">// Verfügbare Barmittel[cite: 13]</span>
-<span class="text-sky-400">const</span> sandbox = FinSPA_API.createSandbox({ addAssets: [...] }); <span class="text-slate-400">// Was-Wäre-Wenn Klon[cite: 13]</span>
+<span class="text-sky-400">const</span> wealth = FinSPA_API.getTotalWealth(); <span class="text-slate-400">// Berechnet Gesamtsaldo in CHF</span>
+<span class="text-sky-400">const</span> liquid = FinSPA_API.getTotalLiquidWealth(); <span class="text-slate-400">// Verfügbare Barmittel</span>
+<span class="text-sky-400">const</span> sandbox = FinSPA_API.createSandbox({ addAssets: [...] }); <span class="text-slate-400">// Was-Wäre-Wenn Klon</span>
 
 <span class="text-slate-400">// Nativer Vektor-PDF Export:</span>
-<span class="text-sky-400">await</span> FinSPA_API.exportPdfReport({ title: <span class="text-emerald-400">"Vorsorgebericht"</span>, kpis: [...], chartsData: [...] });[cite: 13]
+<span class="text-sky-400">await</span> FinSPA_API.exportPdfReport({ title: <span class="text-emerald-400">"Vorsorgebericht"</span>, kpis: [...], chartsData: [...] });
           </div>
         </div>
       </section>
@@ -753,7 +784,7 @@
                 <tr class="hover:bg-slate-900/50"><td class="p-2.5 font-bold text-sky-400">Fixsternpunkt</td><td>Unverrückbarer Stichtags-Saldo (Anchor Balance), der historische Perioden mathematisch entkoppelt.</td></tr>
                 <tr class="hover:bg-slate-900/50"><td class="p-2.5 font-bold text-sky-400">Auto-Valuation v2</td><td>Synthetischer Abgleich zwischen Einstandskapital und Live-Börsenwert ohne Journalverfälschung.</td></tr>
                 <tr class="hover:bg-slate-900/50"><td class="p-2.5 font-bold text-sky-400">Total Return Spikes</td><td>Visuelle Sparkline-Spitzen, welche Kursgewinne und geflossene Dividenden ganzheitlich abbilden.</td></tr>
-                <tr class="hover:bg-slate-900/50"><td class="p-2.5 font-bold text-sky-400">DataEngine-Injektor</td><td>Sichere Brücke zur lokalen Laufzeitinjektion realer Portfoliodaten in sandboxed Widgets[cite: 13].</td></tr>
+                <tr class="hover:bg-slate-900/50"><td class="p-2.5 font-bold text-sky-400">DataEngine-Injektor</td><td>Sichere Brücke zur lokalen Laufzeitinjektion realer Portfoliodaten in sandboxed Widgets.</td></tr>
                 <tr class="hover:bg-slate-900/50"><td class="p-2.5 font-bold text-sky-400">PII-Gate</td><td>Clientseitige Regex-Anonymisierung von Personennamen, IBANs und Adressen vor dem Belegscan.</td></tr>
               </tbody>
             </table>
@@ -762,11 +793,53 @@
       </section>
 
       <!-- Interactive Calculators Modal -->
+      
+      <!-- KAPITEL 17: VERSION 1.0.0 ENTERPRISE UPGRADES -->
+      <section id="kapitel-17" class="space-y-6 pt-4 border-t border-slate-800">
+        <div class="flex items-center gap-3">
+          <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 font-mono font-bold text-sm border border-blue-500/20">17</span>
+          <div>
+            <h2 class="text-2xl font-bold tracking-tight text-white">Version 1.0.0 — Länder-Packs, Profile, TWR/XIRR &amp; gehärtete KI-Architektur</h2>
+            <p class="text-xs text-slate-400">Konsolidierter Funktionsstand des v1.0.0-Releases (2027-ready)</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div class="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+            <h3 class="font-bold text-sm text-white">8 Länder-Packs &amp; nahtlose Basiswährung</h3>
+            <p class="text-slate-300 leading-relaxed">
+              <code>JurisdictionRegistry.js</code> kapselt Steuersysteme, Vorsorgelimiten, Transaktionskosten-Presets und PII-Muster für <strong>CH, DE, AT, FR, IT, ES, UK und US</strong> (inkl. britischem Steuerjahr 06.04.–05.04. und CH Säule-3a-Erhöhung 2027 auf CHF 7'373 / 36'864). Beim Erststart erkennt der Assistent Land &amp; Währung automatisch; beim späteren Landeswechsel synchronisiert <code>SettingsModal.jsx</code> die Basiswährung direkt und bietet eine 2-Wege-Kontenmigration (<em>1:1 umstellen</em> vs. <em>als Fremdwährung behalten</em>). Heimatwährungskonten zeigen im <code>PropertyEditor</code> ein klares <code>1 : 1</code>-Badge ohne unnötige FX-Umrechnung.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+            <h3 class="font-bold text-sm text-white">O(log B)-Performance-Engine, TWR &amp; XIRR</h3>
+            <p class="text-slate-300 leading-relaxed">
+              <code>DataEngine.jsx</code> stellt mit <code>createPortfolioEvaluator()</code> vorsortierte Präfix-Timelines und einen binär durchsuchten Devisen-Index bereit. <code>PerformanceEngine.js</code> berechnet darauf bankübliche <strong>TWR</strong> (zeitgewichtet), <strong>XIRR p.a.</strong> (Newton-Raphson + Bisektion) und die exakte Zerlegung in <strong>Kurseffekt + FX-Effekt + Dividenden</strong>. <code>ReportSvgCharts.jsx</code> rendert skalierende Vektor-SVG-Charts mit dynamischer Wert-Spaltenreservierung ohne Überschneidungen.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+            <h3 class="font-bold text-sm text-white">3 Modulare Profile &amp; 5 Plattformen</h3>
+            <p class="text-slate-300 leading-relaxed">
+              <code>ProfileRegistry.js</code> lädt zur Laufzeit <code>Basis · Kontoführung</code>, <code>Smart KI · Analyse</code> oder <code>PRO · Investor</code> (mit individuellen Modul-Overrides). <code>PlatformRegistry.js</code> adaptiert Oberfläche, Typografie und Navigation für <strong>Windows, macOS, Linux, Web und Android</strong> (Kachel-Hub, <code>LocationTrailBar</code>, native Kamera-Brücke via <code>@capacitor/camera</code> und System-Zurück-Steuerung).
+            </p>
+          </div>
+
+          <div class="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+            <h3 class="font-bold text-sm text-white">Adaptiver KI Copilot, Trading Agent &amp; 2-Pass-Scan</h3>
+            <p class="text-slate-300 leading-relaxed">
+              <code>SystemPrompt.js</code> und <code>FinSpaApiInject.js</code> liefern mit <code>FinSPA_API.getPlatform()</code> und <code>onPlatformChange()</code> plattformadaptive Widgets inkl. Vollbild-Portal auf allen Geräten. <code>ProjectSecurityGuard.js</code> schützt Opaque-Origin-Iframes (<code>connect-src 'none'</code>), Quarantäne und den 2-Pass-Belegscanner (Tesseract-OCR, Visual Blackout Canvas, 2nd-Order-Injection-Filter). Ergänzend analysiert der <strong>FinBundle Trading Agent</strong> Depots und Watchlists gegen reale Broker-Gebühren.
+            </p>
+          </div>
+        </div>
+      </section>
+
       <div id="calc-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
             <h3 class="text-base font-bold text-white flex items-center gap-2">
-              <span>⚡</span> FinBundle PRO Labor &amp; Simulatoren (RC4/RC5)
+              <span>⚡</span> FinBundle PRO Labor &amp; Simulatoren (v1.0.0)
             </h3>
             <button onclick="toggleModal('calc-modal')" class="text-slate-400 hover:text-white p-1 rounded-lg">✕</button>
           </div>
@@ -870,7 +943,7 @@
           <!-- Tab 4: DataEngine Injector -->
           <div id="calc-pane-injector" class="space-y-4 text-xs hidden">
             <p class="text-slate-300">
-              Testen Sie live, wie die DataEngine von FinBundle PRO lokale Vermögenswerte in ein beliebiges sandboxed AI-Plugin injiziert[cite: 13]:
+              Testen Sie live, wie die DataEngine von FinBundle PRO lokale Vermögenswerte in ein beliebiges sandboxed AI-Plugin injiziert:
             </p>
             <div class="grid grid-cols-3 gap-2">
               <div class="p-2.5 bg-slate-950 border border-slate-800 rounded">
@@ -887,7 +960,7 @@
               </div>
             </div>
             
-            <button onclick="runInjectorDemo()" class="w-full py-2 bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-400 hover:to-indigo-500 text-white font-bold rounded">
+            <button onclick="runInjectorDemo()" class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg btn-primary-solid transition cursor-pointer">
               ⚡ Injektion in Sandbox simulieren
             </button>
 
@@ -905,19 +978,19 @@
       </div>
 
       <!-- Download Banner -->
-      <div id="download-banner" class="p-6 rounded-2xl bg-gradient-to-r from-sky-950/40 via-indigo-950/40 to-blue-950/40 border border-sky-800/40 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div id="download-banner" class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
           <h4 class="text-base font-bold text-white">Dieses Referenzhandbuch offline sichern</h4>
           <p class="text-xs text-slate-400 mt-1">Sichern Sie die vollständige Dokumentation inklusive aller SVGs, 15 Reports und Injektor-Spezifikationen als autarke HTML-App herunter.</p>
         </div>
-        <button onclick="downloadSelf()" class="px-4 py-2.5 bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold rounded-xl shadow-lg shadow-sky-500/20 whitespace-nowrap transition active:scale-95 flex items-center gap-2">
+        <button onclick="downloadSelf()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl btn-primary-solid cursor-pointer whitespace-nowrap transition active:scale-95 flex items-center gap-2">
           <span>📥</span> Jetzt als HTML herunterladen
         </button>
       </div>
 
       <!-- Footer -->
       <footer class="pt-6 border-t border-slate-800 text-center text-xs text-slate-400 pb-12">
-        <p>FinBundle PRO &bull; Version 1.0.0 RC4 / RC5 &bull; Enterprise Wealth Management Suite</p>
+        <p>FinBundle PRO &bull; Version 1.0.0 &bull; Enterprise Wealth Management Suite</p>
         <p class="text-[11px] text-slate-500 mt-1">100% Offline-First Architecture &bull; Fixsternpunkt-Mathematik &bull; Sandboxed DataEngine-Injektor</p>
       </footer>
 
@@ -939,7 +1012,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "FinBundle_PRO_Referenzhandbuch_RC4_RC5.html";
+        a.download = "FinBundle_PRO_Referenzhandbuch_v1.0.0.html";
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -949,6 +1022,11 @@
     }
 
     document.getElementById('download-html-btn')?.addEventListener('click', downloadSelf);
+    document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      try { localStorage.setItem('finbundle_docs_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+    });
+
 
     window.addEventListener('scroll', () => {
       const winScroll = document.body.scrollTop || document.documentElement.scrollTop;
@@ -1123,7 +1201,7 @@
             &bull; Projizierte Rente mit 65: <span class="text-emerald-400 font-bold">3'420.00 CHF / Monat</span>
           </div>
           <div class="text-[10px] text-slate-500 italic">
-            Hinweis: Keine dieser Zahlen wurde an ein LLM übertragen. Die KI lieferte lediglich das HTML-Layout; die Daten wurden zur Laufzeit von der internen DataEngine bereitgestellt[cite: 13].
+            Hinweis: Keine dieser Zahlen wurde an ein LLM übertragen. Die KI lieferte lediglich das HTML-Layout; die Daten wurden zur Laufzeit von der internen DataEngine bereitgestellt.
           </div>
         `;
       }

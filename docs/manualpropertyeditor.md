@@ -51,3 +51,9 @@ Wenn Sie eine historische Dividende manuell im Journal nacherfassen, müssen Sie
 | **"Mein ETF schüttet aus, aber die Prognose im Forward-Report ist leer."** | **Ursache:** Sie haben die Rendite eingetragen, aber das Feld *Zahlmonate (1-12)* ist leer.<br>**Lösung:** Tragen Sie die entsprechenden Monate als Zahlen (z. B. `3,6,9,12`) ein, damit die Engine weiß, wann der Cashflow zu erwarten ist. |
 | **"Wie verbuche ich eine Dividende manuell im Journal?"** | **Ursache:** Verwirrung um Brutto vs. Netto.<br>**Lösung:** Erfassen Sie im `FormModal` für Ihr Buchungsjournal **ausschließlich den Nettobetrag**, der Ihrem echten Bankkonto gutgeschrieben wurde. Rückforderbare Steuern werden in der Software nicht bilanziert. |
 | **"Die Dividendenvorschau zeigt viel niedrigere Werte als erwartet."** | **Ursache:** Der *Forward Yield* bezieht sich auf den *aktuellen Marktwert*, nicht auf Ihr initial investiertes Kapital. Wenn der Kurs einer Aktie fällt, sinkt auch die Prognose des absoluten Auszahlungsbetrags.<br>**Lösung:** Aktualisieren Sie die "Erw. Rendite (%)", falls das Unternehmen die absolute Dividende beibehalten hat. |
+
+### 4. Basiswährung vs. Fremdwährung & Kurs-Alarme (v1.0.0)
+
+* **Basiswährungskonten (`1 : 1`):** Stimmt die Asset-Währung mit der eingestellten Basiswährung überein (z. B. `EUR`-Konto bei deutscher Basiswährung `EUR`), blendet der Eigenschafts-Editor das Wechselkursfeld aus und zeigt stattdessen das Statusfeld `1 : 1 (EUR)` an.
+* **Fremdwährungskonten:** Erst bei abweichender Währung (z. B. `USD`-Aktie im `EUR`-Depot) erscheint das Kursfeld `USD → EUR` inkl. 1-Klick-Live-Abruf (Frankfurter API + universelle Offline-Cross-Rates).
+* **Kurs-Alarme & Fälligkeiten:** Über *Alarm unter* (`alertLow`), *Alarm über* (`alertHigh`) und das Fälligkeitsdatum erscheinen automatische Hinweise direkt im Börsen-Radar der Mitteilungszentrale.

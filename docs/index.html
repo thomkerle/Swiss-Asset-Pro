@@ -1,354 +1,383 @@
 <!DOCTYPE html>
-<html lang="de" class="dark scroll-smooth">
+<html lang="de" class="scroll-smooth">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FinBundle PRO — Offizielles Handbuch &amp; Dokumentationsportal</title>
+  <title>FinBundle PRO v1.0.0 — Offizielles Handbuch &amp; Dokumentationsportal</title>
+  <script>
+    (function() {
+      try {
+        if (localStorage.getItem('finbundle_docs_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
-          colors: {
-            brand: {
-              50: '#f0f9ff',
-              100: '#e0f2fe',
-              400: '#38bdf8',
-              500: '#0ea5e9',
-              600: '#0284c7',
-              700: '#0369a1',
-            }
-          },
           fontFamily: {
             sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
-            mono: ['JetBrains Mono', 'Fira Code', 'Consolas', 'monospace']
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace']
           }
         }
       }
-    }
+    };
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     ::-webkit-scrollbar { width: 7px; height: 7px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
-    ::-webkit-scrollbar-thumb:hover { background: #475569; }
-    
-    .glass-nav {
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-    }
-    
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    html.dark ::-webkit-scrollbar-thumb { background: #334155; }
     .toc-active {
-      background-color: rgba(14, 165, 233, 0.12);
-      color: #38bdf8 !important;
+      background-color: #eff6ff;
+      color: #1d4ed8 !important;
       font-weight: 700;
-      border-left: 3px solid #38bdf8;
+      border-left: 3px solid #2563eb;
+    }
+    html.dark .toc-active {
+      background-color: rgba(37, 99, 235, 0.16);
+      color: #60a5fa !important;
+      border-left: 3px solid #3b82f6;
     }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 antialiased font-sans transition-colors duration-200 selection:bg-sky-500 selection:text-white">
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased font-sans transition-colors selection:bg-blue-600 selection:text-white">
 
-  <!-- Top Scroll Progress Bar -->
-  <div id="read-progress" class="fixed top-0 left-0 h-1 bg-gradient-to-r from-sky-500 via-indigo-500 to-emerald-400 z-50 transition-all duration-75 w-0"></div>
+  <div id="read-progress" class="fixed top-0 left-0 h-0.5 bg-blue-600 z-50 transition-all duration-75 w-0"></div>
 
-  <!-- Header Bar -->
-  <header id="header-bar" class="sticky top-0 z-40 w-full glass-nav bg-slate-950/85 border-b border-slate-800">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-      
-      <div class="flex items-center gap-3">
-        <button id="toggle-mobile-sidebar" class="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 focus:outline-none" aria-label="Menü einblenden">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+  <header id="header-bar" class="sticky top-0 z-40 w-full bg-slate-900 border-b border-slate-800 text-slate-100">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="toggle-mobile-sidebar" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer" aria-label="Navigation einblenden">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-600 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 text-white font-extrabold text-lg">
-            F
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="font-extrabold tracking-tight text-white text-lg">FinBundle <span class="text-sky-400">PRO</span></span>
-              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                v1.0.0 RC2.2 / RC3
-              </span>
-            </div>
-            <p class="text-[11px] text-slate-400 hidden sm:block">Offizielles Dokumentationsportal &amp; Handbuch-Übersicht</p>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <svg viewBox="0 0 100 100" class="w-8 h-8 shrink-0 overflow-visible" aria-hidden="true">
+  <circle cx="50" cy="50" r="44" stroke="#2563eb" stroke-width="5.5" fill="none"/>
+  <path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#34d399"/>
+  <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#6ee7b7"/>
+</svg>
+          <div class="flex items-center gap-2">
+            <span class="font-black tracking-tight text-white text-base">FINBUNDLE</span>
+            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider bg-blue-600/20 text-blue-400 border border-blue-500/30">PRO</span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">v1.0.0</span>
           </div>
         </div>
       </div>
 
-      <!-- Quick Search Bar -->
       <div class="flex-1 max-w-md hidden md:block">
         <div class="relative">
           <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
           </span>
-          <input type="text" id="manual-search-input" placeholder="Dokumentation durchsuchen (z.B. Copilot, Mitteilungszentrale, Steuern)..." 
-                 class="w-full pl-9 pr-8 py-1.5 bg-slate-900 border border-slate-700/80 rounded-lg text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition">
-          <button id="clear-search-btn" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-white hidden">✕</button>
+          <input type="text" id="manual-search-input" placeholder="Dokumentation filtern (z.B. Deutschland, TWR, Beleg-Scanner, Copilot)..."
+                 class="w-full pl-9 pr-8 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+          <button id="clear-search-btn" type="button" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-white hidden cursor-pointer">✕</button>
         </div>
       </div>
 
-      <!-- Action Buttons -->
-      <div class="flex items-center gap-2 sm:gap-3">
-        <a href="https://github.com/thomkerle/Swiss-Asset-Pro" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-xs font-bold text-white shadow-md shadow-sky-500/25 flex items-center gap-1.5 transition">
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="theme-toggle-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition cursor-pointer" title="Hell-/Dunkelmodus umschalten">
+          <span class="dark:hidden">☾ Dunkel</span>
+          <span class="hidden dark:inline">☀ Hell</span>
+        </button>
+        <a href="https://github.com/thomkerle/Swiss-Asset-Pro" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white flex items-center gap-1.5 transition">
           <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-          <span class="hidden sm:inline">GitHub Repository</span>
+          <span class="hidden sm:inline">GitHub</span>
         </a>
       </div>
-
     </div>
   </header>
 
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex gap-8">
-
-    <!-- Sticky Sidebar Navigation -->
-    <aside id="sidebar" class="fixed lg:sticky top-20 left-0 h-[calc(100vh-5.5rem)] w-72 bg-slate-900/95 lg:bg-transparent backdrop-blur-lg lg:backdrop-blur-none p-4 rounded-xl border border-slate-800 lg:border-transparent z-30 overflow-y-auto hidden lg:block shrink-0 transition-all duration-200">
-      <div class="flex items-center justify-between mb-3 px-2">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Kapitel &amp; Guides</h2>
-        <span class="text-[11px] text-sky-400 font-semibold">16 Dokumente</span>
+  <div class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-slate-700 dark:text-slate-300">Dokumentation</span>
+        <span>›</span>
+        <span class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-bold border border-blue-200/80 dark:border-blue-800/60">Übersicht v1.0.0</span>
       </div>
-      <nav id="toc-nav" class="space-y-1 text-xs">
-        <a href="#featured" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">⭐ Top-Empfehlungen</a>
-        <a href="#core-chapters" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">📖 Handbuch-Kapitel (Markdown)</a>
-        <a href="#html-edition" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition font-medium text-emerald-400">⚡ Autarke HTML-Handbücher</a>
-      </nav>
+      <div class="hidden sm:flex items-center gap-3 font-mono text-[11px]">
+        <span>8 Länder (CH·DE·AT·FR·IT·ES·UK·US)</span>
+        <span>•</span>
+        <span>Windows · macOS · Linux · Android · Web</span>
+      </div>
+    </div>
+  </div>
 
-      <div class="mt-6 p-3 rounded-lg bg-slate-950/70 border border-slate-800 text-[11px] text-slate-400">
-        <div class="flex items-center gap-2 mb-1 text-emerald-400 font-semibold">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          100% Autark &amp; Offline
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex gap-8">
+    <aside id="sidebar" class="fixed lg:sticky top-28 left-0 h-[calc(100vh-8rem)] w-64 bg-white dark:bg-slate-900 lg:bg-transparent lg:dark:bg-transparent p-4 lg:p-0 rounded-2xl border border-slate-200 dark:border-slate-800 lg:border-transparent z-30 overflow-y-auto hidden lg:block shrink-0 shadow-lg lg:shadow-none">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Navigation</h2>
+          <span class="text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400">17 Guides</span>
         </div>
-        Sämtliche Dokumente und Assets werden lokal verwaltet und über GitHub Pages ausgeliefert.
+        <nav id="toc-nav" class="space-y-1 text-xs">
+          <a href="#whats-new" class="toc-link block px-2.5 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition font-medium">Neu in Version 1.0.0</a>
+          <a href="#html-edition" class="toc-link block px-2.5 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition font-medium">Autarke HTML-Handbücher</a>
+          <a href="#featured" class="toc-link block px-2.5 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition font-medium">Kern-Guides &amp; Highlights</a>
+          <a href="#core-chapters" class="toc-link block px-2.5 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition font-medium">Alle Wiki-Kapitel (Markdown)</a>
+        </nav>
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <div class="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            100 % Local-First &amp; Offline
+          </div>
+          <p class="leading-relaxed">Kein Cloud-Konto, AES-256-Vault, Opaque-Origin-Sandbox und striktes PII-Gate vor jeder KI-Anfrage.</p>
+        </div>
       </div>
     </aside>
 
-    <!-- Main Content Area -->
-    <main class="flex-1 min-w-0 max-w-4xl space-y-16">
-
-      <!-- Hero Header Section with Cover SVG -->
-      <section class="space-y-6">
-        <div class="p-1 rounded-2xl bg-gradient-to-r from-sky-500/30 via-indigo-500/20 to-purple-500/30 border border-slate-800 shadow-2xl">
-          <svg viewBox="0 0 920 310" width="100%" height="auto" class="rounded-xl w-full" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="bgCover" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#070a13"/>
-                <stop offset="40%" stop-color="#0f172a"/>
-                <stop offset="100%" stop-color="#1e1b4b"/>
-              </linearGradient>
-              <linearGradient id="accentGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#2563eb"/>
-                <stop offset="50%" stop-color="#38bdf8"/>
-                <stop offset="100%" stop-color="#a855f7"/>
-              </linearGradient>
-            </defs>
-            <rect width="920" height="310" rx="14" fill="url(#bgCover)"/>
-            <rect x="2" y="2" width="916" height="306" rx="12" fill="none" stroke="#334155" stroke-width="1.5"/>
-            <circle cx="820" cy="70" r="140" fill="#2563eb" opacity="0.12"/>
-            <circle cx="120" cy="240" r="160" fill="#38bdf8" opacity="0.06"/>
-            <path d="M 430 250 C 580 160, 720 230, 890 90" fill="none" stroke="url(#accentGlow)" stroke-width="3.5" stroke-linecap="round" opacity="0.45"/>
-            <g transform="translate(48, 36)">
-              <rect width="160" height="26" rx="13" fill="#1e293b" stroke="#38bdf8" stroke-width="1"/>
-              <circle cx="13" cy="13" r="4.5" fill="#38bdf8"/>
-              <text x="26" y="17" font-family="sans-serif" font-size="11" font-weight="700" fill="#e0f2fe" letter-spacing="1">OFFIZIELLES WIKI</text>
-            </g>
-            <text x="48" y="104" font-family="sans-serif" font-size="38" font-weight="800" fill="#ffffff" letter-spacing="-0.5">
-              FinBundle <tspan fill="url(#accentGlow)">PRO</tspan>
-            </text>
-            <text x="48" y="136" font-family="sans-serif" font-size="16" font-weight="500" fill="#94a3b8">
-              Zentrales Dokumentationsportal &amp; Handbuch-Übersicht
-            </text>
-            <text x="48" y="160" font-family="sans-serif" font-size="13" font-weight="400" fill="#64748b">
-              Offline-First Wealth Architecture, 15 Kern-Reports, Total Return &amp; AI-Plugin Injektor
-            </text>
-
-            <!-- 3 Mini Badges -->
-            <g transform="translate(48, 195)">
-              <rect width="260" height="72" rx="8" fill="#1e293b" fill-opacity="0.95" stroke="#334155"/>
-              <circle cx="20" cy="24" r="5" fill="#10b981"/>
-              <text x="35" y="28" font-family="sans-serif" font-size="12" font-weight="700" fill="#ffffff">100% Offline-First</text>
-              <text x="20" y="50" font-family="sans-serif" font-size="10" fill="#94a3b8">Lokaler AES-256 Vault &amp; W3C File API</text>
-
-              <g transform="translate(275, 0)">
-                <rect width="260" height="72" rx="8" fill="#1e293b" fill-opacity="0.95" stroke="#334155"/>
-                <circle cx="20" cy="24" r="5" fill="#38bdf8"/>
-                <text x="35" y="28" font-family="sans-serif" font-size="12" font-weight="700" fill="#ffffff">15 Reports &amp; Analytics</text>
-                <text x="20" y="50" font-family="sans-serif" font-size="10" fill="#94a3b8">Bestände, Cashflows &amp; FIRE-Simulation</text>
-              </g>
-
-              <g transform="translate(550, 0)">
-                <rect width="262" height="72" rx="8" fill="#1e293b" fill-opacity="0.95" stroke="#38bdf8" stroke-width="1.2"/>
-                <circle cx="20" cy="24" r="5" fill="#a855f7"/>
-                <text x="35" y="28" font-family="sans-serif" font-size="12" font-weight="700" fill="#ffffff">AI-Plugin Injektor</text>
-                <text x="20" y="50" font-family="sans-serif" font-size="10" fill="#cbd5e1">Isolierte Sandbox-DataEngine</text>
-              </g>
-            </g>
-          </svg>
-        </div>
-      </section>
-
-      <!-- FEATURED HIGHLIGHTS -->
-      <section id="featured" class="space-y-6 pt-4 border-t border-slate-800">
-        <div class="flex items-center gap-3">
-          <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-sky-500/10 text-sky-400 font-mono font-bold text-sm border border-sky-500/20">⭐</span>
-          <h2 class="text-2xl font-bold tracking-tight text-white">Wichtigste Kapitel &amp; Kern-Guides</h2>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <!-- Card 1 -->
-          <div class="bg-slate-900/80 border border-slate-800 hover:border-sky-500/50 rounded-xl p-6 transition flex flex-col justify-between shadow-xl">
-            <div>
-              <div class="w-10 h-10 rounded-lg bg-sky-500/10 text-sky-400 flex items-center justify-center font-bold mb-4">🤖</div>
-              <h3 class="text-lg font-bold text-white mb-2">Arbeiten mit dem AI Copilot</h3>
-              <p class="text-slate-400 text-xs leading-relaxed mb-4">
-                Erfahren Sie, wie der Zero-Data-Leakage Copilot über natürliche Sprache interaktive Dashboards generiert und wie Sie lokale Modelle anbinden.
-              </p>
+    <main class="flex-1 min-w-0 space-y-10">
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xs space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div class="space-y-2.5 max-w-2xl">
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/70 text-[11px] font-bold text-blue-700 dark:text-blue-300">
+              <span>OFFIZIELLE DOKUMENTATION</span>
+              <span>•</span>
+              <span class="font-mono">VERSION 1.0.0 (2027-READY)</span>
             </div>
-            <a href="./manualworkcopilot.html" class="text-sky-400 hover:text-sky-300 text-xs font-bold flex items-center gap-1">
-              Kapitel lesen &rarr;
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-3">
+              <svg viewBox="0 0 100 100" class="w-10 h-10 shrink-0 overflow-visible" aria-hidden="true">
+  <circle cx="50" cy="50" r="44" stroke="#2563eb" stroke-width="5.5" fill="none"/>
+  <path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#10b981"/>
+  <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#10b981"/>
+</svg>
+              <span>FinBundle PRO Handbuch-Portal</span>
+            </h1>
+            <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              Lokale, plattformübergreifende Vermögens-, Depot-, Vorsorge- und Budgetverwaltung mit 8 Länder-Steuersystemen, 15 Analyse-Reports (TWR/XIRR), multimodalem 2-Pass-Belegscanner, KI-Trading-Agent und gehärteter Widget-Sandbox.
+            </p>
+          </div>
+          <div class="flex flex-wrap sm:flex-col gap-2 shrink-0">
+            <a href="./finbundle_pro_einsteiger_handbuch.html" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold text-center transition">
+              Einsteiger-Handbuch öffnen →
+            </a>
+            <a href="./FinbundlePro_Referenzhandbuch.html" class="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-400 text-slate-800 dark:text-slate-100 text-xs font-bold text-center transition">
+              Referenzhandbuch (Tech)
             </a>
           </div>
+        </div>
 
-          <!-- Card 2 -->
-          <div class="bg-slate-900/80 border border-slate-800 hover:border-emerald-500/50 rounded-xl p-6 transition flex flex-col justify-between shadow-xl">
-            <div>
-              <div class="w-10 h-10 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold mb-4">📈</div>
-              <h3 class="text-lg font-bold text-white mb-2">API Integration &amp; Marktdaten</h3>
-              <p class="text-slate-400 text-xs leading-relaxed mb-4">
-                Konfiguration von EODHD und Alpha Vantage, Live-Metriken, historische EOD-Daten, Intraday-Charts und Preismodelle.
-              </p>
-            </div>
-            <a href="./apiintegration.html" class="text-emerald-400 hover:text-emerald-300 text-xs font-bold flex items-center gap-1">
-              Kapitel lesen &rarr;
-            </a>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-blue-600">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Länder &amp; Währungen</div>
+            <div class="font-black text-lg text-slate-900 dark:text-white mt-1 font-mono">8 Länder-Packs</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">CH · DE · AT · FR · IT · ES · UK · US</div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-emerald-600">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Reporting &amp; Engine</div>
+            <div class="font-black text-lg text-emerald-700 dark:text-emerald-400 mt-1 font-mono">15 Reports</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">TWR, XIRR, FX-Split &amp; O(log B)</div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-slate-500">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Plattformen &amp; Profile</div>
+            <div class="font-black text-lg text-slate-900 dark:text-white mt-1 font-mono">5 OS · 3 Profile</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Win · macOS · Linux · Android · Web</div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-indigo-600">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sicherheit &amp; KI</div>
+            <div class="font-black text-lg text-indigo-700 dark:text-indigo-400 mt-1 font-mono">Zero-Cloud</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">AES-256 · Opaque-Origin · PII-Gate</div>
           </div>
         </div>
       </section>
 
-      <!-- ALL CORE CHAPTERS -->
-      <section id="core-chapters" class="space-y-6 pt-4 border-t border-slate-800">
-        <div class="flex items-center gap-3">
-          <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-400 font-mono font-bold text-sm border border-indigo-500/20">📖</span>
-          <h2 class="text-2xl font-bold tracking-tight text-white">Handbuch-Kapitel (Markdown)</h2>
+      <section id="whats-new" class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Highlights der Version 1.0.0</h2>
+          <span class="text-xs font-mono text-slate-500 dark:text-slate-400">Stand: 2027-ready</span>
         </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-          <a href="./home.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">🏠</span> Home / Dashboard
-          </a>
-          <a href="./messagecentral.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-sky-500/30 hover:border-sky-500 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">🔔</span> Mitteilungszentrale &amp; Copilot
-          </a>
-          <a href="./manualeditor.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">📁</span> Struktur &amp; Konten
-          </a>
-          <a href="./manualeditoraccount.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">💳</span> Editor &amp; Kontoführung
-          </a>
-          <a href="./manualpropertyeditor.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">⚙️</span> Eigenschaften-Editor
-          </a>
-          <a href="./manualimport.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">📥</span> Datenimport (CSV/CAMT)
-          </a>
-          <a href="./manualworkcopilot.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">🤖</span> AI Copilot Anleitung
-          </a>
-          <a href="./apiintegration.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">📈</span> API &amp; Marktdaten
-          </a>
-          <a href="./fivezonelayout.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">📐</span> 5-Zonen Layout Architektur
-          </a>
-          <a href="./configurationsandsettings.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">🛠️</span> Konfiguration &amp; Settings
-          </a>
-          <a href="./standardreports.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">📊</span> Die 15 Standard-Reports
-          </a>
-          <a href="./importexportinterfaces.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">🔄</span> Import &amp; Export Schnittstellen
-          </a>
-          <a href="./aicopiltotesandbox.html" class="p-4 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 transition flex items-center gap-3 text-slate-200">
-            <span class="text-sky-400 text-base">🔌</span> AI Plugin Sandbox Architecture
-          </a>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-2">
+            <span class="inline-block px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-bold text-[10px] uppercase">Multi-Country &amp; FX</span>
+            <h3 class="font-bold text-sm text-slate-900 dark:text-white">8 Länder-Packs &amp; saubere Basiswährung</h3>
+            <p class="text-slate-600 dark:text-slate-400 leading-relaxed">Automatische Länder-/Währungserkennung beim Erststart, interaktive 1:1-Kontenmigration beim Landeswechsel und null unnötige FX-Umrechnungen bei Heimatwährungskonten.</p>
+          </div>
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-2">
+            <span class="inline-block px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] uppercase">Performance &amp; Reports</span>
+            <h3 class="font-bold text-sm text-slate-900 dark:text-white">O(log B)-Engine, TWR, XIRR &amp; Attribution</h3>
+            <p class="text-slate-600 dark:text-slate-400 leading-relaxed">Sofortiges Laden auch grosser Depots, bankübliche Renditekennzahlen (TWR/XIRR), exakte Kurs- vs. FX-Zerlegung und druckfähige Vektor-SVG-Charts ohne Überschneidung.</p>
+          </div>
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-2">
+            <span class="inline-block px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-bold text-[10px] uppercase">KI Copilot &amp; Scanner</span>
+            <h3 class="font-bold text-sm text-slate-900 dark:text-white">Adaptiver Copilot, Trading Agent &amp; 2-Pass-Scan</h3>
+            <p class="text-slate-600 dark:text-slate-400 leading-relaxed">Plattformadaptive KI-Widgets mit Vollbild-Portal (<code>FinSPA_API.getPlatform()</code>), multimodaler PDF-/Kamera-Scanner mit Visual Blackout Canvas und Prompt-Injection-Shield.</p>
+          </div>
         </div>
       </section>
 
-      <!-- HTML EDITIONS & FULL MANUALS -->
-      <section id="html-edition" class="space-y-6 pt-4 border-t border-slate-800">
-        <div class="flex items-center gap-3">
-          <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 font-mono font-bold text-sm border border-emerald-500/20">⚡</span>
-          <h2 class="text-2xl font-bold tracking-tight text-white">Autarke HTML-Handbücher &amp; Referenzen</h2>
-        </div>
-
+      <section id="html-edition" class="space-y-4">
+        <h2 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Autarke HTML-Handbücher &amp; Sicherheitsaudit</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <a href="./finbundle_pro_einsteiger_handbuch.html" class="p-5 rounded-xl bg-slate-900 hover:bg-slate-850 border border-emerald-500/30 hover:border-emerald-500 transition flex items-start gap-4 text-slate-200 shadow-lg">
-            <div class="p-2.5 rounded-lg bg-emerald-500/20 text-emerald-400 text-lg">📘</div>
-            <div>
-              <div class="font-bold text-white text-sm">Einsteiger-Handbuch (HTML Edition)</div>
-              <p class="text-xs text-slate-400 mt-1">Der Leitfaden für neue Anwender zum schnellen Start in die Offline-Vermögensverwaltung.</p>
+          <a href="./finbundle_pro_einsteiger_handbuch.html" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 transition flex flex-col justify-between gap-4 shadow-xs">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold uppercase">Einsteiger</span>
+                <span class="text-[11px] font-mono text-slate-400">HTML · A4-Druck</span>
+              </div>
+              <div class="font-extrabold text-slate-900 dark:text-white text-sm">Einsteiger-Handbuch v1.0.0</div>
+              <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">Schritt-für-Schritt vom Erststart-Assistenten über Profile, Konten, Beleg-Scanner und Reports bis zur AES-256-Sicherung.</p>
             </div>
+            <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400">Handbuch öffnen →</span>
           </a>
 
-          <a href="./FinbundlePro_Referenzhandbuch.html" class="p-5 rounded-xl bg-slate-900 hover:bg-slate-850 border border-sky-500/30 hover:border-sky-500 transition flex items-start gap-4 text-slate-200 shadow-lg">
-            <div class="p-2.5 rounded-lg bg-sky-500/20 text-sky-400 text-lg">📙</div>
-            <div>
-              <div class="font-bold text-white text-sm">Vollständiges Referenzhandbuch</div>
-              <p class="text-xs text-slate-400 mt-1">Das umfassende Kompendium mit allen Formeln, SVG-Diagrammen und Injektor-Spezifikationen.</p>
+          <a href="./FinbundlePro_Referenzhandbuch.html" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col justify-between gap-4 shadow-xs">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-[10px] font-extrabold uppercase">Referenz</span>
+                <span class="text-[11px] font-mono text-slate-400">HTML · Labor</span>
+              </div>
+              <div class="font-extrabold text-slate-900 dark:text-white text-sm">Vollständiges Referenzhandbuch</div>
+              <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">Tiefendokumentation mit Finanzmathematik (TWR, XIRR, Splits), 8 Länder-Packs, Opaque-Origin-Injektor und interaktiven Rechnern.</p>
             </div>
+            <span class="text-xs font-bold text-blue-600 dark:text-blue-400">Referenz öffnen →</span>
           </a>
 
-          <a href="./KI-Sicherheitsaudit.html" class="p-5 rounded-xl bg-slate-900 hover:bg-slate-850 border border-indigo-500/30 hover:border-indigo-500 transition flex items-start gap-4 text-slate-200 shadow-lg">
-            <div class="p-2.5 rounded-lg bg-indigo-500/20 text-indigo-400 text-lg">🛡️</div>
-            <div>
-              <div class="font-bold text-white text-sm">KI-Sicherheitsaudit (HTML Edition)</div>
-              <p class="text-xs text-slate-400 mt-1">Druckfertiger technischer Revisionsbericht (Zero-Knowledge, DSG &amp; DSGVO Konformität).</p>
+          <a href="./KI-Sicherheitsaudit.html" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-500 transition flex flex-col justify-between gap-4 shadow-xs">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-extrabold uppercase">Audit · DSG/DSGVO</span>
+                <span class="text-[11px] font-mono text-slate-400">Jan 2027</span>
+              </div>
+              <div class="font-extrabold text-slate-900 dark:text-white text-sm">KI-Sicherheits- &amp; Datenschutzaudit</div>
+              <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">Druckfertiger technischer Prüfbericht über Zero-Knowledge-Architektur, Prompt-Injection-Shield, Quarantäne und Visual Blackout.</p>
             </div>
+            <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Audit öffnen →</span>
           </a>
         </div>
       </section>
 
-      <!-- Footer -->
-      <footer class="pt-6 border-t border-slate-800 text-center text-xs text-slate-400 pb-12">
-        <p>FinBundle PRO &bull; Version 1.0.0 RC2.2 / RC3 &bull; Enterprise Asset Management</p>
-        <p class="text-[11px] text-slate-500 mt-1">100% Offline-First Architecture &bull; Sandboxed DataEngine-Injektor</p>
-      </footer>
+      <section id="featured" class="space-y-4">
+        <h2 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Kern-Guides</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <a href="./manualworkcopilot.html" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 rounded-2xl p-5 transition flex flex-col justify-between gap-3 shadow-xs">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900 dark:text-white mb-1.5">KI Copilot, Trading Agent &amp; Adaptive Widgets</h3>
+              <p class="text-slate-600 dark:text-slate-400 text-xs leading-relaxed">
+                Zero-Data-Leakage Code-Generierung mit Ollama, Gemini, OpenAI oder Claude, plattformadaptive Widgets für Android &amp; Desktop, Vollbild-Portal und Plugin-Speicherung.
+              </p>
+            </div>
+            <span class="text-blue-600 dark:text-blue-400 text-xs font-bold">Kapitel lesen →</span>
+          </a>
+          <a href="./apiintegration.html" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 rounded-2xl p-5 transition flex flex-col justify-between gap-3 shadow-xs">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900 dark:text-white mb-1.5">API LiveEditor, EODHD &amp; Marktdaten</h3>
+              <p class="text-slate-600 dark:text-slate-400 text-xs leading-relaxed">
+                Anbindung von EODHD, Alpha Vantage, Frankfurter FX-API und Logo.dev — inkl. Intraday-Charts, Aktiensplits, Dividendenhistorie und Laufband.
+              </p>
+            </div>
+            <span class="text-emerald-700 dark:text-emerald-400 text-xs font-bold">Kapitel lesen →</span>
+          </a>
+        </div>
+      </section>
 
+      <section id="core-chapters" class="space-y-4">
+        <h2 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Alle Wiki-Kapitel (Markdown)</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <a href="./home.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">Architektur &amp; Übersicht</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Zero-Cloud, Profile, 8 Länder, Shortcuts</span>
+          </a>
+          <a href="./fivezonelayout.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">5-Zonen Layout &amp; Android Shell</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Desktop-Cockpit &amp; Android Kachel-Hub</span>
+          </a>
+          <a href="./configurationsandsettings.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">Einstellungen, Länder &amp; Währung</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Profile, 8 Länder, 1:1-Währungsmigration</span>
+          </a>
+          <a href="./manualeditor.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">Struktur, Banken &amp; Vorsorge</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">3-Ebenen-Baum, 3a / Rürup / ISA / 401(k)</span>
+          </a>
+          <a href="./manualeditoraccount.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">Editor, Buchungen &amp; Daueraufträge</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Splits, Karten, Dual-FX &amp; Fixsternpunkte</span>
+          </a>
+          <a href="./manualpropertyeditor.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">Eigenschaften-Editor</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Ticker, Kursalarme, Dividenden, 1:1-Basis</span>
+          </a>
+          <a href="./manualimport.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">Bank-Import &amp; 2-Pass Beleg-Scanner</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">CSV, CAMT, Parqet, PDF, OCR &amp; Kamera</span>
+          </a>
+          <a href="./messagecentral.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">Mitteilungszentrale &amp; QuickAgentBar</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Börsen-Radar, Buchungs-Audit &amp; Sprache</span>
+          </a>
+          <a href="./standardreports.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">Die 15 Standard-Reports</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">TWR/XIRR, Attribution, Steuern &amp; FIRE</span>
+          </a>
+          <a href="./manualworkcopilot.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">AI Copilot &amp; Trading Agent</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Prompt-Vorschau, Vollbild &amp; Watchlist</span>
+          </a>
+          <a href="./aicopiltotesandbox.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">AI Plugin Sandbox Architecture</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Opaque-Origin, Quarantäne &amp; FinSPA_API</span>
+          </a>
+          <a href="./apiintegration.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">API &amp; Marktdaten</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">EODHD, Alpha Vantage &amp; Frankfurter FX</span>
+          </a>
+          <a href="./importexportinterfaces.html" class="doc-card p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 transition flex flex-col gap-1">
+            <span class="font-bold text-slate-900 dark:text-white">Import &amp; Export Schnittstellen</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">AES-256 ZIP, PDF-Gesamtreport &amp; Excel</span>
+          </a>
+        </div>
+      </section>
+
+      <footer class="pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 pb-10">
+        <p>FinBundle PRO &bull; Version 1.0.0 &bull; Enterprise Asset Management</p>
+        <p class="font-mono text-[11px]">Local-First &bull; AES-256 &bull; Opaque-Origin Sandbox</p>
+      </footer>
     </main>
   </div>
 
   <script>
-    window.addEventListener('scroll', () => {
-      const winScroll = document.body.scrollTop || document.documentElement.scrollTop;
-      const height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-      const scrolled = (winScroll / height) * 100;
-      const pb = document.getElementById("read-progress");
-      if (pb) pb.style.width = scrolled + "%";
+    document.getElementById('theme-toggle-btn')?.addEventListener('click', function() {
+      var isDark = document.documentElement.classList.toggle('dark');
+      try { localStorage.setItem('finbundle_docs_theme', isDark ? 'dark' : 'light'); } catch (e) {}
     });
-
-    const mobileBtn = document.getElementById('toggle-mobile-sidebar');
-    const sidebar = document.getElementById('sidebar');
-    mobileBtn?.addEventListener('click', () => { sidebar?.classList.toggle('hidden'); });
-
-    const searchInput = document.getElementById('manual-search-input');
-    const clearSearchBtn = document.getElementById('clear-search-btn');
-    const sections = document.querySelectorAll('section[id]');
-
-    searchInput?.addEventListener('input', (e) => {
-      const query = e.target.value.toLowerCase().trim();
+    window.addEventListener('scroll', function() {
+      var winScroll = document.body.scrollTop || document.documentElement.scrollTop;
+      var height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+      var scrolled = height > 0 ? (winScroll / height) * 100 : 0;
+      var pb = document.getElementById('read-progress');
+      if (pb) pb.style.width = scrolled + '%';
+    });
+    var mobileBtn = document.getElementById('toggle-mobile-sidebar');
+    var sidebar = document.getElementById('sidebar');
+    mobileBtn?.addEventListener('click', function() { sidebar?.classList.toggle('hidden'); });
+    var searchInput = document.getElementById('manual-search-input');
+    var clearSearchBtn = document.getElementById('clear-search-btn');
+    var cards = document.querySelectorAll('.doc-card');
+    var sections = document.querySelectorAll('section[id]');
+    searchInput?.addEventListener('input', function(e) {
+      var query = e.target.value.toLowerCase().trim();
       if (query.length > 0) clearSearchBtn?.classList.remove('hidden');
       else clearSearchBtn?.classList.add('hidden');
-
-      sections.forEach(sec => {
+      sections.forEach(function(sec) {
         sec.style.display = (query === '' || sec.innerText.toLowerCase().includes(query)) ? '' : 'none';
       });
+      cards.forEach(function(c) {
+        c.style.display = (query === '' || c.innerText.toLowerCase().includes(query)) ? '' : 'none';
+      });
     });
-
-    clearSearchBtn?.addEventListener('click', () => {
+    clearSearchBtn?.addEventListener('click', function() {
       if (searchInput) { searchInput.value = ''; searchInput.dispatchEvent(new Event('input')); }
     });
   </script>

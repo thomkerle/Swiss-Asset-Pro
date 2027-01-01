@@ -1,4 +1,6 @@
-# 🏔️ FinBundle Pro
+# FinBundle PRO (Version 1.0.0)
+
+> **Release v1.0.0 (2027-ready)** — Local-First Enterprise Wealth Management für **Windows, macOS, Linux, Android (Smartphone & Tablet) und Web** mit 8 Länder-Steuersystemen (**CH, DE, AT, FR, IT, ES, UK, US**), 3 modularen Profilen, 15 Analyse-Reports (TWR/XIRR), multimodalem 2-Pass-Belegscanner, KI-Trading-Agent und gehärteter Opaque-Origin-Sandbox.
 
 **FinBundle Pro** ist eine moderne, hochgradig interaktive Single Page Application (SPA) zur ganzheitlichen Überwachung und Planung von privaten Vermögenswerten, Wertpapieren, Immobilien, Vorsorge und Budgetflüssen. 
 
@@ -172,3 +174,13 @@ New Features:
 Bspw. Anweisung an KI: "Ich war schnell in der Migros und habe einen Einkauf für Lebensmittel über 56.70 getätigt. Kannst Du das auf meinem Privatkonto buchen?"
 - Löst automatische Buchung aus, ohne dass gross der normale Bearbeitungsweg gegangen werden muss.
 - always on Top Dialog (wird vielleicht auch nächster Release): KI schaltet sich nach wenigen Minuten Inaktivität mit einem Dialog ein und lässt direkt Fragen zu. 
+
+---
+
+## Neuheiten in Version 1.0.0
+
+* **8 Länder-Packs & Multi-Country-Logik (`CH`, `DE`, `AT`, `FR`, `IT`, `ES`, `UK`, `US`):** Automatische Länder- und Währungserkennung beim Erststart, direkte Übernahme von Landeswährung und Erwerbsstatus bei Länderwechsel, interaktive 2-Wege-Kontenmigration (`1:1 umstellen` vs. `als Fremdwährung behalten`) sowie `1:1 (Basis)`-Darstellung ohne unnötige FX-Umrechnung bei Heimatwährungskonten.
+* **3 Dynamische Nutzerprofile & OS-adaptive Oberfläche:** `Basis · Kontoführung`, `Smart KI · Analyse` und `PRO · Investor` inkl. individueller Modul-Overrides sowie nativer Plattform-Adapter für Windows, macOS, Linux, Web und Android (Kachel-Hub, `LocationTrailBar`, native Kamera-Brücke).
+* **High-Speed Performance-Engine (`O(log B)`) & Vektor-SVG-Charts:** Deutlich beschleunigte Berechnung grosser Wertschriften-Portfolios inkl. banküblicher **TWR**, **XIRR p.a.** und exakter **Rendite-Attribution (Kurseffekt vs. Währungseffekt vs. Dividenden)**.
+* **Multimodaler 2-Pass-Belegscanner:** PDF (AcroForm & Passwort), Screenshots und Smartphone-/Tablet-Kamera mit lokalem Browser-OCR (Tesseract.js) oder Vision-KI samt interaktivem **Visual Blackout Canvas** und 2nd-Order-Prompt-Injection-Schutz.
+* **Plattformadaptiver KI Copilot & Trading Agent:** Opaque-Origin-Sandbox (`connect-src 'none'`), `ProjectSecurityGuard.js` mit Quarantäne-Gate, `FinSPA_API.getPlatform()` / `onPlatformChange()`, Vollbild-Portal für Desktop/Tablet/Smartphone sowie mandatsbasierter KI-Trading-Agent mit realen Broker-Gebührenprofilen.

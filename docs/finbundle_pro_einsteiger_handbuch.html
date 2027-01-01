@@ -1,9 +1,18 @@
 <!DOCTYPE html>
-<html lang="de" class="dark scroll-smooth">
+<html lang="de" class="scroll-smooth">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FinBundle PRO — Das Einsteiger-Handbuch (Schritt für Schritt zum Finanz-Cockpit)</title>
+  <title>FinBundle PRO v1.0.0 — Das Einsteiger-Handbuch (Schritt für Schritt zum Finanz-Cockpit)</title>
+  <script>
+    (function() {
+      try {
+        if (localStorage.getItem('finbundle_docs_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -89,71 +98,127 @@
       .page-break { page-break-before: always; }
       svg { max-width: 100% !important; height: auto !important; }
     }
+
+    /* Echtes FinBundle Pro Light-Mode Theme (Standard) — sauber umschaltbar auf Dark Mode via html.dark */
+    html:not(.dark) body { background-color: #f8fafc !important; color: #0f172a !important; }
+    html:not(.dark) #sidebar { background-color: transparent !important; border-color: transparent !important; }
+    html:not(.dark) #sidebar .sidebar-panel { background-color: #ffffff !important; border-color: #e2e8f0 !important; }
+    html:not(.dark) #sidebar .toc-link { color: #334155 !important; }
+    html:not(.dark) #sidebar .toc-link:hover { background-color: #f1f5f9 !important; color: #0f172a !important; }
+    html:not(.dark) #sidebar .toc-active { background-color: #eff6ff !important; color: #1d4ed8 !important; border-left: 3px solid #2563eb !important; }
+    html:not(.dark) main section, html:not(.dark) main footer { border-color: #e2e8f0 !important; }
+    html:not(.dark) main h1, html:not(.dark) main h2, html:not(.dark) main h3, html:not(.dark) main h4,
+    html:not(.dark) main strong, html:not(.dark) main .text-white { color: #0f172a !important; }
+    html:not(.dark) main .text-slate-100, html:not(.dark) main .text-slate-200 { color: #1e293b !important; }
+    html:not(.dark) main .text-slate-300 { color: #334155 !important; }
+    html:not(.dark) main .text-slate-400, html:not(.dark) main .text-slate-500 { color: #475569 !important; }
+    html:not(.dark) main .text-sky-300, html:not(.dark) main .text-sky-400 { color: #1d4ed8 !important; }
+    html:not(.dark) main .text-emerald-300, html:not(.dark) main .text-emerald-400 { color: #047857 !important; }
+    html:not(.dark) main .text-amber-300, html:not(.dark) main .text-amber-400 { color: #b45309 !important; }
+    html:not(.dark) main .text-purple-300, html:not(.dark) main .text-purple-400,
+    html:not(.dark) main .text-indigo-300, html:not(.dark) main .text-indigo-400 { color: #4338ca !important; }
+    html:not(.dark) main .bg-slate-900, html:not(.dark) main .bg-slate-900\/80, html:not(.dark) main .bg-slate-900\/90,
+    html:not(.dark) main .bg-slate-900\/60, html:not(.dark) main .bg-slate-900\/50 { background-color: #ffffff !important; }
+    html:not(.dark) main .bg-slate-950, html:not(.dark) main .bg-slate-950\/80, html:not(.dark) main .bg-slate-950\/70,
+    html:not(.dark) main .bg-slate-950\/60, html:not(.dark) main .bg-slate-800, html:not(.dark) main .bg-slate-800\/60 { background-color: #f8fafc !important; }
+    html:not(.dark) main .bg-emerald-950\/40, html:not(.dark) main .bg-emerald-950\/30, html:not(.dark) main .bg-emerald-950\/20 { background-color: #ecfdf5 !important; }
+    html:not(.dark) main .bg-sky-950\/40, html:not(.dark) main .bg-sky-950\/30, html:not(.dark) main .bg-blue-950\/30 { background-color: #eff6ff !important; }
+    html:not(.dark) main .bg-amber-950\/30, html:not(.dark) main .bg-amber-950\/20 { background-color: #fffbeb !important; }
+    html:not(.dark) main .bg-indigo-950\/40, html:not(.dark) main .bg-indigo-950\/30, html:not(.dark) main .bg-purple-950\/30 { background-color: #eef2ff !important; }
+    html:not(.dark) main .border-slate-800, html:not(.dark) main .border-slate-700, html:not(.dark) main .border-slate-700\/80 { border-color: #e2e8f0 !important; }
+    html:not(.dark) main .border-emerald-800\/40, html:not(.dark) main .border-emerald-800\/50 { border-color: #a7f3d0 !important; }
+    html:not(.dark) main .border-sky-800\/40, html:not(.dark) main .border-sky-800\/50 { border-color: #bfdbfe !important; }
+    html:not(.dark) main .rule-card { background: #ffffff !important; border-color: #e2e8f0 !important; }
+    html:not(.dark) main .tip-box { background: #ecfdf5 !important; border-left-color: #059669 !important; color: #065f46 !important; }
+    html:not(.dark) main .warn-box { background: #fffbeb !important; border-left-color: #d97706 !important; color: #78350f !important; }
+    html:not(.dark) main .fixstern-box { background: #ecfdf5 !important; border-color: #a7f3d0 !important; border-left: 4px solid #059669 !important; }
+    html:not(.dark) main .math-box { background: #f8fafc !important; border-color: #cbd5e1 !important; border-left-color: #2563eb !important; color: #1e3a8a !important; }
+    html:not(.dark) main .code-box { background: #0f172a !important; border-color: #1e293b !important; color: #e2e8f0 !important; }
+    html:not(.dark) main .code-box * { color: inherit; }
+    html:not(.dark) main .btn-primary-solid, html:not(.dark) main .btn-primary-solid * { color: #ffffff !important; }
+    html:not(.dark) main table thead { background-color: #f8fafc !important; }
+    html:not(.dark) main table th, html:not(.dark) main table td { border-color: #e2e8f0 !important; }
+    html:not(.dark) main input, html:not(.dark) main select { background-color: #ffffff !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+    html:not(.dark) main svg.doc-diagram { border-radius: 12px; border: 1px solid #cbd5e1; }
+    /* Modals in Light Mode */
+    html:not(.dark) #calc-modal > div, html:not(.dark) #checklist-modal > div { background-color: #ffffff !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+    html:not(.dark) #calc-modal h3, html:not(.dark) #checklist-modal h3, html:not(.dark) #calc-modal strong, html:not(.dark) #checklist-modal strong { color: #0f172a !important; }
+    html:not(.dark) #calc-modal .text-slate-300, html:not(.dark) #calc-modal .text-slate-400,
+    html:not(.dark) #checklist-modal .text-slate-300, html:not(.dark) #checklist-modal .text-slate-400 { color: #475569 !important; }
+    html:not(.dark) #calc-modal .bg-slate-950, html:not(.dark) #calc-modal .bg-slate-900,
+    html:not(.dark) #checklist-modal .bg-slate-950, html:not(.dark) #checklist-modal .bg-slate-900 { background-color: #f8fafc !important; border-color: #e2e8f0 !important; }
+    html:not(.dark) #calc-modal input, html:not(.dark) #checklist-modal input[type="text"] { background-color: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+    html:not(.dark) #calc-modal button.btn-primary-solid, html:not(.dark) #checklist-modal button.btn-primary-solid { color: #ffffff !important; }
+
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased font-sans transition-colors duration-200 selection:bg-emerald-500 selection:text-white">
 
-  <!-- Top Scroll Progress Bar -->
-  <div id="read-progress" class="fixed top-0 left-0 h-1 bg-gradient-to-r from-emerald-500 via-sky-500 to-indigo-500 z-50 transition-all duration-75 w-0"></div>
+  <!-- Top Scroll Progress Bar (Flat Solid Blue) -->
+  <div id="read-progress" class="fixed top-0 left-0 h-0.5 bg-blue-600 z-50 transition-all duration-75 w-0"></div>
 
-  <!-- Header Bar -->
-  <header id="header-bar" class="sticky top-0 z-40 w-full glass-nav bg-slate-950/85 border-b border-slate-800">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-      
-      <!-- Brand & Badge -->
-      <div class="flex items-center gap-3">
-        <button id="toggle-mobile-sidebar" class="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 focus:outline-none" aria-label="Menü einblenden">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+  <header id="header-bar" class="sticky top-0 z-40 w-full bg-slate-900 border-b border-slate-800 text-slate-100">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="toggle-mobile-sidebar" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer" aria-label="Menü einblenden">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 via-teal-600 to-sky-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-white font-black text-lg">
-            🌱
+        <a href="./index.html" class="flex items-center gap-2.5 min-w-0">
+          <svg viewBox="0 0 100 100" class="w-8 h-8 shrink-0 overflow-visible" aria-hidden="true">
+  <circle cx="50" cy="50" r="44" stroke="#2563eb" stroke-width="5.5" fill="none"/>
+  <path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#34d399"/>
+  <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#6ee7b7"/>
+</svg>
+          <div class="flex items-center gap-2">
+            <span class="font-black tracking-tight text-white text-base">FINBUNDLE</span>
+            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider bg-blue-600/20 text-blue-400 border border-blue-500/30">PRO</span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">v1.0.0</span>
           </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="font-extrabold tracking-tight text-white text-lg">FinBundle <span class="text-emerald-400">PRO</span></span>
-              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                Praxis-Handbuch v1.0.0
-              </span>
-            </div>
-            <p class="text-[11px] text-slate-400 hidden sm:block">Lückenlos &bull; Fixsternpunkt-Methode &bull; 100% Offline-First</p>
-          </div>
-        </div>
+        </a>
       </div>
 
-      <!-- Quick Search Bar -->
       <div class="flex-1 max-w-md hidden md:block">
         <div class="relative">
           <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
           </span>
-          <input type="text" id="manual-search-input" placeholder="Dokumentation durchsuchen (z.B. Fixstern, Copilot, EODHD, Notgroschen)..." 
-                 class="w-full pl-9 pr-8 py-1.5 bg-slate-900 border border-slate-700/80 rounded-lg text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
-          <button id="clear-search-btn" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-white hidden">✕</button>
+          <input type="text" id="manual-search-input" placeholder="Handbuch durchsuchen (z.B. Erststart, Fixstern, Beleg-Scanner, Copilot)..."
+                 class="w-full pl-9 pr-8 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+          <button id="clear-search-btn" type="button" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-white hidden cursor-pointer">✕</button>
         </div>
       </div>
 
-      <!-- Action Buttons -->
-      <div class="flex items-center gap-2 sm:gap-3">
-        <button onclick="toggleModal('checklist-modal')" class="px-3 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 text-xs font-semibold text-emerald-300 border border-emerald-700/50 flex items-center gap-1.5 transition">
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button type="button" onclick="toggleModal('checklist-modal')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-400 border border-slate-700 flex items-center gap-1.5 transition cursor-pointer">
           <span>✓</span>
-          <span class="hidden sm:inline">10-Schritte-Checkliste</span>
+          <span class="hidden sm:inline">Checkliste</span>
         </button>
-
-        <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 flex items-center gap-1.5 transition" title="Drucken oder als PDF sichern">
-          <svg class="w-3.5 h-3.5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-          <span class="hidden md:inline">PDF</span>
+        <button type="button" id="theme-toggle-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition cursor-pointer" title="Hell-/Dunkelmodus umschalten">
+          <span class="dark:hidden">☾</span>
+          <span class="hidden dark:inline">☀</span>
         </button>
-
-        <button id="download-html-btn" class="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-xs font-bold text-white shadow-md shadow-emerald-500/25 flex items-center gap-1.5 transition transform active:scale-95" title="Dieses Handbuch als autarke HTML-Datei speichern">
-          <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-          <span>Herunterladen</span>
+        <button type="button" onclick="window.print()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 hidden sm:flex items-center gap-1.5 transition cursor-pointer" title="Drucken oder als PDF sichern">
+          <span>PDF</span>
+        </button>
+        <button type="button" id="download-html-btn" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white flex items-center gap-1.5 transition cursor-pointer" title="Als autarke HTML-Datei speichern">
+          <span>Download</span>
         </button>
       </div>
-
     </div>
   </header>
+
+  <div class="no-print bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+      <div class="flex items-center gap-2">
+        <a href="./index.html" class="font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600">← Übersicht</a>
+        <span>›</span>
+        <span class="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-200/80 dark:border-emerald-800/60">Einsteiger-Handbuch v1.0.0</span>
+      </div>
+      <span class="hidden sm:inline font-mono text-[11px]">13 Abschnitte · Erststart · 8 Länder · 3 Profile · Android &amp; Desktop</span>
+    </div>
+  </div>
 
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex gap-8">
 
@@ -161,7 +226,7 @@
     <aside id="sidebar" class="fixed lg:sticky top-20 left-0 h-[calc(100vh-5.5rem)] w-72 bg-slate-900/95 lg:bg-transparent backdrop-blur-lg lg:backdrop-blur-none p-4 rounded-xl border border-slate-800 lg:border-transparent z-30 overflow-y-auto hidden lg:block shrink-0 transition-all duration-200">
       <div class="flex items-center justify-between mb-3 px-2">
         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Kapitelübersicht</h2>
-        <span class="text-[11px] text-emerald-400 font-semibold">12 Abschnitte</span>
+        <span class="text-[11px] font-mono text-blue-600 dark:text-blue-400 font-bold">13 Abschnitte</span>
       </div>
       <nav id="toc-nav" class="space-y-1 text-xs">
         <a href="#kapitel-1" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">1. Philosophie: Offline-First &amp; Zero Leakage</a>
@@ -176,6 +241,7 @@
         <a href="#kapitel-10" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">10. LiveEditor &amp; Externe Marktdaten (EODHD)</a>
         <a href="#kapitel-11" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">11. Budgetierung (50/30/20) &amp; FIRE-Rechner</a>
         <a href="#kapitel-12" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition">12. Datensicherheit (AES-256) &amp; Troubleshooting</a>
+        <a href="#kapitel-13" class="toc-link block px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition font-bold text-blue-600 dark:text-blue-400">13. Erststart, Länderwahl, Profile &amp; Android (v1.0.0)</a>
       </nav>
 
       <div class="mt-6 p-3 rounded-lg bg-emerald-950/40 border border-emerald-800/40 text-[11px] text-emerald-200">
@@ -190,79 +256,50 @@
     <!-- Main Content Area -->
     <main class="flex-1 min-w-0 max-w-4xl space-y-16">
 
-      <!-- Hero Header Section with Cover SVG -->
-      <section class="space-y-6">
-        <div class="p-1 rounded-2xl bg-gradient-to-r from-emerald-500/30 via-teal-500/20 to-sky-500/30 border border-slate-800 shadow-2xl">
-          <svg viewBox="0 0 920 310" width="100%" height="auto" class="rounded-xl w-full" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="bgCover" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#061c14"/>
-                <stop offset="45%" stop-color="#0f172a"/>
-                <stop offset="100%" stop-color="#0c2331"/>
-              </linearGradient>
-              <linearGradient id="accentGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#10b981"/>
-                <stop offset="50%" stop-color="#38bdf8"/>
-                <stop offset="100%" stop-color="#34d399"/>
-              </linearGradient>
-              <linearGradient id="cardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#1e293b" stop-opacity="0.95"/>
-                <stop offset="100%" stop-color="#0f172a" stop-opacity="0.95"/>
-              </linearGradient>
-            </defs>
-            <rect width="920" height="310" rx="14" fill="url(#bgCover)"/>
-            <rect x="2" y="2" width="916" height="306" rx="12" fill="none" stroke="#1e293b" stroke-width="1.5"/>
-            <circle cx="820" cy="70" r="130" fill="#10b981" opacity="0.12"/>
-            <circle cx="100" cy="240" r="140" fill="#38bdf8" opacity="0.08"/>
-            <path d="M 400 240 Q 560 160 740 220 T 880 120" fill="none" stroke="url(#accentGlow)" stroke-width="3.5" stroke-linecap="round" opacity="0.5"/>
-            
-            <g transform="translate(48, 36)">
-              <rect width="230" height="26" rx="13" fill="#064e3b" stroke="#10b981" stroke-width="1"/>
-              <circle cx="13" cy="13" r="4.5" fill="#34d399"/>
-              <text x="26" y="17" font-family="sans-serif" font-size="11" font-weight="700" fill="#d1fae5" letter-spacing="1">EINSTEIGER- &amp; PRAXISGUIDE</text>
-            </g>
-
-            <text x="48" y="102" font-family="sans-serif" font-size="36" font-weight="800" fill="#ffffff" letter-spacing="-0.5">
-              FinBundle <tspan fill="url(#accentGlow)">PRO</tspan> — Dein Cockpit
-            </text>
-            <text x="48" y="134" font-family="sans-serif" font-size="16" font-weight="500" fill="#94a3b8">
-              Schritt für Schritt: Vom ersten Girokonto bis zur automatischen Vermögensanalyse
-            </text>
-            <text x="48" y="156" font-family="sans-serif" font-size="13" font-weight="400" fill="#64748b">
-              Lückenlose Nachvollziehbarkeit &bull; Konstanter Fixsternpunkt-Ansatz &bull; Vollständige Privatsphäre
-            </text>
-
-            <g transform="translate(48, 195)">
-              <g transform="translate(0, 0)">
-                <rect width="260" height="74" rx="8" fill="url(#cardGrad)" stroke="#334155" stroke-width="1"/>
-                <text x="18" y="28" font-family="sans-serif" font-size="13" font-weight="700" fill="#4ade80">1. Konstanter Fixsternpunkt</text>
-                <text x="18" y="48" font-family="sans-serif" font-size="10.5" fill="#94a3b8">Stichtags-Salden als unbestechliche</text>
-                <text x="18" y="62" font-family="sans-serif" font-size="10.5" fill="#94a3b8">Anker für jede Berechnung.</text>
-              </g>
-              <g transform="translate(280, 0)">
-                <rect width="260" height="74" rx="8" fill="url(#cardGrad)" stroke="#334155" stroke-width="1"/>
-                <text x="18" y="28" font-family="sans-serif" font-size="13" font-weight="700" fill="#38bdf8">2. KI-Copilot mit Diktat</text>
-                <text x="18" y="48" font-family="sans-serif" font-size="10.5" fill="#94a3b8">Freitext- &amp; Spracheingabe,</text>
-                <text x="18" y="62" font-family="sans-serif" font-size="10.5" fill="#94a3b8">Batch-Buchungen &amp; Händler-Memory.</text>
-              </g>
-              <g transform="translate(560, 0)">
-                <rect width="264" height="74" rx="8" fill="url(#cardGrad)" stroke="#334155" stroke-width="1"/>
-                <text x="18" y="28" font-family="sans-serif" font-size="13" font-weight="700" fill="#facc15">3. 100% Lokale Datenhoheit</text>
-                <text x="18" y="48" font-family="sans-serif" font-size="10.5" fill="#94a3b8">Keine Cloud, kein Abo, AES-256 Vault,</text>
-                <text x="18" y="62" font-family="sans-serif" font-size="10.5" fill="#94a3b8">Funktioniert komplett offline.</text>
-              </g>
-            </g>
-          </svg>
+      <!-- Hero Header Section — Real Flat FinBundle Pro Style (Zero Gradients) -->
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xs space-y-6">
+        <div class="space-y-3">
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+            <span>EINSTEIGER- &amp; PRAXISGUIDE</span>
+            <span>•</span>
+            <span class="font-mono">VERSION 1.0.0</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-3">
+            <svg viewBox="0 0 100 100" class="w-10 h-10 shrink-0 overflow-visible" aria-hidden="true">
+  <circle cx="50" cy="50" r="44" stroke="#2563eb" stroke-width="5.5" fill="none"/>
+  <path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#10b981"/>
+  <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#10b981"/>
+</svg>
+            <span>FinBundle PRO — Dein Finanz-Cockpit</span>
+          </h1>
+          <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            Schritt für Schritt vom ersten Girokonto oder Privatkonto über Fixsternpunkt-Salden, 2-Pass-Belegscanner, Wertschriften-Performance (TWR/XIRR) und KI-Copilot bis zur verschlüsselten Offline-Sicherung — passend für dein Land und deine Basiswährung.
+          </p>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
-          <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-            <span>Zielgruppe: <strong>Privatanleger, Sparer &amp; Familien</strong> ohne Buchhaltungsstudium</span>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-emerald-600">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">1. Fixsternpunkt</div>
+            <div class="font-black text-sm text-slate-900 dark:text-white mt-1">Unbestechliche Salden</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Stichtags-Anker sichern jede Epoche.</div>
           </div>
-          <div>
-            <span>Architektur: <strong class="text-emerald-400">Zero-Data-Leakage &bull; AES-256 Vault</strong></span>
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-blue-600">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">2. Land &amp; Profil</div>
+            <div class="font-black text-sm text-slate-900 dark:text-white mt-1">8 Länder · 3 Profile</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Automatische Währung &amp; 1:1-Konten.</div>
           </div>
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 border-b-4 border-b-indigo-600">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">3. Datenhoheit</div>
+            <div class="font-black text-sm text-slate-900 dark:text-white mt-1">100 % Local-First</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Kein Cloud-Konto, AES-256 Vault, offline.</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+          <span>Zielgruppe: <strong class="text-slate-900 dark:text-white">Privatanleger, Sparer &amp; Familien</strong> (CH, DE, AT, FR, IT, ES, UK, US)</span>
+          <span class="font-mono">Architektur: <strong class="text-emerald-700 dark:text-emerald-400">Zero-Data-Leakage &bull; AES-256</strong></span>
         </div>
       </section>
 
@@ -757,6 +794,50 @@
       </section>
 
       <!-- Checklist Modal -->
+      
+      <!-- KAPITEL 13: ERSTSTART, 8 LÄNDER, PROFILE & ANDROID (v1.0.0) -->
+      <section id="kapitel-13" class="space-y-6 pt-4 border-t border-slate-800">
+        <div class="flex items-center gap-3">
+          <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 font-mono font-bold text-sm border border-blue-500/20">13</span>
+          <div>
+            <h2 class="text-2xl font-bold tracking-tight text-white">Erststart-Assistent, 8 Länder, 3 Profile &amp; Android-Nutzung (v1.0.0)</h2>
+            <p class="text-xs text-slate-400">Ohne Umwege in der eigenen Landeswährung starten — auf Desktop, Tablet und Smartphone</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div class="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+            <h3 class="font-bold text-sm text-white">1. Erststart &amp; Landeswechsel ohne FX-Ballast</h3>
+            <p class="text-slate-300 leading-relaxed">
+              Beim ersten Start erkennt der Assistent dein Systemland (z. B. <strong>Deutschland → EUR</strong>, <strong>Schweiz → CHF</strong>, <strong>UK → GBP</strong>, <strong>USA → USD</strong>) und erstellt passende Starter-Konten (z. B. <em>Girokonto</em> &amp; <em>Tagesgeld</em> in DE/AT). Wenn du später unter <em>Einstellungen → Allgemein</em> das Land wechselst, übernimmt FinBundle PRO automatisch die Landeswährung und fragt bei bestehenden Konten, ob sie <strong>1:1 umgestellt</strong> oder als <strong>Fremdwährung</strong> behalten werden sollen. Konten in deiner Basiswährung erscheinen klar als <code>1 : 1</code> ohne Umrechnungsdialog.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+            <h3 class="font-bold text-sm text-white">2. Drei Profile für jeden Bedarf</h3>
+            <ul class="space-y-1.5 text-slate-300 list-disc pl-4">
+              <li><strong>Basis · Kontoführung:</strong> Aufgeräumtes Haushalts- &amp; Konten-Cockpit ohne KI- oder Börsen-Komplexität.</li>
+              <li><strong>Smart KI · Analyse:</strong> Aktiviert KI-Copilot, Beleg-Scanner (inkl. Visual Blackout Canvas) und automatische Buchungshilfe.</li>
+              <li><strong>PRO · Investor:</strong> Voller Funktionsumfang inkl. 15 Reports (TWR/XIRR), LiveEditor, Trading Agent und Watchlists.</li>
+            </ul>
+          </div>
+
+          <div class="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+            <h3 class="font-bold text-sm text-white">3. Beleg-Scanner (PDF, Screenshot &amp; Kamera)</h3>
+            <p class="text-slate-300 leading-relaxed">
+              Ziehe PDF-Auszüge oder Screenshots direkt in den Beleg-Scanner oder fotografiere Belege auf dem Smartphone/Tablet. Für 100 % Offline-Betrieb steht <strong>Weg A (Lokales Browser-OCR + Ollama)</strong> bereit; bei Cloud-Vision schützt dich <strong>Weg B mit dem Visual Blackout Canvas</strong>, der sensible Daten vor dem Versand direkt im Bild schwarz übermalt.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+            <h3 class="font-bold text-sm text-white">4. Android Smartphone &amp; Tablet</h3>
+            <p class="text-slate-300 leading-relaxed">
+              Auf Android nutzt FinBundle PRO den übersichtlichen <strong>Kachel-Hub</strong>, die kompakte Navigationsleiste (<code>LocationTrailBar</code>), native Kamera-Anbindung und plattformadaptive KI-Widgets mit Vollbild-Portal (schliessbar über die normale Android-Zurück-Geste).
+            </p>
+          </div>
+        </div>
+      </section>
+
       <div id="checklist-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -822,19 +903,19 @@
       </div>
 
       <!-- Download Banner -->
-      <div id="download-banner" class="p-6 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-teal-950/40 to-sky-950/40 border border-emerald-800/40 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div id="download-banner" class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
           <h4 class="text-base font-bold text-white">Dieses Handbuch offline speichern</h4>
           <p class="text-xs text-slate-400 mt-1">Sichere dir diese Anleitung als eigenständige HTML-Datei für Laptop, Tablet oder Smartphone — vollständig offline lesbar!</p>
         </div>
-        <button onclick="downloadSelf()" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold rounded-xl shadow-lg shadow-emerald-500/20 whitespace-nowrap transition active:scale-95 flex items-center gap-2">
+        <button onclick="downloadSelf()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl btn-primary-solid cursor-pointer whitespace-nowrap transition active:scale-95 flex items-center gap-2">
           <span>📥</span> Jetzt als HTML herunterladen
         </button>
       </div>
 
       <!-- Footer -->
       <footer class="pt-6 border-t border-slate-800 text-center text-xs text-slate-400 pb-12">
-        <p>FinBundle PRO &bull; Das offizielle Einsteiger-Handbuch &bull; Version 1.0.0 RC2.2 / RC3</p>
+        <p>FinBundle PRO &bull; Das offizielle Einsteiger-Handbuch &bull; Version 1.0.0</p>
         <p class="text-[11px] text-slate-500 mt-1">Konstanter Fixsternpunkt-Ansatz &bull; 100% Offline-First &bull; Private Vermögensverwaltung</p>
       </footer>
 
@@ -856,7 +937,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "FinBundle_PRO_Einsteiger_Handbuch.html";
+        a.download = "FinBundle_PRO_Einsteiger_Handbuch_v1.0.0.html";
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -866,6 +947,11 @@
     }
 
     document.getElementById('download-html-btn')?.addEventListener('click', downloadSelf);
+    document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      try { localStorage.setItem('finbundle_docs_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+    });
+
 
     window.addEventListener('scroll', () => {
       const winScroll = document.body.scrollTop || document.documentElement.scrollTop;

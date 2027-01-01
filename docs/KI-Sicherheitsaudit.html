@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FinBundle Pro — Sicherheits- und Datenschutz-Audit</title>
+    <title>FinBundle PRO v1.0.0 — Sicherheits- und Datenschutz-Audit</title>
     <style>
         @page {
             size: A4;
@@ -186,13 +186,13 @@
     <div class="header-bar">
         <div>
             <div class="badge badge-green" style="margin-bottom: 6px;">Audit-Status: Bestanden (Zero-Knowledge)</div>
-            <h1 class="doc-title">FinBundle Pro & FinSPA Pro</h1>
+            <div style="display:flex;align-items:center;gap:12px;"><svg viewBox="0 0 100 100" width="36" height="36" aria-hidden="true"><circle cx="50" cy="50" r="44" stroke="#2563eb" stroke-width="5.5" fill="none"/><path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#10b981"/><rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#10b981"/></svg><h1 class="doc-title">FinBundle PRO v1.0.0</h1></div>
             <div class="doc-subtitle">Technisches Sicherheitsaudit &amp; Datenschutz-Architektur (KI- und API-Ökosystem)</div>
         </div>
         <div style="text-align: right;">
             <button class="print-btn no-print" onclick="window.print()">Als PDF drucken</button>
             <div style="font-size: 8.5pt; color: #64748b; margin-top: 8px;">
-                Stichtag: Oktober 2026<br>
+                Version: 1.0.0 &bull; Stand: Januar 2027<br>
                 Klassifizierung: Vertraulich / Audit-Bericht
             </div>
         </div>
@@ -220,7 +220,7 @@
     <div class="avoid-break">
         <h2>1. KI-Copilot &amp; Sprachassistent (FinBundleAgentEngine &amp; WriteEngine)</h2>
         <p>
-            Der KI-Copilot nutzt <strong>Google Gemini</strong> zur semantischen Analyse natürlicher Sprache (Text &amp; Diktat)[cite: 10]. Er fungiert als zustandsloses Parsing-Werkzeug: Die KI liefert strukturierte Funktionsaufrufe (Function Calls), während die Validierung und Ausführung ausschliesslich lokal durch die <code>FinBundleWriteEngine</code> erfolgt.
+            Der KI-Copilot nutzt <strong>Google Gemini</strong> zur semantischen Analyse natürlicher Sprache (Text &amp; Diktat). Er fungiert als zustandsloses Parsing-Werkzeug: Die KI liefert strukturierte Funktionsaufrufe (Function Calls), während die Validierung und Ausführung ausschliesslich lokal durch die <code>FinBundleWriteEngine</code> erfolgt.
         </p>
 
         <table class="table-custom">
@@ -235,7 +235,7 @@
                 <tr>
                     <td><strong>Kontosalden &amp; Vermögen</strong></td>
                     <td class="status-blocked">NEIN (0 %)</td>
-                    <td>Kontostände, Gesamtvermögen und Portfoliobuchwerte werden im Kontextaufruf vollständig ausgefiltert[cite: 10].</td>
+                    <td>Kontostände, Gesamtvermögen und Portfoliobuchwerte werden im Kontextaufruf vollständig ausgefiltert.</td>
                 </tr>
                 <tr>
                     <td><strong>Historische Buchungen</strong></td>
@@ -245,17 +245,17 @@
                 <tr>
                     <td><strong>Konten-Metadaten</strong></td>
                     <td class="status-ok">JA (Metadaten)</td>
-                    <td>Nur Strukturdaten: Institut (z. B. „UBS“), Kontoname („Hauptkonto“), interne ID und Währung zur Zielauflösung[cite: 10, 11].</td>
+                    <td>Nur Strukturdaten: Institut (z. B. „UBS“), Kontoname („Hauptkonto“), interne ID und Währung zur Zielauflösung.</td>
                 </tr>
                 <tr>
                     <td><strong>Kategorienliste</strong></td>
                     <td class="status-ok">JA (Metadaten)</td>
-                    <td>Erlaubte Kategorien aus den Einstellungen (z. B. „Lebensmittel“), um Fantasiekategorien zu unterbinden[cite: 10].</td>
+                    <td>Erlaubte Kategorien aus den Einstellungen (z. B. „Lebensmittel“), um Fantasiekategorien zu unterbinden.</td>
                 </tr>
                 <tr>
                     <td><strong>Händler-Wörterbuch</strong></td>
                     <td class="status-ok">JA (Anonymisiert)</td>
-                    <td>Extraktion des ersten Wortes häufiger Händler (z. B. „Coop“: „Lebensmittel“). Keine Beträge oder Namen[cite: 10].</td>
+                    <td>Extraktion des ersten Wortes häufiger Händler (z. B. „Coop“: „Lebensmittel“). Keine Beträge oder Namen.</td>
                 </tr>
             </tbody>
         </table>
@@ -265,20 +265,20 @@
     <div class="avoid-break">
         <h2>2. Beleg-Scan &amp; OCR-Extraktion (PdfScanner.jsx)</h2>
         <p>
-            Das Modul <code>PdfScanner</code> liest Bankauszüge und Rechnungen ein. Es verfügt über eine <strong>Multi-Layer Privacy Sanitization Pipeline</strong>, die sensible Daten vor der Weitergabe an Cloud-Modelle maskiert, sowie über eine vollständig autarke Offline-Option[cite: 16].
+            Das Modul <code>PdfScanner</code> liest Bankauszüge und Rechnungen ein. Es verfügt über eine <strong>Multi-Layer Privacy Sanitization Pipeline</strong>, die sensible Daten vor der Weitergabe an Cloud-Modelle maskiert, sowie über eine vollständig autarke Offline-Option.
         </p>
 
         <div class="grid-2">
             <div class="card">
                 <div class="card-title">Lokale Offline-Option (Ollama)</div>
                 <p style="font-size: 8.5pt; color: #475569; margin: 0;">
-                    Wahlweise direkte Übergabe an lokale LLMs (z. B. <em>Qwen 2.5 Coder</em>, <em>Llama 3</em> via <code>http://localhost:11434</code>)[cite: 16]. In diesem Modus verlässt kein einziges Byte den Rechner[cite: 16].
+                    Wahlweise direkte Übergabe an lokale LLMs (z. B. <em>Qwen 2.5 Coder</em>, <em>Llama 3</em> via <code>http://localhost:11434</code>). In diesem Modus verlässt kein einziges Byte den Rechner.
                 </p>
             </div>
             <div class="card">
                 <div class="card-title">Interaktiver Review-Schritt</div>
                 <p style="font-size: 8.5pt; color: #475569; margin: 0;">
-                    Bei Cloud-Nutzung (Gemini, OpenAI, Claude) greift vor dem Versand ein editierbares Prüffenster (<code>sanitized_payload.txt</code>)[cite: 16]. Der Nutzer kann maskierte Daten vor der Freigabe manuell anpassen[cite: 16].
+                    Bei Cloud-Nutzung (Gemini, OpenAI, Claude) greift vor dem Versand ein editierbares Prüffenster (<code>sanitized_payload.txt</code>). Der Nutzer kann maskierte Daten vor der Freigabe manuell anpassen.
                 </p>
             </div>
         </div>
@@ -295,27 +295,27 @@
                 <tr>
                     <td><strong>IBAN &amp; Kontonummern</strong></td>
                     <td>Regex-Erkennung internationaler Kontonummern</td>
-                    <td><code>[IBAN_ANONYMISIERT]</code>[cite: 16]</td>
+                    <td><code>[IBAN_ANONYMISIERT]</code></td>
                 </tr>
                 <tr>
                     <td><strong>Kreditkartennummern</strong></td>
                     <td>Filterung von 13- bis 16-stelligen Nummernsequenzen</td>
-                    <td><code>[KARTENNUMMER_ANONYMISIERT]</code>[cite: 16]</td>
+                    <td><code>[KARTENNUMMER_ANONYMISIERT]</code></td>
                 </tr>
                 <tr>
                     <td><strong>Postadressen &amp; Wohnort</strong></td>
                     <td>Strassenmuster, Hausnummern, PLZ/Ort und Postfach</td>
-                    <td><code>[STRASSE_ANONYMISIERT]</code>, <code>[PLZ_ORT_ANONYMISIERT]</code>[cite: 16]</td>
+                    <td><code>[STRASSE_ANONYMISIERT]</code>, <code>[PLZ_ORT_ANONYMISIERT]</code></td>
                 </tr>
                 <tr>
                     <td><strong>Persönliche Benutzerdaten</strong></td>
                     <td>Dynamischer Abgleich mit Eigentümername aus Settings</td>
-                    <td><code>[BENUTZERNAME]</code>[cite: 16]</td>
+                    <td><code>[BENUTZERNAME]</code></td>
                 </tr>
                 <tr>
                     <td><strong>Bank- &amp; Depot-Klarnamen</strong></td>
                     <td>Tokenisierung der im Baum existierenden Banknamen</td>
-                    <td><code>[BANK_1]</code>, <code>[KONTO_1]</code> (lokale Rückübersetzung via Dictionary)[cite: 16]</td>
+                    <td><code>[BANK_1]</code>, <code>[KONTO_1]</code> (lokale Rückübersetzung via Dictionary)</td>
                 </tr>
             </tbody>
         </table>
@@ -333,7 +333,7 @@
         <div class="card" style="margin-bottom: 12px; background: #f0fdf4; border: 1px solid #bbf7d0;">
             <div class="card-title" style="color: #166534;">Strikte Data-Ban Direktive (SystemPrompt.js)</div>
             <p style="font-size: 8.5pt; color: #15803d; margin: 0;">
-                Dem KI-Modell ist es im System-Prompt explizit verboten, statische Finanzzahlen oder echte Kundendaten in den Code zu schreiben (<em>„STRICT DATA BAN: NEVER use fake static numbers... Live portfolio balances MUST be computed via FinSPA_API“</em>)[cite: 14]. Die KI erzeugt lediglich Code-Templates; die Werte werden zur Laufzeit lokal injiziert[cite: 13, 14].
+                Dem KI-Modell ist es im System-Prompt explizit verboten, statische Finanzzahlen oder echte Kundendaten in den Code zu schreiben (<em>„STRICT DATA BAN: NEVER use fake static numbers... Live portfolio balances MUST be computed via FinSPA_API“</em>). Die KI erzeugt lediglich Code-Templates; die Werte werden zur Laufzeit lokal injiziert.
             </p>
         </div>
 
@@ -349,17 +349,17 @@
                 <tr>
                     <td><strong>In-Memory Sandbox</strong></td>
                     <td><code>FinSPA_API.createSandbox()</code></td>
-                    <td>Erzeugt einen isolierten Klon (<code>baseData</code>) für Was-Wäre-Wenn-Analysen[cite: 13]. Hypothetische Buchungen berühren niemals die persistierten Echtdaten[cite: 13].</td>
+                    <td>Erzeugt einen isolierten Klon (<code>baseData</code>) für Was-Wäre-Wenn-Analysen. Hypothetische Buchungen berühren niemals die persistierten Echtdaten.</td>
                 </tr>
                 <tr>
                     <td><strong>Lokale Aggregation</strong></td>
                     <td><code>FinSPA_API.getTotalWealth()</code> etc.</td>
-                    <td>Alle Berechnungen (Vermögensaufteilung, Sparquote, FIRE-Fortschritt) laufen zu 100 % im Client-Browser[cite: 13].</td>
+                    <td>Alle Berechnungen (Vermögensaufteilung, Sparquote, FIRE-Fortschritt) laufen zu 100 % im Client-Browser.</td>
                 </tr>
                 <tr>
                     <td><strong>Vektor-PDF-Export</strong></td>
                     <td><code>FinSPA_API.exportPdfReport()</code></td>
-                    <td>Exportiert scharfe Vektor-KPIs und Parameter direkt im Speicher via <code>PdfToolkit</code>[cite: 13, 14]. Verhindert unsichere DOM-Screenshots oder Cloud-Renderings[cite: 14].</td>
+                    <td>Exportiert scharfe Vektor-KPIs und Parameter direkt im Speicher via <code>PdfToolkit</code>. Verhindert unsichere DOM-Screenshots oder Cloud-Renderings.</td>
                 </tr>
             </tbody>
         </table>
@@ -369,7 +369,7 @@
     <div class="avoid-break">
         <h2>4. Externe Marktdaten-Schnittstellen (ApiLiveEditorDashboard &amp; ActivityNotificationEngine)</h2>
         <p>
-            Zur Kursaktualisierung und Überwachung von Marktbewegungen greift FinBundle Pro auf Finanzdatenanbieter zu. Das Audit bestätigt, dass diese Schnittstellen vollständig entkoppelt von Depot- oder Nutzerdaten operieren[cite: 9, 15].
+            Zur Kursaktualisierung und Überwachung von Marktbewegungen greift FinBundle Pro auf Finanzdatenanbieter zu. Das Audit bestätigt, dass diese Schnittstellen vollständig entkoppelt von Depot- oder Nutzerdaten operieren.
         </p>
 
         <table class="table-custom">
@@ -384,21 +384,21 @@
             <tbody>
                 <tr>
                     <td><strong>EODHD Real-Time / EOD</strong></td>
-                    <td>Reiner Ticker-String (z. B. <code>NOVN.SW</code>, <code>AAPL.US</code>)[cite: 9, 15]</td>
-                    <td>10 Min. (Radar)[cite: 9] / 12 Std. (EOD)[cite: 15]</td>
-                    <td><span class="status-ok">Kein Risiko:</span> Weder Stückzahlen noch Portfoliowerte werden übergeben[cite: 9, 15]. Kursdifferenzen berechnet der Client[cite: 9, 15].</td>
+                    <td>Reiner Ticker-String (z. B. <code>NOVN.SW</code>, <code>AAPL.US</code>)</td>
+                    <td>10 Min. (Radar) / 12 Std. (EOD)</td>
+                    <td><span class="status-ok">Kein Risiko:</span> Weder Stückzahlen noch Portfoliowerte werden übergeben. Kursdifferenzen berechnet der Client.</td>
                 </tr>
                 <tr>
                     <td><strong>EODHD Fundamentals</strong></td>
-                    <td>Ticker-String (Abruf KGV, Div-Rendite, MCap)[cite: 15]</td>
-                    <td>Bedarfsgesteuert[cite: 15]</td>
-                    <td><span class="status-ok">Kein Risiko:</span> Rein öffentliche Unternehmensdaten[cite: 15].</td>
+                    <td>Ticker-String (Abruf KGV, Div-Rendite, MCap)</td>
+                    <td>Bedarfsgesteuert</td>
+                    <td><span class="status-ok">Kein Risiko:</span> Rein öffentliche Unternehmensdaten.</td>
                 </tr>
                 <tr>
                     <td><strong>Frankfurter API (EZB)</strong></td>
-                    <td>Währungspaare (z. B. <code>base=USD&amp;symbols=CHF</code>)[cite: 9, 15]</td>
-                    <td>24 Stunden[cite: 15]</td>
-                    <td><span class="status-ok">Kein Risiko:</span> Öffentliche EZB-Devisenreferenzkurse[cite: 9, 15].</td>
+                    <td>Währungspaare (z. B. <code>base=USD&amp;symbols=CHF</code>)</td>
+                    <td>24 Stunden</td>
+                    <td><span class="status-ok">Kein Risiko:</span> Öffentliche EZB-Devisenreferenzkurse.</td>
                 </tr>
             </tbody>
         </table>
@@ -406,6 +406,18 @@
 
     <!-- 5. Audit-Zertifizierung -->
     <div class="avoid-break" style="margin-top: 20px;">
+        
+        <div class="avoid-break" style="margin-top:22px;padding:16px 20px;border-radius:12px;border:1px solid #bfdbfe;background:#eff6ff;">
+            <h3 style="margin:0 0 8px 0;font-size:11.5pt;color:#1e3a8a;font-weight:800;">Erweiterungen der Sicherheitsarchitektur in Version 1.0.0</h3>
+            <ul style="margin:0;padding-left:18px;font-size:10pt;color:#1e293b;line-height:1.55;">
+                <li><strong>Gehärtete Opaque-Origin-Sandbox (<code>sandbox="allow-scripts"</code> ohne <code>allow-same-origin</code>):</strong> KI-generierte Widgets und Plugins laufen isoliert mit strikter CSP (<code>connect-src 'none'</code>), gesperrtem <code>fetch</code>/<code>XHR</code>/<code>WebSocket</code>/<code>Storage</code>-Zugriff und eingefrorener Read-Only-<code>FinSPA_API</code> (inkl. <code>getPlatform()</code> ohne PII-Freigabe).</li>
+                <li><strong><code>ProjectSecurityGuard.js</code> &amp; Quarantäne-Gate:</strong> Statischer HTML/JS-Scanner erkennt Exfiltrationsversuche, Host-Zugriffe und dynamische Code-Ausführung bereits beim Laden oder Generieren und stellt betroffene Widgets automatisch unter Quarantäne.</li>
+                <li><strong>2nd-Order-Prompt-Injection-Schutz im 2-Pass Beleg-Scanner:</strong> Alle in Schritt 1 erkannten Textfelder durchlaufen <code>sanitizeTextForPromptReentry()</code> mit strikter Feld-Allowlist, bevor Schritt 2 startet.</li>
+                <li><strong>Interaktiver Visual Blackout Canvas:</strong> Bei Nutzung von Cloud-Vision-Modellen erzwingt FinBundle PRO vor dem Versand das lokale Einbrennen schwarzer Schwärzungsbalken direkt ins Rasterbild.</li>
+                <li><strong>8-Länder-PII-Filter &amp; Prompt-Vorschau:</strong> Länderspezifische Muster (CH, DE, AT, FR, IT, ES, UK, US) entfernen personenbezogene Daten vor jedem externen API-Call; die integrierte <em>Prompt-Vorschau</em> zeigt den exakt anonymisierten Payload vorab an.</li>
+            </ul>
+        </div>
+
         <h2>5. Konformitätsurteil &amp; Zertifizierungsnachweis</h2>
         
         <table class="table-custom">
@@ -416,7 +428,7 @@
                 </tr>
                 <tr>
                     <td style="font-weight: 800;">EU-DSGVO (GDPR)</td>
-                    <td><span class="status-ok">Konform:</span> Prinzip der Datenminimierung (Art. 5 Abs. 1 lit. c) und Privacy by Design (Art. 25) sind durch Anonymisierung und lokale Isolation umgesetzt[cite: 16].</td>
+                    <td><span class="status-ok">Konform:</span> Prinzip der Datenminimierung (Art. 5 Abs. 1 lit. c) und Privacy by Design (Art. 25) sind durch Anonymisierung und lokale Isolation umgesetzt.</td>
                 </tr>
                 <tr>
                     <td style="font-weight: 800;">KI-Modell-Training</td>
@@ -428,7 +440,7 @@
         <div class="card" style="background: #f8fafc; border-left: 4px solid #0f172a; margin-top: 14px;">
             <div style="font-weight: 800; font-size: 10pt; color: #0f172a;">Abschliessendes Audit-Urteil</div>
             <p style="font-size: 8.5pt; color: #475569; margin: 4px 0 0 0;">
-                FinBundle Pro erfüllt die Kriterien einer Zero-Knowledge-Architektur für Vermögenswerte. Zu keinem Zeitpunkt werden Portfolio-Salden, Gesamtvermögen oder Transaktionsvolumina an externe Server übermittelt[cite: 10, 11]. Sämtliche KI-Funktionen sind als zustandslose Helferdienste konzipiert, deren Ausführung lokal abgesichert und für den Anwender vollständig einsehbar ist[cite: 10, 11, 16].
+                FinBundle Pro erfüllt die Kriterien einer Zero-Knowledge-Architektur für Vermögenswerte. Zu keinem Zeitpunkt werden Portfolio-Salden, Gesamtvermögen oder Transaktionsvolumina an externe Server übermittelt. Sämtliche KI-Funktionen sind als zustandslose Helferdienste konzipiert, deren Ausführung lokal abgesichert und für den Anwender vollständig einsehbar ist.
             </p>
         </div>
     </div>

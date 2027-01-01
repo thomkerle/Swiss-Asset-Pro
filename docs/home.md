@@ -1,4 +1,4 @@
-FinBundle PRO - Version 1.0.0 - RC3.1 - ist eine autarke, offline-first Enterprise Wealth Architecture zur Verwaltung komplexer Vermögensstrukturen. Die Applikation ist als Single-Page-Application (SPA) konzipiert und nutzt einen modernen Tech-Stack aus React, Electron, Tailwind CSS und Apache ECharts, der vollständig unter der MIT Lizenz veröffentlicht wird.
+FinBundle PRO - Version 1.0.0 - ist eine autarke, offline-first Enterprise Wealth Architecture zur Verwaltung komplexer Vermögensstrukturen. Die Applikation ist als Single-Page-Application (SPA) konzipiert und nutzt einen modernen Tech-Stack aus React, Electron, Tailwind CSS und Apache ECharts, der vollständig unter der MIT Lizenz veröffentlicht wird.
 
 ### Core Architecture (Zero-Cloud)
 
@@ -23,3 +23,9 @@ Die technische Geschäftslogik ist in spezialisierte Engines gekapselt, die unab
 
 ### Key Shortcuts
 !sind in vorherigen Versionen noch nicht implementiert!
+
+### Neuerungen in Version 1.0.0
+
+* **Multi-Country Engine (8 Länder):** Native Unterstützung für Schweiz (`CH`), Deutschland (`DE`), Österreich (`AT`), Frankreich (`FR`), Italien (`IT`), Spanien (`ES`), Grossbritannien (`UK`) und USA (`US`) inkl. länderspezifischer Steuern, Vorsorgelimiten (u. a. CH Säule 3a 2027-Erhöhung CHF 7'373 / 36'864) und automatischer Basiswährungs-Synchronisation.
+* **3 Modulare Profile & 5 Plattformen:** Dynamisches Laden von `Basis`, `Smart KI` oder `PRO Investor` auf Windows, macOS, Linux, Android (Smartphone & Tablet) und Web.
+* **Performance- & Sicherheits-Upgrade:** `O(log B)`-Timeline-Engine für TWR/XIRR, gehärtete Opaque-Origin-Sandbox (`ProjectSecurityGuard.js`) und adaptiver KI-Copilot mit Vollbild-Portal.

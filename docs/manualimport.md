@@ -56,3 +56,11 @@ Falls die Daten nicht wie gewünscht in der Tabelle erscheinen, prüfen Sie folg
 | **"Umlaute (ä, ö, ü) oder Sonderzeichen werden als kryptische Symbole () dargestellt."** | **Ursache:** Die Bank hat die Datei in einem alten Encoding (z. B. ANSI / Windows-1252) anstatt im modernen UTF-8 Format exportiert.<br>**Lösung:** Öffnen Sie die CSV-Datei kurz im Windows Editor (Notepad) oder in TextEdit (Mac) und klicken Sie auf `Speichern unter`. Wählen Sie als Codierung `UTF-8` und importieren Sie die neue Datei. |
 | **"Alle meine Ausgaben werden in FinBundle als Einnahmen (grün) verbucht!"** | **Ursache:** Die Bank exportiert Ausgaben ohne Minuszeichen, liefert diese aber in einer separaten "Soll"-Spalte.<br>**Lösung:** Aktivieren Sie im Zuordnungs-Schritt die Funktion *Vorzeichen invertieren* für die entsprechende Betragsspalte oder nutzen Sie das Mapping für getrennte *Soll/Haben*-Spalten. |
 | **"Das Datum wird nicht erkannt (z. B. Invalid Date)."** | **Ursache:** Das Datumsformat der Bank (z. B. `MM/DD/YYYY` oder `DD.MM.YY`) weicht vom ISO-Standard ab.<br>**Lösung:** Wählen Sie im Wizard bei der Spalte Datum über das kleine Zahnrad-Symbol das spezifische Datumsformat aus, das Ihre Bank verwendet, damit die DataEngine es korrekt nach `YYYY-MM-DD` parsen kann. |
+
+### 4. Multimodaler 2-Pass Beleg-Scanner (PDF, Bilder & Kamera, v1.0.0)
+
+Neben CSV/CAMT/Parqet bietet FinBundle PRO einen vollständig lokal vorverarbeitenden Beleg-Scanner (`PdfScanner.jsx`):
+
+* **Eingabequellen:** Mehrseitige PDFs (inkl. AcroForm-Felder & Passwortschutz), Screenshots/Bilder (`Ctrl+V` / Drag & Drop) sowie direkte Smartphone-/Tablet-Kameraaufnahme (`@capacitor/camera`).
+* **2-Stufen-KI-Pipeline mit Prompt-Injection-Schutz:** Schritt 1 identifiziert Bank, Wertschrift, Dokumenttyp und Währungen; nach lokaler Struktur-Zuordnung extrahiert Schritt 2 alle Positionen währungstreu (ohne falsche Umrechnung aus Steuer-Fussnoten) und sichert sämtliche Felder über `ProjectSecurityGuard.js`.
+* **Zwei Datenschutz-Wege:** *Weg A* nutzt 100 % lokales Browser-OCR (Tesseract.js in DE/FR/IT/EN) mit anschliessendem PII-Scrubber (auch für reine Text-Modelle auf Ollama); *Weg B* sendet Bilder an lokale Vision-Modelle oder öffnet vor Cloud-Vision zwingend den **Visual Blackout Canvas**, um sensible Bereiche dauerhaft schwarz einzubrennen.
