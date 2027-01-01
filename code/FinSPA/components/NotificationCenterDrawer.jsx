@@ -270,52 +270,70 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
 
 
 
-  return (
-    <div className="fixed inset-0 z-[120] overflow-hidden">
+  const isMobileSheet = Boolean(
+    typeof window !== 'undefined' &&
+    (window.__finbundleActivePlatform?.useMobileShell || window.innerWidth < 768)
+  );
+
+  const drawerContent = (
+    <div className={`fixed inset-0 z-[200] flex ${isMobileSheet ? 'items-end justify-center' : 'justify-end'} overflow-hidden`}>
       <div 
-        className="absolute inset-0 bg-slate-950/40 backdrop-blur-xs transition-opacity duration-300 animate-fade-in"
+        className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs transition-opacity duration-200 animate-fade-in"
         onClick={onClose}
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-lg bg-white dark:bg-slate-900 shadow-2xl border-l border-gray-200 dark:border-slate-800 flex flex-col animate-slide-left">
+      <div className={`relative z-10 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden ${
+        isMobileSheet
+          ? 'w-full max-w-2xl max-h-[88vh] rounded-t-3xl border-t border-slate-700/60'
+          : 'w-screen max-w-lg h-full border-l border-gray-200 dark:border-slate-800 animate-slide-left'
+      }`}>
           
-          {/* Header */}
-          <div className="p-4 px-6 border-b border-gray-200 dark:border-slate-800 bg-gray-50/80 dark:bg-slate-800/80 backdrop-blur-md flex justify-between items-center shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-600 text-white rounded-xl shadow-md">
-                <Icon name="Activity" size={16} />
+          {/* Einheitlicher dunkler Android Material-3 Header (analog Hauptmenü, Reports & Struktur) */}
+          <div className="bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0">
+            {isMobileSheet && (
+              <div className="flex justify-center mb-2">
+                <span className="w-10 h-1 rounded-full bg-slate-600/80" />
               </div>
-              <div>
-                <h3 className="font-black text-sm text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                  <span>{safeT('notifCenterTitle', 'Mitteilungszentrale')}</span>
-                  {centerData.actionCount > 0 && (
-                    <span className="text-[10px] bg-amber-500 text-white font-black px-2 py-0.5 rounded-full animate-pulse font-mono">
-                      {centerData.actionCount} {safeT('notifSignalsSuffix', 'Signal(e)')}
-                    </span>
-                  )}
-                </h3>
-                <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                  {safeT('notifCenterSubtitle', 'Marktradar (10-Min-Takt) & Navigations-History')}
-                </p>
+            )}
+            <div className="flex justify-between items-center gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-xs shrink-0">
+                  <Icon name="Activity" size={16} className="text-white" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-extrabold text-sm text-white leading-tight flex items-center gap-2 flex-wrap">
+                    <span className="truncate">{safeT('notifCenterTitle', 'Mitteilungszentrale')}</span>
+                    {centerData.actionCount > 0 && (
+                      <span className="text-[10px] bg-amber-500 text-white font-bold px-2 py-0.5 rounded-full font-mono shrink-0">
+                        {centerData.actionCount} {safeT('notifSignalsSuffix', 'Signal(e)')}
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-[10.5px] text-sky-300/90 truncate mt-0.5">
+                    {safeT('notifCenterSubtitle', 'Marktradar (10-Min-Takt) & Navigations-History')}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <div className="flex items-center gap-2">
-              <button 
-                onClick={loadNotifications} 
-                disabled={isLoading}
-                className="p-1.5 rounded-lg text-gray-400 hover:text-slate-800 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                title={safeT('btnRefresh', 'Aktualisieren')}
-              >
-                <Icon name="RefreshCw" size={14} className={isLoading ? "animate-spin text-blue-500" : ""} />
-              </button>
-              <button 
-                onClick={onClose}
-                className="p-1.5 rounded-lg text-gray-400 hover:text-slate-800 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <Icon name="X" size={16} />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button 
+                  type="button"
+                  onClick={loadNotifications} 
+                  disabled={isLoading}
+                  className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  title={safeT('btnRefresh', 'Aktualisieren')}
+                >
+                  <Icon name="RefreshCw" size={14} className={isLoading ? "animate-spin text-sky-400" : ""} />
+                </button>
+                <button 
+                  type="button"
+                  onClick={onClose}
+                  className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  title={safeT('btnClose', 'Schliessen')}
+                >
+                  <Icon name="X" size={15} />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -701,15 +719,22 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
           </div>
 
           {/* Footer */}
-          <div className="p-3 px-6 border-t border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-900/50 text-[11px] text-gray-400 flex justify-between items-center">
+          <div className="px-4 py-2.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 text-[11px] text-gray-500 dark:text-gray-400 flex justify-between items-center shrink-0 fb-bottom-nav-safe">
             <span>{safeT('notifFooterHub', 'FinBundle Intelligence Hub')}</span>
             <span className="font-mono">{safeT('notifFooterAutoSync', 'Auto-Sync alle 10 Min.')}</span>
           </div>
 
-        </div>
       </div>
     </div>
   );
+
+  try {
+    const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+    if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+      return rDom.createPortal(drawerContent, document.body);
+    }
+  } catch (e) {}
+  return drawerContent;
 };
 
 module.exports = NotificationCenterDrawer;

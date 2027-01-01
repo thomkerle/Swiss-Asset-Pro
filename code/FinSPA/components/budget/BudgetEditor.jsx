@@ -16,7 +16,7 @@ const Icon = safeRequire('../Icons.jsx') || (typeof window !== 'undefined' && wi
 const DataEngine = safeRequire('../../data/DataEngine.jsx') || (typeof window !== 'undefined' && window.__FinSPAModules?.['data/DataEngine.jsx']?.exports) || {};
 const generateId = DataEngine.generateId || (() => 'bg_' + Math.random().toString(36).slice(2, 10));
 
-const BudgetEditor = ({ data, selectedNode, setSelectedNode, updateTreeData, fCur, t, isTreeVisible, setIsTreeVisible, setModalObj }) => {
+const BudgetEditor = ({ data, selectedNode, setSelectedNode, updateTreeData, fCur, t, isTreeVisible, setIsTreeVisible, setModalObj, activePlatform = null }) => {
     const safeT = (key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
     const baseCurrency = data?.settings?.baseCurrency || 'CHF';
     const formatMoney = (val) => (fCur ? fCur(val, baseCurrency) : `${Number(val || 0).toFixed(2)} ${baseCurrency}`);
@@ -229,7 +229,7 @@ const BudgetEditor = ({ data, selectedNode, setSelectedNode, updateTreeData, fCu
             {/* EINHEITLICHER FINBUNDLE PRO RC10 HEADER */}
             <header className="print-hide shrink-0 px-4 sm:px-6 py-3 border-b border-gray-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md flex flex-wrap justify-between items-center gap-3 shadow-xs">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                    {!isTreeVisible && typeof setIsTreeVisible === 'function' && (
+                    {!isTreeVisible && !(activePlatform?.preferTileHub || (typeof window !== 'undefined' && window.__finbundleActivePlatform?.preferTileHub)) && typeof setIsTreeVisible === 'function' && (
                         <button
                             type="button"
                             onClick={() => setIsTreeVisible(true)}
@@ -268,7 +268,7 @@ const BudgetEditor = ({ data, selectedNode, setSelectedNode, updateTreeData, fCu
                     <button
                         type="button"
                         onClick={() => setSelectedNode && setSelectedNode(null)}
-                        className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                        className="fb-touch-btn px-3.5 py-2 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-600 hover:text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                     >
                         <Icon name="ChevronLeft" size={14} />
                         <span>{safeT('backToDashboard', 'Zurück zum Dashboard')}</span>
@@ -300,8 +300,75 @@ const BudgetEditor = ({ data, selectedNode, setSelectedNode, updateTreeData, fCu
                 </div>
             </header>
 
+            {/* MOBILE / TABLET BUDGET-BAUM-SCHNELLWECHSLER (ersetzt linke Budget-Seitenleiste im Touch-/Kachel-Modus) */}
+            {(() => {
+                const effPlat = activePlatform || (typeof window !== 'undefined' && window.__finbundleActivePlatform) || null;
+                const showInlineBudgetNav = Boolean(effPlat?.preferTileHub || !isTreeVisible);
+                if (!showInlineBudgetNav) return null;
+                const allGroups = [
+                    { id: 'incomeSources', label: safeT('incomeSources', 'Einnahmen'), items: data?.budget?.incomeSources || [], dot: 'bg-emerald-500' },
+                    { id: 'expenses', label: safeT('expensePositions', 'Ausgaben'), items: data?.budget?.expenses || [], dot: 'bg-rose-500' },
+                    { id: 'subscriptions', label: safeT('subscriptions', 'Abos'), items: data?.budget?.subscriptions || [], dot: 'bg-indigo-500' }
+                ];
+                return (
+                    <div className="print-hide shrink-0 px-3 sm:px-6 py-2 bg-slate-50/90 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 space-y-1.5">
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+                                {safeT('budgetSwitchPosition', 'Budget-Baum')}:
+                            </span>
+                            {allGroups.map(g => {
+                                const isCurGrp = g.id === currentGroup;
+                                return (
+                                    <button
+                                        key={g.id}
+                                        type="button"
+                                        onClick={() => {
+                                            if (g.items.length > 0 && setSelectedNode) {
+                                                setSelectedNode({ ...g.items[0], budgetType: g.id });
+                                            } else if (setModalObj) {
+                                                setModalObj({ type: 'addBudget', budgetGroup: g.id });
+                                            }
+                                        }}
+                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 transition-colors ${
+                                            isCurGrp
+                                                ? 'bg-blue-600 text-white shadow-xs'
+                                                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                                        }`}
+                                    >
+                                        <span className={`w-1.5 h-1.5 rounded-full ${isCurGrp ? 'bg-white' : g.dot}`} />
+                                        <span>{g.label} ({g.items.length})</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {siblingItems.length > 0 && (
+                            <div className="flex items-center gap-1.5 overflow-x-auto finspa-scrollbar-thin pb-1.5">
+                                {siblingItems.map(it => {
+                                    const isAct = it.id === selectedNode?.id;
+                                    return (
+                                        <button
+                                            key={it.id}
+                                            type="button"
+                                            onClick={() => setSelectedNode && setSelectedNode({ ...it, budgetType: currentGroup })}
+                                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer shrink-0 border transition-colors ${
+                                                isAct
+                                                    ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-400 dark:border-blue-600 text-blue-700 dark:text-blue-300'
+                                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-blue-300'
+                                            }`}
+                                        >
+                                            <span className="max-w-[140px] truncate">{it.name}</span>
+                                            <span className="font-mono text-[10px] tabular-nums opacity-75">{formatMoney(it._monthly)}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                );
+            })()}
+
             {/* BODY */}
-            <div className="flex-1 overflow-y-auto finspa-scrollbar p-4 sm:p-6 space-y-5 max-w-7xl w-full mx-auto">
+            <div className="flex-1 overflow-y-auto finspa-scrollbar p-3 sm:p-6 pb-24 sm:pb-10 space-y-5 max-w-6xl w-full mx-auto">
 
                 {/* ZEITHORIZONT-KPI-ZEILE (4 Karten im Report-Stil) */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -372,11 +439,11 @@ const BudgetEditor = ({ data, selectedNode, setSelectedNode, updateTreeData, fCu
                     </div>
                 </div>
 
-                {/* 2-SPALTEN-ARBEITSBEREICH */}
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                {/* 2-SPALTEN-ARBEITSBEREICH (TABLET & DESKTOP) */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start pb-8">
 
                     {/* LINKS (7/12): DIREKTE INLINE-BEARBEITUNG */}
-                    <div className="xl:col-span-7 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
+                    <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xs space-y-5">
                         <div className="flex items-center justify-between gap-2 border-b border-gray-100 dark:border-slate-800 pb-3">
                             <h3 className="font-black text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
                                 <Icon name="Edit3" size={14} className="text-blue-600 dark:text-blue-400" />
@@ -408,11 +475,12 @@ const BudgetEditor = ({ data, selectedNode, setSelectedNode, updateTreeData, fCu
                                 </label>
                                 <input
                                     type="number"
+                                    inputMode="decimal"
                                     step="any"
                                     disabled={!canInlineEdit}
                                     value={selectedNode?.amount ?? ''}
                                     onChange={e => handleInlineUpdate('amount', e.target.value === '' ? '' : Number(e.target.value))}
-                                    className="w-full p-2.5 px-3 border border-gray-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono font-bold text-sm outline-none focus:ring-2 focus:ring-blue-500 tabular-nums transition-shadow"
+                                    className="fb-touch-field w-full p-2.5 px-3 border border-gray-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono font-bold text-sm outline-none focus:ring-2 focus:ring-blue-500 tabular-nums transition-shadow"
                                 />
                             </div>
                         </div>
@@ -531,7 +599,7 @@ const BudgetEditor = ({ data, selectedNode, setSelectedNode, updateTreeData, fCu
                     </div>
 
                     {/* RECHTS (5/12): BUDGET-KONTEXT, PROJEKTION & SCHNELLWECHSEL */}
-                    <div className="xl:col-span-5 space-y-5">
+                    <div className="lg:col-span-5 space-y-5">
 
                         {/* Karte A: Anteil & Kontext im Gesamtbudget */}
                         <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
@@ -587,28 +655,28 @@ const BudgetEditor = ({ data, selectedNode, setSelectedNode, updateTreeData, fCu
                                 )}
                             </div>
 
-                            {/* Kompakte Projektionstabelle */}
-                            <div className="rounded-xl bg-gray-50 dark:bg-slate-950/60 border border-gray-200/80 dark:border-slate-800 p-3 space-y-1.5 text-xs font-mono">
-                                <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                                    <span className="font-sans">{safeT('colMonthlyNorm', 'Pro Monat')}</span>
-                                    <span className="font-bold text-slate-800 dark:text-slate-100">{formatMoney(normalizedMonthly)}</span>
+                            {/* Kompakte Projektionstabelle (einheitliche Typografie + Tabellenziffern) */}
+                            <div className="rounded-xl bg-gray-50 dark:bg-slate-950/60 border border-gray-200/80 dark:border-slate-800 p-3.5 space-y-2 text-xs">
+                                <div className="flex justify-between gap-2 text-gray-500 dark:text-gray-400">
+                                    <span>{safeT('colMonthlyNorm', 'Pro Monat')}</span>
+                                    <span className="font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100">{formatMoney(normalizedMonthly)}</span>
                                 </div>
-                                <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                                    <span className="font-sans">{safeT('colAnnualNorm', 'Pro Jahr (12M)')}</span>
-                                    <span className="font-bold text-slate-800 dark:text-slate-100">{formatMoney(yearlyAmt)}</span>
+                                <div className="flex justify-between gap-2 text-gray-500 dark:text-gray-400">
+                                    <span>{safeT('colAnnualNorm', 'Pro Jahr (12M)')}</span>
+                                    <span className="font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100">{formatMoney(yearlyAmt)}</span>
                                 </div>
-                                <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                                    <span className="font-sans">{isIncome ? safeT('label5YearTotal', '5-Jahres-Summe') : safeT('label5YearImpact', '5-Jahres-Effekt')}</span>
-                                    <span className="font-bold text-slate-800 dark:text-slate-100">{formatMoney(fiveYearAmt)}</span>
+                                <div className="flex justify-between gap-2 text-gray-500 dark:text-gray-400">
+                                    <span>{isIncome ? safeT('label5YearTotal', '5-Jahres-Summe') : safeT('label5YearImpact', '5-Jahres-Effekt')}</span>
+                                    <span className="font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100">{formatMoney(fiveYearAmt)}</span>
                                 </div>
-                                <div className="flex justify-between text-gray-500 dark:text-gray-400 pt-1.5 border-t border-gray-200 dark:border-slate-800">
-                                    <span className="font-sans font-bold text-slate-700 dark:text-slate-200">{isIncome ? safeT('label10YearTotal', '10-Jahres-Summe') : safeT('label10YearImpact', '10-Jahres-Effekt')}</span>
-                                    <span className="font-black text-blue-600 dark:text-blue-400">{formatMoney(tenYearAmt)}</span>
+                                <div className="flex justify-between gap-2 text-gray-500 dark:text-gray-400 pt-2 border-t border-gray-200 dark:border-slate-800">
+                                    <span className="font-bold text-slate-700 dark:text-slate-200">{isIncome ? safeT('label10YearTotal', '10-Jahres-Summe') : safeT('label10YearImpact', '10-Jahres-Effekt')}</span>
+                                    <span className="font-mono font-extrabold tabular-nums text-blue-600 dark:text-blue-400">{formatMoney(tenYearAmt)}</span>
                                 </div>
                                 {!isIncome && tenYearInvested6Pct > 0 && (
-                                    <div className="flex justify-between text-[11px] text-amber-700 dark:text-amber-400">
-                                        <span className="font-sans">10J @ 6% p.a.</span>
-                                        <span className="font-bold">{formatMoney(tenYearInvested6Pct)}</span>
+                                    <div className="flex justify-between gap-2 text-[11px] text-amber-700 dark:text-amber-400">
+                                        <span>10J @ 6% p.a.</span>
+                                        <span className="font-mono font-bold tabular-nums">{formatMoney(tenYearInvested6Pct)}</span>
                                     </div>
                                 )}
                             </div>

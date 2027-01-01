@@ -131,6 +131,7 @@ const TreeView = ({
   deleteNode,
   setModalObj,
   updateTreeData,
+  activeProfile = null,
   t
 }) => {
   const safeT = useCallback((key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback), [t]);
@@ -236,7 +237,9 @@ const TreeView = ({
   }, [isPrivacyMode]);
   const allAssets = useMemo(() => (typeof DataEngine.getAllAssets === 'function' ? DataEngine.getAllAssets(data?.banks || []) : []), [data?.banks]);
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
-  const showLogos = data?.settings?.showAssetLogos !== false;
+  const effProfile = activeProfile || (typeof window !== 'undefined' && window.__finbundleActiveProfile) || null;
+  const allowWatchlist = effProfile?.features?.watchlist !== false;
+  const showLogos = data?.settings?.showAssetLogos !== false && effProfile?.features?.assetLogos !== false;
   const logoCache = data?.logoCache || {};
 
   const handleQuickFetchLogo = async (targetNode) => {
@@ -1159,7 +1162,7 @@ const TreeView = ({
             e.stopPropagation();
             startRename(node, null);
           }}
-          className={`relative flex items-center justify-between py-2 md:py-1.5 px-1.5 cursor-pointer rounded-lg md:rounded transition-all duration-150 group 
+          className={`relative flex items-center justify-between ${isTouchDevice ? 'py-2.5 px-2.5 min-h-[42px]' : 'py-2 md:py-1.5 px-1.5'} cursor-pointer rounded-xl md:rounded transition-all duration-150 group 
             ${isMultiSelected ? 'bg-indigo-100/90 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-200 ring-1 ring-indigo-400 font-semibold' : (isSelected ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-semibold' : 'hover:bg-gray-200/80 dark:hover:bg-slate-800 text-gray-700 dark:text-gray-300')} 
             ${node.isArchived ? 'opacity-50' : ''}
             ${isDragOver ? (nodeTypes[draggedNodeId] === 'asset' && node.type === 'asset' ? 'ring-2 ring-emerald-500 bg-emerald-50 dark:bg-emerald-900/40 border border-emerald-400 border-dashed z-10' : 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/40 border border-blue-400 border-dashed scale-[1.01] z-10 shadow-sm') : ''}
@@ -1185,7 +1188,7 @@ const TreeView = ({
         >
           <div className="flex items-center gap-1 truncate min-w-0 flex-1 pr-1.5">
             {hasChildren ? (
-              <div onClick={(e) => { e.stopPropagation(); toggleExpand(node.id, e); }} className="w-5 h-5 md:w-3.5 md:h-3.5 flex items-center justify-center rounded hover:bg-gray-300 dark:hover:bg-slate-700 shrink-0">
+              <div onClick={(e) => { e.stopPropagation(); toggleExpand(node.id, e); }} className={`${isTouchDevice ? 'w-7 h-7' : 'w-5 h-5 md:w-3.5 md:h-3.5'} flex items-center justify-center rounded-lg hover:bg-gray-300 dark:hover:bg-slate-700 shrink-0`}>
                 <Icon name={isExpanded ? 'ChevronDown' : 'ChevronRight'} size={11} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0" />
               </div>
             ) : <span className="w-1.5 shrink-0"></span>}
@@ -1219,7 +1222,7 @@ const TreeView = ({
             )}
 
             {!isEditing && node.isPinned && (
-              <Icon name="Bookmark" size={10} className="text-amber-500 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" title={safeT('labelPinnedQuickAccess', 'Angepinnt')} />
+              <Icon name="Bookmark" size={10} className={`text-amber-500 shrink-0 ${isTouchDevice ? 'opacity-85' : 'opacity-0 group-hover:opacity-100'} transition-opacity`} title={safeT('labelPinnedQuickAccess', 'Angepinnt')} />
             )}
 
             {!isEditing && node.type === 'bank' && data?.settings?.tradingAgentEnabled && node.tradingProfile && (
@@ -1326,25 +1329,54 @@ const TreeView = ({
     );
   };
 
-  // --- 13. RENDER BUDGET-LISTEN ---
+  // --- 13. RENDER BUDGET-LISTEN (TOUCH- & TABLET-OPTIMIERT MIT GRUPPENSUMME & AUF-/ZUKLAPPEN) ---
   const renderBudgetList = (items, typeIcon, groupName, budgetGroupKey) => {
     const filteredItems = filterBudgetList(items);
     if (filteredItems.length === 0 && searchQuery) return null;
 
+    const grpExpKey = `budget_grp_${budgetGroupKey}`;
+    const isGrpOpen = expandedNodes[grpExpKey] !== false;
+    const toMonthlyTree = (it) => {
+      const a = Math.abs(Number(it?.amount || it?.value || 0));
+      const f = String(it?.frequency || 'monthly').toLowerCase();
+      if (f === 'yearly' || f === 'jährlich') return a / 12;
+      if (f === 'half-yearly' || f === 'semi-annually' || f === 'halbjährlich') return a / 6;
+      if (f === 'quarterly' || f === 'vierteljährlich') return a / 3;
+      if (f === 'weekly' || f === 'wöchentlich') return (a * 52) / 12;
+      if (f === 'bi-weekly' || f === 'biweekly' || f === 'zweiwöchentlich') return (a * 26) / 12;
+      return a;
+    };
+    const grpMonthlySum = filteredItems.reduce((s, it) => s + toMonthlyTree(it), 0);
+
     return (
-      <div className="mb-4">
-        <div className="px-3 py-1.5 font-bold text-gray-400 dark:text-gray-500 text-xs uppercase tracking-wider flex justify-between items-center w-full">
-          <span className="truncate">{groupName}</span>
-          <div
-            className="flex items-center justify-center shrink-0 w-7 h-7 cursor-pointer hover:bg-gray-200 dark:hover:bg-slate-800 rounded-full transition-colors"
-            onClick={() => setModalObj({ type: 'addBudget', budgetGroup: budgetGroupKey })}
-            title={safeT('titleAdd', 'Hinzufügen')}
-          >
-            <Icon name="Plus" size={14} className="text-gray-500 hover:text-green-500" />
+      <div className="mb-3.5">
+        <div
+          onClick={() => setExpandedNodes && setExpandedNodes(prev => ({ ...(prev || {}), [grpExpKey]: !isGrpOpen }))}
+          className={`px-2.5 ${isTouchDevice ? 'py-2.5 min-h-[42px]' : 'py-1.5'} rounded-xl bg-gray-100/80 dark:bg-slate-800/60 font-bold text-slate-600 dark:text-slate-300 text-[11px] uppercase tracking-wider flex justify-between items-center gap-2 w-full cursor-pointer select-none mb-1`}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Icon name={isGrpOpen ? 'ChevronDown' : 'ChevronRight'} size={12} className="text-slate-400 shrink-0" />
+            <span className="truncate">{groupName}</span>
+            <span className="px-1.5 py-0.2 rounded-full bg-white dark:bg-slate-900 text-[10px] font-mono text-slate-500 shrink-0">
+              {filteredItems.length}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className={`text-[11px] font-mono font-extrabold tabular-nums ${budgetGroupKey === 'incomeSources' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200'}`}>
+              {DataEngine.formatCurrency ? DataEngine.formatCurrency(grpMonthlySum, 'de', baseCurrency) : grpMonthlySum.toFixed(0)}
+            </span>
+            <button
+              type="button"
+              className="flex items-center justify-center shrink-0 w-8 h-8 cursor-pointer bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors"
+              onClick={(e) => { e.stopPropagation(); setModalObj({ type: 'addBudget', budgetGroup: budgetGroupKey }); }}
+              title={safeT('titleAdd', 'Hinzufügen')}
+            >
+              <Icon name="Plus" size={14} className="text-emerald-600 dark:text-emerald-400" />
+            </button>
           </div>
         </div>
 
-        {filteredItems.map(item => {
+        {isGrpOpen && filteredItems.map(item => {
           const isSelected = selectedNode?.id === item.id;
           const isEditing = editingNodeId === item.id;
           const itemValue = Number(item.amount || item.value || 0);
@@ -1359,7 +1391,7 @@ const TreeView = ({
                 e.stopPropagation();
                 startRename(item, budgetGroupKey);
               }}
-              className={`group flex items-center justify-between py-2 md:py-1.5 px-4 cursor-pointer rounded-lg md:rounded transition-colors ${isSelected ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-semibold' : 'hover:bg-gray-200 dark:hover:bg-slate-800 text-gray-700 dark:text-gray-300'}`}
+              className={`group flex items-center justify-between ${isTouchDevice ? 'py-2.5 px-3 min-h-[44px]' : 'py-2 md:py-1.5 px-3.5'} cursor-pointer rounded-xl md:rounded-lg transition-colors ${isSelected ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-semibold' : 'hover:bg-gray-200 dark:hover:bg-slate-800 text-gray-700 dark:text-gray-300'}`}
               onClick={() => {
                 if (isEditing) return;
                 setSelectedNode({ ...item, budgetType: budgetGroupKey });
@@ -1832,7 +1864,7 @@ const TreeView = ({
           )}
 
           {/* VIRTUELLE WATCHLIST (0-EINFLUSS AUFS GESAMTVERMÖGEN) */}
-          {isWealthMode && watchlistNodes.length > 0 && (
+          {isWealthMode && allowWatchlist && watchlistNodes.length > 0 && (
             <div className="mb-2.5 pb-2 border-b border-gray-200 dark:border-slate-800">
               <div
                 onClick={() => setIsWatchlistOpen(prev => !prev)}

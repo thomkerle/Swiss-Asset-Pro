@@ -183,6 +183,82 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
       };
   }, [yieldAssets, todayStr, activeAssets, baseCurrency, totalYieldAssetsValue, calendarYearMode, locale]);
 
+
+  // RC15 Welle 3: Dividenden-Fixkosten-Deckungsradar (Budget-Fixkosten vs. Ø Monatsdividende Netto)
+  const dividendCoverage = useMemo(() => {
+      const toMonthly = (item) => {
+          const amt = Math.abs(Number(item?.amount || 0));
+          if (!isFinite(amt) || amt <= 0) return 0;
+          const f = String(item?.frequency || 'monthly').toLowerCase();
+          if (f === 'yearly' || f === 'jährlich' || f === 'annual') return amt / 12;
+          if (f === 'half-yearly' || f === 'semi-annually' || f === 'halbjährlich') return amt / 6;
+          if (f === 'quarterly' || f === 'vierteljährlich') return amt / 3;
+          if (f === 'biweekly' || f === 'zweiwöchentlich') return (amt * 26) / 12;
+          if (f === 'weekly' || f === 'wöchentlich') return (amt * 52) / 12;
+          return amt;
+      };
+
+      const rawFixed = [
+          ...((data?.budget?.expenses || []).map(x => ({ ...x, _kind: 'expense', monthly: toMonthly(x) }))),
+          ...((data?.budget?.subscriptions || []).map(x => ({ ...x, _kind: 'sub', monthly: toMonthly(x) })))
+      ].filter(x => x.monthly > 0);
+
+      const totalFixedMonthly = rawFixed.reduce((s, x) => s + x.monthly, 0);
+      const avgMonthlyNetDiv = totalAnnual / 12;
+      const coveragePct = totalFixedMonthly > 0 ? (avgMonthlyNetDiv / totalFixedMonthly) * 100 : 0;
+
+      const sortedAsc = [...rawFixed].sort((a, b) => a.monthly - b.monthly);
+      let remaining = avgMonthlyNetDiv;
+      const coveredFull = [];
+      let nextPartial = null;
+
+      sortedAsc.forEach(item => {
+          if (remaining >= item.monthly - 0.01) {
+              coveredFull.push(item);
+              remaining = Math.max(0, remaining - item.monthly);
+          } else if (!nextPartial && remaining > 0.5) {
+              nextPartial = {
+                  ...item,
+                  coveredAmount: remaining,
+                  coveredPct: Math.min(99, Math.round((remaining / item.monthly) * 100))
+              };
+              remaining = 0;
+          }
+      });
+
+      // Historisches 12M-Dividendenwachstum (YoY aus realen Buchungen)
+      const now = new Date();
+      const t12Start = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()).toISOString().split('T')[0];
+      const t24Start = new Date(now.getFullYear() - 2, now.getMonth(), now.getDate()).toISOString().split('T')[0];
+      let trailing12m = 0;
+      let prev12m = 0;
+      (activeAssets || []).forEach(a => {
+          const fxFallback = parseFloat(String(a.exchangeRate || 1).replace(',', '.')) || 1;
+          (a.bookings || []).forEach(b => {
+              if (!b || b._isAutoValuation || !b.date) return;
+              const tp = String(b.type || '').toLowerCase();
+              const sc = String(b.subCategory || '').toLowerCase();
+              if (!(tp.includes('div') || sc.includes('div'))) return;
+              const fx = parseFloat(String(b.bookingExchangeRate || fxFallback).replace(',', '.')) || 1;
+              const val = Math.abs(Number(b.amount || 0)) * fx;
+              if (b.date > t12Start && b.date <= todayStr) trailing12m += val;
+              else if (b.date > t24Start && b.date <= t12Start) prev12m += val;
+          });
+      });
+      const yoyGrowthPct = prev12m > 20 ? ((trailing12m - prev12m) / prev12m) * 100 : null;
+
+      return {
+          totalFixedMonthly,
+          avgMonthlyNetDiv,
+          coveragePct,
+          coveredFull,
+          nextPartial,
+          gapMonthly: Math.max(0, totalFixedMonthly - avgMonthlyNetDiv),
+          yoyGrowthPct,
+          itemCount: rawFixed.length
+      };
+  }, [data?.budget, totalAnnual, activeAssets, todayStr]);
+
   const topPayersChartData = useMemo(() => {
       const topList = assetDividendList.slice(0, 8);
       return {
@@ -430,6 +506,100 @@ const DividendCalendarReport = ({ data, activeAssets, isTreeVisible, setIsTreeVi
                 {topPayerAnnualNetDesc}
             </div>
          </div>
+      </div>
+
+      {/* RC15 Welle 3: Dividenden-Fixkosten-Deckungsradar */}
+      <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm mb-6 sm:mb-8">
+         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="flex items-start gap-3 min-w-0">
+               <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/60 flex items-center justify-center shrink-0">
+                  <Icon name="Target" size={19} className="text-emerald-600 dark:text-emerald-400" />
+               </div>
+               <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                     <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                        {safeT(t, 'divCoverageTitle', 'Dividenden-Fixkosten-Deckungsradar')}
+                     </h3>
+                     {dividendCoverage.yoyGrowthPct !== null && (
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
+                           dividendCoverage.yoyGrowthPct >= 0
+                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                        }`}>
+                           YoY {dividendCoverage.yoyGrowthPct >= 0 ? '+' : ''}{dividendCoverage.yoyGrowthPct.toFixed(1)}%
+                        </span>
+                     )}
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                     {dividendCoverage.totalFixedMonthly > 0
+                        ? safeT(t, 'divCoverageSummary', 'Deine erwarteten Netto-Dividenden ({div}/Mt.) decken aktuell {pct}% deiner Budget-Fixkosten ({fix}/Mt.).')
+                            .replace('{div}', fCur(dividendCoverage.avgMonthlyNetDiv, baseCurrency))
+                            .replace('{pct}', dividendCoverage.coveragePct.toFixed(1))
+                            .replace('{fix}', fCur(dividendCoverage.totalFixedMonthly, baseCurrency))
+                        : safeT(t, 'divCoverageNoBudget', 'Erfasse Ausgaben & Abos im Budget-Modul, um sofort zu sehen, wie viel Prozent deiner Fixkosten bereits durch Dividenden gedeckt sind.')}
+                  </p>
+               </div>
+            </div>
+
+            {dividendCoverage.totalFixedMonthly > 0 && (
+               <div className="flex items-center gap-4 shrink-0">
+                  <div className="text-right">
+                     <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {safeT(t, 'divCoveragePctLabel', 'Fixkosten-Deckung')}
+                     </div>
+                     <div className={`text-xl sm:text-2xl font-black font-mono tabular-nums ${
+                        dividendCoverage.coveragePct >= 100
+                           ? 'text-emerald-600 dark:text-emerald-400'
+                           : (dividendCoverage.coveragePct >= 35 ? 'text-blue-600 dark:text-blue-400' : 'text-slate-800 dark:text-slate-100')
+                     }`}>
+                        {dividendCoverage.coveragePct.toFixed(1)} %
+                     </div>
+                  </div>
+               </div>
+            )}
+         </div>
+
+         {dividendCoverage.totalFixedMonthly > 0 && (
+            <div className="mt-4 space-y-3">
+               <div className="w-full h-2.5 rounded-full bg-gray-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                     className={`h-full rounded-full transition-all duration-300 ${
+                        dividendCoverage.coveragePct >= 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                     }`}
+                     style={{ width: `${Math.min(100, Math.max(2, dividendCoverage.coveragePct))}%` }}
+                  />
+               </div>
+
+               <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {dividendCoverage.coveredFull.slice(0, 8).map((item, idx) => (
+                     <span
+                        key={item.id || idx}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 font-semibold text-[11px]"
+                     >
+                        <Icon name="Check" size={11} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>{item.name}</span>
+                        <span className="font-mono text-[10px] opacity-80">({fCur(item.monthly, baseCurrency)})</span>
+                     </span>
+                  ))}
+                  {dividendCoverage.coveredFull.length > 8 && (
+                     <span className="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                        +{dividendCoverage.coveredFull.length - 8} {safeT(t, 'divCoverageMore', 'weitere')}
+                     </span>
+                  )}
+                  {dividendCoverage.nextPartial && (
+                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60 font-semibold text-[11px]">
+                        <span>◐ {dividendCoverage.nextPartial.name}</span>
+                        <span className="font-mono text-[10px]">({dividendCoverage.nextPartial.coveredPct}%)</span>
+                     </span>
+                  )}
+                  {dividendCoverage.gapMonthly > 0 && (
+                     <span className="ml-auto text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {safeT(t, 'divCoverageRemainingGap', 'Bis 100 % Deckung')}: <strong>{fCur(dividendCoverage.gapMonthly, baseCurrency)}/Mt.</strong>
+                     </span>
+                  )}
+               </div>
+            </div>
+         )}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-8 mb-6 sm:mb-10">

@@ -268,19 +268,49 @@ const sanitizePdfText = (rawText, data, safeT) => {
         'addressOrPhone'
     );
 
+    const rawOwner = String(data?.settings?.ownerName || data?.settings?.userName || '').trim();
+    const rawAddr = String(data?.settings?.address || '').trim();
+    // Strassenstamm ohne Hausnummer extrahieren (z.B. "Bahnhofstrasse 12a" -> "Bahnhofstrasse" & "Bahnhofstr.")
+    const streetStem = rawAddr ? rawAddr.replace(/\s+\d+[a-zA-Z]?(?:\s*[-/]\s*\d+[a-zA-Z]?)?\s*$/, '').trim() : '';
+    const streetAbbr = (streetStem && /strasse$/i.test(streetStem)) ? streetStem.replace(/strasse$/i, 'str.') : '';
+
     const userFields = [
-        { val: data?.settings?.ownerName || data?.settings?.userName, placeholder: _t('placeholderUser', '[BENUTZERNAME]'), key: 'personOrEmployer' },
+        { val: rawOwner, placeholder: _t('placeholderUser', '[BENUTZERNAME]'), key: 'personOrEmployer' },
         { val: data?.settings?.employerName, placeholder: '[ARBEITGEBER_ANONYMISIERT]', key: 'personOrEmployer' },
-        { val: data?.settings?.address, placeholder: _t('placeholderStreet', '[STRASSE_ANONYMISIERT]'), key: 'addressOrPhone' },
+        { val: rawAddr, placeholder: _t('placeholderStreet', '[STRASSE_ANONYMISIERT]'), key: 'addressOrPhone' },
+        { val: streetStem !== rawAddr ? streetStem : '', placeholder: _t('placeholderStreet', '[STRASSE_ANONYMISIERT]'), key: 'addressOrPhone' },
+        { val: streetAbbr, placeholder: _t('placeholderStreet', '[STRASSE_ANONYMISIERT]'), key: 'addressOrPhone' },
         { val: data?.settings?.city, placeholder: _t('placeholderCity', '[ORT_ANONYMISIERT]'), key: 'addressOrPhone' },
         { val: data?.settings?.zip, placeholder: _t('placeholderZipOnly', '[PLZ_ANONYMISIERT]'), key: 'addressOrPhone' }
     ];
 
-    userFields.forEach(field => {
-        if (field.val && typeof field.val === 'string' && field.val.trim().length > 2) {
+    // Einzelteile des Namens (Vor-/Nachname >= 4 Zeichen) als Fallback-Maskierung, falls z.B. "Nachname, Vorname" im PDF steht
+    if (rawOwner.includes(' ')) {
+        rawOwner.split(/[\s,]+/).forEach(part => {
+            if (part.trim().length >= 4) {
+                userFields.push({ val: part.trim(), placeholder: _t('placeholderUser', '[BENUTZERNAME]'), key: 'personOrEmployer' });
+            }
+        });
+    }
+
+    // Benutzerdefinierte Sperrbegriffe aus Einstellungen -> Benutzer
+    const customTermsRaw = String(data?.settings?.customRedactionTerms || '');
+    if (customTermsRaw.trim()) {
+        customTermsRaw.split(/[,;\n]+/).forEach(term => {
+            const cleanTerm = term.trim();
+            if (cleanTerm.length >= 3) {
+                userFields.push({ val: cleanTerm, placeholder: '[PRIVAT_ANONYMISIERT]', key: 'addressOrPhone' });
+            }
+        });
+    }
+
+    // Längste Begriffe zuerst ersetzen, damit Volladresse vor Teilbegriffen maskiert wird
+    userFields
+        .filter(f => f.val && typeof f.val === 'string' && f.val.trim().length > 2)
+        .sort((a, b) => b.val.trim().length - a.val.trim().length)
+        .forEach(field => {
             replaceCounted(new RegExp(escapeRegex(field.val.trim()), 'gi'), field.placeholder, field.key);
-        }
-    });
+        });
 
     const placeholderBankStr = _t('placeholderBank', '[BANK_');
     const placeholderAccountStr = _t('placeholderAccount', '[KONTO_');
@@ -361,6 +391,11 @@ const auditPiiText = (pagesArray, data, safeT) => {
     if (owner && owner.trim().length > 2 && combined.toLowerCase().includes(owner.trim().toLowerCase())) {
         warnings.push(_t('pdfAuditOwner', 'Dein hinterlegter Benutzername kommt noch im Text vor.'));
     }
+    const addr = String(data?.settings?.address || '').trim();
+    const addrStem = addr ? addr.replace(/\s+\d+[a-zA-Z]?(?:\s*[-/]\s*\d+[a-zA-Z]?)?\s*$/, '').trim() : '';
+    if (addrStem && addrStem.length > 3 && combined.toLowerCase().includes(addrStem.toLowerCase())) {
+        warnings.push(_t('pdfAuditAddress', 'Deine hinterlegte Strasse / Adresse kommt noch im Text vor.'));
+    }
     return warnings;
 };
 
@@ -431,6 +466,142 @@ const evaluateTextQuality = (fullText, numPages = 1) => {
         isCmapCorrupted,
         qualityLabel
     };
+};
+
+
+// ============================================================================
+// SMART AUTO-BLACKOUT (RC15 Welle 2): PDF-TEXTKOORDINATEN FÜR VISUELLE SCHWÄRZUNG
+// ============================================================================
+const computeSuggestedBlackoutRects = (pageItems, pageWidth, pageHeight, data = null) => {
+    if (!Array.isArray(pageItems) || pageItems.length === 0 || !(pageWidth > 0) || !(pageHeight > 0)) return [];
+
+    const settings = data?.settings || {};
+    const sensitiveTerms = [];
+    const addTerm = (val, tag, minLen = 3) => {
+        const s = String(val || '').trim();
+        if (s.length >= minLen) sensitiveTerms.push({ term: s.toLowerCase(), tag });
+    };
+
+    const rawOwner = String(settings.ownerName || settings.userName || '').trim();
+    if (rawOwner) {
+        addTerm(rawOwner, 'Name', 3);
+        if (rawOwner.includes(' ')) {
+            rawOwner.split(/[\s,]+/).forEach(p => addTerm(p, 'Name', 4));
+        }
+    }
+    const rawAddr = String(settings.address || '').trim();
+    if (rawAddr) {
+        addTerm(rawAddr, 'Adresse', 3);
+        const stem = rawAddr.replace(/\s+\d+[a-zA-Z]?(?:\s*[-/]\s*\d+[a-zA-Z]?)?\s*$/, '').trim();
+        if (stem && stem !== rawAddr) addTerm(stem, 'Adresse', 4);
+        if (stem && /strasse$/i.test(stem)) addTerm(stem.replace(/strasse$/i, 'str.'), 'Adresse', 4);
+    }
+    addTerm(settings.zip, 'PLZ', 4);
+    addTerm(settings.city, 'Ort', 3);
+    addTerm(settings.employerName, 'Arbeitgeber', 3);
+    if (settings.customRedactionTerms) {
+        String(settings.customRedactionTerms).split(/[,;\n]+/).forEach(t => addTerm(t, 'Privat', 3));
+    }
+
+    const piiRegexes = [
+        { rx: /\b756[\s.-]?\d{4}[\s.-]?\d{4}[\s.-]?\d{2}\b/, tag: 'AHV' },
+        { rx: /\b[A-Z]{2}\d{2}(?:\s?[0-9A-Z]{4}){3,5}\b/i, tag: 'IBAN' },
+        { rx: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/, tag: 'E-Mail' },
+        { rx: /\b\d{3}-\d{2}-\d{4}\b/, tag: 'ID' },
+        { rx: /(?:(?:\+|00)(?:41|49|43)|0\d{1,3})[\s.-]?\d{2,4}[\s.-]?\d{2,4}[\s.-]?\d{2,4}\b/, tag: 'Telefon' },
+        { rx: /^\s*(?:Herrn?|Frau|Monsieur|Madame|Signor(?:a|e)?)\s+[A-ZÄÖÜ]/i, tag: 'Anrede' }
+    ];
+
+    // Text-Items zu visuellen Zeilen gruppieren (Toleranz 5pt vertikal)
+    const lines = [];
+    pageItems.forEach(it => {
+        if (!it || !it.str || !isFinite(it.vx) || !isFinite(it.vy)) return;
+        let line = lines.find(l => Math.abs(l.vy - it.vy) <= 5.5);
+        if (!line) {
+            line = { vy: it.vy, items: [] };
+            lines.push(line);
+        }
+        line.items.push(it);
+    });
+
+    const rawRects = [];
+    const padX = 4;
+    const padY = 3;
+
+    const pushBoxForItems = (itemsSubset, tag) => {
+        if (!itemsSubset || itemsSubset.length === 0) return;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        itemsSubset.forEach(it => {
+            const h = Math.max(8, Math.min(34, Number(it.vh) || 12));
+            const estW = Number(it.vw) > 0 ? Number(it.vw) : Math.max(12, String(it.str || '').length * h * 0.56);
+            const x1 = it.vx - padX;
+            const x2 = it.vx + estW + padX;
+            const y1 = it.vy - h * 0.88 - padY;
+            const y2 = it.vy + h * 0.28 + padY;
+            if (x1 < minX) minX = x1;
+            if (x2 > maxX) maxX = x2;
+            if (y1 < minY) minY = y1;
+            if (y2 > maxY) maxY = y2;
+        });
+        if (!isFinite(minX) || !isFinite(maxX) || maxX <= minX || maxY <= minY) return;
+        const nx = Math.max(0, Math.min(0.99, minX / pageWidth));
+        const ny = Math.max(0, Math.min(0.99, minY / pageHeight));
+        const nw = Math.max(0.015, Math.min(1 - nx, (maxX - minX) / pageWidth));
+        const nh = Math.max(0.01, Math.min(1 - ny, (maxY - minY) / pageHeight));
+        rawRects.push({ x: nx, y: ny, w: nw, h: nh, tag, auto: true });
+    };
+
+    lines.forEach(line => {
+        line.items.sort((a, b) => a.vx - b.vx);
+        const lineText = line.items.map(it => it.str).join(' ');
+        const lineLower = lineText.toLowerCase();
+
+        // 1. Prüfen ob ganze Zeile (z.B. mehrteilige IBAN, Adresse oder Anrede) matcht
+        let matchedLineTag = null;
+        for (let r = 0; r < piiRegexes.length; r++) {
+            if (piiRegexes[r].rx.test(lineText)) {
+                matchedLineTag = piiRegexes[r].tag;
+                break;
+            }
+        }
+        if (!matchedLineTag) {
+            for (let tIdx = 0; tIdx < sensitiveTerms.length; tIdx++) {
+                if (lineLower.includes(sensitiveTerms[tIdx].term)) {
+                    matchedLineTag = sensitiveTerms[tIdx].tag;
+                    break;
+                }
+            }
+        }
+        if (!matchedLineTag) return;
+
+        // 2. Versuchen, gezielt die betroffenen Items in der Zeile einzugrenzen (falls Zeile lang & breit ist)
+        const matchedItems = line.items.filter(it => {
+            const s = String(it.str || '');
+            const sl = s.toLowerCase();
+            if (piiRegexes.some(p => p.rx.test(s))) return true;
+            if (sensitiveTerms.some(st => sl.includes(st.term) || (sl.length >= 4 && st.term.includes(sl)))) return true;
+            return false;
+        });
+
+        // Bei mehrteiligen Treffern (z.B. IBAN mit Leerzeichen oder "Anrede Vorname Nachname") lieber die komplette kompakte Gruppe schwärzen
+        if (matchedItems.length > 0 && matchedLineTag !== 'IBAN' && matchedLineTag !== 'AHV' && matchedLineTag !== 'Anrede') {
+            pushBoxForItems(matchedItems, matchedLineTag);
+        } else {
+            pushBoxForItems(line.items, matchedLineTag);
+        }
+    });
+
+    // Nahezu identische / stark überlappende Boxen deduplizieren
+    const merged = [];
+    rawRects.forEach(r => {
+        const dup = merged.some(m =>
+            Math.abs(m.y - r.y) < 0.012 &&
+            Math.abs(m.x - r.x) < 0.03 &&
+            Math.abs(m.w - r.w) < 0.04
+        );
+        if (!dup) merged.push(r);
+    });
+    return merged;
 };
 
 // ============================================================================
@@ -536,6 +707,7 @@ const extractPdfDocument = async (uint8Bytes, options = {}) => {
 
     const password = options.password || undefined;
     const forceRenderImages = Boolean(options.forceRenderImages);
+    const data = options.data || null;
     const onProgress = options.onProgress || (() => {});
 
     // Always pass a fresh Uint8Array copy so Worker transfer cannot detach caller's buffer
@@ -567,11 +739,15 @@ const extractPdfDocument = async (uint8Bytes, options = {}) => {
 
             let vx = 0;
             let vy = 0;
+            let vh = Math.abs(Number(item.height) || 12);
+            let vw = Math.abs(Number(item.width) || 0);
             if (Array.isArray(item.transform) && item.transform.length >= 6) {
                 if (window.pdfjsLib?.Util?.transform) {
                     const tx = window.pdfjsLib.Util.transform(viewport.transform, item.transform);
                     vx = tx[4];
                     vy = tx[5];
+                    const hCalc = Math.hypot(tx[2] || 0, tx[3] || 0);
+                    if (hCalc > 4) vh = hCalc;
                 } else {
                     const pt = applyViewportTransform(viewport.transform, item.transform[4], item.transform[5]);
                     vx = pt.x;
@@ -591,6 +767,8 @@ const extractPdfDocument = async (uint8Bytes, options = {}) => {
                 str: trimmed,
                 vx,
                 vy,
+                vw,
+                vh,
                 isBold,
                 isFormField: false
             });
@@ -690,6 +868,14 @@ const extractPdfDocument = async (uint8Bytes, options = {}) => {
             scale: 2.0,
             maxPages: 15,
             onProgress
+        });
+        // RC15 Welle 2: Smart Auto-Blackout Koordinaten aus PDF-Textlayer an jede gerenderte Seite hängen
+        pageImages = pageImages.map((img, idx) => {
+            const pData = allPagesData[idx];
+            const suggestedRedactions = pData
+                ? computeSuggestedBlackoutRects(pData.items, pData.pageWidth, pData.pageHeight, data)
+                : [];
+            return { ...img, suggestedRedactions };
         });
     }
 
@@ -948,6 +1134,7 @@ module.exports = {
     desanitizeText,
     auditPiiText,
     evaluateTextQuality,
+    computeSuggestedBlackoutRects,
     extractPdfDocument,
     renderPdfPagesToImages,
     isSupportedImageFile,

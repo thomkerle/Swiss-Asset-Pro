@@ -115,8 +115,9 @@ const MarketRunningBar = ({ data, isVisible, onClose, onSelectAsset, isPrivacyMo
     return { ...item, livePrice, hasLive, diffPct, isUp, isSignificant };
   });
 
-  // Mindestens 2× duplizieren für lückenloses Endlos-Laufband
-  const animDurationSec = Math.max(22, tickerItems.length * 4.5);
+  // Mindestens 2× duplizieren für lückenloses Endlos-Laufband; stabiler Key nur über Ticker-IDs (verhindert Sprünge bei Preis-Updates!)
+  const animDurationSec = Math.max(24, tickerItems.length * 4.8);
+  const trackSignature = tickerItems.map(it => it.ticker).join('|');
 
   const renderChip = (item, keyPrefix, idx) => {
     const pctStr = item.diffPct !== null ? `${item.diffPct >= 0 ? '+' : ''}${item.diffPct.toFixed(2)}%` : '—';
@@ -133,18 +134,18 @@ const MarketRunningBar = ({ data, isVisible, onClose, onSelectAsset, isPrivacyMo
         type="button"
         onClick={() => onSelectAsset && onSelectAsset(item.asset)}
         title={tooltip}
-        className="inline-flex items-center gap-2 px-3 py-1 rounded-md hover:bg-slate-800/90 transition-colors cursor-pointer shrink-0 border border-transparent hover:border-slate-700"
+        className="inline-flex flex-nowrap items-center gap-2 px-3 py-1 rounded-md hover:bg-slate-800/90 transition-colors cursor-pointer shrink-0 whitespace-nowrap border border-transparent hover:border-slate-700"
       >
-        <span className="font-mono text-[10px] font-black text-sky-400 tracking-wide">
+        <span className="font-mono text-[10px] font-black text-sky-400 tracking-wide whitespace-nowrap shrink-0">
           {item.ticker}
         </span>
-        <span className="text-[11px] font-semibold text-slate-300 max-w-[110px] truncate">
+        <span className="text-[11px] font-semibold text-slate-300 max-w-[125px] truncate whitespace-nowrap shrink-0">
           {item.name}
         </span>
-        <span className="font-mono text-[11px] font-bold text-white tabular-nums">
+        <span className="font-mono text-[11px] font-bold text-white tabular-nums whitespace-nowrap shrink-0">
           {priceStr}
         </span>
-        <span className={`font-mono text-[10px] font-black px-1.5 py-0.5 rounded leading-none tabular-nums ${
+        <span className={`font-mono text-[10px] font-black px-1.5 py-0.5 rounded leading-none tabular-nums whitespace-nowrap shrink-0 ${
           item.diffPct === null
             ? 'bg-slate-800 text-slate-400'
             : (item.isSignificant
@@ -153,7 +154,7 @@ const MarketRunningBar = ({ data, isVisible, onClose, onSelectAsset, isPrivacyMo
         }`}>
           {item.diffPct !== null ? (item.isUp ? '▲ ' : '▼ ') : ''}{pctStr}
         </span>
-        <span className="text-slate-700 ml-1">•</span>
+        <span className="text-slate-700 ml-1 shrink-0 select-none">•</span>
       </button>
     );
   };
@@ -170,9 +171,14 @@ const MarketRunningBar = ({ data, isVisible, onClose, onSelectAsset, isPrivacyMo
           100% { transform: translate3d(-50%, 0, 0); }
         }
         .finbundle-running-track {
-          display: flex;
+          display: inline-flex;
+          flex-wrap: nowrap;
+          align-items: center;
           width: max-content;
-          animation: finbundleRunningBarScroll ${animDurationSec}s linear infinite;
+          min-width: max-content;
+          animation-name: finbundleRunningBarScroll;
+          animation-timing-function: linear;
+          animation-iteration-count: infinite;
           will-change: transform;
         }
         .finbundle-running-track.paused {
@@ -183,23 +189,27 @@ const MarketRunningBar = ({ data, isVisible, onClose, onSelectAsset, isPrivacyMo
       {/* Linker Live-Badge */}
       <div className="h-full px-3 bg-slate-950 border-r border-slate-800 flex items-center gap-1.5 shrink-0 z-10">
         <span className={`w-1.5 h-1.5 rounded-full ${eodhdKey ? (isLoading ? 'bg-amber-400 animate-ping' : 'bg-emerald-400 animate-pulse') : 'bg-slate-500'}`} />
-        <span className="text-[9px] font-black uppercase tracking-widest text-slate-300">
+        <span className="text-[9px] font-black uppercase tracking-widest text-slate-300 whitespace-nowrap">
           {safeT(t, 'runningBarLabel', 'LIVE vs. KURS')}
         </span>
       </div>
 
       {/* Laufband */}
-      <div className="flex-1 overflow-hidden relative h-full flex items-center">
+      <div className="flex-1 min-w-0 overflow-hidden relative h-full flex items-center">
         {!eodhdKey ? (
           <div className="px-4 text-[11px] text-slate-400 truncate">
             {safeT(t, 'runningBarNoKey', 'EODHD API-Key in Einstellungen → Allgemein hinterlegen, um Live-Kurse im Laufband zu vergleichen.')}
           </div>
         ) : (
-          <div className={`finbundle-running-track ${isPaused ? 'paused' : ''}`}>
-            <div className="flex items-center">
+          <div
+            key={trackSignature}
+            className={`finbundle-running-track ${isPaused ? 'paused' : ''}`}
+            style={{ animationDuration: `${animDurationSec}s` }}
+          >
+            <div className="inline-flex flex-nowrap items-center shrink-0 min-w-max pr-4">
               {tickerItems.map((it, i) => renderChip(it, 'a', i))}
             </div>
-            <div className="flex items-center" aria-hidden="true">
+            <div className="inline-flex flex-nowrap items-center shrink-0 min-w-max pr-4" aria-hidden="true">
               {tickerItems.map((it, i) => renderChip(it, 'b', i))}
             </div>
           </div>

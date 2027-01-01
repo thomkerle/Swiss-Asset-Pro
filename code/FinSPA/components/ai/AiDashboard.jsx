@@ -215,24 +215,22 @@ const buildSanitizedTreeStructure = (banks) => {
 
 const buildSanitizedBudget = (budget) => {
     if (!budget || typeof budget !== 'object') return {};
+    // RC15 Privacy-Shield: Keine echten Budget-Beträge an Cloud-KI – Werte werden erst lokal via FinSPA_API.getBudgetItems() geladen!
     return {
         incomeSources: (budget.incomeSources || []).map((item, idx) => ({
             id: item.id || `inc_${idx + 1}`,
             name: `Einnahme [ID: ${item.id || ('inc_' + (idx + 1))}]`,
-            amount: Number(item.amount || 0),
             frequency: item.frequency || 'monthly'
         })),
         expenses: (budget.expenses || []).map((item, idx) => ({
             id: item.id || `exp_${idx + 1}`,
             name: `Ausgabe [ID: ${item.id || ('exp_' + (idx + 1))}]`,
-            amount: Number(item.amount || 0),
             frequency: item.frequency || 'monthly',
             ruleCategory: item.ruleCategory || 'needs'
         })),
         subscriptions: (budget.subscriptions || []).map((item, idx) => ({
             id: item.id || `sub_${idx + 1}`,
             name: `Abo [ID: ${item.id || ('sub_' + (idx + 1))}]`,
-            amount: Number(item.amount || 0),
             frequency: item.frequency || 'monthly',
             ruleCategory: item.ruleCategory || 'wants'
         }))
@@ -241,11 +239,11 @@ const buildSanitizedBudget = (budget) => {
 
 const buildSanitizedScenarios = (scenarios) => {
     if (!Array.isArray(scenarios)) return [];
+    // RC15 Privacy-Shield: Keine echten Szenario-Beträge an Cloud-KI – Werte werden lokal via FinSPA_API.getScenarios() geladen!
     return scenarios.map((sc, idx) => ({
         id: sc.id || `scen_${idx + 1}`,
         name: `Szenario [ID: ${sc.id || ('scen_' + (idx + 1))}]`,
-        date: sc.date || '',
-        impact: Number(sc.impact || 0)
+        date: sc.date || ''
     }));
 };
 
@@ -277,9 +275,35 @@ const sanitizeOutboundText = (rawText, banks = [], settings = {}) => {
         return res;
     };
 
-    const userName = settings?.ownerName || settings?.userName;
-    if (userName && String(userName).trim().length > 2) {
+    const userName = String(settings?.ownerName || settings?.userName || '').trim();
+    if (userName.length > 2) {
         cleaned = replaceIgnoreCase(cleaned, userName, '[USER_REDACTED]');
+        if (userName.includes(' ')) {
+            userName.split(/[\s,]+/).forEach(part => {
+                if (part.trim().length >= 4) cleaned = replaceIgnoreCase(cleaned, part.trim(), '[USER_REDACTED]');
+            });
+        }
+    }
+    const rawAddr = String(settings?.address || '').trim();
+    if (rawAddr.length > 2) {
+        cleaned = replaceIgnoreCase(cleaned, rawAddr, '[ADDRESS_REDACTED]');
+        const stem = rawAddr.replace(/\s+\d+[a-zA-Z]?(?:\s*[-/]\s*\d+[a-zA-Z]?)?\s*$/, '').trim();
+        if (stem.length > 3) cleaned = replaceIgnoreCase(cleaned, stem, '[ADDRESS_REDACTED]');
+        if (/strasse$/i.test(stem)) cleaned = replaceIgnoreCase(cleaned, stem.replace(/strasse$/i, 'str.'), '[ADDRESS_REDACTED]');
+    }
+    if (settings?.zip && String(settings.zip).trim().length >= 4) {
+        cleaned = replaceIgnoreCase(cleaned, String(settings.zip).trim(), '[ZIP_REDACTED]');
+    }
+    if (settings?.city && String(settings.city).trim().length > 2) {
+        cleaned = replaceIgnoreCase(cleaned, String(settings.city).trim(), '[CITY_REDACTED]');
+    }
+    if (settings?.employerName && String(settings.employerName).trim().length > 2) {
+        cleaned = replaceIgnoreCase(cleaned, String(settings.employerName).trim(), '[EMPLOYER_REDACTED]');
+    }
+    if (settings?.customRedactionTerms && String(settings.customRedactionTerms).trim()) {
+        String(settings.customRedactionTerms).split(/[,;\n]+/).forEach(term => {
+            if (term.trim().length >= 3) cleaned = replaceIgnoreCase(cleaned, term.trim(), '[PRIVATE_REDACTED]');
+        });
     }
 
     const replaceNodesRecursive = (nodes) => {
@@ -295,6 +319,128 @@ const sanitizeOutboundText = (rawText, banks = [], settings = {}) => {
     replaceNodesRecursive(banks);
     return cleaned;
 };
+
+
+// Memoisierte Widget-Iframe-Komponente (RC15): verhindert leere iFrames nach Neustart & unnötige Reloads beim Tippen/Model-Discovery
+const IsolatedWidgetFrame = React.memo(({ htmlContent, data, activeLang, isDarkMode, isExpanded, reloadTick, title }) => {
+    const dataFingerprint = useMemo(() => {
+        try {
+            return `${data?.lastModified || ''}|${(data?.banks || []).length}|${data?.settings?.baseCurrency || ''}|${data?.settings?.employmentStatus || ''}|${activeLang}`;
+        } catch (e) { return activeLang; }
+    }, [data?.lastModified, data?.banks, data?.settings?.baseCurrency, data?.settings?.employmentStatus, activeLang]);
+
+    // Initiales Dark-Mode-Flag beim Aufbau; spätere Theme-Wechsel laufen ohne Reload über postMessage (FINSPA_SET_THEME)
+    const initialDarkRef = useRef(isDarkMode);
+
+    const finalHtml = useMemo(() => {
+        const apiScriptFn = (typeof window !== 'undefined' && typeof window.getFinSpaApiScript === 'function')
+            ? window.getFinSpaApiScript
+            : getFinSpaApiScript;
+
+        const safeWidgetData = (ProjectSecurityGuard && typeof ProjectSecurityGuard.createSafeWidgetData === 'function')
+            ? ProjectSecurityGuard.createSafeWidgetData(data)
+            : data;
+        const offlineTailwindBlock = (ProjectSecurityGuard && typeof ProjectSecurityGuard.buildOfflineTailwindStyleBlock === 'function')
+            ? ProjectSecurityGuard.buildOfflineTailwindStyleBlock()
+            : '';
+        const securityPreamble = (ProjectSecurityGuard && typeof ProjectSecurityGuard.getIframeSecurityPreamble === 'function')
+            ? ProjectSecurityGuard.getIframeSecurityPreamble()
+            : '';
+
+        const injectedScripts = `
+        ${securityPreamble}
+        ${offlineTailwindBlock}
+        <style>
+            html, body {
+                margin: 0;
+                padding: 12px;
+                box-sizing: border-box;
+                max-width: 100vw;
+                overflow-x: hidden;
+                font-family: system-ui, -apple-system, sans-serif;
+            }
+            * { box-sizing: inherit; }
+            canvas {
+                max-width: 100% !important;
+                max-height: 400px !important;
+                height: auto !important;
+            }
+        </style>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"><\/script>
+        <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"><\/script>
+        <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"><\/script>
+        <script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"><\/script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
+        <script>
+            (function(){
+              var showWidgetErr = function(msg) {
+                try {
+                  var box = document.getElementById('__finbundle_widget_err');
+                  if (!box) {
+                    box = document.createElement('div');
+                    box.id = '__finbundle_widget_err';
+                    box.style.cssText = 'margin:12px;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font:600 12px/1.45 system-ui,sans-serif;white-space:pre-wrap;';
+                    (document.body || document.documentElement).prepend(box);
+                  }
+                  box.textContent = (box.textContent ? box.textContent + '\\n' : '') + '⚠ Widget-Fehler: ' + msg;
+                } catch(e) {}
+              };
+              window.addEventListener('error', function(ev) {
+                showWidgetErr((ev && ev.message ? ev.message : 'Script-Fehler') + (ev && ev.lineno ? ' (Zeile ' + ev.lineno + ')' : ''));
+              });
+              window.addEventListener('unhandledrejection', function(ev) {
+                showWidgetErr(ev && ev.reason ? String(ev.reason.message || ev.reason) : 'Unbehandelter Promise-Fehler');
+              });
+            })();
+            if (window.Chart) {
+                window.Chart.defaults.animation = false;
+                window.Chart.defaults.responsiveAnimationDuration = 0;
+            }
+            if (window.echarts) {
+                const originalInit = window.echarts.init;
+                window.echarts.init = function() {
+                    const chart = originalInit.apply(this, arguments);
+                    const originalSetOption = chart.setOption;
+                    chart.setOption = function(option) {
+                        if (option) option.animation = false;
+                        return originalSetOption.apply(this, arguments);
+                    };
+                    return chart;
+                };
+            }
+        <\/script>
+        ${apiScriptFn(activeLang, safeWidgetData, initialDarkRef.current)}
+        `;
+
+        let doc = ProjectSecurityGuard?.sanitizeAiHtml ? ProjectSecurityGuard.sanitizeAiHtml(htmlContent || '') : String(htmlContent || '');
+        if (initialDarkRef.current && /<html[^>]*>/i.test(doc)) {
+            doc = doc.replace(/<html([^>]*)>/i, (match, attrs) => {
+                if (/class\s*=\s*["'][^"']*["']/i.test(attrs)) {
+                    return `<html${attrs.replace(/class\s*=\s*["']([^"']*)["']/i, 'class="$1 dark"')}>`;
+                }
+                return `<html class="dark"${attrs}>`;
+            });
+        }
+
+        if (/<\/head>/i.test(doc)) {
+            doc = doc.replace(/<\/head>/i, (m) => injectedScripts + '\n' + m);
+        } else {
+            doc = injectedScripts + doc;
+        }
+        return doc;
+    }, [htmlContent, dataFingerprint, activeLang, reloadTick]);
+
+    return (
+        <iframe
+            key={`${reloadTick}_${activeLang}`}
+            srcDoc={finalHtml}
+            sandbox="allow-scripts"
+            className="w-full bg-transparent"
+            style={{ minHeight: isExpanded ? '100%' : '500px', height: isExpanded ? '100%' : '520px', border: 'none' }}
+            title={title}
+        />
+    );
+});
 
 const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveReport, setViewMode, updateTreeData, showToast, isTreeVisible, setIsTreeVisible }) => {
     // Strikte Unterscheidung lokaler Ollama-Modelle (z.B. gpt-oss:20b, qwen3-coder:30b) vs. Cloud-APIs
@@ -554,6 +700,19 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
     });
     const [expandedWidgetIdx, setExpandedWidgetIdx] = useState(null);
     const [unlockedWidgets, setUnlockedWidgets] = useState({});
+    const [widgetReloadTicks, setWidgetReloadTicks] = useState({});
+    const [editingMsgIdx, setEditingMsgIdx] = useState(null);
+    const [promptPreviewModal, setPromptPreviewModal] = useState(null);
+    const [promptPreviewTab, setPromptPreviewTab] = useState('user');
+
+    // RC15: chatHistory sauber synchronisieren, falls Projekt-Hydration verzögert erfolgt
+    useEffect(() => {
+        if (isLoading) return;
+        const incoming = Array.isArray(data?.aiContext?.history) ? data.aiContext.history : [];
+        if (incoming.length > 0 && chatHistory.length === 0) {
+            setChatHistory(incoming);
+        }
+    }, [data?.aiContext?.history]);
 
     useEffect(() => {
         if (availableModels.length > 0 && !availableModels.some(m => m.id === selectedModel)) {
@@ -737,7 +896,83 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
         setPluginModal(null);
     };
 
-    const executePrompt = async (promptText) => {
+    const buildPromptPayload = useCallback((promptText, baseHistoryList = chatHistory) => {
+        const cleanUserText = String(promptText || '').trim();
+        const budgetString = JSON.stringify(buildSanitizedBudget(data?.budget), null, 2);
+        const schemaInfo = JSON.stringify(finspaSchema, null, 2);
+        const todayDate = getLocalTodayStr();
+
+        // RC15 Privacy-Shield: Keine echten FIRE-Zielbeträge oder Jahreseinkommen im Cloud-Prompt!
+        const sanitizedGoals = {
+            fire: {
+                configured: Boolean(Number(data?.goals?.fire?.target || 0) > 0),
+                targetYear: data?.goals?.fire?.year || (new Date().getFullYear() + 10)
+            }
+        };
+
+        const extraContext = {
+            baseCurrency: data?.settings?.baseCurrency || 'CHF',
+            language: (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de',
+            todayDate,
+            currentYear: new Date().getFullYear(),
+            employmentStatus: data?.settings?.employmentStatus || 'employed',
+            assetClasses: data?.settings?.assetClasses || DataEngine.initialData?.settings?.assetClasses || [],
+            bookingCategories: data?.settings?.bookingCategories || DataEngine.defaultBookingCategories || {},
+            treeStructure: buildSanitizedTreeStructure(data?.banks || []),
+            goalsAndScenarios: {
+                goals: sanitizedGoals,
+                scenarios: buildSanitizedScenarios(data?.scenarios)
+            }
+        };
+
+        const systemPrompt = getSystemPrompt(schemaInfo, budgetString, extraContext);
+        const candidateHistory = cleanUserText
+            ? [...(baseHistoryList || []), { role: 'user', content: cleanUserText }]
+            : [...(baseHistoryList || [])];
+
+        const mappedHistory = candidateHistory
+            .filter(h => !h.isError && (h.role === 'user' || h.htmlWidget))
+            .slice(-4)
+            .map(h => ({
+                role: h.role === 'user' ? 'user' : 'assistant',
+                content: sanitizeOutboundText(h.content || h.htmlWidget || h.text || '', data?.banks || [], data?.settings || {})
+            }));
+
+        const sanitizedUserPrompt = sanitizeOutboundText(cleanUserText, data?.banks || [], data?.settings || {});
+        const totalChars = systemPrompt.length + mappedHistory.reduce((s, m) => s + (m.content?.length || 0), 0);
+        const estimatedTokens = Math.max(1, Math.round(totalChars / 4));
+
+        return { systemPrompt, mappedHistory, sanitizedUserPrompt, estimatedTokens };
+    }, [chatHistory, data]);
+
+    const handleOpenPromptPreview = () => {
+        const trimmed = String(prompt || '').trim();
+        const baseHist = editingMsgIdx !== null ? chatHistory.slice(0, editingMsgIdx) : chatHistory;
+        const payload = buildPromptPayload(trimmed, baseHist);
+        setPromptPreviewTab('user');
+        setPromptPreviewModal({
+            mode: 'draft',
+            model: selectedModel,
+            isCloud: isCloudModelFn(selectedModel),
+            rawPrompt: trimmed,
+            ...payload
+        });
+    };
+
+    const handleEditUserMessage = (idx) => {
+        const msg = chatHistory[idx];
+        if (!msg || msg.role !== 'user' || isLoading) return;
+        setEditingMsgIdx(idx);
+        setPrompt(msg.content || '');
+        setTimeout(() => {
+            if (textareaRef.current) {
+                textareaRef.current.focus();
+                textareaRef.current.setSelectionRange(textareaRef.current.value.length, textareaRef.current.value.length);
+            }
+        }, 30);
+    };
+
+    const executePrompt = async (promptText, replaceFromIdx = null) => {
         let trimmed = String(promptText || '').trim();
         if (!trimmed || isLoading) return;
 
@@ -751,49 +986,34 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
             if (!trimmed) return;
         }
 
-        const userMessage = { role: 'user', content: trimmed, timestamp: new Date().toISOString() };
-        const newHistory = [...chatHistory, userMessage];
+        const effectiveReplaceIdx = replaceFromIdx !== null ? replaceFromIdx : editingMsgIdx;
+        const baseHist = (typeof effectiveReplaceIdx === 'number' && effectiveReplaceIdx >= 0)
+            ? chatHistory.slice(0, effectiveReplaceIdx)
+            : chatHistory;
+
+        const userMessage = { role: 'user', content: trimmed, timestamp: new Date().toISOString(), edited: effectiveReplaceIdx !== null };
+        const newHistory = [...baseHist, userMessage];
         setChatHistory(newHistory);
+        setEditingMsgIdx(null);
         setPrompt('');
         setIsLoading(true);
 
         if (textareaRef.current) textareaRef.current.style.height = '52px';
 
-        const budgetString = JSON.stringify(buildSanitizedBudget(data?.budget), null, 2);
-        const schemaInfo = JSON.stringify(finspaSchema, null, 2);
-        const todayDate = getLocalTodayStr();
-
-        // Vollständiger, anonymisierter Metadaten-Kontext für den neuen 4-Sprachen-SystemPrompt (2027-ready)
-        const extraContext = {
-            baseCurrency: data?.settings?.baseCurrency || 'CHF',
-            language: (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de',
-            todayDate,
-            currentYear: new Date().getFullYear(),
-            employmentStatus: data?.settings?.employmentStatus || 'employed',
-            annualNetIncome: data?.settings?.annualNetIncome || 0,
-            assetClasses: data?.settings?.assetClasses || DataEngine.initialData?.settings?.assetClasses || [],
-            bookingCategories: data?.settings?.bookingCategories || DataEngine.defaultBookingCategories || {},
-            treeStructure: buildSanitizedTreeStructure(data?.banks || []),
-            goalsAndScenarios: {
-                goals: data?.goals || {},
-                scenarios: buildSanitizedScenarios(data?.scenarios)
-            }
+        const { systemPrompt, mappedHistory, sanitizedUserPrompt, estimatedTokens } = buildPromptPayload(trimmed, baseHist);
+        const sentPromptMeta = {
+            model: selectedModel,
+            isCloud: isCloudModelFn(selectedModel),
+            sanitizedUserPrompt,
+            systemPrompt,
+            mappedHistory,
+            estimatedTokens
         };
-
-        const systemPrompt = getSystemPrompt(schemaInfo, budgetString, extraContext);
         const apiKeys = data?.settings?.aiApiKeys || {};
 
         try {
             let textContent = '';
             let returnedModel = selectedModel;
-
-            const mappedHistory = newHistory
-                .filter(h => !h.isError && (h.role === 'user' || h.htmlWidget))
-                .slice(-4)
-                .map(h => ({
-                    role: h.role === 'user' ? 'user' : 'assistant',
-                    content: sanitizeOutboundText(h.content || h.htmlWidget || h.text || '', data?.banks || [], data?.settings || {})
-                }));
 
             if (isOpenAI(selectedModel)) {
                 const callOpenAiOnce = async (msgs) => {
@@ -1148,6 +1368,14 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                 _securityStatus: htmlSecScan.status,
                 _securityFindings: htmlSecScan.findings || [],
                 userPrompt: userMessage.content,
+                sentPromptPreview: {
+                    model: returnedModel,
+                    isCloud: sentPromptMeta.isCloud,
+                    sanitizedUserPrompt: sentPromptMeta.sanitizedUserPrompt,
+                    systemPrompt: sentPromptMeta.systemPrompt,
+                    historyCount: sentPromptMeta.mappedHistory.length,
+                    estimatedTokens: sentPromptMeta.estimatedTokens
+                },
                 timestamp: new Date().toISOString(),
                 modelUsed: returnedModel
             };
@@ -1176,81 +1404,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
     const renderIframeWidget = (htmlContent, lastPrompt = '', msgIdx = 0, msgMeta = null) => {
         const activeLang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
         const isExpanded = expandedWidgetIdx === msgIdx;
-
-        const safeWidgetData = (ProjectSecurityGuard && typeof ProjectSecurityGuard.createSafeWidgetData === 'function')
-            ? ProjectSecurityGuard.createSafeWidgetData(data)
-            : data;
-        const offlineTailwindBlock = (ProjectSecurityGuard && typeof ProjectSecurityGuard.buildOfflineTailwindStyleBlock === 'function')
-            ? ProjectSecurityGuard.buildOfflineTailwindStyleBlock()
-            : '';
-        const securityPreamble = (ProjectSecurityGuard && typeof ProjectSecurityGuard.getIframeSecurityPreamble === 'function')
-            ? ProjectSecurityGuard.getIframeSecurityPreamble()
-            : '';
-
-        const injectedScripts = `
-        ${securityPreamble}
-        ${offlineTailwindBlock}
-        <style>
-            html, body {
-                margin: 0;
-                padding: 12px;
-                box-sizing: border-box;
-                max-width: 100vw;
-                overflow-x: hidden;
-                font-family: system-ui, -apple-system, sans-serif;
-            }
-            * { box-sizing: inherit; }
-            canvas {
-                max-width: 100% !important;
-                max-height: 400px !important;
-                height: auto !important;
-            }
-        </style>
-        <script src="https://cdn.jsdelivr.net/npm/chart.js"><\/script>
-        <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"><\/script>
-        <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"><\/script>
-        <script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"><\/script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
-        <script>
-            (function(){
-              var showWidgetErr = function(msg) {
-                try {
-                  var box = document.getElementById('__finbundle_widget_err');
-                  if (!box) {
-                    box = document.createElement('div');
-                    box.id = '__finbundle_widget_err';
-                    box.style.cssText = 'margin:12px;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font:600 12px/1.45 system-ui,sans-serif;white-space:pre-wrap;';
-                    (document.body || document.documentElement).prepend(box);
-                  }
-                  box.textContent = (box.textContent ? box.textContent + '\n' : '') + '⚠ Widget-Fehler: ' + msg;
-                } catch(e) {}
-              };
-              window.addEventListener('error', function(ev) {
-                showWidgetErr((ev && ev.message ? ev.message : 'Script-Fehler') + (ev && ev.lineno ? ' (Zeile ' + ev.lineno + ')' : ''));
-              });
-              window.addEventListener('unhandledrejection', function(ev) {
-                showWidgetErr(ev && ev.reason ? String(ev.reason.message || ev.reason) : 'Unbehandelter Promise-Fehler');
-              });
-            })();
-            if (window.Chart) {
-                window.Chart.defaults.animation = false;
-                window.Chart.defaults.responsiveAnimationDuration = 0;
-            }
-            if (window.echarts) {
-                const originalInit = window.echarts.init;
-                window.echarts.init = function() {
-                    const chart = originalInit.apply(this, arguments);
-                    const originalSetOption = chart.setOption;
-                    chart.setOption = function(option) {
-                        if (option) option.animation = false;
-                        return originalSetOption.apply(this, arguments);
-                    };
-                    return chart;
-                };
-            }
-        <\/script>
-        ${getFinSpaApiScript(activeLang, safeWidgetData, isDarkMode)}
-        `;
+        const reloadTick = widgetReloadTicks[msgIdx] || 0;
 
         const liveScan = ProjectSecurityGuard?.scanAiHtml ? ProjectSecurityGuard.scanAiHtml(htmlContent || '') : { status: 'clean', criticalCount: 0, findings: [] };
         const storedFindings = Array.isArray(msgMeta?._securityFindings) ? msgMeta._securityFindings : [];
@@ -1258,21 +1412,6 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
         const hasCriticalIssue = msgMeta?._securityStatus === 'quarantined' || liveScan.criticalCount > 0;
         const secScan = { ...liveScan, findings: mergedFindings, criticalCount: Math.max(liveScan.criticalCount, storedFindings.filter(f => f.severity === 'critical').length) };
         const isQuarantinedWidget = hasCriticalIssue && !unlockedWidgets[msgIdx] && !msgMeta?._securityUnlockedByUser;
-        let finalHtml = ProjectSecurityGuard?.sanitizeAiHtml ? ProjectSecurityGuard.sanitizeAiHtml(htmlContent || '') : String(htmlContent || '');
-        if (isDarkMode && /<html[^>]*>/i.test(finalHtml)) {
-            finalHtml = finalHtml.replace(/<html([^>]*)>/i, (match, attrs) => {
-                if (/class\s*=\s*["'][^"']*["']/i.test(attrs)) {
-                    return `<html${attrs.replace(/class\s*=\s*["']([^"']*)["']/i, 'class="$1 dark"')}>`;
-                }
-                return `<html class="dark"${attrs}>`;
-            });
-        }
-
-        if (/<\/head>/i.test(finalHtml)) {
-            finalHtml = finalHtml.replace(/<\/head>/i, (m) => injectedScripts + '\n' + m);
-        } else {
-            finalHtml = injectedScripts + finalHtml;
-        }
 
         return (
             <div className={`flex flex-col mt-3 w-full animate-fade-in-up ${isExpanded ? 'fixed inset-3 sm:inset-5 z-[220] mt-0' : ''}`}>
@@ -1323,14 +1462,25 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                                 </button>
                             )}
 
+                            {msgMeta?.sentPromptPreview && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setPromptPreviewTab('user');
+                                        setPromptPreviewModal({ mode: 'sent', ...msgMeta.sentPromptPreview });
+                                    }}
+                                    className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                    title={safeT(t, 'aiViewSentPrompt', 'Übermittelten Prompt einsehen')}
+                                >
+                                    <Icon name="Eye" size={14} />
+                                </button>
+                            )}
+
                             <button
                                 type="button"
                                 className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                 title={safeT(t, 'aiWidgetReload', 'Widget neu laden')}
-                                onClick={(e) => {
-                                    const iframe = e.currentTarget.closest('.rounded-2xl')?.querySelector('iframe');
-                                    if (iframe) iframe.srcdoc = iframe.srcdoc;
-                                }}
+                                onClick={() => setWidgetReloadTicks(prev => ({ ...prev, [msgIdx]: (prev[msgIdx] || 0) + 1 }))}
                             >
                                 <Icon name="RefreshCw" size={14} />
                             </button>
@@ -1388,11 +1538,13 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                                 </div>
                             </div>
                         ) : (
-                            <iframe
-                                srcDoc={finalHtml}
-                                sandbox="allow-scripts allow-downloads allow-forms"
-                                className="w-full bg-transparent"
-                                style={{ minHeight: isExpanded ? '100%' : '500px', height: isExpanded ? '100%' : '520px', border: 'none' }}
+                            <IsolatedWidgetFrame
+                                htmlContent={htmlContent}
+                                data={data}
+                                activeLang={activeLang}
+                                isDarkMode={isDarkMode}
+                                isExpanded={isExpanded}
+                                reloadTick={reloadTick}
                                 title={safeT(t, 'aiIframeTitle', 'AI Generated Widget')}
                             />
                         )}
@@ -1427,41 +1579,75 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
     const isCurrentModelGemini = isGemini(selectedModel);
     const currentSupportsTemp = supportsTemperature(selectedModel);
 
-    // --- RECHTES FLYOUT: PROMPTS & KI-EINSTELLUNGEN ---
-    const renderSidebar = () => (
-        <div className={`fixed inset-y-0 right-0 w-96 max-w-full bg-white dark:bg-slate-900 border-l border-gray-200 dark:border-slate-800 shadow-2xl transform transition-transform duration-300 ease-in-out z-50 flex flex-col ${showSidebar ? 'translate-x-0' : 'translate-x-full'}`}>
-            <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-slate-800 flex justify-between items-center bg-gray-50 dark:bg-slate-900/50 shrink-0">
-                <h2 className="font-bold text-base sm:text-lg flex items-center gap-2 text-slate-800 dark:text-white">
-                    <Icon name={sidebarTab === 'prompts' ? 'Bookmark' : 'Settings'} className="text-blue-500" size={18} />
-                    {sidebarTab === 'prompts' ? safeT(t, 'aiPromptLibrary', 'Prompt Bibliothek') : safeT(t, 'aiAdvancedSettings', 'KI Einstellungen')}
-                </h2>
-                <button onClick={() => setShowSidebar(false)} className="p-2 text-gray-400 hover:text-gray-700 dark:hover:text-white rounded-lg hover:bg-gray-200 dark:hover:bg-slate-800 transition-colors cursor-pointer">
-                    <Icon name="X" size={18} />
-                </button>
-            </div>
+    // --- PROMPTS & KI-EINSTELLUNGEN: MATERIAL-3 BOTTOM SHEET AUF MOBILE / RECHTER DRAWER AUF DESKTOP (PORTALED z-[200]) ---
+    const renderSidebar = () => {
+        if (!showSidebar) return null;
+        const isMobileSheet = Boolean(
+            typeof window !== 'undefined' &&
+            (window.__finbundleActivePlatform?.useMobileShell || window.innerWidth < 768)
+        );
+        const sheetNode = (
+            <div className={`fixed inset-0 z-[200] flex ${isMobileSheet ? 'items-end justify-center' : 'justify-end'} overflow-hidden`}>
+                <div
+                    className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs transition-opacity"
+                    onClick={() => setShowSidebar(false)}
+                />
+                <div className={`relative z-10 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden ${
+                    isMobileSheet
+                        ? 'w-full max-w-2xl max-h-[88vh] rounded-t-3xl border-t border-slate-700/60'
+                        : 'w-96 max-w-full h-full border-l border-gray-200 dark:border-slate-800'
+                }`}>
+                    {/* Einheitlicher dunkler Material-3 Header (analog Hauptmenü, Struktur & Reports) */}
+                    <div className="bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0">
+                        {isMobileSheet && (
+                            <div className="flex justify-center mb-2">
+                                <span className="w-10 h-1 rounded-full bg-slate-600/80" />
+                            </div>
+                        )}
+                        <div className="flex justify-between items-center gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+                                    <Icon name={sidebarTab === 'prompts' ? 'Bookmark' : 'Settings'} className="text-white" size={16} />
+                                </div>
+                                <h2 className="font-extrabold text-sm sm:text-base text-white truncate">
+                                    {sidebarTab === 'prompts' ? safeT(t, 'aiPromptLibrary', 'Prompt Bibliothek') : safeT(t, 'aiAdvancedSettings', 'Erweiterte KI Settings')}
+                                </h2>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowSidebar(false)}
+                                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                title={safeT(t, 'btnClose', 'Schliessen')}
+                            >
+                                <Icon name="X" size={15} />
+                            </button>
+                        </div>
+                    </div>
 
-            <div className="flex border-b border-gray-200 dark:border-slate-800 bg-gray-100/70 dark:bg-slate-950/60 p-1.5 shrink-0">
-                <button
-                    type="button"
-                    onClick={() => setSidebarTab('prompts')}
-                    className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${sidebarTab === 'prompts' ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-gray-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
-                >
-                    <Icon name="Bookmark" size={13} />
-                    <span>{safeT(t, 'aiTabPrompts', 'Prompts')}</span>
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setSidebarTab('settings')}
-                    className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${sidebarTab === 'settings' ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-gray-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
-                >
-                    <Icon name="Settings" size={13} />
-                    <span>
-                        {safeT(t, 'fileSettings', 'Einstellungen')} ({isCurrentModelGemini ? geminiThinkingLevel : (currentSupportsTemp ? aiTemperature : 'Auto')})
-                    </span>
-                </button>
-            </div>
+                    <div className="p-2 bg-gray-50 dark:bg-slate-800/50 border-b border-gray-200 dark:border-slate-800 shrink-0">
+                        <div className="flex bg-white dark:bg-slate-900 p-1 rounded-xl border border-gray-200 dark:border-slate-700 gap-1">
+                            <button
+                                type="button"
+                                onClick={() => setSidebarTab('prompts')}
+                                className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${sidebarTab === 'prompts' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                            >
+                                <Icon name="Bookmark" size={13} className={sidebarTab === 'prompts' ? 'text-white' : ''} />
+                                <span>{safeT(t, 'aiTabPrompts', 'Prompts')}</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setSidebarTab('settings')}
+                                className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${sidebarTab === 'settings' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                            >
+                                <Icon name="Settings" size={13} className={sidebarTab === 'settings' ? 'text-white' : ''} />
+                                <span className="truncate">
+                                    {safeT(t, 'fileSettings', 'Einstellungen')} ({isCurrentModelGemini ? geminiThinkingLevel : (currentSupportsTemp ? aiTemperature : 'Auto')})
+                                </span>
+                            </button>
+                        </div>
+                    </div>
 
-            <div className="flex-1 overflow-y-auto p-5 pb-24 space-y-6 custom-scrollbar">
+                    <div className="flex-1 overflow-y-auto p-4 sm:p-5 pb-10 fb-bottom-nav-safe space-y-5 finspa-scrollbar">
                 {sidebarTab === 'prompts' && (
                     <div className="space-y-6">
                         {PROMPT_LIBRARY.map((category, idx) => (
@@ -1614,16 +1800,22 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                         </div>
                     </div>
                 )}
+                    </div>
+                </div>
             </div>
-        </div>
-    );
+        );
+
+        try {
+            const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+            if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+                return rDom.createPortal(sheetNode, document.body);
+            }
+        } catch (e) {}
+        return sheetNode;
+    };
 
     return (
         <div className="h-full bg-gray-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col relative overflow-hidden font-sans">
-            {showSidebar && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 transition-opacity" onClick={() => setShowSidebar(false)} />
-            )}
-
             {renderSidebar()}
 
             {WorkspaceHeader && (
@@ -1753,11 +1945,33 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                         </div>
                     )}
 
-                    {chatHistory.map((msg, idx) => (
+                    {chatHistory.map((msg, idx) => {
+                        const lastUserIdx = (() => {
+                            for (let k = chatHistory.length - 1; k >= 0; k--) {
+                                if (chatHistory[k]?.role === 'user') return k;
+                            }
+                            return -1;
+                        })();
+                        const isLastUserMsg = msg.role === 'user' && idx === lastUserIdx;
+                        return (
                         <div key={idx} className={`flex w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'} animate-fade-in-up`}>
                             {msg.role === 'user' ? (
-                                <div className="max-w-[85%] md:max-w-[70%] px-5 py-3.5 rounded-3xl rounded-tr-sm text-sm sm:text-[15px] leading-relaxed bg-gray-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 shadow-xs border border-gray-200/60 dark:border-slate-700/60">
-                                    {msg.content}
+                                <div className="group flex flex-col items-end gap-1 max-w-[85%] md:max-w-[72%]">
+                                    <div className={`px-5 py-3.5 rounded-3xl rounded-tr-sm text-sm sm:text-[15px] leading-relaxed bg-gray-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 shadow-xs border transition-colors ${editingMsgIdx === idx ? 'border-blue-500 ring-2 ring-blue-500/20' : 'border-gray-200/60 dark:border-slate-700/60'}`}>
+                                        {msg.content}
+                                    </div>
+                                    <div className={`flex items-center gap-1.5 pr-1 transition-opacity ${isLastUserMsg || editingMsgIdx === idx ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                        <button
+                                            type="button"
+                                            disabled={isLoading}
+                                            onClick={() => handleEditUserMessage(idx)}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-gray-200 dark:hover:border-slate-700 transition-colors cursor-pointer disabled:opacity-40"
+                                            title={safeT(t, 'aiEditPromptTooltip', 'Prompt korrigieren und neu senden')}
+                                        >
+                                            <Icon name="Edit" size={11} />
+                                            <span>{safeT(t, 'aiEditPromptBtn', 'Korrigieren')}</span>
+                                        </button>
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="w-full max-w-5xl flex gap-3 md:gap-4">
@@ -1783,7 +1997,8 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                                 </div>
                             )}
                         </div>
-                    ))}
+                        );
+                    })}
 
                     {isLoading && (
                         <div className="w-full max-w-5xl flex gap-3 md:gap-4 animate-fade-in-up">
@@ -1803,6 +2018,22 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
             </main>
 
             <footer className="shrink-0 p-3 sm:p-4 md:px-8 bg-white/95 dark:bg-slate-900/95 border-t border-gray-200 dark:border-slate-800 relative z-20">
+                {editingMsgIdx !== null && (
+                    <div className="max-w-4xl mx-auto mb-2 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 flex items-center justify-between gap-2 text-xs text-blue-800 dark:text-blue-200">
+                        <span className="flex items-center gap-1.5 font-semibold">
+                            <Icon name="Edit" size={12} className="text-blue-600 dark:text-blue-400" />
+                            <span>{safeT(t, 'aiEditingPromptBanner', 'Prompt wird korrigiert – beim Absenden wird die bisherige Antwort ersetzt.')}</span>
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => { setEditingMsgIdx(null); setPrompt(''); }}
+                            className="p-1 rounded-md hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 cursor-pointer"
+                            title={safeT(t, 'btnCancel', 'Abbrechen')}
+                        >
+                            <Icon name="X" size={13} />
+                        </button>
+                    </div>
+                )}
                 <div className="max-w-4xl mx-auto relative flex items-center gap-2">
                     {SpeechToTextButton && (
                         <SpeechToTextButton
@@ -1822,25 +2053,159 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                     <div className="relative flex-1">
                         <textarea
                             ref={textareaRef}
-                            className="w-full pl-5 pr-14 py-3.5 border border-gray-300 dark:border-slate-700 rounded-[26px] resize-none bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-950 focus:border-blue-600 outline-none text-sm sm:text-[15px] min-h-[50px] max-h-[180px] transition-all text-slate-800 dark:text-slate-200 custom-scrollbar"
+                            className="w-full pl-5 pr-24 py-3.5 border border-gray-300 dark:border-slate-700 rounded-[26px] resize-none bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-950 focus:border-blue-600 outline-none text-sm sm:text-[15px] min-h-[50px] max-h-[180px] transition-all text-slate-800 dark:text-slate-200 custom-scrollbar"
                             placeholder={safeT(t, 'aiInputPlaceholder', 'Beschreibe die gewünschte Auswertung...')}
                             value={prompt}
                             onChange={e => setPrompt(e.target.value)}
                             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleAskAI(); } }}
                             rows={1}
                         />
-                        <button
-                            type="button"
-                            onClick={handleAskAI}
-                            disabled={isLoading || !prompt.trim()}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-200 dark:disabled:bg-slate-800 disabled:text-gray-400 text-white rounded-xl flex items-center justify-center transition-colors shadow-xs cursor-pointer"
-                            title={safeT(t, 'aiSendTooltip', 'Senden (Enter)')}
-                        >
-                            <Icon name="Send" size={16} />
-                        </button>
+                        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                            <button
+                                type="button"
+                                onClick={handleOpenPromptPreview}
+                                disabled={isLoading}
+                                className="w-8 h-8 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 text-slate-500 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
+                                title={safeT(t, 'aiInspectPromptTooltip', 'Übermittelten Prompt & Datenschutz-Filter vorab einsehen')}
+                            >
+                                <Icon name="Eye" size={15} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleAskAI}
+                                disabled={isLoading || !prompt.trim()}
+                                className="w-9 h-9 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-200 dark:disabled:bg-slate-800 disabled:text-gray-400 text-white rounded-xl flex items-center justify-center transition-colors shadow-xs cursor-pointer"
+                                title={safeT(t, 'aiSendTooltip', 'Senden (Enter)')}
+                            >
+                                <Icon name="Send" size={16} />
+                            </button>
+                        </div>
                     </div>
                 </div>
             </footer>
+
+            {/* MODAL: ÜBERMITTELTEN PROMPT EINSEHEN (RC15) */}
+            {promptPreviewModal && (
+                <div className="fixed inset-0 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center z-[260] p-4">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[86vh] border border-gray-200 dark:border-slate-700 flex flex-col overflow-hidden">
+                        <div className="px-5 py-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex items-center justify-between gap-3 shrink-0">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="p-1.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0">
+                                    <Icon name="Shield" size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                                        {promptPreviewModal.mode === 'sent'
+                                            ? safeT(t, 'aiSentPromptTitle', 'Übermittelter Prompt (Privacy-Shield geprüft)')
+                                            : safeT(t, 'aiPreviewPromptTitle', 'Prompt-Vorschau vor dem Versand (Privacy-Shield)')}
+                                    </h3>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+                                        <span className="font-mono">{promptPreviewModal.model}</span>
+                                        <span>•</span>
+                                        <span>{promptPreviewModal.isCloud ? safeT(t, 'aiPromptModeCloud', 'Cloud-API (anonymisiert)') : safeT(t, 'aiPromptModeLocal', 'Lokal (Ollama)')}</span>
+                                        <span>•</span>
+                                        <span className="font-mono">~{formatTokenCount(promptPreviewModal.estimatedTokens || 0)} Tokens</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <button type="button" onClick={() => setPromptPreviewModal(null)} className="p-1.5 rounded-lg text-gray-400 hover:text-slate-800 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-slate-700 cursor-pointer">
+                                <Icon name="X" size={16} />
+                            </button>
+                        </div>
+
+                        <div className="px-5 pt-3 pb-2 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                            <div className="inline-flex bg-gray-100 dark:bg-slate-800 p-0.5 rounded-lg text-xs font-bold">
+                                <button
+                                    type="button"
+                                    onClick={() => setPromptPreviewTab('user')}
+                                    className={`px-3 py-1 rounded-md cursor-pointer transition-colors ${promptPreviewTab === 'user' ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-xs' : 'text-slate-500 dark:text-slate-400'}`}
+                                >
+                                    {safeT(t, 'aiTabUserPrompt', 'Anfrage & Verlauf (anonymisiert)')}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setPromptPreviewTab('system')}
+                                    className={`px-3 py-1 rounded-md cursor-pointer transition-colors ${promptPreviewTab === 'system' ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-xs' : 'text-slate-500 dark:text-slate-400'}`}
+                                >
+                                    {safeT(t, 'aiTabSystemPrompt', 'System-Prompt & Schema')}
+                                </button>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => copyToClipboard(promptPreviewTab === 'user' ? (promptPreviewModal.sanitizedUserPrompt || '') : (promptPreviewModal.systemPrompt || ''))}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                            >
+                                <Icon name="Copy" size={12} />
+                                <span>{safeT(t, 'aiCopyCode', 'Kopieren')}</span>
+                            </button>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-5 finspa-scrollbar space-y-4">
+                            <div className="text-[11px] bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200 px-3 py-2 rounded-xl">
+                                {safeT(t, 'aiPromptShieldHint', 'Privacy-Shield aktiv: Kontostände, Buchungen, Budget-/Szenario-Beträge, IBANs, Namen und hinterlegte Adressen werden nicht an Cloud-KIs übertragen – echte Werte löst erst dein Browser lokal über FinSPA_API auf.')}
+                            </div>
+
+                            {promptPreviewTab === 'user' ? (
+                                <div className="space-y-3">
+                                    <div>
+                                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                            {safeT(t, 'aiSanitizedUserPromptLbl', 'Anonymisierter User-Prompt')}
+                                        </div>
+                                        <pre className="p-3.5 rounded-xl bg-slate-950 text-slate-100 text-xs font-mono whitespace-pre-wrap break-words border border-slate-800">
+                                            {promptPreviewModal.sanitizedUserPrompt || safeT(t, 'aiPromptEmptyPreview', '(Noch kein Prompt eingegeben – es wird nur der System-Prompt angezeigt.)')}
+                                        </pre>
+                                    </div>
+                                    {Array.isArray(promptPreviewModal.mappedHistory) && promptPreviewModal.mappedHistory.length > 1 && (
+                                        <div>
+                                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                                {safeT(t, 'aiContextMessagesLbl', 'Mitgesendete Verlaufseinträge')} ({promptPreviewModal.mappedHistory.length})
+                                            </div>
+                                            <div className="space-y-2">
+                                                {promptPreviewModal.mappedHistory.map((hm, hIdx) => (
+                                                    <div key={hIdx} className="p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 border border-gray-200 dark:border-slate-700 text-xs">
+                                                        <span className="font-mono font-bold uppercase text-[10px] text-blue-600 dark:text-blue-400 mr-2">{hm.role}</span>
+                                                        <span className="text-slate-700 dark:text-slate-300 font-mono break-all">
+                                                            {String(hm.content || '').length > 350 ? `${String(hm.content).slice(0, 350)}…` : hm.content}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                                <pre className="p-3.5 rounded-xl bg-slate-950 text-slate-100 text-xs font-mono whitespace-pre-wrap break-words border border-slate-800 leading-relaxed">
+                                    {promptPreviewModal.systemPrompt || ''}
+                                </pre>
+                            )}
+                        </div>
+
+                        <div className="px-5 py-3 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex justify-end gap-2 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setPromptPreviewModal(null)}
+                                className="px-4 py-1.5 rounded-xl bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                            >
+                                {safeT(t, 'btnClose', 'Schliessen')}
+                            </button>
+                            {promptPreviewModal.mode === 'draft' && promptPreviewModal.rawPrompt && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const toSend = promptPreviewModal.rawPrompt;
+                                        setPromptPreviewModal(null);
+                                        executePrompt(toSend);
+                                    }}
+                                    className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Icon name="Send" size={13} />
+                                    <span>{safeT(t, 'aiSendNowBtn', 'Jetzt absenden')}</span>
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* MODAL: ALS PLUGIN SPEICHERN */}
             {pluginModal && (

@@ -47,7 +47,7 @@ const RULE_PRESETS = {
   '40_20_40': { label: '40 / 20 / 40', descKey: 'budgetRulePresetFire', descFallback: 'FIRE-Fokus', needs: 40, wants: 20, savings: 40 }
 };
 
-const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSelectedNode, setModalObj }) => {
+const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSelectedNode, setModalObj, activePlatform = null, setViewMode = null, setActiveReport = null }) => {
     const reportRef = useRef(null);
     const safeT = (key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
@@ -56,12 +56,27 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
     const locale = getActiveLocale(data);
     const currentYear = new Date().getFullYear();
 
+    const effPlatform = activePlatform || (typeof window !== 'undefined' && window.__finbundleActivePlatform) || null;
+    const isTouchOrTileMode = Boolean(effPlatform?.isAndroid || effPlatform?.preferTileHub || effPlatform?.isTouch);
+
     // Interaktive Ansichts-States
     const [periodMode, setPeriodMode] = useState('monthly'); // 'monthly' | 'yearly'
     const [rulePresetKey, setRulePresetKey] = useState('50_30_20');
     const [listTab, setListTab] = useState('all'); // 'all' | 'incomeSources' | 'expenses' | 'subscriptions'
     const [searchQuery, setSearchQuery] = useState('');
     const [compareYear, setCompareYear] = useState(currentYear);
+    const [budgetViewPref, setBudgetViewPref] = useState(() => {
+        try { return localStorage.getItem('finbundle_budget_view_pref') || 'auto'; } catch (e) { return 'auto'; }
+    });
+    const useBudgetCardsView = budgetViewPref === 'cards' || (budgetViewPref === 'auto' && isTouchOrTileMode);
+    const toggleBudgetViewPref = () => {
+        setBudgetViewPref(prev => {
+            const curCards = prev === 'cards' || (prev === 'auto' && isTouchOrTileMode);
+            const next = curCards ? 'table' : 'cards';
+            try { localStorage.setItem('finbundle_budget_view_pref', next); } catch (e) {}
+            return next;
+        });
+    };
     const [isDark, setIsDark] = useState(() => (typeof document !== 'undefined' ? document.documentElement.classList.contains('dark') : false));
 
     useEffect(() => {
@@ -387,7 +402,8 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
     };
 
     return (
-        <div className="w-full pt-4 sm:pt-6 px-3 sm:px-5 lg:px-8 pb-12 relative h-full overflow-auto finspa-scrollbar bg-gray-50/60 dark:bg-slate-950" ref={reportRef}>
+        <div className="w-full pt-3 sm:pt-5 px-3 sm:px-5 lg:px-6 pb-12 relative h-full overflow-auto finspa-scrollbar bg-slate-50/70 dark:bg-slate-950" ref={reportRef}>
+            <div className={effPlatform?.preferTileHub ? 'max-w-6xl mx-auto w-full' : 'w-full'}>
             <ReportHeader
                 title={safeT('menuBudget', 'Budget Dashboard')}
                 subtitle={safeT('budgetDashboardSub', `Planung, ${activeRule.label}-Benchmark & Soll-Ist-Abgleich`)}
@@ -419,93 +435,93 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
 
                     {/* Einheitliche FinBundle Pro RC10 Schnell-Hinzufügen Buttons */}
                     {setModalObj && (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                             <button
                                 type="button"
                                 onClick={() => setModalObj({ type: 'addBudget', budgetGroup: 'incomeSources' })}
-                                className="px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                                className="fb-touch-btn px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
                             >
-                                <Icon name="Plus" size={13} /> <span className="hidden sm:inline">{safeT('labelIncomeShort', 'Einnahme')}</span>
+                                <Icon name="Plus" size={13} /> <span>{safeT('labelIncomeShort', 'Einnahme')}</span>
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setModalObj({ type: 'addBudget', budgetGroup: 'expenses' })}
-                                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                                className="fb-touch-btn px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
                             >
-                                <Icon name="Plus" size={13} /> <span className="hidden sm:inline">{safeT('labelExpenseShort', 'Ausgabe')}</span>
+                                <Icon name="Plus" size={13} className="text-white" /> <span>{safeT('labelExpenseShort', 'Ausgabe')}</span>
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setModalObj({ type: 'addBudget', budgetGroup: 'subscriptions' })}
-                                className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                                className="fb-touch-btn px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
                             >
-                                <Icon name="Plus" size={13} /> <span className="hidden sm:inline">{safeT('labelSubShort', 'Abo')}</span>
+                                <Icon name="Plus" size={13} /> <span>{safeT('labelSubShort', 'Abo')}</span>
                             </button>
                         </div>
                     )}
                 </div>
             </ReportHeader>
 
-            {/* KPI-ZEILE (4 Karten, sauber getrennt: Einkommen / Verbrauchsausgaben / Effektive Sparquote / Freier Puffer) */}
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-5 mb-5 sm:mb-7">
-                <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3.5 sm:p-5 rounded-2xl shadow-sm border-b-4 border-b-emerald-500 overflow-hidden">
-                    <div className="text-gray-500 dark:text-gray-400 text-[11px] font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+            {/* KPI-ZEILE (4 Karten, saubere 2-zeilige Titel ohne abgeschnittene Wörter auf Phones!) */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 mb-5 sm:mb-6">
+                <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3 sm:p-5 rounded-2xl shadow-xs border-b-4 border-b-emerald-500 flex flex-col justify-between">
+                    <div className="text-gray-500 dark:text-gray-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wide mb-1.5 flex items-center gap-1.5 leading-tight">
                         <Icon name="TrendingUp" size={13} className="text-emerald-500 shrink-0" />
-                        <span className="truncate">{safeT('incomeSources', 'Einkommen')}</span>
+                        <span className="line-clamp-2 break-words">{safeT('incomeSources', 'Einkommen')}</span>
                     </div>
-                    <div className="text-lg sm:text-2xl font-black font-mono text-slate-900 dark:text-white truncate tabular-nums" title={formatMoney(incomesDisp)}>
+                    <div className="text-base sm:text-2xl font-extrabold font-mono text-slate-900 dark:text-white truncate tabular-nums" title={formatMoney(incomesDisp)}>
                         {formatMoney(incomesDisp)}
                     </div>
-                    <div className="text-[11px] text-gray-400 mt-1.5 truncate">
+                    <div className="text-[10.5px] text-gray-400 mt-1.5 truncate">
                         {(data?.budget?.incomeSources || []).length} {safeT('labelIncomeSourcesCount', 'Quellen')} • {periodUnitShort}
                     </div>
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3.5 sm:p-5 rounded-2xl shadow-sm border-b-4 border-b-rose-500 overflow-hidden">
-                    <div className="text-gray-500 dark:text-gray-400 text-[11px] font-bold uppercase tracking-wider mb-1.5 flex items-center justify-between gap-1">
-                        <span className="flex items-center gap-1.5 truncate">
+                <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3 sm:p-5 rounded-2xl shadow-xs border-b-4 border-b-rose-500 flex flex-col justify-between">
+                    <div className="text-gray-500 dark:text-gray-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wide mb-1.5 flex items-start justify-between gap-1 leading-tight">
+                        <span className="flex items-center gap-1.5 min-w-0">
                             <Icon name="CreditCard" size={13} className="text-rose-500 shrink-0" />
-                            <span className="truncate">{safeT('labelConsumptionExpenses', 'Ausgaben')}</span>
+                            <span className="line-clamp-2 break-words">{safeT('labelExpensesPluralShort', 'Ausgaben')}</span>
                         </span>
                         <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 shrink-0">
                             {pctRound(consumptionExpMonthly)}%
                         </span>
                     </div>
-                    <div className="text-lg sm:text-2xl font-black font-mono text-slate-900 dark:text-white truncate tabular-nums" title={formatMoney(consumptionExpDisp)}>
+                    <div className="text-base sm:text-2xl font-extrabold font-mono text-slate-900 dark:text-white truncate tabular-nums" title={formatMoney(consumptionExpDisp)}>
                         {formatMoney(consumptionExpDisp)}
                     </div>
-                    <div className="text-[11px] text-gray-400 mt-1.5 truncate">
+                    <div className="text-[10.5px] text-gray-400 mt-1.5 truncate">
                         {safeT('subscriptions', 'Abos')}: {formatMoney(subscriptionsDisp)} ({subscriptionsCount})
                     </div>
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3.5 sm:p-5 rounded-2xl shadow-sm border-b-4 border-b-indigo-500 overflow-hidden">
-                    <div className="text-gray-500 dark:text-gray-400 text-[11px] font-bold uppercase tracking-wider mb-1.5 flex items-center justify-between gap-1">
-                        <span className="flex items-center gap-1.5 truncate">
+                <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3 sm:p-5 rounded-2xl shadow-xs border-b-4 border-b-indigo-500 flex flex-col justify-between">
+                    <div className="text-gray-500 dark:text-gray-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wide mb-1.5 flex items-start justify-between gap-1 leading-tight">
+                        <span className="flex items-center gap-1.5 min-w-0">
                             <Icon name="Target" size={13} className="text-indigo-500 shrink-0" />
-                            <span className="truncate">{safeT('labelEffectiveSavings', 'Eff. Sparquote')}</span>
+                            <span className="line-clamp-2 break-words">{safeT('labelSavingsRateShort', 'Sparquote')}</span>
                         </span>
                         <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded shrink-0 ${pct(effectiveSavingsMonthly) >= activeRule.savings ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400'}`}>
                             {pct(effectiveSavingsMonthly).toFixed(1)}%
                         </span>
                     </div>
-                    <div className="text-lg sm:text-2xl font-black font-mono text-indigo-600 dark:text-indigo-400 truncate tabular-nums" title={formatMoney(effectiveSavingsDisp)}>
+                    <div className="text-base sm:text-2xl font-extrabold font-mono text-indigo-600 dark:text-indigo-400 truncate tabular-nums" title={formatMoney(effectiveSavingsDisp)}>
                         {formatMoney(effectiveSavingsDisp)}
                     </div>
-                    <div className="text-[11px] text-gray-400 mt-1.5 truncate">
+                    <div className="text-[10.5px] text-gray-400 mt-1.5 truncate">
                         {safeT('ruleSavingsShort', 'Fix-Sparen')}: {formatMoney(explicitSavingsDisp)}
                     </div>
                 </div>
 
-                <div className={`bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3.5 sm:p-5 rounded-2xl shadow-sm border-b-4 overflow-hidden ${leftoverDisp >= 0 ? 'border-b-blue-500' : 'border-b-red-600'}`}>
-                    <div className="text-gray-500 dark:text-gray-400 text-[11px] font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                <div className={`bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-3 sm:p-5 rounded-2xl shadow-xs border-b-4 flex flex-col justify-between ${leftoverDisp >= 0 ? 'border-b-blue-500' : 'border-b-red-600'}`}>
+                    <div className="text-gray-500 dark:text-gray-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wide mb-1.5 flex items-center gap-1.5 leading-tight">
                         <Icon name="Activity" size={13} className={leftoverDisp >= 0 ? 'text-blue-500 shrink-0' : 'text-red-500 shrink-0'} />
-                        <span className="truncate">{safeT('labelNetCashflow', 'Freier Puffer')}</span>
+                        <span className="line-clamp-2 break-words">{safeT('labelNetCashflow', 'Freier Puffer')}</span>
                     </div>
-                    <div className={`text-lg sm:text-2xl font-black font-mono truncate tabular-nums ${leftoverDisp >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-red-600 dark:text-red-400'}`} title={formatMoney(leftoverDisp)}>
+                    <div className={`text-base sm:text-2xl font-extrabold font-mono truncate tabular-nums ${leftoverDisp >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-red-600 dark:text-red-400'}`} title={formatMoney(leftoverDisp)}>
                         {leftoverDisp > 0 ? '+' : ''}{formatMoney(leftoverDisp)}
                     </div>
-                    <div className="text-[11px] text-gray-400 mt-1.5 truncate">
+                    <div className="text-[10.5px] text-gray-400 mt-1.5 truncate">
                         {leftoverDisp >= 0
                             ? safeT('netCashflowPositiveDesc', 'Frei verfügbar nach Fix-Sparen')
                             : safeT('netCashflowNegativeDesc', 'Unterdeckung im Budget')}
@@ -514,8 +530,8 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
             </div>
 
             {/* HAUPTBEREICH: DONUT + BENCHMARK-REGELWERK */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 mb-6">
-                <div className="xl:col-span-5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col min-w-0 chart-export-block" data-pdf-title={safeT('allocByCat', 'Budget-Verteilung')}>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 mb-6">
+                <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col min-w-0 chart-export-block" data-pdf-title={safeT('allocByCat', 'Budget-Verteilung')}>
                     <h3 className="font-bold text-base sm:text-lg mb-1 text-slate-800 dark:text-slate-200 flex items-center gap-2">
                         <Icon name="PieChart" size={16} className="text-indigo-500" /> {safeT('allocByCat', 'Mittelverteilung')}
                     </h3>
@@ -561,7 +577,7 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
                     )}
                 </div>
 
-                <div className="xl:col-span-7 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col min-w-0">
+                <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col min-w-0">
                     <div className="flex flex-wrap justify-between items-start gap-3 mb-2">
                         <div>
                             <h3 className="font-bold text-base sm:text-lg text-slate-800 dark:text-slate-200 flex items-center gap-2">
@@ -749,24 +765,95 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
                         ))}
                     </div>
 
-                    <div className="print-hide relative w-full lg:w-64">
-                        <Icon name="Search" size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={e => setSearchQuery(e.target.value)}
-                            placeholder={safeT('placeholderSearchBudget', 'Position oder Kündigungsfrist suchen...')}
-                            className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
-                        />
-                        {searchQuery && (
-                            <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer">
-                                <Icon name="X" size={12} />
-                            </button>
-                        )}
+                    <div className="print-hide flex items-center gap-2 w-full lg:w-auto">
+                        <button
+                            type="button"
+                            onClick={toggleBudgetViewPref}
+                            className={`fb-touch-btn px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
+                                useBudgetCardsView
+                                    ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                                    : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400'
+                            }`}
+                            title={useBudgetCardsView ? safeT('titleSwitchToTableView', 'Zur Tabellenansicht wechseln') : safeT('titleSwitchToCardView', 'Zur Touch-Kartenansicht wechseln')}
+                        >
+                            <Icon name={useBudgetCardsView ? 'LayoutGrid' : 'Table'} size={14} />
+                            <span>{useBudgetCardsView ? safeT('labelCardsView', 'Karten') : safeT('labelTableView', 'Tabelle')}</span>
+                        </button>
+
+                        <div className="relative flex-1 lg:w-64">
+                            <Icon name="Search" size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={e => setSearchQuery(e.target.value)}
+                                placeholder={safeT('placeholderSearchBudget', 'Position oder Kündigungsfrist suchen...')}
+                                className="w-full pl-8 pr-7 py-2 text-xs bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
+                            />
+                            {searchQuery && (
+                                <button type="button" onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1 cursor-pointer">
+                                    <Icon name="X" size={12} />
+                                </button>
+                            )}
+                        </div>
                     </div>
                 </div>
 
                 {filteredTableItems.length > 0 ? (
+                    useBudgetCardsView ? (
+                        <div className="p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 bg-gray-50/40 dark:bg-slate-950/30">
+                            {filteredTableItems.map(item => {
+                                const gBadge = getGroupBadge(item.budgetType);
+                                const rBadge = getRuleBadge(item.ruleCategory);
+                                const isInc = item.budgetType === 'incomeSources';
+                                const accentCls = isInc
+                                    ? 'border-l-emerald-500'
+                                    : (item.budgetType === 'subscriptions' ? 'border-l-indigo-500' : 'border-l-blue-500');
+                                return (
+                                    <div
+                                        key={`card_${item.budgetType}_${item.id}`}
+                                        onClick={() => setSelectedNode && setSelectedNode({ ...item })}
+                                        className={`fb-android-tile p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 border-l-4 ${accentCls} hover:border-blue-400 dark:hover:border-blue-500 cursor-pointer flex flex-col justify-between gap-2.5 select-none`}
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0 flex-1">
+                                                <div className="font-bold text-sm text-slate-900 dark:text-white leading-snug line-clamp-2 break-words">
+                                                    {item.name}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${gBadge.cls}`}>
+                                                        {gBadge.label}
+                                                    </span>
+                                                    {!isInc && (
+                                                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${rBadge.cls}`}>
+                                                            {rBadge.label}
+                                                        </span>
+                                                    )}
+                                                    <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                                                        {getFreqLabel(item.frequency)}
+                                                    </span>
+                                                    {item.noticePeriod && (
+                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60">
+                                                            {item.noticePeriod}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <Icon name="ChevronRight" size={15} className="text-slate-400 shrink-0 mt-0.5" />
+                                        </div>
+
+                                        <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                            <span className={`text-base font-extrabold font-mono tabular-nums ${isInc ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
+                                                {isInc ? '+' : '−'}{formatMoney(item.monthlyVal)} <span className="text-[10px] font-semibold text-slate-400">{safeT('labelPerMonthShort', '/Mt.')}</span>
+                                            </span>
+                                            <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                                                {isInc ? '+' : '−'}{formatMoney(item.monthlyVal * 12)} {safeT('labelPerYearShort', '/Jahr')}
+                                            </span>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs sm:text-sm">
                             <thead className="bg-white dark:bg-slate-900 text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-slate-800 text-[11px] uppercase font-bold">
@@ -829,11 +916,13 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
                             </tbody>
                         </table>
                     </div>
+                    )
                 ) : (
                     <div className="p-10 text-center text-gray-400 text-xs">
                         {safeT('noBudgetData', 'Keine passenden Budget-Positionen gefunden.')}
                     </div>
                 )}
+            </div>
             </div>
         </div>
     );

@@ -80,8 +80,31 @@ const getAvailableBookingTypesForClass = (ac) => {
     return ['Einzahlung', 'Auszahlung', 'Umbuchung', 'Zinszahlung', 'Gebühr'];
 };
 
-const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode, updateTreeData, t, defaultBookingCategories }) => {
+const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode, updateTreeData, t, defaultBookingCategories, activeProfile = null }) => {
+    const effProfile = activeProfile || (typeof window !== 'undefined' && window.__finbundleActiveProfile) || null;
+    const pRegForm = (typeof window !== 'undefined' && window.FinBundleProfiles) || null;
+    const canPickAssetClass = (acId) => {
+        if (form?.assetClass === acId) return true;
+        if (pRegForm && typeof pRegForm.isAssetClassAllowed === 'function' && effProfile) {
+            return pRegForm.isAssetClassAllowed(effProfile, acId);
+        }
+        return true;
+    };
+    const showSecuritiesInputs = effProfile?.features?.securitiesTools !== false;
     const baseCurrency = data?.settings?.baseCurrency || 'CHF';
+    const isAndroidSheet = Boolean(
+        typeof window !== 'undefined' &&
+        (window.__finbundleActivePlatform?.useMobileShell || window.__finbundleActivePlatform?.isAndroid || window.innerWidth < 768)
+    );
+    const renderModalPortaled = (node) => {
+        try {
+            const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+            if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+                return rDom.createPortal(node, document.body);
+            }
+        } catch (e) {}
+        return node;
+    };
     const allAssets = useMemo(() => getAllAssets(data?.banks || []), [data?.banks]);
     const todayIso = typeof RecurringBookingEngine.getLocalTodayStr === 'function'
         ? RecurringBookingEngine.getLocalTodayStr()
@@ -91,7 +114,9 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         if (modalObj?.assetId) return modalObj.assetId;
         if (modalObj?.rule?.assetId) return modalObj.rule.assetId;
         if (selectedNode?.type === 'asset') return selectedNode.id;
-        return allAssets.find(a => !a.isArchived)?.id || '';
+        return allAssets.find(a => !a.isArchived && a.assetClass === 'cash')?.id
+            || allAssets.find(a => !a.isArchived)?.id
+            || '';
     });
 
     const targetAssetNode = useMemo(() => {
@@ -544,7 +569,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
 
                     if (typeof window !== 'undefined' && window.ExcelJS) {
                         const wb = new window.ExcelJS.Workbook();
-                        wb.creator = 'FinBundle PRO RC14';
+                        wb.creator = 'FinBundle PRO RC16';
                         wb.created = new Date();
                         const ws = wb.addWorksheet(String(targetAssetNode.name || 'Journal').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Journal');
 
@@ -810,7 +835,11 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             newData.banks = [...(data.banks || []), { id: generateId(), name: form.name || safeT(t, 'newBankName', 'Neue Bank'), type: 'bank', isArchived: false, children: [] }];
         } else if (modalObj.type === 'addBudget' || modalObj.type === 'editBudget') {
             const group = modalObj.budgetGroup;
-            if (!newData.budget) newData.budget = { incomeSources: [], expenses: [], subscriptions: [] };
+            newData.budget = {
+                incomeSources: [...(data.budget?.incomeSources || [])],
+                expenses: [...(data.budget?.expenses || [])],
+                subscriptions: [...(data.budget?.subscriptions || [])]
+            };
             if (!newData.budget[group]) newData.budget[group] = [];
             if (modalObj.type === 'editBudget') {
                 newData.budget[group] = newData.budget[group].map(item =>
@@ -853,7 +882,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
 
                 // Gegenbuchung auf Ziel- / Verrechnungskonto (bei Kauf, Verkauf, Dividende, Umbuchung, Kreditkarten-Ausgleich)
                 if (form.targetAssetId && n.id === form.targetAssetId && modalObj.type === 'addBooking') {
-                    if (!copy.bookings) copy.bookings = [];
+                    copy.bookings = Array.isArray(n.bookings) ? [...n.bookings] : [];
                     const isTargetSecurity = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(copy.assetClass);
                     const isTargetForeign = copy.currency && copy.currency !== baseCurrency;
                     let targetRate = copy.exchangeRate ? parseFloat(String(copy.exchangeRate).replace(',', '.')) : 1;
@@ -894,9 +923,9 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                     });
                 }
 
-                if (n.id === (modalObj.assetId || activeAssetId)) {
+                if (n.id === (activeAssetId || modalObj.assetId)) {
                     if (modalObj.type.includes('Booking')) {
-                        if (!copy.bookings) copy.bookings = [];
+                        copy.bookings = Array.isArray(n.bookings) ? [...n.bookings] : [];
                         if (modalObj.item) {
                             // Alte Hauptbuchung und eventuell zugehörige automatisch generierte Gebührenbuchungen ersetzen
                             copy.bookings = copy.bookings.filter(b => b.id !== modalObj.item.id && b.linkedBookingId !== modalObj.item.id);
@@ -980,7 +1009,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                             }
                         }
                     } else {
-                        if (!copy.balances) copy.balances = [];
+                        copy.balances = Array.isArray(n.balances) ? [...n.balances] : [];
                         if (modalObj.item) copy.balances = copy.balances.filter(b => b.id !== modalObj.item.id);
                         copy.balances.push({
                             id: modalObj.item?.id || generateId(),
@@ -1011,8 +1040,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         } else if (modalObj.type === 'addCategory' || modalObj.type === 'addAsset') {
             const updateRecursive = (nodes) => nodes.map(n => {
                 if (n.id === modalObj.parentId) {
-                    let copy = { ...n };
-                    if (!copy.children) copy.children = [];
+                    let copy = { ...n, children: Array.isArray(n.children) ? [...n.children] : [] };
                     if (modalObj.type === 'addCategory') {
                         copy.children.push({
                             id: generateId(),
@@ -1148,27 +1176,55 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             }
         };
 
-        return (
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-                <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl border border-gray-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[90vh] animate-fade-in">
-                    <div className="flex justify-between items-center p-4 border-b border-gray-200 dark:border-slate-800 bg-gradient-to-r from-emerald-50/80 to-white dark:from-slate-800 dark:to-slate-900 shrink-0">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400">
-                                <Icon name="RefreshCw" size={18} />
+        return renderModalPortaled(
+            <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[205] ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-4'}`} onClick={() => setModalObj(null)}>
+                <div
+                    data-android-sheet={isAndroidSheet ? 'true' : undefined}
+                    onClick={e => e.stopPropagation()}
+                    className={`bg-white dark:bg-slate-900 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col ${
+                        isAndroidSheet
+                            ? 'rounded-t-3xl border-t border-slate-700/60 max-h-[92vh]'
+                            : 'rounded-2xl border border-gray-200 dark:border-slate-700 max-h-[90vh] animate-fade-in'
+                    }`}
+                >
+                    <div className={isAndroidSheet
+                        ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0'
+                        : 'flex justify-between items-center p-4 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/80 shrink-0'
+                    }>
+                        {isAndroidSheet && (
+                            <div className="flex justify-center mb-2">
+                                <span className="w-10 h-1 rounded-full bg-slate-600/80" />
                             </div>
-                            <div className="min-w-0">
-                                <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white truncate">
-                                    {safeT(t, 'menuRecurringBookings', 'Automatische Buchungen')}
-                                    {filteredAsset ? ` – ${filteredAsset.name}` : ''}
-                                </h3>
-                                <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                                    {safeT(t, 'descRecurringSubtitle', 'Daueraufträge & Sparpläne werden am Stichtag automatisch gebucht')} (<span className="font-mono font-bold">{fmtDateFM(todayIso, data?.settings)}</span>).
-                                </p>
+                        )}
+                        <div className="flex justify-between items-center gap-2.5 w-full">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className={isAndroidSheet
+                                    ? 'w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0'
+                                    : 'p-2 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 shrink-0'
+                                }>
+                                    <Icon name="RefreshCw" size={16} className={isAndroidSheet ? 'text-white' : ''} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className={`font-extrabold truncate leading-tight ${isAndroidSheet ? 'text-sm text-white' : 'text-base sm:text-lg text-slate-900 dark:text-white'}`}>
+                                        {safeT(t, 'menuRecurringBookings', 'Automatische Buchungen')}
+                                        {filteredAsset ? ` – ${filteredAsset.name}` : ''}
+                                    </h3>
+                                    <p className={`text-[10.5px] truncate mt-0.5 ${isAndroidSheet ? 'text-sky-300/90' : 'text-gray-500 dark:text-gray-400'}`}>
+                                        {safeT(t, 'descRecurringSubtitle', 'Daueraufträge & Sparpläne werden am Stichtag automatisch gebucht')} (<span className="font-mono font-bold">{fmtDateFM(todayIso, data?.settings)}</span>)
+                                    </p>
+                                </div>
                             </div>
+                            <button
+                                type="button"
+                                onClick={() => setModalObj(null)}
+                                className={isAndroidSheet
+                                    ? 'w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors'
+                                    : 'text-gray-400 hover:text-gray-700 dark:hover:text-white p-1 rounded-lg cursor-pointer shrink-0'
+                                }
+                            >
+                                <Icon name="X" size={isAndroidSheet ? 15 : 20} />
+                            </button>
                         </div>
-                        <button onClick={() => setModalObj(null)} className="text-gray-400 hover:text-gray-700 dark:hover:text-white p-1 rounded-lg cursor-pointer">
-                            <Icon name="X" size={20} />
-                        </button>
                     </div>
 
                     <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3 finspa-scrollbar">
@@ -1296,11 +1352,11 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                         )}
                     </div>
 
-                    <div className="p-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex justify-end shrink-0">
+                    <div className="fb-sheet-footer p-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 flex justify-end shrink-0">
                         <button
                             type="button"
                             onClick={() => setModalObj(null)}
-                            className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold cursor-pointer"
+                            className={`px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shadow-xs ${isAndroidSheet ? 'w-full sm:w-auto' : ''}`}
                         >
                             {safeT(t, 'btnClose', 'Schliessen')}
                         </button>
@@ -1361,30 +1417,69 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
     const assetCurLabel = targetAssetNode?.currency || baseCurrency;
     const costDisplayCur = (isForeignCurrency && inputCurrencyMode === 'base') ? baseCurrency : assetCurLabel;
 
-    return (
-      <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[100] p-3 sm:p-4">
-        <div className={`bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full ${modalWidthClass} border border-gray-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[92vh] animate-fade-in`}>
+    const androidHeaderIcon = modalObj.type === 'bulkAction' ? 'Layers'
+        : modalObj.type === 'printAssetBookings' ? 'Printer'
+        : modalObj.type === 'addBank' ? 'Building'
+        : modalObj.type === 'addCategory' ? 'FolderPlus'
+        : modalObj.type === 'addBudget' ? 'DollarSign'
+        : (modalObj.type === 'addAsset' && form.assetClass === 'credit_card') ? 'CreditCard'
+        : (isSecurities ? 'TrendingUp' : (isCreditCardAsset ? 'CreditCard' : 'Wallet'));
+
+    return renderModalPortaled(
+      <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[205] ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-3 sm:p-4'}`} onClick={() => setModalObj(null)}>
+        <div
+          data-android-sheet={isAndroidSheet ? 'true' : undefined}
+          onClick={e => e.stopPropagation()}
+          className={`bg-white dark:bg-slate-900 shadow-2xl w-full ${isAndroidSheet ? 'max-w-2xl rounded-t-3xl border-t border-slate-700/60 max-h-[93vh]' : `${modalWidthClass} rounded-2xl border border-gray-200 dark:border-slate-700 max-h-[92vh] animate-fade-in`} overflow-hidden flex flex-col`}
+        >
           
-          <div className="flex justify-between items-center px-5 py-3.5 border-b border-gray-200 dark:border-slate-800 bg-gradient-to-r from-gray-50 to-white dark:from-slate-800/80 dark:to-slate-900 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-                {modalObj.type === 'bulkAction' && <Icon name="Layers" className="text-indigo-500 shrink-0" />}
-                {(modalObj.type === 'addAsset' && form.assetClass === 'credit_card') && <Icon name="CreditCard" className="text-indigo-500 shrink-0" />}
-                {AssetLogo && targetAssetNode && (isBookingModal || modalObj.type.includes('Balance')) && (
-                    <AssetLogo node={targetAssetNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={24} fallbackIcon="Wallet" fallbackColor="text-blue-500" />
-                )}
-                <div className="min-w-0">
-                    <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white truncate">{modalTitle}</h3>
-                    {targetAssetNode && (isBookingModal || modalObj.type.includes('Balance')) && (
-                        <div className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
-                            {targetAssetNode.name} • <span className="font-mono font-bold">{assetCurLabel}</span>
-                        </div>
-                    )}
+          <div className={isAndroidSheet
+              ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0'
+              : 'flex justify-between items-center px-5 py-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/80 shrink-0'
+          }>
+            {isAndroidSheet && (
+                <div className="flex justify-center mb-2">
+                    <span className="w-10 h-1 rounded-full bg-slate-600/80" />
                 </div>
+            )}
+            <div className="flex justify-between items-center gap-2.5 w-full">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    {isAndroidSheet ? (
+                        <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                            <Icon name={androidHeaderIcon} size={16} className="text-white" />
+                        </div>
+                    ) : (
+                        <>
+                            {modalObj.type === 'bulkAction' && <Icon name="Layers" className="text-indigo-500 shrink-0" />}
+                            {(modalObj.type === 'addAsset' && form.assetClass === 'credit_card') && <Icon name="CreditCard" className="text-indigo-500 shrink-0" />}
+                            {AssetLogo && targetAssetNode && (isBookingModal || modalObj.type.includes('Balance')) && (
+                                <AssetLogo node={targetAssetNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={24} fallbackIcon="Wallet" fallbackColor="text-blue-500" />
+                            )}
+                        </>
+                    )}
+                    <div className="min-w-0">
+                        <h3 className={`font-extrabold truncate leading-tight ${isAndroidSheet ? 'text-sm text-white' : 'text-base sm:text-lg text-slate-900 dark:text-white'}`}>{modalTitle}</h3>
+                        {targetAssetNode && (isBookingModal || modalObj.type.includes('Balance')) && (
+                            <div className={`text-[10.5px] truncate mt-0.5 ${isAndroidSheet ? 'text-sky-300/90' : 'text-gray-500 dark:text-gray-400'}`}>
+                                {targetAssetNode.bankName ? `${targetAssetNode.bankName} · ` : ''}{targetAssetNode.name} • <span className="font-mono font-bold">{assetCurLabel}</span>
+                            </div>
+                        )}
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => setModalObj(null)}
+                    className={isAndroidSheet
+                        ? 'w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0'
+                        : 'text-gray-400 hover:text-gray-600 dark:hover:text-white transition-colors p-1 rounded-lg hover:bg-gray-200 dark:hover:bg-slate-700 cursor-pointer shrink-0'
+                    }
+                >
+                    <Icon name="X" size={isAndroidSheet ? 15 : 20}/>
+                </button>
             </div>
-            <button onClick={() => setModalObj(null)} className="text-gray-400 hover:text-gray-600 dark:hover:text-white transition-colors p-1 rounded-lg hover:bg-gray-200 dark:hover:bg-slate-700 cursor-pointer"><Icon name="X" size={20}/></button>
           </div>
           
-          <div className="p-4 sm:p-5 space-y-4 text-sm text-gray-700 dark:text-gray-300 overflow-y-auto finspa-scrollbar">
+          <div className="p-4 sm:p-5 space-y-4 text-sm text-gray-700 dark:text-gray-300 overflow-y-auto finspa-scrollbar flex-1">
 
               {modalObj.type === 'bulkAction' && (
                   <div className="space-y-4">
@@ -1495,11 +1590,11 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                   <>
                       <div>
                           <label className="block font-bold mb-1">{safeT(t, 'goalTarget', 'Zielwert')}</label>
-                          <input type="number" className="w-full p-2 border rounded dark:bg-slate-800 bg-transparent tabular-nums" value={form.target || ''} onChange={e=>setForm({...form, target: e.target.value})}/>
+                          <input type="number" inputMode="decimal" className="w-full p-2 border rounded dark:bg-slate-800 bg-transparent tabular-nums" value={form.target || ''} onChange={e=>setForm({...form, target: e.target.value})}/>
                       </div>
                       <div>
                           <label className="block font-bold mb-1">{safeT(t, 'goalYear', 'Zieljahr')}</label>
-                          <input type="number" className="w-full p-2 border rounded dark:bg-slate-800 bg-transparent tabular-nums" value={form.year || ''} onChange={e=>setForm({...form, year: e.target.value})}/>
+                          <input type="number" inputMode="decimal" className="w-full p-2 border rounded dark:bg-slate-800 bg-transparent tabular-nums" value={form.year || ''} onChange={e=>setForm({...form, year: e.target.value})}/>
                       </div>
                   </>
               )}
@@ -1516,7 +1611,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                       </div>
                       <div>
                           <label className="block font-bold mb-1">{safeT(t, 'scenarioImpact', 'Auswirkung')}</label>
-                          <input type="number" className="w-full p-2 border rounded dark:bg-slate-800 bg-transparent tabular-nums" value={form.impact || ''} onChange={e=>setForm({...form, impact: e.target.value})}/>
+                          <input type="number" inputMode="decimal" className="w-full p-2 border rounded dark:bg-slate-800 bg-transparent tabular-nums" value={form.impact || ''} onChange={e=>setForm({...form, impact: e.target.value})}/>
                       </div>
                   </>
               )}
@@ -1539,7 +1634,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                           <>
                               <div>
                                   <label className="block font-bold mb-1 mt-3">{safeT(t, 'amount', 'Betrag')}</label>
-                                  <input type="number" step="any" className="w-full p-2 border rounded dark:bg-slate-800 bg-transparent tabular-nums" value={form.amount || ''} onChange={e=>setForm({...form, amount: e.target.value})}/>
+                                  <input type="number" inputMode="decimal" step="any" className="w-full p-2 border rounded dark:bg-slate-800 bg-transparent tabular-nums" value={form.amount || ''} onChange={e=>setForm({...form, amount: e.target.value})}/>
                               </div>
                               <div>
                                   <label className="block font-bold mb-1 mt-3">{safeT(t, 'budgetFreq', 'Frequenz')}</label>
@@ -1569,13 +1664,13 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                           value={form.assetClass || 'cash'} 
                                           onChange={e => setForm({...form, assetClass: e.target.value})}
                                       >
-                                          <option value="cash">{safeT(t, 'acCash', 'Bargeld / Bankkonto')}</option>
-                                          <option value="credit_card">{safeT(t, 'acCreditCard', 'Kreditkarte')}</option>
-                                          <option value="fund">{safeT(t, 'acFund', 'Fonds / ETF')}</option>
-                                          <option value="stock">{safeT(t, 'acStock', 'Aktien')}</option>
-                                          <option value="crypto">{safeT(t, 'acCrypto', 'Krypto')}</option>
-                                          <option value="realestate">{safeT(t, 'acRealEstate', 'Immobilien')}</option>
-                                          <option value="mortgage">{safeT(t, 'acMortgage', 'Hypothek')}</option>
+                                          {canPickAssetClass('cash') && <option value="cash">{safeT(t, 'acCash', 'Bargeld / Bankkonto')}</option>}
+                                          {canPickAssetClass('credit_card') && <option value="credit_card">{safeT(t, 'acCreditCard', 'Kreditkarte')}</option>}
+                                          {canPickAssetClass('fund') && <option value="fund">{safeT(t, 'acFund', 'Fonds / ETF')}</option>}
+                                          {canPickAssetClass('stock') && <option value="stock">{safeT(t, 'acStock', 'Aktien')}</option>}
+                                          {canPickAssetClass('crypto') && <option value="crypto">{safeT(t, 'acCrypto', 'Krypto')}</option>}
+                                          {canPickAssetClass('realestate') && <option value="realestate">{safeT(t, 'acRealEstate', 'Immobilien')}</option>}
+                                          {canPickAssetClass('mortgage') && <option value="mortgage">{safeT(t, 'acMortgage', 'Hypothek')}</option>}
                                           {(() => {
                                               const uiLang = (typeof window !== 'undefined' && window.__finbundleLang) || data?.settings?.language || 'de';
                                               const pack = JurisdictionRegistry?.getActiveJurisdiction ? JurisdictionRegistry.getActiveJurisdiction(data?.settings) : null;
@@ -1588,12 +1683,12 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                               };
                                               return (
                                                   <>
-                                                      <option value="pension_cash">{pLbl('pension_cash', 'acPensionCash', 'Pensionskasse (PK)')}</option>
-                                                      <option value="pension_fund">{pLbl('pension_fund', 'acPensionFund', 'Vorsorge Fonds')}</option>
-                                                      <option value="pension_3a_cash">{pLbl('pension_3a_cash', 'acPension3aCash', 'Säule 3a Cash')}</option>
-                                                      <option value="pension_3a_fund">{pLbl('pension_3a_fund', 'acPension3aFund', 'Säule 3a Fonds')}</option>
-                                                      <option value="managed_fund">{safeT(t, 'acManagedFund', 'Verwaltetes Portfolio (Robo-Advisor)')}</option>
-                                                      <option value="pension_3a_managed">{pLbl('pension_3a_managed', 'acPension3aManaged', '3a Fonds (Gesamtwert)')}</option>
+                                                      {canPickAssetClass('pension_cash') && <option value="pension_cash">{pLbl('pension_cash', 'acPensionCash', 'Pensionskasse (PK)')}</option>}
+                                                      {canPickAssetClass('pension_fund') && <option value="pension_fund">{pLbl('pension_fund', 'acPensionFund', 'Vorsorge Fonds')}</option>}
+                                                      {canPickAssetClass('pension_3a_cash') && <option value="pension_3a_cash">{pLbl('pension_3a_cash', 'acPension3aCash', 'Säule 3a Cash')}</option>}
+                                                      {canPickAssetClass('pension_3a_fund') && <option value="pension_3a_fund">{pLbl('pension_3a_fund', 'acPension3aFund', 'Säule 3a Fonds')}</option>}
+                                                      {canPickAssetClass('managed_fund') && <option value="managed_fund">{safeT(t, 'acManagedFund', 'Verwaltetes Portfolio (Robo-Advisor)')}</option>}
+                                                      {canPickAssetClass('pension_3a_managed') && <option value="pension_3a_managed">{pLbl('pension_3a_managed', 'acPension3aManaged', '3a Fonds (Gesamtwert)')}</option>}
                                                   </>
                                               );
                                           })()}
@@ -1619,7 +1714,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                           {safeT(t, 'labelCardLimit', 'Kreditkarten-Limite')} ({form.currency || baseCurrency})
                                       </label>
                                       <input 
-                                          type="number" 
+                                          type="number" inputMode="decimal" 
                                           step="100"
                                           className="w-full p-2 border border-indigo-300 dark:border-indigo-700 rounded-lg bg-white dark:bg-slate-900 font-mono font-bold tabular-nums"
                                           value={form.cardLimit ?? 5000}
@@ -1631,7 +1726,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                   </div>
                               )}
 
-                              {['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund', 'managed_fund', 'pension_3a_managed'].includes(form.assetClass || 'cash') && (
+                              {showSecuritiesInputs && ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund', 'managed_fund', 'pension_3a_managed'].includes(form.assetClass || 'cash') && (
                                   <div className="grid grid-cols-2 gap-3 pt-1">
                                       <div>
                                           <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'ticker', 'Ticker (API)')}</label>
@@ -1659,7 +1754,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                           <div>
                               <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'labelAbsoluteBalance', 'Saldo')} ({assetCurLabel})</label>
                               <input
-                                  type="number"
+                                  type="number" inputMode="decimal"
                                   step="any"
                                   className={`w-full p-2.5 border rounded-lg dark:bg-slate-800 bg-transparent font-bold tabular-nums ${isForeignCurrency && inputCurrencyMode === 'asset' ? 'border-blue-500 ring-1 ring-blue-400/40' : 'border-gray-300 dark:border-slate-600'}`}
                                   value={form.amount}
@@ -1675,7 +1770,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                               <div>
                                   <label className="block font-bold mb-1 text-xs uppercase text-blue-600 dark:text-blue-400">⇄ {safeT(t, 'labelAbsoluteBalance', 'Saldo')} ({baseCurrency})</label>
                                   <input
-                                      type="number"
+                                      type="number" inputMode="decimal"
                                       step="any"
                                       className={`w-full p-2.5 border rounded-lg bg-blue-50/40 dark:bg-slate-800 font-bold tabular-nums ${inputCurrencyMode === 'base' ? 'border-blue-500 ring-1 ring-blue-400/40' : 'border-blue-200 dark:border-slate-600'}`}
                                       value={form.amountBase}
@@ -1697,7 +1792,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                           <div>
                               <label className="block font-bold mb-1 text-[10px] uppercase text-gray-500">{safeT(t, 'labelExchangeRateDate', 'Kurs')} ({targetAssetNode?.currency} → {baseCurrency})</label>
                               <div className="relative">
-                                 <input type="number" step="0.0001" className="w-full p-2 pr-8 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 bg-white tabular-nums" value={form.bookingExchangeRate} onChange={e=>applyFxRateChange(e.target.value)}/>
+                                 <input type="number" inputMode="decimal" step="0.0001" className="w-full p-2 pr-8 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 bg-white tabular-nums" value={form.bookingExchangeRate} onChange={e=>applyFxRateChange(e.target.value)}/>
                                  <button type="button" onMouseDown={(e) => { e.preventDefault(); }} onClick={() => fetchHistoricalRate(true)} className={`absolute right-2 top-1/2 -translate-y-1/2 text-blue-500 hover:text-blue-700 transition-colors cursor-pointer ${isFetchingFx ? 'animate-spin text-gray-400' : ''}`} title={safeT(t, 'titleUpdateRate', 'Kurs ermitteln')}>
                                      <Icon name="RefreshCw" size={14} />
                                  </button>
@@ -1719,10 +1814,28 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                  ============================================================ */}
               {isBookingModal && (
                   <div className="space-y-4">
-                      {/* Asset-Auswahl bei neuer/bearbeiteter automatischer Buchung ohne festes Asset */}
-                      {(modalObj.type === 'editRecurring' || (modalObj.asRecurring && !modalObj.assetId)) && (
-                          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-gray-200 dark:border-slate-700">
-                              <label className="block font-bold mb-1 text-[10px] uppercase tracking-wider text-gray-500">{safeT(t, 'labelRecurringAsset', 'Konto / Asset für automatische Buchung')}</label>
+                      {/* Zielkonto-Auswahl: bei JEDER neuen Buchung (und Dauerauftrag) transparent sichtbar & direkt wechselbar! */}
+                      {(modalObj.type === 'addBooking' || modalObj.type === 'editRecurring') && (
+                          <div className={`p-3.5 rounded-xl border ${
+                              modalObj.allowAccountSelect || !modalObj.assetId
+                                  ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-300 dark:border-blue-800/70'
+                                  : 'bg-slate-50 dark:bg-slate-800/60 border-gray-200 dark:border-slate-700'
+                          }`}>
+                              <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <label className="font-bold text-[10px] uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                                      <Icon name="Wallet" size={12} className="text-blue-600 dark:text-blue-400" />
+                                      <span>
+                                          {modalObj.type === 'editRecurring'
+                                              ? safeT(t, 'labelRecurringAsset', 'Konto / Asset für automatische Buchung')
+                                              : safeT(t, 'labelBookingTargetAccount', 'Zielkonto / Ziel-Depot')}
+                                      </span>
+                                  </label>
+                                  {targetAssetNode?.currency && (
+                                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                                          {targetAssetNode.currency}
+                                      </span>
+                                  )}
+                              </div>
                               <select
                                   value={activeAssetId}
                                   onChange={e => {
@@ -1731,26 +1844,36 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                       const nextAsset = allAssets.find(a => a.id === nextId);
                                       if (nextAsset) {
                                           const allowed = getAvailableBookingTypesForClass(nextAsset.assetClass);
-                                          const nextType = allowed.includes(form.type) ? form.type : allowed[0];
+                                          const nextType = allowed.includes(form.type) ? form.type : (nextAsset.assetClass === 'credit_card' ? 'Auszahlung' : allowed[0]);
                                           setForm(prev => ({
                                               ...prev,
                                               type: nextType,
+                                              targetAssetId: prev.targetAssetId === nextId ? '' : prev.targetAssetId,
                                               bookingExchangeRate: nextAsset.currency && nextAsset.currency !== baseCurrency ? (nextAsset.exchangeRate || 1) : 1
                                           }));
                                       }
                                   }}
-                                  className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-xs font-bold"
+                                  className="fb-touch-field w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                               >
                                   {(data.banks || []).map(bank => {
-                                      const bAssets = getAllAssets([bank]).filter(a => !a.isArchived);
+                                      const bAssets = getAllAssets([bank]).filter(a => !a.isArchived && !a.isWatchlist);
                                       if (bAssets.length === 0) return null;
                                       return (
                                           <optgroup key={bank.id} label={bank.name}>
-                                              {bAssets.map(a => <option key={a.id} value={a.id}>{a.name} ({a.currency || baseCurrency})</option>)}
+                                              {bAssets.map(a => (
+                                                  <option key={a.id} value={a.id}>
+                                                      {a.isPinned ? '★ ' : ''}{a.name} ({a.currency || baseCurrency})
+                                                  </option>
+                                              ))}
                                           </optgroup>
                                       );
                                   })}
                               </select>
+                              {(modalObj.allowAccountSelect || !modalObj.assetId) && (
+                                  <p className="text-[11px] text-blue-700/85 dark:text-blue-300/85 mt-1.5">
+                                      {safeT(t, 'hintSelectBookingAccount', 'Wähle oben das gewünschte Konto oder Depot — Buchungstypen & Währung passen sich automatisch an.')}
+                                  </p>
+                              )}
                           </div>
                       )}
 
@@ -1879,12 +2002,12 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                   <div className="grid grid-cols-5 gap-2 items-end">
                                       <div className="col-span-2">
                                           <label className="block font-bold mb-1 text-[10px] uppercase text-violet-700 dark:text-violet-300">{safeT(t, 'labelSplitFrom', 'Alt (Vorher)')}</label>
-                                          <input type="number" step="any" min="0.0001" className="w-full p-2 border border-violet-300 dark:border-violet-700 rounded-lg bg-white dark:bg-slate-900 font-mono font-bold text-center tabular-nums" value={form.splitFrom} onChange={e => setForm({ ...form, splitFrom: e.target.value })} />
+                                          <input type="number" inputMode="decimal" step="any" min="0.0001" className="w-full p-2 border border-violet-300 dark:border-violet-700 rounded-lg bg-white dark:bg-slate-900 font-mono font-bold text-center tabular-nums" value={form.splitFrom} onChange={e => setForm({ ...form, splitFrom: e.target.value })} />
                                       </div>
                                       <div className="text-center font-black text-lg text-violet-500 pb-2">→</div>
                                       <div className="col-span-2">
                                           <label className="block font-bold mb-1 text-[10px] uppercase text-violet-700 dark:text-violet-300">{safeT(t, 'labelSplitTo', 'Neu (Nachher)')}</label>
-                                          <input type="number" step="any" min="0.0001" className="w-full p-2 border border-violet-300 dark:border-violet-700 rounded-lg bg-white dark:bg-slate-900 font-mono font-bold text-center tabular-nums" value={form.splitTo} onChange={e => setForm({ ...form, splitTo: e.target.value })} />
+                                          <input type="number" inputMode="decimal" step="any" min="0.0001" className="w-full p-2 border border-violet-300 dark:border-violet-700 rounded-lg bg-white dark:bg-slate-900 font-mono font-bold text-center tabular-nums" value={form.splitTo} onChange={e => setForm({ ...form, splitTo: e.target.value })} />
                                       </div>
                                   </div>
                                   <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-violet-200/70 dark:border-violet-800/50 text-[11px] space-y-1 font-mono">
@@ -1911,7 +2034,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                       <div>
                                           <label className="block font-bold mb-1 text-[10px] uppercase tracking-wider text-gray-500">{safeT(t, 'shares', 'Stückzahl')}</label>
                                           <input
-                                              type="number"
+                                              type="number" inputMode="decimal"
                                               step="any"
                                               placeholder="z.B. 10"
                                               className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-slate-50 dark:bg-slate-800 font-mono font-bold text-xs tabular-nums"
@@ -1929,7 +2052,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                               {safeT(t, 'labelMarketPrice', 'Ausführungskurs')} ({assetCurLabel})
                                           </label>
                                           <input
-                                              type="number"
+                                              type="number" inputMode="decimal"
                                               step="any"
                                               placeholder={currentPr ? `${currentPr}` : '0.00'}
                                               className={`w-full p-2 border rounded-lg bg-slate-50 dark:bg-slate-800 font-mono font-bold text-xs tabular-nums ${isForeignCurrency && inputCurrencyMode === 'asset' ? 'border-blue-500' : 'border-gray-300 dark:border-slate-600'}`}
@@ -1951,7 +2074,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                                   ⇄ Kurs ({baseCurrency})
                                               </label>
                                               <input
-                                                  type="number"
+                                                  type="number" inputMode="decimal"
                                                   step="any"
                                                   placeholder={currentPr ? `≈ ${(currentPr * activeFxRate).toFixed(2)}` : '0.00'}
                                                   className={`w-full p-2 border rounded-lg bg-blue-50/40 dark:bg-slate-800 font-mono font-bold text-xs tabular-nums ${inputCurrencyMode === 'base' ? 'border-blue-500 ring-1 ring-blue-400/40' : 'border-blue-200 dark:border-slate-600'}`}
@@ -1978,7 +2101,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                                   {safeT(t, 'labelNewMarketPrice', 'Neuer Börsenkurs')} ({assetCurLabel})
                                               </label>
                                               <input
-                                                  type="number"
+                                                  type="number" inputMode="decimal"
                                                   step="any"
                                                   placeholder={currentPr ? `Bisher: ${currentPr}` : ''}
                                                   className="w-full p-2 border border-emerald-300 dark:border-emerald-700 rounded-lg bg-white dark:bg-slate-900 font-mono font-bold text-xs tabular-nums"
@@ -1997,7 +2120,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                                       ⇄ Kurs ({baseCurrency})
                                                   </label>
                                                   <input
-                                                      type="number"
+                                                      type="number" inputMode="decimal"
                                                       step="any"
                                                       className="w-full p-2 border border-blue-200 dark:border-slate-600 rounded-lg bg-blue-50/40 dark:bg-slate-900 font-mono font-bold text-xs tabular-nums"
                                                       value={form.priceBase || ''}
@@ -2026,7 +2149,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                                   : (form.type === 'Dividende' ? `${safeT(t, 'labelGrossDividend', 'Brutto-Dividende')} (${assetCurLabel})` : `${safeT(t, 'amount', 'Betrag')} (${assetCurLabel})`)}
                                           </label>
                                           <input
-                                              type="number"
+                                              type="number" inputMode="decimal"
                                               step="any"
                                               placeholder="0.00"
                                               className={`w-full p-2.5 border rounded-lg bg-slate-50 dark:bg-slate-800 font-mono font-black text-sm tabular-nums ${isForeignCurrency && inputCurrencyMode === 'asset' ? 'border-blue-500 ring-1 ring-blue-400/40' : 'border-gray-300 dark:border-slate-600'}`}
@@ -2045,7 +2168,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                                   ⇄ {['Kauf', 'Verkauf'].includes(form.type) ? safeT(t, 'labelTradeValueShort', 'Kurswert') : safeT(t, 'amount', 'Betrag')} ({baseCurrency})
                                               </label>
                                               <input
-                                                  type="number"
+                                                  type="number" inputMode="decimal"
                                                   step="any"
                                                   placeholder="0.00"
                                                   className={`w-full p-2.5 border rounded-lg bg-blue-50/40 dark:bg-slate-800 font-mono font-black text-sm tabular-nums ${inputCurrencyMode === 'base' ? 'border-blue-500 ring-1 ring-blue-400/40' : 'border-blue-200 dark:border-slate-600'}`}
@@ -2143,7 +2266,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                               <div>
                                   <label className="block font-bold mb-1 text-[10px] uppercase tracking-wider text-gray-500">{safeT(t, 'labelExchangeRateDate', 'Wechselkurs')} ({targetAssetNode?.currency} → {baseCurrency})</label>
                                   <div className="relative">
-                                      <input type="number" step="0.0001" className="w-full p-2 pr-8 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 bg-white font-mono text-xs tabular-nums" value={form.bookingExchangeRate} onChange={e=>applyFxRateChange(e.target.value)}/>
+                                      <input type="number" inputMode="decimal" step="0.0001" className="w-full p-2 pr-8 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-900 bg-white font-mono text-xs tabular-nums" value={form.bookingExchangeRate} onChange={e=>applyFxRateChange(e.target.value)}/>
                                       <button type="button" onMouseDown={(e) => { e.preventDefault(); }} onClick={() => fetchHistoricalRate(true)} className={`absolute right-2 top-1/2 -translate-y-1/2 text-blue-500 hover:text-blue-700 transition-colors cursor-pointer ${isFetchingFx ? 'animate-spin text-gray-400' : ''}`} title={safeT(t, 'titleUpdateRate', 'Kurs ermitteln')}>
                                           <Icon name="RefreshCw" size={14} />
                                       </button>
@@ -2231,7 +2354,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                                   <div>
                                                       <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">{safeT(t, 'labelDayOfMonth', 'Tag (1–31)')}</label>
                                                       <input
-                                                          type="number"
+                                                          type="number" inputMode="decimal"
                                                           min="1"
                                                           max="31"
                                                           value={form.recurringDayOfMonth ?? 1}
@@ -2271,20 +2394,21 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
 
           </div>
 
-          <div className="p-4 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex justify-between gap-3 shrink-0 rounded-b-2xl">
+          <div className={`fb-sheet-footer p-3.5 sm:p-4 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 flex items-center justify-between gap-2 shrink-0 ${isAndroidSheet ? '' : 'rounded-b-2xl'}`}>
             {(modalObj.item || modalObj.type === 'editRecurring') ? (
-                <button onClick={handleItemDelete} className="px-4 py-2.5 text-red-600 font-bold hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors flex items-center gap-2 cursor-pointer text-xs sm:text-sm">
-                    <Icon name="Trash" size={16}/> {safeT(t, 'btnDelete', 'Löschen')}
+                <button type="button" onClick={handleItemDelete} className="px-3.5 py-2.5 text-rose-600 dark:text-rose-400 font-bold bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200/70 dark:border-rose-800/60 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer text-xs sm:text-sm shrink-0">
+                    <Icon name="Trash" size={15}/> <span className="hidden sm:inline">{safeT(t, 'btnDelete', 'Löschen')}</span>
                 </button>
             ) : <div></div>}
             
-            <div className="flex gap-2 w-full justify-end">
-                <button onClick={() => setModalObj(null)} className="px-5 py-2.5 text-gray-600 font-medium hover:bg-gray-200 rounded-lg dark:text-gray-300 dark:hover:bg-slate-700 transition-colors cursor-pointer text-xs sm:text-sm">
+            <div className="flex gap-2 flex-1 justify-end">
+                <button type="button" onClick={() => setModalObj(null)} className="px-4 sm:px-5 py-2.5 text-slate-700 dark:text-slate-200 font-bold bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer text-xs sm:text-sm">
                     {safeT(t, 'btnCancel', 'Abbrechen')}
                 </button>
                 <button 
+                    type="button"
                     onClick={modalObj.type === 'printAssetBookings' ? handlePrintAssetBookings : handleSave} 
-                    className="px-6 py-2.5 text-white font-bold rounded-lg shadow-md transition-all flex items-center gap-2 bg-blue-600 hover:bg-blue-700 cursor-pointer text-xs sm:text-sm"
+                    className={`px-5 sm:px-6 py-2.5 text-white font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 cursor-pointer text-xs sm:text-sm ${isAndroidSheet ? 'flex-1 sm:flex-initial' : ''}`}
                 >
                     {modalObj.type === 'printAssetBookings'
                         ? (form.exportFormat === 'xlsx'

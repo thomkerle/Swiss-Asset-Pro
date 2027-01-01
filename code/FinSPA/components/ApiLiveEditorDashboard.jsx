@@ -305,6 +305,21 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
     
     const [sparklineFxRates, setSparklineFxRates] = useState(editorCache.sparklineFxRates);
     const [expandedFundamentals, setExpandedFundamentals] = useState(editorCache.expandedFundamentals);
+    const effPlatform = (typeof window !== 'undefined' && window.__finbundleActivePlatform) || null;
+    const isTouchOrTileMode = Boolean(effPlatform?.isAndroid || effPlatform?.preferTileHub || effPlatform?.isTouch || (typeof window !== 'undefined' && window.innerWidth < 768));
+    const [showMobileGridTools, setShowMobileGridTools] = useState(false);
+    const [liveViewPref, setLiveViewPref] = useState(() => {
+        try { return localStorage.getItem('finbundle_liveeditor_view_pref') || 'auto'; } catch (e) { return 'auto'; }
+    });
+    const useLiveCardsView = liveViewPref === 'cards' || (liveViewPref === 'auto' && isTouchOrTileMode);
+    const toggleLiveViewPref = () => {
+        setLiveViewPref(prev => {
+            const curCards = prev === 'cards' || (prev === 'auto' && isTouchOrTileMode);
+            const next = curCards ? 'table' : 'cards';
+            try { localStorage.setItem('finbundle_liveeditor_view_pref', next); } catch (e) {}
+            return next;
+        });
+    };
 
     useEffect(() => {
         editorCache.activeTab = activeTab;
@@ -1042,7 +1057,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
             )}
 
             {/* BODY */}
-            <div className="flex-1 overflow-y-auto finspa-scrollbar p-4 sm:p-6 flex flex-col min-h-0">
+            <div className={`flex-1 overflow-y-auto finspa-scrollbar p-3 sm:p-5 pb-20 sm:pb-6 flex flex-col min-h-0 ${effPlatform?.preferTileHub ? 'max-w-6xl mx-auto w-full' : 'w-full'}`}>
             {!hasKeys && (
                 <div className="mb-6 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 p-4 rounded-xl flex items-start gap-3 shrink-0">
                     <Icon name="AlertTriangle" className="text-amber-600 dark:text-amber-500 shrink-0 mt-0.5" />
@@ -1055,112 +1070,316 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
 
             {activeTab === 'grid' && (
                 <div className="flex-1 flex flex-col min-h-0">
-                    <div className="flex flex-wrap justify-between items-center gap-2.5 bg-gray-50 dark:bg-slate-900 p-3.5 border border-b-0 border-gray-200 dark:border-slate-800 rounded-t-xl shrink-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <div className="relative">
-                                <Icon name="Search" size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                                <input
-                                    type="text"
-                                    placeholder={safeT(t, 'liveEditorSearchPlaceholder', 'Assets durchsuchen...')}
-                                    value={searchTerm}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                    className="pl-8 pr-3 py-1.5 w-48 sm:w-56 text-xs bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
-                                />
+                    <div className="bg-gray-50 dark:bg-slate-900 p-2.5 sm:p-3 border border-b-0 border-gray-200 dark:border-slate-800 rounded-t-xl shrink-0 space-y-2">
+                        {/* Immer sichtbare kompakte Hauptzeile (auf Phone/Tablet sofort Platz für die Asset-Karten!) */}
+                        <div className="flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+                            <div className="flex items-center gap-2 flex-1 min-w-0">
+                                <div className="relative flex-1 min-w-[140px] max-w-xs">
+                                    <Icon name="Search" size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                                    <input
+                                        type="text"
+                                        placeholder={safeT(t, 'liveEditorSearchPlaceholder', 'Assets durchsuchen...')}
+                                        value={searchTerm}
+                                        onChange={(e) => setSearchTerm(e.target.value)}
+                                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
+                                    />
+                                </div>
+
+                                {/* Auf Phone/Tablet (< lg): 1-Tap Ausklapp-Button für Filter & Batch-Aktionen */}
+                                <button
+                                    type="button"
+                                    onClick={() => setShowMobileGridTools(v => !v)}
+                                    className={`lg:hidden px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                                        showMobileGridTools
+                                            ? 'bg-blue-600 border-blue-600 text-white'
+                                            : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                                    }`}
+                                >
+                                    <Icon name="Filter" size={13} className={showMobileGridTools ? 'text-white' : ''} />
+                                    <span>{safeT(t, 'btnFilterActions', 'Filter & Aktionen')}</span>
+                                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${showMobileGridTools ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}>
+                                        {selectedAssets.size}/{filteredAssets.length}
+                                    </span>
+                                    <Icon name={showMobileGridTools ? 'ChevronUp' : 'ChevronDown'} size={11} className={showMobileGridTools ? 'text-white' : ''} />
+                                </button>
                             </div>
 
-                            <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-                                <input
-                                    type="checkbox"
-                                    checked={onlyValidTickers}
-                                    onChange={(e) => setOnlyValidTickers(e.target.checked)}
-                                    className="rounded text-blue-600 focus:ring-blue-500 w-3.5 h-3.5"
-                                />
-                                {safeT(t, 'liveEditorOnlyTicker', 'Nur mit Ticker')}
-                            </label>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="hidden lg:inline text-xs font-mono font-bold text-gray-500 dark:text-gray-400 mr-1">
+                                    {selectedAssets.size} / {filteredAssets.length} {safeT(t, 'liveEditorMarked', 'markiert')}
+                                </span>
 
-                            <select
-                                value={eodhdPlan}
-                                onChange={(e) => setEodhdPlan(e.target.value)}
-                                className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-                                title={safeT(t, 'titleEodhdPlanSelect', 'EODHD Abo-Stufe wählen (vermeidet unnötige 403-Calls auf /api/fundamentals/)')}
-                            >
-                                <option value="auto">EODHD: Auto</option>
-                                <option value="allworld">All-World ($19.99)</option>
-                                <option value="intraday">Intraday ($29.99)</option>
-                                <option value="fundamentals">Fundamentals ($59.99)</option>
-                            </select>
-
-                            <div className="inline-flex items-center bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[11px] font-bold">
                                 <button
                                     type="button"
-                                    onClick={() => setSparklineMode('market')}
-                                    className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${sparklineMode === 'market' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-800 dark:hover:text-gray-200'}`}
-                                    title={safeT(t, 'titleSparklineMarket', 'Reine Börsenkurs-Performance')}
+                                    onClick={toggleLiveViewPref}
+                                    className={`hidden sm:flex items-center gap-1.5 text-xs font-bold border px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                                        useLiveCardsView
+                                            ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-slate-700 hover:border-blue-400'
+                                    }`}
+                                    title={useLiveCardsView ? safeT(t, 'titleSwitchToTableView', 'Zur Tabellenansicht wechseln') : safeT(t, 'titleSwitchToCardView', 'Zur Touch-Kartenansicht wechseln')}
                                 >
-                                    {safeT(t, 'sparklineMarketBtn', 'Spikes: Börse')}
+                                    <Icon name={useLiveCardsView ? 'LayoutGrid' : 'Table'} size={13} />
+                                    <span className="hidden xl:inline">{useLiveCardsView ? safeT(t, 'labelCardsView', 'Karten') : safeT(t, 'labelTableView', 'Tabelle')}</span>
                                 </button>
+
                                 <button
                                     type="button"
-                                    onClick={() => setSparklineMode('total')}
-                                    className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${sparklineMode === 'total' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-800 dark:hover:text-gray-200'}`}
-                                    title={safeT(t, 'titleSparklineTotal', 'Absolute Performance inkl. kumulierter Dividenden')}
+                                    onClick={handleBulkSync}
+                                    disabled={isSyncing || selectedAssets.size === 0 || !hasKeys}
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-colors shrink-0 ${isSyncing || selectedAssets.size === 0 || !hasKeys ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-800 dark:text-slate-500 border border-gray-200 dark:border-slate-700' : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'}`}
+                                    title={safeT(t, 'btnBulkSync', 'Markierte aktualisieren')}
                                 >
-                                    {safeT(t, 'sparklineTotalBtn', 'Absolut (+Div.)')}
+                                    <Icon name={isSyncing ? 'Loader' : 'RefreshCw'} className={isSyncing ? 'animate-spin' : ''} size={13} />
+                                    <span className="hidden sm:inline">{isSyncing ? safeT(t, 'btnSyncRunning', 'Sync läuft...') : safeT(t, 'btnBulkSync', 'Markierte aktualisieren')}</span>
                                 </button>
                             </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-mono font-bold text-gray-500 dark:text-gray-400 mr-1">
-                                {selectedAssets.size} / {filteredAssets.length} {safeT(t, 'liveEditorMarked', 'markiert')}
-                            </span>
+                        {/* Sekundäre Filter & Batch-Aktionen: auf Desktop immer sichtbar (lg:flex), auf Phone/Tablet per Klick ausklappbar */}
+                        <div className={`${showMobileGridTools ? 'flex' : 'hidden lg:flex'} flex-wrap justify-between items-center gap-2 pt-2 border-t border-gray-200/70 dark:border-slate-800`}>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                                    <input
+                                        type="checkbox"
+                                        checked={onlyValidTickers}
+                                        onChange={(e) => setOnlyValidTickers(e.target.checked)}
+                                        className="rounded text-blue-600 focus:ring-blue-500 w-3.5 h-3.5"
+                                    />
+                                    {safeT(t, 'liveEditorOnlyTicker', 'Nur mit Ticker')}
+                                </label>
 
-                            <button
-                                type="button"
-                                onClick={fetchLiveMetrics}
-                                disabled={isFetchingMetrics || !hasKeys}
-                                className="flex items-center gap-1.5 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45"
-                            >
-                                {isFetchingMetrics ? <Icon name="Loader" className="animate-spin" size={13}/> : <Icon name="Activity" size={13}/>}
-                                <span>{safeT(t, 'btnLoadLiveMetrics', 'Live-Kurse')}</span>
-                            </button>
+                                <select
+                                    value={eodhdPlan}
+                                    onChange={(e) => setEodhdPlan(e.target.value)}
+                                    className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                                    title={safeT(t, 'titleEodhdPlanSelect', 'EODHD Abo-Stufe wählen (vermeidet unnötige 403-Calls auf /api/fundamentals/)')}
+                                >
+                                    <option value="auto">EODHD: Auto</option>
+                                    <option value="allworld">All-World ($19.99)</option>
+                                    <option value="intraday">Intraday ($29.99)</option>
+                                    <option value="fundamentals">Fundamentals ($59.99)</option>
+                                </select>
 
-                            <button
-                                type="button"
-                                onClick={handleBulkFetchAllWorld}
-                                disabled={isFetchingMetrics || !finKeys?.eodhd}
-                                className="flex items-center gap-1.5 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45"
-                                title={safeT(t, 'titleBulkAllWorld', 'Lädt EODHD All-World-Profile, Dividendenhistorie, Splits, RSI & SMA')}
-                            >
-                                <Icon name="DollarSign" size={13} />
-                                <span>{safeT(t, 'btnLoadAllWorldBatch', 'Div. & Profile')}</span>
-                            </button>
+                                <div className="inline-flex items-center bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 text-[11px] font-bold">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSparklineMode('market')}
+                                        className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${sparklineMode === 'market' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-800 dark:hover:text-gray-200'}`}
+                                        title={safeT(t, 'titleSparklineMarket', 'Reine Börsenkurs-Performance')}
+                                    >
+                                        {safeT(t, 'sparklineMarketBtn', 'Spikes: Börse')}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSparklineMode('total')}
+                                        className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${sparklineMode === 'total' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:text-slate-800 dark:hover:text-gray-200'}`}
+                                        title={safeT(t, 'titleSparklineTotal', 'Absolute Performance inkl. kumulierter Dividenden')}
+                                    >
+                                        {safeT(t, 'sparklineTotalBtn', 'Absolut (+Div.)')}
+                                    </button>
+                                </div>
+                            </div>
 
-                            {LogoService && (
+                            <div className="flex flex-wrap items-center gap-1.5">
                                 <button
                                     type="button"
-                                    onClick={handleBulkLogoSync}
-                                    disabled={isSyncingLogos || filteredAssets.length === 0}
-                                    className="flex items-center gap-1.5 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45"
-                                    title={safeT(t, 'titleBulkLogos', 'Lädt fehlende Firmen- & Banklogos in den lokalen Offline-Cache')}
+                                    onClick={fetchLiveMetrics}
+                                    disabled={isFetchingMetrics || !hasKeys}
+                                    className="flex items-center gap-1.5 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45"
                                 >
-                                    <Icon name={isSyncingLogos ? 'Loader' : 'Image'} className={isSyncingLogos ? 'animate-spin' : ''} size={13} />
-                                    <span>{isSyncingLogos ? `${logoSyncProgress}` : (selectedAssets.size > 0 ? safeT(t, 'btnLogosSelected', 'Logos (Mark.)') : safeT(t, 'btnLogosAll', 'Logos'))}</span>
+                                    {isFetchingMetrics ? <Icon name="Loader" className="animate-spin" size={13}/> : <Icon name="Activity" size={13}/>}
+                                    <span>{safeT(t, 'btnLoadLiveMetrics', 'Live-Kurse')}</span>
                                 </button>
-                            )}
 
-                            <button
-                                type="button"
-                                onClick={handleBulkSync}
-                                disabled={isSyncing || selectedAssets.size === 0 || !hasKeys}
-                                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-colors ${isSyncing || selectedAssets.size === 0 || !hasKeys ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-800 dark:text-slate-500 border border-gray-200 dark:border-slate-700' : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'}`}
-                            >
-                                {isSyncing ? <><Icon name="Loader" className="animate-spin" size={14}/> {safeT(t, 'btnSyncRunning', 'Sync läuft...')}</> : <><Icon name="RefreshCw" size={14}/> {safeT(t, 'btnBulkSync', 'Markierte aktualisieren')}</>}
-                            </button>
+                                <button
+                                    type="button"
+                                    onClick={handleBulkFetchAllWorld}
+                                    disabled={isFetchingMetrics || !finKeys?.eodhd}
+                                    className="flex items-center gap-1.5 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45"
+                                    title={safeT(t, 'titleBulkAllWorld', 'Lädt EODHD All-World-Profile, Dividendenhistorie, Splits, RSI & SMA')}
+                                >
+                                    <Icon name="DollarSign" size={13} />
+                                    <span>{safeT(t, 'btnLoadAllWorldBatch', 'Div. & Profile')}</span>
+                                </button>
+
+                                {LogoService && (
+                                    <button
+                                        type="button"
+                                        onClick={handleBulkLogoSync}
+                                        disabled={isSyncingLogos || filteredAssets.length === 0}
+                                        className="flex items-center gap-1.5 text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-45"
+                                        title={safeT(t, 'titleBulkLogos', 'Lädt fehlende Firmen- & Banklogos in den lokalen Offline-Cache')}
+                                    >
+                                        <Icon name={isSyncingLogos ? 'Loader' : 'Image'} className={isSyncingLogos ? 'animate-spin' : ''} size={13} />
+                                        <span>{isSyncingLogos ? `${logoSyncProgress}` : (selectedAssets.size > 0 ? safeT(t, 'btnLogosSelected', 'Logos (Mark.)') : safeT(t, 'btnLogosAll', 'Logos'))}</span>
+                                    </button>
+                                )}
+
+                                <button
+                                    type="button"
+                                    onClick={toggleLiveViewPref}
+                                    className={`sm:hidden flex items-center gap-1.5 text-xs font-bold border px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                                        useLiveCardsView
+                                            ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-slate-700'
+                                    }`}
+                                >
+                                    <Icon name={useLiveCardsView ? 'LayoutGrid' : 'Table'} size={13} />
+                                    <span>{useLiveCardsView ? safeT(t, 'labelCardsView', 'Karten') : safeT(t, 'labelTableView', 'Tabelle')}</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
 
                     <div className="flex-1 overflow-auto border border-gray-200 dark:border-slate-700 rounded-b-xl finspa-scrollbar">
+                        {useLiveCardsView ? (
+                            <div className="p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 bg-gray-50/50 dark:bg-slate-950/30">
+                                {filteredAssets.length === 0 ? (
+                                    <div className="col-span-full p-8 text-center text-gray-500 italic text-xs">
+                                        {safeT(t, 'msgNoAssetsFound', 'Keine passenden Assets gefunden.')}
+                                    </div>
+                                ) : filteredAssets.map(asset => {
+                                    const { price, date, isApi } = getLatestPriceInfo(asset);
+                                    const isSelected = selectedAssets.has(asset.id);
+                                    const metrics = liveMetrics[asset.id];
+                                    const fundData = expandedFundamentals[asset.id];
+                                    const isFundExpanded = !!fundData;
+                                    const acMap = { stock: ['acStock', 'Aktie'], fund: ['acFund', 'Fonds / ETF'], crypto: ['acCrypto', 'Krypto'], pension_fund: ['acPensionFund', 'Vorsorge Fonds'], pension_3a_fund: ['acPension3aFund', 'Säule 3a Fonds'], managed_fund: ['acManagedFund', 'Verwaltet'], pension_3a_managed: ['acPension3aManaged', '3a Verwaltet'] };
+                                    const acEntry = acMap[asset.assetClass];
+                                    const acLbl = acEntry ? safeT(t, acEntry[0], acEntry[1]) : asset.assetClass;
+                                    const rawY = Number(fundData?.yield || 0);
+                                    const yieldPct = rawY > 0 ? Number((rawY > 1 ? rawY : rawY * 100).toFixed(2)) : 0;
+
+                                    return (
+                                        <div
+                                            key={`livecard_${asset.id}`}
+                                            className={`fb-android-tile p-3.5 rounded-2xl bg-white dark:bg-slate-900 border transition-all flex flex-col justify-between gap-3 ${
+                                                isSelected
+                                                    ? 'border-blue-500 ring-2 ring-blue-500/15 bg-blue-50/20 dark:bg-blue-950/20'
+                                                    : 'border-slate-200 dark:border-slate-800'
+                                            }`}
+                                        >
+                                            {/* Kopfzeile: Auswahl + Logo + Name + Preis */}
+                                            <div className="flex items-start justify-between gap-2.5">
+                                                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={isSelected}
+                                                        onChange={() => toggleAssetSelection(asset.id)}
+                                                        className="w-4 h-4 mt-1 text-blue-600 rounded cursor-pointer shrink-0"
+                                                    />
+                                                    {AssetLogo && (
+                                                        <AssetLogo node={asset} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={32} showMonogram={true} rounded="rounded-lg" />
+                                                    )}
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="font-bold text-sm text-slate-900 dark:text-white leading-snug line-clamp-2 break-words">
+                                                            {asset.name}
+                                                        </div>
+                                                        <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-400 font-semibold mt-1">
+                                                            <span>{acLbl}</span>
+                                                            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{asset.currency}</span>
+                                                            {Number(asset.ter) > 0 && <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono">TER {asset.ter}%</span>}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="text-right shrink-0">
+                                                    <div className="font-mono font-extrabold text-sm text-slate-900 dark:text-white tabular-nums">
+                                                        {price > 0
+                                                            ? (fCur ? fCur(price, asset.currency || baseCurrency) : `${price.toFixed(2)} ${asset.currency || baseCurrency}`)
+                                                            : '–'}
+                                                    </div>
+                                                    {metrics && (
+                                                        <div className={`text-[11px] font-mono font-bold tabular-nums ${metrics.change >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                                            {metrics.change >= 0 ? '+' : ''}{Number(metrics.change_p || 0).toFixed(2)}%
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* Ticker-Eingabe + Profil/Dividenden Button */}
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="text"
+                                                    value={asset.ticker || ''}
+                                                    onChange={e => handleInlineUpdate(asset.id, 'ticker', e.target.value.toUpperCase())}
+                                                    placeholder="z.B. AAPL.US"
+                                                    className="fb-touch-field flex-1 min-w-0 px-3 py-1.5 text-xs font-mono font-bold uppercase bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleToggleFundamentals(asset)}
+                                                    disabled={loadingFundId === asset.id}
+                                                    className={`fb-touch-btn px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                                                        isFundExpanded
+                                                            ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                                                            : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-400'
+                                                    }`}
+                                                >
+                                                    <Icon name={loadingFundId === asset.id ? 'Loader' : 'BarChart2'} size={13} className={loadingFundId === asset.id ? 'animate-spin' : (isFundExpanded ? 'text-white' : '')} />
+                                                    <span>{safeT(t, 'btnDetailsShort', 'Profil')}</span>
+                                                </button>
+                                            </div>
+
+                                            {/* Sparkline & Sync-Status */}
+                                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                                <div className="flex items-center gap-2 overflow-hidden">
+                                                    <AssetGridSparkline
+                                                        asset={asset}
+                                                        dates={sparklineDates}
+                                                        isBaseCurrency={false}
+                                                        baseCurrency={baseCurrency}
+                                                        sparklineMode={sparklineMode}
+                                                        t={t}
+                                                    />
+                                                </div>
+                                                {isApi ? (
+                                                    <span className="inline-flex items-center gap-1 bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 px-2 py-1 rounded-lg text-[10px] font-bold font-mono shrink-0">
+                                                        <Icon name="Check" size={11} /> {formatDateLocal(date)}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[10px] text-slate-400 italic shrink-0">
+                                                        {formatDateLocal(date)}
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            {/* Kompaktes Profil / Dividenden-Panel direkt in der Touch-Karte */}
+                                            {isFundExpanded && (
+                                                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="font-bold text-slate-700 dark:text-slate-200 truncate">
+                                                            {fundData.sector || fundData.source || 'All-World Profil'}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleToggleFundamentals(asset, true)}
+                                                            disabled={loadingFundId === asset.id}
+                                                            className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-blue-600 dark:text-blue-400 cursor-pointer shrink-0"
+                                                        >
+                                                            <Icon name="RefreshCw" size={11} />
+                                                        </button>
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+                                                        {yieldPct > 0 && (
+                                                            <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold">
+                                                                Yield: {yieldPct.toFixed(2)}%
+                                                            </div>
+                                                        )}
+                                                        {Number(fundData.high52) > 0 && (
+                                                            <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+                                                                52W: {Number(fundData.low52 || 0).toFixed(1)}–{Number(fundData.high52).toFixed(1)}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
                         <table className="w-full text-left text-sm border-collapse bg-white dark:bg-slate-900">
                             <thead className="bg-gray-100 dark:bg-slate-800 sticky top-0 z-10 shadow-sm">
                                 <tr>
@@ -1540,84 +1759,95 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
                                 )}
                             </tbody>
                         </table>
+                        )}
                     </div>
                 </div>
             )}
 
             {activeTab === 'charts' && (
-                <div className="flex-1 flex flex-col min-h-0 bg-gray-50 dark:bg-slate-900/50 rounded-xl border border-gray-200 dark:border-slate-800 p-6">
-                    <div className="flex flex-wrap gap-6 justify-between items-center mb-6">
-                        <div>
-                            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2"><Icon name="Activity" className="text-blue-600 dark:text-blue-400"/> {safeT(t, 'titlePerformanceAnalyser', 'Performance Analyser')}</h3>
-                            <p className="text-xs text-gray-500 mt-1">{safeT(t, 'subPerformanceAnalyser', 'Historische Daten inkl. Indikatoren und Intraday-Support.')}</p>
+                <div className="flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-800 p-3.5 sm:p-5 space-y-4">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                <Icon name="Activity" size={18} className="text-blue-600 dark:text-blue-400 shrink-0"/>
+                                <span>{safeT(t, 'titlePerformanceAnalyser', 'Performance Analyser')}</span>
+                            </h3>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{safeT(t, 'subPerformanceAnalyser', 'Historische Daten inkl. Indikatoren und Intraday-Support.')}</p>
                         </div>
                         
-                        <div className="flex items-center flex-wrap gap-4 bg-white dark:bg-slate-800 p-2 rounded-lg border border-gray-200 dark:border-slate-700 shadow-sm">
-                            <select 
-                                value={chartMode} 
-                                onChange={(e) => setChartMode(e.target.value)}
-                                className="bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-600 rounded px-2 py-1 text-xs outline-none"
-                            >
-                                <option value="normalized">{safeT(t, 'chartModeRelative', 'Relativ (%)')}</option>
-                                <option value="absolute">{safeT(t, 'chartModeAbsolute', 'Absolut (Preis)')}</option>
-                                <option value="candlestick">{safeT(t, 'chartModeCandlestick', 'Candlestick (OHLC)')}</option>
-                            </select>
+                        <div className="flex flex-col sm:flex-row sm:items-center flex-wrap gap-2.5 bg-slate-50 dark:bg-slate-800/70 p-2.5 rounded-xl border border-gray-200 dark:border-slate-700">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <select 
+                                    value={chartMode} 
+                                    onChange={(e) => setChartMode(e.target.value)}
+                                    className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-600 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none cursor-pointer"
+                                >
+                                    <option value="normalized">{safeT(t, 'chartModeRelative', 'Relativ (%)')}</option>
+                                    <option value="absolute">{safeT(t, 'chartModeAbsolute', 'Absolut (Preis)')}</option>
+                                    <option value="candlestick">{safeT(t, 'chartModeCandlestick', 'Candlestick (OHLC)')}</option>
+                                </select>
 
-                            <select 
-                                value={indicator} 
-                                onChange={(e) => setIndicator(e.target.value)}
-                                disabled={chartMode === 'normalized'}
-                                className={`bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-600 rounded px-2 py-1 text-xs outline-none ${chartMode === 'normalized' ? 'opacity-50 cursor-not-allowed' : ''}`}
-                            >
-                                <option value="none">{safeT(t, 'indicatorNone', 'Kein Indikator')}</option>
-                                <option value="sma50">SMA 50</option>
-                                <option value="sma200">SMA 200</option>
-                                <option value="ema20">EMA 20</option>
-                                <option value="bollinger">Bollinger Bands</option>
-                            </select>
+                                <select 
+                                    value={indicator} 
+                                    onChange={(e) => setIndicator(e.target.value)}
+                                    disabled={chartMode === 'normalized'}
+                                    className={`bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-600 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none cursor-pointer ${chartMode === 'normalized' ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                >
+                                    <option value="none">{safeT(t, 'indicatorNone', 'Kein Indikator')}</option>
+                                    <option value="sma50">SMA 50</option>
+                                    <option value="sma200">SMA 200</option>
+                                    <option value="ema20">EMA 20</option>
+                                    <option value="bollinger">Bollinger Bands</option>
+                                </select>
 
-                            <label className="flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 cursor-pointer" title={`Historische Kurse in ${baseCurrency} umrechnen`}>
-                                <input type="checkbox" checked={useBaseFx} onChange={e => setUseBaseFx(e.target.checked)} className="rounded text-blue-600" />
-                                FX: {baseCurrency}
-                            </label>
-
-                            <div className="w-px h-6 bg-gray-300 dark:bg-slate-600 mx-1"></div>
-                            
-                            <div className="flex gap-1">
-                                {['1m', '6m', 'ytd', '1y', '5y'].map(tf => (
-                                    <button 
-                                        key={tf} 
-                                        onClick={() => setChartTimeframe(tf)}
-                                        className={`px-3 py-1.5 text-xs font-bold rounded-lg uppercase transition-colors cursor-pointer ${chartTimeframe === tf ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-700'}`}
-                                    >
-                                        {tf}
-                                    </button>
-                                ))}
+                                <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-600 text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer select-none" title={`Historische Kurse in ${baseCurrency} umrechnen`}>
+                                    <input type="checkbox" checked={useBaseFx} onChange={e => setUseBaseFx(e.target.checked)} className="rounded text-blue-600" />
+                                    <span>FX: {baseCurrency}</span>
+                                </label>
                             </div>
+
+                            <div className="hidden lg:block w-px h-6 bg-gray-300 dark:bg-slate-600"></div>
                             
-                            <button 
-                                onClick={fetchChartData}
-                                disabled={isLoadingCharts || selectedAssets.size === 0 || !hasKeys}
-                                className={`ml-2 flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-colors ${isLoadingCharts || selectedAssets.size === 0 || !hasKeys ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-700' : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs cursor-pointer'}`}
-                            >
-                                {isLoadingCharts ? <Icon name="Loader" className="animate-spin" size={14}/> : <Icon name="Play" size={14}/>} {safeT(t, 'btnRenderChart', 'Rendern')}
-                            </button>
+                            <div className="flex items-center justify-between sm:justify-start gap-2 flex-wrap">
+                                <div className="inline-flex bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg p-0.5 gap-0.5">
+                                    {['1m', '6m', 'ytd', '1y', '5y'].map(tf => (
+                                        <button 
+                                            key={tf} 
+                                            type="button"
+                                            onClick={() => setChartTimeframe(tf)}
+                                            className={`px-2.5 py-1 text-xs font-bold rounded-md uppercase transition-colors cursor-pointer ${chartTimeframe === tf ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800'}`}
+                                        >
+                                            {tf}
+                                        </button>
+                                    ))}
+                                </div>
+                                
+                                <button 
+                                    type="button"
+                                    onClick={fetchChartData}
+                                    disabled={isLoadingCharts || selectedAssets.size === 0 || !hasKeys}
+                                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors shrink-0 ${isLoadingCharts || selectedAssets.size === 0 || !hasKeys ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-700' : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs cursor-pointer'}`}
+                                >
+                                    {isLoadingCharts ? <Icon name="Loader" className="animate-spin text-white" size={13}/> : <Icon name="Play" className="text-white" size={13}/>}
+                                    <span>{safeT(t, 'btnRenderChart', 'Rendern')}</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
 
-                    <div className="flex-1 relative overflow-hidden flex flex-col xl:flex-row gap-4">
+                    <div className="relative grid grid-cols-1 xl:grid-cols-2 gap-4">
                         {isLoadingCharts && (
-                            <div className="absolute inset-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm z-10 flex flex-col items-center justify-center rounded-xl">
-                                <Icon name="Loader" className="animate-spin text-blue-500 mb-4" size={32} />
-                                <p className="font-bold text-slate-700 dark:text-slate-300">{safeT(t, 'msgLoadingMarketData', 'Lade Marktdaten...')}</p>
+                            <div className="absolute inset-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm z-10 flex flex-col items-center justify-center rounded-2xl">
+                                <Icon name="Loader" className="animate-spin text-blue-500 mb-3" size={30} />
+                                <p className="font-bold text-xs sm:text-sm text-slate-700 dark:text-slate-300">{safeT(t, 'msgLoadingMarketData', 'Lade Marktdaten...')}</p>
                             </div>
                         )}
                         
-                        <div className="flex-1 bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm flex flex-col relative overflow-hidden">
-                            <div className="px-4 py-2 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/20 text-xs font-bold text-gray-500 dark:text-gray-400">
-                                {safeT(t, 'titleHistoryEod', 'Historie (EOD)')} - {chartTimeframe.toUpperCase()}
+                        <div className="bg-slate-50/40 dark:bg-slate-950/40 rounded-2xl border border-gray-200 dark:border-slate-800 shadow-xs flex flex-col overflow-hidden">
+                            <div className="px-4 py-2.5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-900/60 text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center justify-between">
+                                <span>{safeT(t, 'titleHistoryEod', 'Historie (EOD)')} — {chartTimeframe.toUpperCase()}</span>
                             </div>
-                            <div className="flex-1 relative p-4">
+                            <div className="relative h-[280px] sm:h-[340px] w-full p-2.5 sm:p-4">
                                 {historyChartData && historyChartData.datasets.length > 0 ? (
                                     <UniversalChart 
                                         engine={data?.settings?.chartEngine || 'echarts'} 
@@ -1628,18 +1858,18 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
                                     />
                                 ) : (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400">
-                                        <Icon name="BarChart2" size={48} className="mb-4 opacity-20 text-blue-500"/>
-                                        <p className="text-sm">{safeT(t, 'msgNoHistoryData', 'Keine Historiendaten.')}</p>
+                                        <Icon name="BarChart2" size={42} className="mb-3 opacity-20 text-blue-500"/>
+                                        <p className="text-xs sm:text-sm">{safeT(t, 'msgNoHistoryData', 'Keine Historiendaten.')}</p>
                                     </div>
                                 )}
                             </div>
                         </div>
 
-                        <div className="flex-1 bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm flex flex-col relative overflow-hidden">
-                            <div className="px-4 py-2 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/20 text-xs font-bold text-gray-500 dark:text-gray-400">
+                        <div className="bg-slate-50/40 dark:bg-slate-950/40 rounded-2xl border border-gray-200 dark:border-slate-800 shadow-xs flex flex-col overflow-hidden">
+                            <div className="px-4 py-2.5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-900/60 text-xs font-bold text-slate-600 dark:text-slate-300">
                                 {safeT(t, 'titleIntraday', 'Intraday / Real-Time - Aktueller Handelstag')}
                             </div>
-                            <div className="flex-1 relative p-4">
+                            <div className="relative h-[280px] sm:h-[340px] w-full p-2.5 sm:p-4">
                                 {intradayChartData && intradayChartData.datasets.length > 0 ? (
                                     <UniversalChart 
                                         engine={data?.settings?.chartEngine || 'echarts'} 
@@ -1650,8 +1880,8 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
                                     />
                                 ) : (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400 text-center px-4">
-                                        <Icon name="Activity" size={48} className="mb-4 opacity-20 text-blue-500"/>
-                                        <p className="text-sm font-bold">{safeT(t, 'msgNoIntradayData', 'Keine Intraday-Daten.')}</p>
+                                        <Icon name="Activity" size={42} className="mb-3 opacity-20 text-blue-500"/>
+                                        <p className="text-xs sm:text-sm font-bold">{safeT(t, 'msgNoIntradayData', 'Keine Intraday-Daten.')}</p>
                                     </div>
                                 )}
                             </div>

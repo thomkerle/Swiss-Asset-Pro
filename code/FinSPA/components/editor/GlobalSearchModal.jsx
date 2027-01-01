@@ -214,14 +214,16 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
   const displayedBookings = matchedBookings.slice(0, visibleLimit);
   const remainingBookingsCount = Math.max(0, matchedBookings.length - displayedBookings.length);
 
-  return (
-    <div className="fixed inset-0 z-[180] flex items-start justify-center pt-4 sm:pt-12 px-2 sm:px-4">
-      <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs animate-fade-in" onClick={onClose} />
-      <div className="relative w-full max-w-3xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-800 overflow-hidden z-10 flex flex-col max-h-[90vh] sm:max-h-[84vh]">
+  const searchOverlay = (
+    <div className="fixed inset-0 z-[210] flex items-start justify-center pt-3 sm:pt-12 px-2.5 sm:px-4">
+      <div className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs animate-fade-in" onClick={onClose} />
+      <div className="relative w-full max-w-3xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-700/50 dark:border-slate-700 overflow-hidden z-10 flex flex-col max-h-[86vh] sm:max-h-[84vh]">
         
-        {/* Suchkopf */}
-        <div className="p-3 sm:p-3.5 border-b border-gray-200 dark:border-slate-800 flex items-center gap-2.5 bg-gray-50/70 dark:bg-slate-800/50 shrink-0">
-          <Icon name="Search" size={16} className="text-blue-500 shrink-0" />
+        {/* Einheitlicher dunkler Suchkopf (analog Android TopBar / Hauptmenü) */}
+        <div className="p-3 sm:p-3.5 border-b border-slate-800 flex items-center gap-2.5 bg-slate-900 text-white shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+            <Icon name="Search" size={15} className="text-white" />
+          </div>
           <input
             ref={inputRef}
             type="text"
@@ -236,21 +238,33 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
                 onClose();
               }
             }}
-            placeholder={safeT(t, 'globalSearchPlaceholder', 'Globale Suche: Asset, Ticker, ISIN, Bank, #Tag, Buchungsnotiz, Datum oder Betrag...')}
-            className="w-full bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder-gray-400 focus:outline-none"
+            placeholder={safeT(t, 'globalSearchPlaceholder', 'Asset, Ticker, Bank, Buchung oder #Tag suchen...')}
+            className="w-full bg-slate-800/80 border border-slate-700/80 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-blue-500"
           />
           {query && (
-            <button onClick={() => setQuery('')} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer">
+            <button type="button" onClick={() => setQuery('')} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0">
               <Icon name="X" size={14} />
             </button>
           )}
-          <button onClick={onClose} className="px-2 py-1 text-[10px] font-mono font-bold bg-gray-200 dark:bg-slate-700 text-gray-600 dark:text-gray-300 rounded cursor-pointer shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="hidden sm:inline-flex px-2 py-1 text-[10px] font-mono font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg cursor-pointer shrink-0"
+          >
             ESC
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="sm:hidden w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+            title={safeT(t, 'btnClose', 'Schliessen')}
+          >
+            <Icon name="X" size={15} />
           </button>
         </div>
 
         {/* Filter-Tabs */}
-        <div className="px-3 py-1.5 border-b border-gray-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto text-[11px] bg-white dark:bg-slate-900 shrink-0">
+        <div className="px-3 py-2 border-b border-gray-200 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px] bg-gray-50 dark:bg-slate-800/50 shrink-0">
           {[
             { id: 'ALL', label: `${safeT(t, 'filterCategoryAll', 'Alle')} (${totalHits})` },
             { id: 'ASSETS', label: `${safeT(t, 'assets', 'Assets')} (${matchedAssets.length})` },
@@ -481,6 +495,14 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
       </div>
     </div>
   );
+
+  try {
+    const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+    if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+      return rDom.createPortal(searchOverlay, document.body);
+    }
+  } catch (e) {}
+  return searchOverlay;
 };
 
 // --- KOMPAKTE QUICK AGENT BAR MIT GLOBALER SUCHE & ALERT-CENTER ---

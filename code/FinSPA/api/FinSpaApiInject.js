@@ -965,10 +965,15 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
         if (asset.bookings) {
             asset.bookings.forEach(b => {
                 if (b.date <= dStr && Number(b.shares) > 0) {
-                    hadShareBookings = true;
                     const normType = this._normalizeBookingType(b.type, b.subCategory);
-                    if (['buy', 'deposit', 'dividend'].includes(normType)) sh += Number(b.shares);
-                    if (['sell', 'withdrawal'].includes(normType)) sh -= Number(b.shares);
+                    // RC16 Hotfix: Dividenden dürfen den Aktienbestand nicht verdoppeln
+                    if (['buy', 'deposit'].includes(normType)) {
+                        sh += Number(b.shares);
+                        hadShareBookings = true;
+                    } else if (['sell', 'withdrawal'].includes(normType)) {
+                        sh -= Number(b.shares);
+                        hadShareBookings = true;
+                    }
                 }
             });
         }
@@ -983,7 +988,11 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
         let p = 0;
         if (asset.bookings) {
             const sorted = [...asset.bookings].sort((a,b) => new Date(a.date) - new Date(b.date));
-            const pastBookings = sorted.filter(b => b.date <= dStr && Number(b.price) > 0);
+            const pastBookings = sorted.filter(b => {
+                if (!b || b._isAutoValuation || b.date > dStr || !(Number(b.price) > 0)) return false;
+                const bt = String(b.type || '').toLowerCase();
+                return ['kauf', 'verkauf', 'wertanpassung', 'buy', 'sell', 'valuation'].includes(bt);
+            });
             if (pastBookings.length > 0) p = Number(pastBookings[pastBookings.length - 1].price);
         }
         return p > 0 ? p : (Number(asset.price) || 0);

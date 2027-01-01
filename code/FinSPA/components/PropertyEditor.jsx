@@ -34,7 +34,11 @@ const {
   getAssetValueAtDate = () => 0
 } = DataEngine;
 
-const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, updateTreeData, syncExchangeRates, isMobile = false, onClose = null, t }) => {
+const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, updateTreeData, syncExchangeRates, isMobile = false, onClose = null, activeProfile = null, t }) => {
+  const effProfile = activeProfile || (typeof window !== 'undefined' && window.__finbundleActiveProfile) || null;
+  const allowSecTools = effProfile?.features?.securitiesTools !== false;
+  const allowWatchlistOpt = effProfile?.features?.watchlist !== false;
+  const allowLogosCard = effProfile?.features?.assetLogos !== false;
   const [transferTargetId, setTransferTargetId] = React.useState('');
   const [moveTargetAssetId, setMoveTargetAssetId] = React.useState('');
   const [isFetchingBookingFx, setIsFetchingBookingFx] = React.useState(false);
@@ -50,7 +54,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
   }, [selectedNode?.id, selectedNode?.selectedBooking?.id]);
 
   const renderLogoManagerCard = (targetNode, onPatchNode) => {
-      if (!AssetLogo || !LogoService) return null;
+      if (!AssetLogo || !LogoService || !allowLogosCard) return null;
       const logoCache = data?.logoCache || {};
       const resolved = LogoService.resolveLogoFromCache(targetNode, logoCache);
       const isBankNode = targetNode.type === 'bank';
@@ -205,7 +209,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
   );
 
   const containerClass = isMobile
-      ? "print-hide w-full bg-gray-50 dark:bg-slate-900/50 p-3 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar h-full"
+      ? "print-hide w-full bg-gray-50/70 dark:bg-slate-950/60 p-4 flex flex-col gap-3 overflow-y-auto finspa-scrollbar h-full"
       : "print-hide w-80 border-l border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/50 p-3 pr-7 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar shrink-0 shadow-inner h-full";
 
   if (activeReport || !selectedNode) {
@@ -322,7 +326,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                  </div>
                  <div>
                      <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('budgetAmount', 'Betrag')} ({bCur})</label>
-                     <input type="number" step="any" className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono font-bold tabular-nums outline-none focus:ring-2 focus:ring-blue-500" value={selectedNode.amount ?? ''} onChange={e => handleBudgetPropChange('amount', e.target.value === '' ? '' : Number(e.target.value))} />
+                     <input type="number" inputMode="decimal" step="any" className="w-full p-1.5 px-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono font-bold tabular-nums outline-none focus:ring-2 focus:ring-blue-500" value={selectedNode.amount ?? ''} onChange={e => handleBudgetPropChange('amount', e.target.value === '' ? '' : Number(e.target.value))} />
                  </div>
                  <div>
                      <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('budgetFreq', 'Frequenz')}</label>
@@ -604,7 +608,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                     <div>
                       <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">{safeT('labelSplitFrom', 'Alt (Vorher)')}</label>
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         step="any"
                         min="0.0001"
                         className="w-full p-1.5 px-2 border border-violet-300 dark:border-violet-700 rounded-lg bg-white dark:bg-slate-900 font-mono text-xs tabular-nums"
@@ -619,7 +623,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                     <div>
                       <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">{safeT('labelSplitTo', 'Neu (Nachher)')}</label>
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         step="any"
                         min="0.0001"
                         className="w-full p-1.5 px-2 border border-violet-300 dark:border-violet-700 rounded-lg bg-white dark:bg-slate-900 font-mono text-xs tabular-nums"
@@ -648,7 +652,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                             {['Kauf', 'Verkauf'].includes(booking.type) ? safeT('labelTradeValueShort', 'Kurswert') : safeT('amount', 'Betrag')} ({selectedNode.currency || baseCurrency})
                           </label>
                           <input
-                            type="number"
+                            type="number" inputMode="decimal"
                             step="any"
                             disabled={isAutoVal}
                             className={`w-full p-1.5 px-2 border rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs font-mono text-xs tabular-nums ${isForeignCurrency && lastEditedCur === 'asset' ? 'border-blue-400 ring-1 ring-blue-400/40' : 'border-gray-300 dark:border-slate-600'}`}
@@ -665,7 +669,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                               ⇄ {safeT('amount', 'Betrag')} ({baseCurrency})
                             </label>
                             <input
-                              type="number"
+                              type="number" inputMode="decimal"
                               step="any"
                               disabled={isAutoVal}
                               className={`w-full p-1.5 px-2 border rounded-lg bg-blue-50/40 dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs font-mono text-xs tabular-nums ${lastEditedCur === 'base' ? 'border-blue-500 ring-1 ring-blue-500/40' : 'border-blue-200 dark:border-slate-600'}`}
@@ -689,7 +693,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                         </label>
                         <div className="relative">
                           <input
-                            type="number"
+                            type="number" inputMode="decimal"
                             step="0.0001"
                             disabled={isAutoVal}
                             className="w-full p-1.5 pl-2 pr-7 border border-yellow-300/70 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs font-mono text-xs tabular-nums"
@@ -734,14 +738,14 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
 
                 return (
                   <div className="space-y-2.5">
-                    {(isSecurities || ['Kauf', 'Verkauf', 'Wertanpassung'].includes(booking.type)) && (
+                    {(['Kauf', 'Verkauf', 'Wertanpassung'].includes(booking.type)) && (
                       <div className={`space-y-2 ${booking.type === 'Wertanpassung' ? 'bg-emerald-50/50 dark:bg-emerald-900/20 p-2.5 border border-emerald-200 dark:border-emerald-700/50 rounded-lg' : 'bg-yellow-50/50 dark:bg-slate-800/40 p-2.5 rounded-lg border border-gray-200 dark:border-slate-700'}`}>
                         {['Kauf', 'Verkauf'].includes(booking.type) && (
                           <div className="flex items-end gap-1.5">
                             <div className="flex-1">
                               <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('labelShares', 'Stücke')}</label>
                               <input
-                                type="number"
+                                type="number" inputMode="decimal"
                                 step="any"
                                 className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono tabular-nums"
                                 value={booking.shares ?? ''}
@@ -774,7 +778,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                               {booking.type === 'Wertanpassung' ? `${safeT('labelNewMarketPrice', 'Kurs')} (${curLbl})` : `${safeT('labelMarketPrice', 'Kurs')} (${curLbl})`}
                             </label>
                             <input
-                              type="number"
+                              type="number" inputMode="decimal"
                               step="any"
                               className={`w-full p-1.5 px-2 border rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono tabular-nums ${booking.type === 'Wertanpassung' ? 'border-emerald-300 dark:border-emerald-600' : 'border-gray-300 dark:border-slate-600'}`}
                               value={booking.price ?? ''}
@@ -796,7 +800,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                                 ⇄ {safeT('labelMarketPrice', 'Kurs')} ({baseCurrency})
                               </label>
                               <input
-                                type="number"
+                                type="number" inputMode="decimal"
                                 step="any"
                                 className="w-full p-1.5 px-2 border border-blue-200 dark:border-slate-600 rounded-lg bg-blue-50/40 dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono tabular-nums"
                                 value={priceInBase}
@@ -866,7 +870,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                                   <div key={f.key}>
                                     <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5 truncate" title={f.labelText}>{f.labelText}</label>
                                     <input
-                                      type="number"
+                                      type="number" inputMode="decimal"
                                       step="any"
                                       min="0"
                                       placeholder="0.00"
@@ -993,7 +997,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                                  const updateRecursive = (nodes) => nodes.map(n => {
                                      let copy = { ...n };
                                      if (n.id === transferTargetId) {
-                                         if (!copy.bookings) copy.bookings = [];
+                                         copy.bookings = Array.isArray(n.bookings) ? [...n.bookings] : [];
                                          const isTargetSecurity = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(copy.assetClass);
                                          const isTargetForeign = copy.currency && copy.currency !== baseCurrency;
                                          let targetRate = copy.exchangeRate ? parseFloat(String(copy.exchangeRate).replace(',', '.')) : 1;
@@ -1042,7 +1046,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                         {safeT('labelDailySortOrder', 'Tagessortierung (Order)')}
                       </label>
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         step="1"
                         className="w-20 p-1 px-2 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 font-mono text-xs text-center tabular-nums"
                         value={booking.customOrder ?? 0}
@@ -1138,13 +1142,15 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
 
             {renderLogoManagerCard(selectedNode, handleBankPropChange)}
 
-            <BankTradingProfileCard
-              selectedNode={selectedNode}
-              data={data}
-              baseCurrency={baseCurrency}
-              handleBankPropChange={handleBankPropChange}
-              safeT={safeT}
-            />
+            {allowSecTools && (
+              <BankTradingProfileCard
+                selectedNode={selectedNode}
+                data={data}
+                baseCurrency={baseCurrency}
+                handleBankPropChange={handleBankPropChange}
+                safeT={safeT}
+              />
+            )}
           </>
         );
       }
@@ -1332,7 +1338,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
               <div className="flex flex-col justify-end h-full relative group">
                 <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate" title={safeT('propTrackRateTitle', 'Genereller Tracking-Kurs')}>{safeT('propCurrentRate', 'Aktueller Kurs')}</label>
                 <div className="relative">
-                    <input type="number" step="any" className="w-full p-1.5 pl-2 pr-7 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums focus:ring-2 focus:ring-blue-500 outline-none" value={selectedNode.exchangeRate ?? ''} onChange={e => handlePropChange('exchangeRate', e.target.value)} onBlur={e => { if (syncExchangeRates) syncExchangeRates(selectedNode.currency, e.target.value); }} />
+                    <input type="number" inputMode="decimal" step="any" className="w-full p-1.5 pl-2 pr-7 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums focus:ring-2 focus:ring-blue-500 outline-none" value={selectedNode.exchangeRate ?? ''} onChange={e => handlePropChange('exchangeRate', e.target.value)} onBlur={e => { if (syncExchangeRates) syncExchangeRates(selectedNode.currency, e.target.value); }} />
                     <button type="button" onMouseDown={(e) => { e.preventDefault(); }} onClick={handleQuickFX} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-500 transition-colors cursor-pointer p-0.5" title={safeT('titleUpdateRate', "Kurs aktualisieren")}><Icon name="RefreshCw" size={12} /></button>
                 </div>
               </div>
@@ -1360,13 +1366,15 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                 </span>
               </label>
 
-              <label className={`flex items-center gap-1.5 p-1.5 px-2 border rounded-lg cursor-pointer shadow-xs transition-colors ${selectedNode.isWatchlist ? 'bg-indigo-50/80 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700' : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-indigo-400'}`} title={safeT('propWatchlistTitle', 'Nur beobachten (zählt nicht zum Gesamtvermögen)')}>
-                <input type="checkbox" checked={selectedNode.isWatchlist || false} onChange={e => handlePropChange('isWatchlist', e.target.checked)} className="w-3.5 h-3.5 text-indigo-600 rounded focus:ring-indigo-500 shrink-0" /> 
-                <span className="text-[11px] font-semibold leading-tight text-gray-900 dark:text-gray-200 flex items-center gap-1 truncate">
-                    <Icon name="Activity" size={11} className="text-indigo-500 shrink-0"/>
-                    <span className="truncate">{safeT('propWatchlist', 'Watchlist')}</span>
-                </span>
-              </label>
+              {(allowWatchlistOpt || selectedNode.isWatchlist) && (
+                <label className={`flex items-center gap-1.5 p-1.5 px-2 border rounded-lg cursor-pointer shadow-xs transition-colors ${selectedNode.isWatchlist ? 'bg-indigo-50/80 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700' : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-indigo-400'}`} title={safeT('propWatchlistTitle', 'Nur beobachten (zählt nicht zum Gesamtvermögen)')}>
+                  <input type="checkbox" checked={selectedNode.isWatchlist || false} onChange={e => handlePropChange('isWatchlist', e.target.checked)} className="w-3.5 h-3.5 text-indigo-600 rounded focus:ring-indigo-500 shrink-0" /> 
+                  <span className="text-[11px] font-semibold leading-tight text-gray-900 dark:text-gray-200 flex items-center gap-1 truncate">
+                      <Icon name="Activity" size={11} className="text-indigo-500 shrink-0"/>
+                      <span className="truncate">{safeT('propWatchlist', 'Watchlist')}</span>
+                  </span>
+                </label>
+              )}
             </div>
 
             {/* DEDIZIERTER KREDITKARTEN BLOCK */}
@@ -1383,7 +1391,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                         {safeT('propCardLimit', 'Kreditlimite')} ({selectedNode.currency || 'CHF'})
                     </label>
                     <input 
-                      type="number" 
+                      type="number" inputMode="decimal" 
                       step="100" 
                       placeholder={safeT('placeholderEgLimit', 'z.B. 5000')} 
                       className="w-full p-1.5 px-2 border border-indigo-200 dark:border-slate-600 rounded-md bg-white dark:bg-slate-900 shadow-xs text-xs font-mono tabular-nums" 
@@ -1571,7 +1579,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                          {safeT('propExpectedYield', 'Erw. Rendite')}
                      </label>
                      <div className="relative">
-                       <input type="number" step="any" placeholder={safeT('placeholderEgYield', '3.5')} className="w-full p-1.5 pl-2 pr-6 border border-blue-300/60 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 shadow-xs text-xs tabular-nums" value={selectedNode.forwardYield ?? ''} onChange={e => handlePropChange('forwardYield', e.target.value)} />
+                       <input type="number" inputMode="decimal" step="any" placeholder={safeT('placeholderEgYield', '3.5')} className="w-full p-1.5 pl-2 pr-6 border border-blue-300/60 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 shadow-xs text-xs tabular-nums" value={selectedNode.forwardYield ?? ''} onChange={e => handlePropChange('forwardYield', e.target.value)} />
                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400 pointer-events-none">%</span>
                      </div>
                    </div>
@@ -1581,7 +1589,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                           {safeT('propTotalTaxes', 'Steuer-Total')}
                       </label>
                       <div className="relative">
-                        <input type="number" step="any" placeholder={safeT('placeholderEgTaxes', '35')} className="w-full p-1.5 pl-2 pr-6 border border-blue-300/60 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 shadow-xs text-xs tabular-nums" value={selectedNode.totalTaxes ?? ''} onChange={e => handlePropChange('totalTaxes', e.target.value)} />
+                        <input type="number" inputMode="decimal" step="any" placeholder={safeT('placeholderEgTaxes', '35')} className="w-full p-1.5 pl-2 pr-6 border border-blue-300/60 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 shadow-xs text-xs tabular-nums" value={selectedNode.totalTaxes ?? ''} onChange={e => handlePropChange('totalTaxes', e.target.value)} />
                         <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400 pointer-events-none">%</span>
                       </div>
                    </div>
@@ -1660,14 +1668,14 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                 <div>
                   <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">TER (p.a.)</label>
                   <div className="relative">
-                    <input type="number" step="0.01" placeholder="0.22" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.ter ?? ''} onChange={e => handlePropChange('ter', e.target.value)} />
+                    <input type="number" inputMode="decimal" step="0.01" placeholder="0.22" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.ter ?? ''} onChange={e => handlePropChange('ter', e.target.value)} />
                     <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400">%</span>
                   </div>
                 </div>
                 <div>
                   <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">{safeT('propTargetWeight', 'Zielgewicht')}</label>
                   <div className="relative">
-                    <input type="number" step="0.5" min="0" max="100" placeholder="5.0" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.targetWeight ?? ''} onChange={e => handlePropChange('targetWeight', e.target.value)} />
+                    <input type="number" inputMode="decimal" step="0.5" min="0" max="100" placeholder="5.0" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.targetWeight ?? ''} onChange={e => handlePropChange('targetWeight', e.target.value)} />
                     <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400">%</span>
                   </div>
                 </div>
@@ -1678,7 +1686,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
               <div>
                 <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">{safeT('propTargetWeight', 'Zielgewicht am Portfolio')}</label>
                 <div className="relative">
-                  <input type="number" step="0.5" min="0" max="100" placeholder="5.0" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.targetWeight ?? ''} onChange={e => handlePropChange('targetWeight', e.target.value)} />
+                  <input type="number" inputMode="decimal" step="0.5" min="0" max="100" placeholder="5.0" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.targetWeight ?? ''} onChange={e => handlePropChange('targetWeight', e.target.value)} />
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400">%</span>
                 </div>
               </div>
@@ -1726,11 +1734,11 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">{safeT('propAlertLow', 'Alarm unter')}</label>
-                    <input type="number" step="any" placeholder="min." className="w-full p-1 px-2 border border-amber-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" value={selectedNode.alertLow ?? ''} onChange={e => handlePropChange('alertLow', e.target.value)} />
+                    <input type="number" inputMode="decimal" step="any" placeholder="min." className="w-full p-1 px-2 border border-amber-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" value={selectedNode.alertLow ?? ''} onChange={e => handlePropChange('alertLow', e.target.value)} />
                   </div>
                   <div>
                     <label className="block text-[9px] font-bold text-gray-500 uppercase mb-0.5">{safeT('propAlertHigh', 'Alarm über')}</label>
-                    <input type="number" step="any" placeholder="max." className="w-full p-1 px-2 border border-amber-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" value={selectedNode.alertHigh ?? ''} onChange={e => handlePropChange('alertHigh', e.target.value)} />
+                    <input type="number" inputMode="decimal" step="any" placeholder="max." className="w-full p-1 px-2 border border-amber-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-xs font-mono tabular-nums" value={selectedNode.alertHigh ?? ''} onChange={e => handlePropChange('alertHigh', e.target.value)} />
                   </div>
                 </div>
               </div>
@@ -1765,7 +1773,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                 <div>
                   <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase truncate">{safeT('propInterestRate', 'Zinssatz')}</label>
                   <div className="relative">
-                    <input type="number" step="0.01" placeholder="1.45" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.interestRate ?? ''} onChange={e => handlePropChange('interestRate', e.target.value)} />
+                    <input type="number" inputMode="decimal" step="0.01" placeholder="1.45" className="w-full p-1.5 pl-2 pr-6 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-xs tabular-nums" value={selectedNode.interestRate ?? ''} onChange={e => handlePropChange('interestRate', e.target.value)} />
                     <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400">%</span>
                   </div>
                 </div>
@@ -1869,7 +1877,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                         <div key={item.f}>
                           <label className="block text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-0.5 truncate" title={item.l}>{item.l}</label>
                           <input
-                            type="number"
+                            type="number" inputMode="decimal"
                             step="any"
                             placeholder="–"
                             className="w-full p-1 px-1.5 border border-teal-200/80 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-[11px] font-mono tabular-nums"
@@ -1921,45 +1929,76 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
       `}</style>
       
       <div className={containerClass}>
-        <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-700 pb-2 shrink-0">
-            <div className="flex items-center gap-1.5 min-w-0 pr-2">
-                <Icon name={selectedNode.selectedBooking ? "Edit" : "Settings"} size={13} className="text-gray-500 shrink-0" />
-                <h3 className="font-bold text-gray-900 dark:text-white uppercase tracking-wider text-[11px] truncate">
-                    {selectedNode.budgetType ? safeT('budgetDetails', 'Budget Details') : 
-                     selectedNode.selectedBooking ? (selectedNode.selectedBooking._isBal ? safeT('editBalance', 'Saldo bearbeiten') : safeT('editBooking', 'Buchung bearbeiten')) : 
-                     selectedNode.type === 'bank' ? safeT('propBankTitle', 'Institut & Gebühren') : 
-                     selectedNode.type === 'category' ? safeT('category', 'Kategorie') : 
-                     safeT('propEditorTitle', 'Eigenschaften')}
-                </h3>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-               <AutoSaveIndicator />
-               {selectedNode.selectedBooking && (
-                   <button
-                     type="button"
-                     onClick={() => setSelectedNode({ ...selectedNode, selectedBooking: null })}
-                     className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-200/80 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                     title={safeT('titleCloseEditor', "Buchung schließen")}
-                   >
-                     <Icon name="X" size={14} />
-                   </button>
-               )}
-               {!isMobile && typeof onClose === 'function' && (
-                   <button
-                     type="button"
-                     onClick={onClose}
-                     className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-200/80 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                     title={safeT('titleHidePropsPanel', "Eigenschaften ausblenden")}
-                   >
-                     <Icon name={selectedNode.selectedBooking ? "ChevronRight" : "X"} size={14} />
-                   </button>
-               )}
-            </div>
-        </div>
+        {!isMobile ? (
+          <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-700 pb-2 shrink-0">
+              <div className="flex items-center gap-1.5 min-w-0 pr-2">
+                  <Icon name={selectedNode.selectedBooking ? "Edit" : "Settings"} size={13} className="text-gray-500 shrink-0" />
+                  <h3 className="font-bold text-gray-900 dark:text-white uppercase tracking-wider text-[11px] truncate">
+                      {selectedNode.budgetType ? safeT('budgetDetails', 'Budget Details') : 
+                       selectedNode.selectedBooking ? (selectedNode.selectedBooking._isBal ? safeT('editBalance', 'Saldo bearbeiten') : safeT('editBooking', 'Buchung bearbeiten')) : 
+                       selectedNode.type === 'bank' ? safeT('propBankTitle', 'Institut & Gebühren') : 
+                       selectedNode.type === 'category' ? safeT('category', 'Kategorie') : 
+                       safeT('propEditorTitle', 'Eigenschaften')}
+                  </h3>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                 <AutoSaveIndicator />
+                 {selectedNode.selectedBooking && (
+                     <button
+                       type="button"
+                       onClick={() => setSelectedNode({ ...selectedNode, selectedBooking: null })}
+                       className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-200/80 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                       title={safeT('titleCloseEditor', "Buchung schließen")}
+                     >
+                       <Icon name="X" size={14} />
+                     </button>
+                 )}
+                 {typeof onClose === 'function' && (
+                     <button
+                       type="button"
+                       onClick={onClose}
+                       className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-200/80 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                       title={safeT('titleHidePropsPanel', "Eigenschaften ausblenden")}
+                     >
+                       <Icon name={selectedNode.selectedBooking ? "ChevronRight" : "X"} size={14} />
+                     </button>
+                 )}
+              </div>
+          </div>
+        ) : selectedNode.selectedBooking && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/60 shrink-0">
+            <span className="text-xs font-bold text-blue-700 dark:text-blue-300 truncate">
+              {selectedNode.selectedBooking._isBal ? safeT('editBalance', 'Saldo bearbeiten') : safeT('editBooking', 'Buchung bearbeiten')}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedNode({ ...selectedNode, selectedBooking: null })}
+              className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 text-[11px] font-bold text-blue-700 dark:text-blue-300 cursor-pointer shrink-0"
+            >
+              {safeT('propEditorTitle', 'Eigenschaften')}
+            </button>
+          </div>
+        )}
         
-        <div className="space-y-2.5 pb-6">
+        <div className="space-y-3 pb-6">
           {renderContent()}
         </div>
+
+        {isMobile && typeof onClose === 'function' && (
+          <div className="fb-sheet-footer sticky bottom-0 -mx-4 -mb-4 px-4 py-3 bg-white dark:bg-slate-900 border-t border-gray-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+              <Icon name="Check" size={14} />
+              <span>{safeT('labelAutoSave', 'Auto-Save')}</span>
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold shadow-xs cursor-pointer"
+            >
+              {safeT('btnDoneClose', 'Fertig / Schliessen')}
+            </button>
+          </div>
+        )}
       </div>
     </>
   );

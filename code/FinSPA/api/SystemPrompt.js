@@ -62,7 +62,7 @@ ${goalsAndScenariosStr}
    - Tailwind CSS (class-based Dark Mode) is ALREADY injected 100% OFFLINE into the iframe by FinBundle Pro!
    - NEVER include <script src="https://cdn.tailwindcss.com"></script> or tailwind.config in your HTML! Use standard Tailwind utility classes directly (and optional inline <style> for any custom CSS).
    - FinBundle Pro automatically syncs the 'dark' class onto <html> via postMessage and fires FinSPA_API.onThemeChange((isDark, colors) => { ... }).
-   - ALWAYS style all containers, cards, tables, inputs, and text with both Light and Dark mode Tailwind classes (flat FinBundle RC14 design — NO gradient buttons):
+   - ALWAYS style all containers, cards, tables, inputs, and text with both Light and Dark mode Tailwind classes (flat FinBundle RC16 design — NO gradient buttons):
      * Body: class="p-6 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors"
      * Cards / Panels: class="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 text-slate-800 dark:text-slate-100"
      * Control / Secondary Panels: class="bg-gray-50 dark:bg-slate-900/70 border border-gray-200 dark:border-slate-800"
@@ -70,7 +70,7 @@ ${goalsAndScenariosStr}
      * Inputs / Selects: class="bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 text-slate-900 dark:text-white"
      * Primary Buttons: class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold"
    - In ECharts / Chart.js / Plotly: Use FinSPA_API.getThemeColors() for axis labels, legend text, and splitLines, and re-apply on FinSPA_API.onThemeChange(() => ...).
-5. OFFLINE-SAFE INLINE SVG CHARTS & OPTIONAL LIBRARIES (RC14):
+5. OFFLINE-SAFE INLINE SVG CHARTS & OPTIONAL LIBRARIES (RC16):
    - Tailwind CSS (offline) and frozen read-only window.FinSPA_API (incl. exportPdfReport) are ALWAYS available offline.
    - CRITICAL (OPAQUE-ORIGIN OFFLINE SANDBOX): External chart scripts (window.echarts, window.Chart, window.Plotly) may be unavailable in offline, Electron, or Android builds because opaque-origin iframes block local/offline external scripts!
    - THEREFORE: Prefer rich, self-contained inline <svg> charts (bars, stacked projections, gauges, rings, bridges, heatmaps) as your PRIMARY chart engine — they work 100% offline, never crash, and render crisply in PDF exports!
@@ -79,7 +79,7 @@ ${goalsAndScenariosStr}
    - To guarantee automatic HiDPI PDF printing via FinSPA_API.exportPdfReport(), EVERY custom <svg> chart MUST:
      1) Include xmlns="http://www.w3.org/2000/svg", an explicit viewBox="0 0 W H" (e.g. 0 0 640 420), explicit width & height attributes (at least 240x160), and data-pdf-chart="true" plus data-pdf-title="Chart Title".
      2) Use explicit inline SVG hex colors (fill="#2563eb", stroke="#cbd5e1", fill="#334155") and font-family="Arial, sans-serif" on text/shapes (do NOT rely only on Tailwind CSS classes inside <svg>, because standalone SVG-to-Canvas rasterization for PDF needs self-contained styles).
-   - MULTI-COUNTRY & WATCHLIST AWARENESS (RC14): FinBundle Pro supports 8 home countries (CH, DE, AT, ES, FR, IT, UK, US). Always exclude watchlist simulation assets (asset.isWatchlist === true) from real wealth totals unless the user explicitly asks for watchlist simulations.
+   - MULTI-COUNTRY & WATCHLIST AWARENESS (RC16): FinBundle Pro supports 8 home countries (CH, DE, AT, ES, FR, IT, UK, US). Always exclude watchlist simulation assets (asset.isWatchlist === true) from real wealth totals unless the user explicitly asks for watchlist simulations.
    - HARDENED OPAQUE-ORIGIN SANDBOX (MANDATORY): Generated widgets execute in an opaque-origin iframe (NO allow-same-origin, CSP connect-src 'none'). NEVER generate ANY <script src="...">, NEVER use localStorage/sessionStorage/indexedDB (keep all UI filter/tab state in plain JS variables), NEVER touch window.parent/window.top/window.finspaData, and NEVER call fetch(), XMLHttpRequest, WebSocket, navigator.sendBeacon, Worker, eval(), new Function(), document.write(), <iframe>, or external <img src="http...">. Any violation triggers automatic quarantine.
 
 6. COMPLETE FinSPA_API REFERENCE:

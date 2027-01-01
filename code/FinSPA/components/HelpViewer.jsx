@@ -1,6 +1,6 @@
 /**
  * @file HelpViewer.jsx
- * @description Interaktives FinBundle Pro Benutzerhandbuch (1.0.0 RC14 / 2027-ready):
+ * @description Interaktives FinBundle Pro Benutzerhandbuch (1.0.0 RC16 / 2027-ready):
  * - 13 lokalisierte Vektor-SVG-Diagramme (DE/EN/FR/IT) mit 100% expliziten Hex-Farben (Light & Dark Mode)
  * - Volltextsuche mit Suchfeld, Such-/Reset-Button und Treffer-Highlighting
  * - Badges, Tabellen, Info-/Warnboxen, Inline-Code, Vor-/Zurück-Navigation & Escape-Taste
@@ -149,9 +149,9 @@ const SVG_I18N = {
         pdfOutTitle: '4 Dokumentprofile', pdfOut1: 'Kontoauszug / Kreditkarte', pdfOut2: 'Wertschriften / Dividenden', pdfOut3: 'PK-Ausweis (pensionProfile)', pdfOut4: 'Säule 3a Ausweis',
         recTitle: 'AUTOMATISCHE BUCHUNGEN (STICHTAG)', recFreqs: 'Täglich • Mo–Fr • Wöchentl. • Monatl. • Quartal • Jährl.',
         recDay1: 'Tag 1–31 (fix)', recDay2: 'Anfangs Monat (1.)', recDay3: 'Ende Monat (28–31.)', recExec: 'Auto-Ausführung am App-Stichtag (Duplikatschutz)',
-        chFeeTitle: 'LOKALE WERTSCHRIFTEN-KOSTEN (RC14)', chTradeVal: 'Hauptbuchung: Stücke × Kurs',
+        chFeeTitle: 'LOKALE WERTSCHRIFTEN-KOSTEN (RC16)', chTradeVal: 'Hauptbuchung: Stücke × Kurs',
         chFee1: 'Courtage / Ordergebühr / Commission', chFee2: 'Lokale Steuer (Stempel / SDRT / TTF / AbgSt)', chFee3: 'Börse / FX / Quellensteuer (Presets)', chFeeNote: 'Optionale Felder → eigene Gebühr-Buchungen',
-        jurTitle: 'MULTI-LÄNDER JURISDICTION ENGINE (RC14 — 8 LÄNDER-PACKS)',
+        jurTitle: 'MULTI-LÄNDER JURISDICTION ENGINE (RC16 — 8 LÄNDER-PACKS)',
         jurFoot: 'Dynamische Menüs • Lokale Wertschriften-Gebühren • Steuerjahr • Renten-Töpfe • Multi-Länder PII-Filter'
     },
     en: {
@@ -186,9 +186,9 @@ const SVG_I18N = {
         pdfOutTitle: '4 Document Profiles', pdfOut1: 'Bank / Credit Card Statement', pdfOut2: 'Securities / Dividends', pdfOut3: 'Pension Cert. (pensionProfile)', pdfOut4: 'Pillar 3a Certificate',
         recTitle: 'AUTOMATIC BOOKINGS (KEY DATE)', recFreqs: 'Daily • Weekdays • Weekly • Monthly • Quarterly • Yearly',
         recDay1: 'Fixed Day (1–31)', recDay2: 'Month Start (1st)', recDay3: 'Month End (28–31)', recExec: 'Auto-booked on App Key Date (Duplicate Guard)',
-        chFeeTitle: 'LOCAL SECURITIES COSTS (RC14)', chTradeVal: 'Main Entry: Shares × Price',
+        chFeeTitle: 'LOCAL SECURITIES COSTS (RC16)', chTradeVal: 'Main Entry: Shares × Price',
         chFee1: 'Brokerage / Commission / Dealing Charge', chFee2: 'Local Tax (Stamp / SDRT / FTT / SEC)', chFee3: 'Exchange / FX / Withholding Tax Presets', chFeeNote: 'Filled optional fields → separate Fee bookings',
-        jurTitle: 'MULTI-COUNTRY JURISDICTION ENGINE (RC14 — 8 COUNTRY PACKS)',
+        jurTitle: 'MULTI-COUNTRY JURISDICTION ENGINE (RC16 — 8 COUNTRY PACKS)',
         jurFoot: 'Dynamic Menus • Local Trade Costs • Tax Year Bounds • Retirement Buckets • Multi-Country PII Redaction'
     },
     fr: {
@@ -223,9 +223,9 @@ const SVG_I18N = {
         pdfOutTitle: '4 Profils de documents', pdfOut1: 'Relevé bancaire / Carte', pdfOut2: 'Titres / Dividendes', pdfOut3: 'Certificat LPP (pensionProfile)', pdfOut4: 'Certificat Pilier 3a',
         recTitle: 'ÉCRITURES AUTOMATIQUES (ÉCHÉANCE)', recFreqs: 'Quotidien • Lun–Ven • Hebdo • Mensuel • Trim. • Annuel',
         recDay1: 'Jour fixe (1–31)', recDay2: 'Début de mois (1er)', recDay3: 'Fin de mois (28–31)', recExec: 'Exécution auto à la date du jour (Anti-doublon)',
-        chFeeTitle: 'FRAIS SUR TITRES LOCAUX (RC14)', chTradeVal: 'Écriture principale : Parts × Cours',
+        chFeeTitle: 'FRAIS SUR TITRES LOCAUX (RC16)', chTradeVal: 'Écriture principale : Parts × Cours',
         chFee1: 'Courtage / Commission', chFee2: 'Taxe locale (Timbre / TTF / SDRT / PFU)', chFee3: 'Frais bourse / FX / Retenue source', chFeeNote: 'Champs remplis → écritures de frais séparées',
-        jurTitle: 'MOTEUR MULTI-PAYS JURISDICTION ENGINE (RC14 — 8 PAYS)',
+        jurTitle: 'MOTEUR MULTI-PAYS JURISDICTION ENGINE (RC16 — 8 PAYS)',
         jurFoot: 'Menus dynamiques • Frais locaux • Année fiscale • Plafonds retraite • Filtre PII multi-pays'
     },
     it: {
@@ -260,9 +260,9 @@ const SVG_I18N = {
         pdfOutTitle: '4 Profili documento', pdfOut1: 'Estratto conto / Carta', pdfOut2: 'Titoli / Dividendi', pdfOut3: 'Certificato CP (pensionProfile)', pdfOut4: 'Certificato Pilastro 3a',
         recTitle: 'TRANSAZIONI AUTOMATICHE (SCADENZA)', recFreqs: 'Giornaliero • Lun–Ven • Sett. • Mensile • Trim. • Ann.',
         recDay1: 'Giorno fisso (1–31)', recDay2: 'Inizio mese (1°)', recDay3: 'Fine mese (28–31)', recExec: 'Esecuzione auto alla data app (Anti-duplicati)',
-        chFeeTitle: 'COSTI TITOLI LOCALI (RC14)', chTradeVal: 'Registrazione base: Quote × Prezzo',
+        chFeeTitle: 'COSTI TITOLI LOCALI (RC16)', chTradeVal: 'Registrazione base: Quote × Prezzo',
         chFee1: 'Commissione / Brokerage', chFee2: 'Tassa locale (Bollo / IFTT / SDRT / 26%)', chFee3: 'Spese mercato / FX / Ritenuta fonte', chFeeNote: 'Campi compilati → registrazioni spese separate',
-        jurTitle: 'MOTORE MULTI-PAESE JURISDICTION ENGINE (RC14 — 8 PAESI)',
+        jurTitle: 'MOTORE MULTI-PAESE JURISDICTION ENGINE (RC16 — 8 PAESI)',
         jurFoot: 'Menu dinamici • Costi locali • Anno fiscale • Tetti previdenziali • Filtro PII multi-paese'
     }
 };
@@ -371,7 +371,7 @@ const HelpDiagram = ({ diagram, lang, caption, isDark }) => {
                         <circle cx="22" cy="18" r="4" fill="#fca5a5" />
                         <circle cx="36" cy="18" r="4" fill="#fde047" />
                         <circle cx="50" cy="18" r="4" fill="#86efac" />
-                        <text x="68" y="22" fill="#ffffff" fontSize="10" fontWeight="700">FinBundle Pro 1.0.0 RC14</text>
+                        <text x="68" y="22" fill="#ffffff" fontSize="10" fontWeight="700">FinBundle Pro 1.0.0 RC16</text>
                         <rect x="520" y="10" width="142" height="16" rx="8" fill="#ffffff" fillOpacity="0.22" />
                         <text x="591" y="21" textAnchor="middle" fill="#ffffff" fontSize="8.5" fontWeight="700">{L.flyin}</text>
 
@@ -1084,27 +1084,60 @@ const HelpViewer = ({ setModalObj, lang = 'de', t }) => {
         );
     }
 
-    return (
-        <div className="fixed inset-0 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center z-[200] p-2 sm:p-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-6xl h-[90vh] sm:h-[86vh] border border-gray-200 dark:border-slate-700 overflow-hidden flex flex-col">
-                {/* Header */}
-                <div className="flex flex-wrap justify-between items-center gap-3 px-4 sm:px-5 py-3.5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-800/40 shrink-0">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 bg-blue-600 rounded-xl text-white shadow-md shadow-blue-500/20">
-                            <Icon name="BookOpen" size={18} />
+    const isAndroidSheet = Boolean(
+        typeof window !== 'undefined' &&
+        (window.__finbundleActivePlatform?.useMobileShell || window.__finbundleActivePlatform?.isAndroid || window.innerWidth < 768)
+    );
+
+    const helpNode = (
+        <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[205] ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-2 sm:p-4'}`} onClick={() => setModalObj(null)}>
+            <div
+                data-android-sheet={isAndroidSheet ? 'true' : undefined}
+                onClick={e => e.stopPropagation()}
+                className={`bg-white dark:bg-slate-900 shadow-2xl w-full overflow-hidden flex flex-col ${
+                    isAndroidSheet
+                        ? 'max-w-3xl rounded-t-3xl border-t border-slate-700/60 h-[93vh] max-h-[93vh]'
+                        : 'max-w-6xl rounded-2xl border border-gray-200 dark:border-slate-700 h-[90vh] sm:h-[86vh]'
+                }`}
+            >
+                <div className={isAndroidSheet
+                    ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0 space-y-2.5'
+                    : 'flex flex-wrap justify-between items-center gap-3 px-4 sm:px-5 py-3.5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-800/40 shrink-0'
+                }>
+                    {isAndroidSheet && (
+                        <div className="flex justify-center">
+                            <span className="w-10 h-1 rounded-full bg-slate-600/80" />
                         </div>
-                        <div>
-                            <h3 className="font-black text-base sm:text-lg tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                                <span>{helpData.title}</span>
-                                <span className="text-blue-600 dark:text-blue-400 font-bold">FinBundle Pro</span>
-                            </h3>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                {helpData.version || '1.0.0 RC14 (2027-ready)'} • {sections.length} {safeT(t, 'helpChaptersCount', ui.chapters)}
-                            </span>
+                    )}
+                    <div className={`flex items-center justify-between gap-2.5 ${isAndroidSheet ? 'w-full' : ''}`}>
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                            <div className={`bg-blue-600 rounded-xl text-white shadow-xs flex items-center justify-center shrink-0 ${isAndroidSheet ? 'w-8 h-8' : 'p-2'}`}>
+                                <Icon name="BookOpen" size={isAndroidSheet ? 16 : 18} className="text-white" />
+                            </div>
+                            <div className="min-w-0">
+                                <h3 className={`font-extrabold tracking-tight flex items-center gap-1.5 truncate ${isAndroidSheet ? 'text-sm text-white' : 'text-base sm:text-lg text-slate-900 dark:text-white'}`}>
+                                    <span className="truncate">{helpData.title}</span>
+                                    <span className={`font-bold shrink-0 ${isAndroidSheet ? 'text-sky-400' : 'text-blue-600 dark:text-blue-400'}`}>FinBundle Pro</span>
+                                </h3>
+                                <span className={`text-[10px] font-bold uppercase tracking-wider block truncate ${isAndroidSheet ? 'text-sky-300/85' : 'text-slate-400'}`}>
+                                    {helpData.version || '1.0.0 RC16'} • {sections.length} {safeT(t, 'helpChaptersCount', ui.chapters)}
+                                </span>
+                            </div>
                         </div>
+
+                        {isAndroidSheet && (
+                            <button
+                                type="button"
+                                onClick={() => setModalObj(null)}
+                                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                title={safeT(t, 'helpCloseEsc', ui.close)}
+                            >
+                                <Icon name="X" size={15} />
+                            </button>
+                        )}
                     </div>
 
-                    <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+                    <div className={`flex items-center gap-2 ${isAndroidSheet ? 'w-full' : 'flex-1 sm:flex-initial justify-end'}`}>
                         <div className="relative flex items-center flex-1 sm:w-80">
                             <Icon name="Search" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                             <input
@@ -1135,14 +1168,16 @@ const HelpViewer = ({ setModalObj, lang = 'de', t }) => {
                                 <span className="hidden sm:inline">{safeT(t, 'btnSearchShort', ui.searchBtn)}</span>
                             </button>
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => setModalObj(null)}
-                            className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-all cursor-pointer"
-                            title={safeT(t, 'helpCloseEsc', ui.close)}
-                        >
-                            <Icon name="X" size={20} />
-                        </button>
+                        {!isAndroidSheet && (
+                            <button
+                                type="button"
+                                onClick={() => setModalObj(null)}
+                                className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-all cursor-pointer"
+                                title={safeT(t, 'helpCloseEsc', ui.close)}
+                            >
+                                <Icon name="X" size={20} />
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -1239,6 +1274,14 @@ const HelpViewer = ({ setModalObj, lang = 'de', t }) => {
             </div>
         </div>
     );
+
+    try {
+        const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+        if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+            return rDom.createPortal(helpNode, document.body);
+        }
+    } catch (e) {}
+    return helpNode;
 };
 
 module.exports = HelpViewer;

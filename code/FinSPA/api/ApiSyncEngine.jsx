@@ -6,21 +6,17 @@ const getLocalTodayStr = () => {
 
 const ApiSyncEngine = {
     fetchHybrid: async (url) => {
-        const isElectron = typeof navigator !== 'undefined' && navigator.userAgent.toLowerCase().includes('electron');
-        if (isElectron) {
+        // RC15 Security: Nutze ausschliesslich die eingefrorene Host-Bridge statt direktem Electron-IPC-Zugriff
+        if (typeof window !== 'undefined' && window.finspaHostAPI && typeof window.finspaHostAPI.fetchLivePrice === 'function') {
             try {
-                const nodeRequire = window.require || require;
-                const electron = nodeRequire('electron');
-                if (electron && electron.ipcRenderer) {
-                    const response = await electron.ipcRenderer.invoke('fetch-live-price', url);
-                    if (response && response.error) throw new Error(response.error);
-                    return response;
-                }
+                const response = await window.finspaHostAPI.fetchLivePrice(url);
+                if (response && response.error) throw new Error(response.error);
+                if (response !== undefined && response !== null) return response;
             } catch (e) {
-                console.warn("Electron IPC Aufruf fehlgeschlagen, versuche Fallback...", e);
+                console.warn("Host-Bridge Marktdaten-Aufruf fehlgeschlagen, nutze direkten Fetch-Fallback:", e);
             }
-        } 
-        
+        }
+
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP status: ${res.status}`);
         return await res.json();

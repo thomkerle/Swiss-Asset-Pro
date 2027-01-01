@@ -210,6 +210,15 @@ const QuickAgentBar = ({ data, allAssets, updateTreeData, showToast, t, selected
     } catch (e) { return false; }
   })();
   const [isExpanded, setIsExpanded] = useState(() => !isAndroidOrCompact);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => {
+      if (window.innerWidth < 768) setIsExpanded(false);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [isCenterOpen, setIsCenterOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [agentProvider, setAgentProvider] = useState(() => {

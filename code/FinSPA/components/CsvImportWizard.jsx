@@ -1135,9 +1135,22 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
         ? safeT('wizStepCounter', `Schritt ${step} von 3`).replace('{step}', step).replace('{total}', '3')
         : (step === 3 ? safeT('wizStepAutoExtracted', 'Automatisch extrahiert') : safeT('wizStepReady', 'Bereit'));
 
-    return (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[200] p-2 sm:p-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-6xl h-[92vh] sm:h-[88vh] max-h-[92vh] flex flex-col border border-gray-200 dark:border-slate-700 overflow-hidden">
+    const isAndroidSheet = Boolean(
+        typeof window !== 'undefined' &&
+        (window.__finbundleActivePlatform?.useMobileShell || window.__finbundleActivePlatform?.isAndroid || window.innerWidth < 768)
+    );
+
+    const wizardNode = (
+        <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[205] ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-2 sm:p-4'}`} onClick={() => setModalObj(null)}>
+            <div
+                data-android-sheet={isAndroidSheet ? 'true' : undefined}
+                onClick={e => e.stopPropagation()}
+                className={`bg-white dark:bg-slate-900 shadow-2xl w-full flex flex-col overflow-hidden ${
+                    isAndroidSheet
+                        ? 'max-w-3xl rounded-t-3xl border-t border-slate-700/60 h-[93vh] max-h-[93vh]'
+                        : 'max-w-6xl rounded-2xl border border-gray-200 dark:border-slate-700 h-[92vh] sm:h-[88vh] max-h-[92vh]'
+                }`}
+            >
                 <style>{`
                   .csv-wizard-scroll {
                     scrollbar-width: auto;
@@ -1152,23 +1165,47 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                   .csv-wizard-scroll::-webkit-scrollbar-thumb:hover { background-color: #3b82f6; }
                 `}</style>
 
-                <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex justify-between items-center shrink-0">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 bg-blue-100 dark:bg-blue-900/40 rounded-lg text-blue-600 dark:text-blue-400"><Icon name="List" size={20} /></div>
-                        <div>
-                            <h3 className="font-bold text-base sm:text-lg text-slate-800 dark:text-white flex items-center gap-2">
-                                {safeT('wizBankImportTitle', 'Bankdaten Import')}
-                                <span className="text-[11px] bg-blue-600 text-white px-2 py-0.5 rounded-full">{fileTypeLabel}</span>
-                                {step > 1 && fileTypeLabel === 'CSV' && (
-                                    <span className="text-[10px] font-mono bg-gray-200 dark:bg-slate-700 text-gray-600 dark:text-gray-300 px-2 py-0.5 rounded hidden sm:inline">
-                                        {detectedEncodingLabel}
-                                    </span>
-                                )}
-                            </h3>
-                            <div className="text-xs text-gray-500 font-medium">{stepLabel}</div>
+                <div className={isAndroidSheet
+                    ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0'
+                    : 'px-4 sm:px-6 py-3.5 sm:py-4 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex justify-between items-center shrink-0'
+                }>
+                    {isAndroidSheet && (
+                        <div className="flex justify-center mb-2">
+                            <span className="w-10 h-1 rounded-full bg-slate-600/80" />
                         </div>
+                    )}
+                    <div className="flex justify-between items-center gap-2.5 w-full">
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                            <div className={isAndroidSheet
+                                ? 'w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0'
+                                : 'p-2 bg-blue-100 dark:bg-blue-900/40 rounded-lg text-blue-600 dark:text-blue-400 shrink-0'
+                            }>
+                                <Icon name="List" size={isAndroidSheet ? 16 : 20} className={isAndroidSheet ? 'text-white' : ''} />
+                            </div>
+                            <div className="min-w-0">
+                                <h3 className={`font-extrabold flex items-center gap-2 truncate ${isAndroidSheet ? 'text-sm text-white' : 'text-base sm:text-lg text-slate-800 dark:text-white'}`}>
+                                    <span className="truncate">{safeT('wizBankImportTitle', 'Bankdaten Import')}</span>
+                                    <span className="text-[10px] bg-blue-600 text-white px-2 py-0.5 rounded-full shrink-0">{fileTypeLabel}</span>
+                                    {step > 1 && fileTypeLabel === 'CSV' && (
+                                        <span className="text-[10px] font-mono bg-gray-200 dark:bg-slate-700 text-gray-600 dark:text-gray-300 px-2 py-0.5 rounded hidden sm:inline shrink-0">
+                                            {detectedEncodingLabel}
+                                        </span>
+                                    )}
+                                </h3>
+                                <div className={`text-[10.5px] font-medium truncate mt-0.5 ${isAndroidSheet ? 'text-sky-300/90' : 'text-gray-500'}`}>{stepLabel}</div>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setModalObj(null)}
+                            className={isAndroidSheet
+                                ? 'w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors'
+                                : 'text-gray-400 hover:text-slate-800 dark:hover:text-white cursor-pointer shrink-0'
+                            }
+                        >
+                            <Icon name="X" size={isAndroidSheet ? 15 : 22} />
+                        </button>
                     </div>
-                    <button onClick={() => setModalObj(null)} className="text-gray-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"><Icon name="X" size={22} /></button>
                 </div>
 
                 <div className="flex-1 overflow-hidden flex flex-col min-h-0 min-w-0 p-0 bg-gray-50 dark:bg-slate-950">
@@ -1650,7 +1687,7 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
                     )}
                 </div>
 
-                <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex justify-between items-center shrink-0">
+                <div className="fb-sheet-footer px-4 sm:px-6 py-3 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 flex justify-between items-center gap-2 shrink-0">
                     <button onClick={() => setModalObj(null)} className="px-4 py-2 font-bold text-xs sm:text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer">
                         {safeT('wizBtnCancel', 'Abbrechen')}
                     </button>
@@ -1686,6 +1723,14 @@ const CsvImportWizard = ({ data, updateTreeData, setModalObj, showToast, t }) =>
             </div>
         </div>
     );
+
+    try {
+        const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+        if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+            return rDom.createPortal(wizardNode, document.body);
+        }
+    } catch (e) {}
+    return wizardNode;
 };
 
 module.exports = CsvImportWizard;

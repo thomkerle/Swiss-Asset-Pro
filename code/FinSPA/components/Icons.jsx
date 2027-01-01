@@ -212,7 +212,16 @@ const Icon = ({ name, className = "", size = 16, onClick, title }) => {
         Share2: 'fa-share-nodes',
         Smartphone: 'fa-mobile-screen',
         Monitor: 'fa-desktop',
-        Tablet: 'fa-tablet-screen-button'
+        Tablet: 'fa-tablet-screen-button',
+        LayoutGrid: 'fa-grip',
+        Grid: 'fa-table-cells-large',
+        Table: 'fa-table-list',
+        Building: 'fa-building-columns',
+        Landmark: 'fa-landmark',
+        ArrowLeft: 'fa-arrow-left',
+        FolderClosed: 'fa-folder',
+        Maximize2: 'fa-maximize',
+        Minimize2: 'fa-minimize'
     };
 
     // Standardfarben für jedes Icon definieren
@@ -414,7 +423,16 @@ const Icon = ({ name, className = "", size = 16, onClick, title }) => {
         Share2: 'text-blue-500',
         Smartphone: 'text-slate-500',
         Monitor: 'text-slate-500',
-        Tablet: 'text-slate-500'
+        Tablet: 'text-slate-500',
+        LayoutGrid: 'text-indigo-500',
+        Grid: 'text-indigo-500',
+        Table: 'text-slate-500',
+        Building: 'text-blue-500',
+        Landmark: 'text-blue-600',
+        ArrowLeft: 'text-slate-600 dark:text-slate-300',
+        FolderClosed: 'text-amber-500',
+        Maximize2: 'text-slate-500',
+        Minimize2: 'text-slate-500'
     };
 
     const hasCustomColor = /\btext-(white|black|[a-z]+-[1-9]00)\b/.test(className);

@@ -55,35 +55,61 @@ const WatchlistTargetModal = ({ watchlistPicker, setWatchlistPicker, banks, onCo
   const bankCats = selBank ? collectCategoriesInBank(selBank) : [];
   const isCreatingNewCat = watchlistPicker.categoryId === '__NEW__' || bankCats.length === 0;
 
-  return (
+  const isAndroidSheet = Boolean(
+    typeof window !== 'undefined' &&
+    (window.__finbundleActivePlatform?.useMobileShell || window.__finbundleActivePlatform?.isAndroid || window.innerWidth < 768)
+  );
+
+  const pickerNode = (
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[210] p-4 animate-fade-in"
+      className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[215] ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-4 animate-fade-in'}`}
       onClick={() => setWatchlistPicker(null)}
     >
       <div
-        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-md border border-gray-200 dark:border-slate-700 overflow-hidden flex flex-col"
+        data-android-sheet={isAndroidSheet ? 'true' : undefined}
+        className={`bg-white dark:bg-slate-900 shadow-2xl w-full overflow-hidden flex flex-col ${
+          isAndroidSheet
+            ? 'max-w-lg rounded-t-3xl border-t border-slate-700/60 max-h-[88vh]'
+            : 'max-w-md rounded-2xl border border-gray-200 dark:border-slate-700'
+        }`}
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center px-4 py-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-1.5 rounded-lg bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400">
-              <Icon name="FolderPlus" size={16} />
+        <div className={isAndroidSheet
+          ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0'
+          : 'flex justify-between items-center px-4 py-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 shrink-0'
+        }>
+          {isAndroidSheet && (
+            <div className="flex justify-center mb-2">
+              <span className="w-10 h-1 rounded-full bg-slate-600/80" />
             </div>
-            <div className="min-w-0">
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">{L.pickerTitle}</h3>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
-                {watchlistPicker.rec.assetName || watchlistPicker.rec.name || watchlistPicker.rec.ticker}
-                {watchlistPicker.rec.ticker ? ` (${watchlistPicker.rec.ticker})` : ''}
-              </p>
+          )}
+          <div className="flex justify-between items-center gap-2.5 w-full">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className={isAndroidSheet
+                ? 'w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0'
+                : 'p-1.5 rounded-lg bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 shrink-0'
+              }>
+                <Icon name="FolderPlus" size={16} className={isAndroidSheet ? 'text-white' : ''} />
+              </div>
+              <div className="min-w-0">
+                <h3 className={`font-extrabold text-sm truncate ${isAndroidSheet ? 'text-white' : 'text-slate-900 dark:text-white'}`}>{L.pickerTitle}</h3>
+                <p className={`text-[10.5px] truncate mt-0.5 ${isAndroidSheet ? 'text-sky-300/90' : 'text-gray-500 dark:text-gray-400'}`}>
+                  {watchlistPicker.rec.assetName || watchlistPicker.rec.name || watchlistPicker.rec.ticker}
+                  {watchlistPicker.rec.ticker ? ` (${watchlistPicker.rec.ticker})` : ''}
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setWatchlistPicker(null)}
+              className={isAndroidSheet
+                ? 'w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors'
+                : 'p-1 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white cursor-pointer shrink-0'
+              }
+            >
+              <Icon name="X" size={isAndroidSheet ? 15 : 16} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setWatchlistPicker(null)}
-            className="p-1 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white cursor-pointer"
-          >
-            <Icon name="X" size={16} />
-          </button>
         </div>
 
         <div className="p-5 space-y-4 text-xs">
@@ -146,26 +172,34 @@ const WatchlistTargetModal = ({ watchlistPicker, setWatchlistPicker, banks, onCo
           )}
         </div>
 
-        <div className="px-4 py-3 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex justify-end gap-2">
+        <div className="fb-sheet-footer px-4 py-3 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 flex justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setWatchlistPicker(null)}
-            className="px-4 py-2 rounded-lg text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
           >
             {L.pickerCancel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+            className={`px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${isAndroidSheet ? 'flex-1' : ''}`}
           >
-            <Icon name="Check" size={14} />
+            <Icon name="Check" size={14} className="text-white" />
             <span>{watchlistPicker.openBookingAfter ? L.pickerConfirmBook : L.pickerConfirmWatchlist}</span>
           </button>
         </div>
       </div>
     </div>
   );
+
+  try {
+    const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+    if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+      return rDom.createPortal(pickerNode, document.body);
+    }
+  } catch (e) {}
+  return pickerNode;
 };
 
 WatchlistTargetModal.collectCategoriesInBank = collectCategoriesInBank;

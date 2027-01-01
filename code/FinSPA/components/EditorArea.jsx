@@ -102,6 +102,9 @@ const ScenariosReport = safeRequire('./reports/ScenariosReport.jsx') || (() => <
 const BudgetDashboard = safeRequire('./budget/BudgetDashboard.jsx') || (() => <div>BudgetDashboard</div>);
 const BudgetEditor = safeRequire('./budget/BudgetEditor.jsx') || (() => <div>BudgetEditor</div>);
 const AssetOverviewReport = safeRequire('./reports/AssetOverviewReport.jsx') || (() => <div>AssetOverviewReport</div>);
+const BookkeeperHomeDashboard = safeRequire('./BookkeeperHomeDashboard.jsx') || (() => <div>BookkeeperHomeDashboard</div>);
+const AndroidAccountTileHub = safeRequire('./platform/AndroidAccountTileHub.jsx') || (() => <div>AndroidAccountTileHub</div>);
+const PlatformRegistry = safeRequire('../platforms/PlatformRegistry.js') || (typeof window !== 'undefined' && window.FinBundlePlatform) || null;
 const PensionPerformanceReport = safeRequire('./reports/PensionPerformanceReport.jsx') || (() => <div>PensionPerformanceReport</div>);
 const SecuritiesPerformanceReport = safeRequire('./reports/SecuritiesPerformanceReport.jsx') || (() => <div>SecuritiesPerformanceReport</div>);
 const DividendCalendarReport = safeRequire('./reports/DividendCalendarReport.jsx') || (() => <div>DividendCalendarReport</div>);
@@ -169,8 +172,18 @@ const ReportHeader = safeRequire('./ReportHeader.jsx') || (() => null);
 const NotificationCenterDrawer = safeRequire('./NotificationCenterDrawer.jsx') || safeRequire('../components/NotificationCenterDrawer.jsx');
 const ActivityNotificationEngine = safeRequire('../../api/ActivityNotificationEngine.js') || safeRequire('../api/ActivityNotificationEngine.js');
 
-const finSpaInjectMod = safeRequire('../../api/FinSpaApiInject.js') || safeRequire('../api/FinSpaApiInject.js') || {};
-const getFinSpaApiScript = typeof finSpaInjectMod.getFinSpaApiScript === 'function' ? finSpaInjectMod.getFinSpaApiScript : (typeof finSpaInjectMod === 'function' ? finSpaInjectMod : () => '');
+const resolveGetFinSpaApiScript = () => {
+  if (typeof window !== 'undefined') {
+    if (typeof window.getFinSpaApiScript === 'function') return window.getFinSpaApiScript;
+    if (window.FinSpaApiInject && typeof window.FinSpaApiInject.getFinSpaApiScript === 'function') {
+      return window.FinSpaApiInject.getFinSpaApiScript;
+    }
+  }
+  const mod = safeRequire('../../api/FinSpaApiInject.js') || safeRequire('../api/FinSpaApiInject.js') || safeRequire('api/FinSpaApiInject.js') || null;
+  if (mod && typeof mod.getFinSpaApiScript === 'function') return mod.getFinSpaApiScript;
+  if (typeof mod === 'function') return mod;
+  return null;
+};
 
 // --- ROBUSTER PDFTOOLKIT RESOLVER ---
 const resolvePdfToolkit = () => {
@@ -609,7 +622,121 @@ const Sparkline = loadEditorSub('components/editor/Sparkline.jsx', './editor/Spa
 const GlobalSearchModal = loadEditorSub('components/editor/GlobalSearchModal.jsx', './editor/GlobalSearchModal.jsx') || (() => null);
 const QuickAgentBar = loadEditorSub('components/editor/QuickAgentBar.jsx', './editor/QuickAgentBar.jsx') || (() => null);
 
-const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActiveReport, selectedNode, setSelectedNode, isTreeVisible, setIsTreeVisible, showArchived, dateRange, setDateRange, modalObj, setModalObj, updateTreeData, fCur, t, showToast }) => {
+// Memoisierte Plugin-Iframe-Komponente (RC16 Hotfix): verhindert leere Plugins beim allerersten Klick nach App-Start
+const IsolatedPluginFrame = React.memo(({ pluginId, pluginCode, pluginTitle, data, activeLang }) => {
+  const initialDarkRef = useRef(
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+  const [apiRetryTick, setApiRetryTick] = useState(0);
+
+  const dataFingerprint = useMemo(() => {
+    try {
+      return `${data?.lastModified || ''}|${(data?.banks || []).length}|${data?.settings?.baseCurrency || ''}|${data?.settings?.employmentStatus || ''}|${activeLang}`;
+    } catch (e) { return String(activeLang || 'de'); }
+  }, [data?.lastModified, data?.banks, data?.settings?.baseCurrency, data?.settings?.employmentStatus, activeLang]);
+
+  const apiFnAvailable = Boolean(resolveGetFinSpaApiScript());
+  useEffect(() => {
+    if (apiFnAvailable || apiRetryTick >= 6) return;
+    const timer = setTimeout(() => setApiRetryTick(c => c + 1), 150);
+    return () => clearTimeout(timer);
+  }, [apiFnAvailable, apiRetryTick]);
+
+  const srcDocHtml = useMemo(() => {
+    const cleanHtml = (ProjectSecurityGuard && typeof ProjectSecurityGuard.sanitizeAiHtml === 'function')
+      ? ProjectSecurityGuard.sanitizeAiHtml(pluginCode || '')
+      : String(pluginCode || '');
+    const safeWidgetData = (ProjectSecurityGuard && typeof ProjectSecurityGuard.createSafeWidgetData === 'function')
+      ? ProjectSecurityGuard.createSafeWidgetData(data)
+      : data;
+    const isDarkNow = typeof document !== 'undefined'
+      ? document.documentElement.classList.contains('dark')
+      : initialDarkRef.current;
+    initialDarkRef.current = isDarkNow;
+    const securityPreamble = (ProjectSecurityGuard && typeof ProjectSecurityGuard.getIframeSecurityPreamble === 'function')
+      ? ProjectSecurityGuard.getIframeSecurityPreamble()
+      : '';
+    const offlineTailwindBlock = (ProjectSecurityGuard && typeof ProjectSecurityGuard.buildOfflineTailwindStyleBlock === 'function')
+      ? ProjectSecurityGuard.buildOfflineTailwindStyleBlock()
+      : '';
+    const apiScriptFn = resolveGetFinSpaApiScript();
+    const apiScriptBlock = typeof apiScriptFn === 'function'
+      ? apiScriptFn(activeLang, safeWidgetData, isDarkNow)
+      : '';
+
+    const injectedScripts = `
+    ${securityPreamble}
+    ${offlineTailwindBlock}
+    <style>
+        html, body {
+            margin: 0;
+            padding: 12px;
+            box-sizing: border-box;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+        * { box-sizing: inherit; }
+        canvas { max-width: 100% !important; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"><\/script>
+    <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"><\/script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"><\/script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"><\/script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
+    <script>
+        (function(){
+          var showErr = function(msg) {
+            try {
+              var box = document.getElementById('__finbundle_widget_err');
+              if (!box) {
+                box = document.createElement('div');
+                box.id = '__finbundle_widget_err';
+                box.style.cssText = 'margin:12px;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font:600 12px/1.45 system-ui,sans-serif;white-space:pre-wrap;';
+                (document.body || document.documentElement).prepend(box);
+              }
+              box.textContent = (box.textContent ? box.textContent + '\\n' : '') + '⚠ Plugin-Fehler: ' + msg;
+            } catch(e) {}
+          };
+          window.addEventListener('error', function(ev) {
+            showErr((ev && ev.message ? ev.message : 'Script-Fehler') + (ev && ev.lineno ? ' (Zeile ' + ev.lineno + ')' : ''));
+          });
+          window.addEventListener('unhandledrejection', function(ev) {
+            showErr(ev && ev.reason ? String(ev.reason.message || ev.reason) : 'Unbehandelter Promise-Fehler');
+          });
+        })();
+    <\/script>
+    ${apiScriptBlock}
+    `;
+
+    let finalDoc = cleanHtml;
+    if (isDarkNow && /<html[^>]*>/i.test(finalDoc)) {
+      finalDoc = finalDoc.replace(/<html([^>]*)>/i, (match, attrs) => {
+        if (/class\s*=\s*["'][^"']*["']/i.test(attrs)) {
+          return `<html${attrs.replace(/class\s*=\s*["']([^"']*)["']/i, 'class="$1 dark"')}>`;
+        }
+        return `<html class="dark"${attrs}>`;
+      });
+    }
+    if (/<\/head>/i.test(finalDoc)) return finalDoc.replace(/<\/head>/i, (m) => injectedScripts + '\n' + m);
+    return injectedScripts + finalDoc;
+  }, [pluginId, pluginCode, dataFingerprint, activeLang, apiFnAvailable, apiRetryTick]);
+
+  return (
+    <iframe
+      key={`${pluginId}_${activeLang}_${apiFnAvailable ? 'ready' : 'wait'}`}
+      id="active-plugin-iframe"
+      srcDoc={srcDocHtml}
+      sandbox="allow-scripts"
+      className="w-full h-full min-h-[500px] border-none bg-white dark:bg-slate-950"
+      title={pluginTitle || 'Plugin'}
+    />
+  );
+});
+
+const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActiveReport, selectedNode, setSelectedNode, isTreeVisible, setIsTreeVisible, showArchived, dateRange, setDateRange, modalObj, setModalObj, updateTreeData, activeProfile = null, activePlatform = null, onOpenReportsSheet = null, fCur, t, showToast }) => {
+  const effProfile = activeProfile || (typeof window !== 'undefined' && window.__finbundleActiveProfile) || null;
+  const effPlatform = activePlatform || (typeof window !== 'undefined' && window.__finbundleActivePlatform) || (PlatformRegistry?.resolveEffectivePlatform ? PlatformRegistry.resolveEffectivePlatform(data?.settings || {}) : null);
+  const allowQuickAgent = effProfile?.features?.aiVoice !== false || effProfile?.features?.aiCopilot !== false;
+  const allowSecuritiesSync = effProfile?.features?.securitiesTools !== false;
   const allAssets = useMemo(() => getAllAssets(data?.banks || []) || [], [data?.banks]);
   const activeAssets = useMemo(
     () => (showArchived ? allAssets.filter(a => !a?.isWatchlist) : allAssets.filter(a => !a?.isArchived && !a?.isWatchlist)),
@@ -619,19 +746,23 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
 
   // Plattform- & Viewport-Erkennung (Desktop bleibt voll aufgeklappt; Android spart maximal Platz für die Buchungsliste!)
-  const isAndroidEnv = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      const ua = navigator.userAgent || navigator.vendor || '';
-      const capAndroid = window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android';
-      const urlForce = new URLSearchParams(window.location.search).get('android') === 'true';
-      return /android/i.test(ua) || Boolean(capAndroid) || urlForce;
-    } catch (e) { return false; }
-  }, []);
+  const isAndroidEnv = Boolean(effPlatform?.isAndroid || effPlatform?.preferTileHub);
 
   const [isNarrowViewport, setIsNarrowViewport] = useState(() => (
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   ));
+  const [editorViewPref, setEditorViewPref] = useState(() => {
+    try { return localStorage.getItem('finbundle_editor_view_pref') || 'auto'; } catch (e) { return 'auto'; }
+  });
+  const toggleEditorViewPref = () => {
+    setEditorViewPref(prev => {
+      const currentlyCards = prev === 'cards' || (prev === 'auto' && (isNarrowViewport || isAndroidEnv));
+      const next = currentlyCards ? 'table' : 'cards';
+      try { localStorage.setItem('finbundle_editor_view_pref', next); } catch (e) {}
+      return next;
+    });
+  };
+  const useTouchCardsView = editorViewPref === 'cards' || (editorViewPref === 'auto' && (isNarrowViewport || isAndroidEnv));
   const [isAssetHeaderExpanded, setIsAssetHeaderExpanded] = useState(() => !isAndroidEnv);
   const [visibleRowLimit, setVisibleRowLimit] = useState(60);
   const totalFilteredEntriesRef = useRef(0);
@@ -982,10 +1113,12 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
           if (Math.abs(totalShares) < 1e-8) totalShares = 0;
 
-          const bPrice = safePrice(b.price);
-          if (bPrice > 0) latestPrice = bPrice;
+          // RC16 Hotfix: Börsenkurs (b.price) AUSSCHLIESSLICH aus Kauf/Verkauf/Wertanpassung übernehmen — niemals aus Dividende/Gebühr!
+          const isPriceBearingType = ['Kauf', 'Verkauf', 'Wertanpassung'].includes(b.type);
+          const bPrice = isPriceBearingType ? safePrice(b.price) : 0;
+          if (Number.isFinite(bPrice) && bPrice > 0) latestPrice = bPrice;
 
-          if (totalShares > 0 && latestPrice > 0) {
+          if (Number.isFinite(totalShares) && totalShares > 0 && Number.isFinite(latestPrice) && latestPrice > 0) {
               const expectedMarketValue = totalShares * latestPrice;
               const diff = expectedMarketValue - runningPrincipalRaw;
 
@@ -1018,7 +1151,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
       });
 
       const nodePrice = safePrice(assetNode.price);
-      const currentPriceToUse = latestPrice > 0 ? latestPrice : nodePrice;
+      const currentPriceToUse = (Number.isFinite(latestPrice) && latestPrice > 0) ? latestPrice : (Number.isFinite(nodePrice) ? nodePrice : 0);
       if (currentPriceToUse > 0) copy.price = currentPriceToUse;
 
       if (totalShares > 0 && currentPriceToUse > 0) {
@@ -1047,10 +1180,21 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
       return copy;
   };
 
+  const lastAutoValGuardRef = useRef({ sig: '', count: 0 });
   useEffect(() => {
     if (!selectedNode || selectedNode.type !== 'asset' || !updateTreeData) return;
     const isSec = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(selectedNode.assetClass);
     if (!isSec) return;
+
+    const nonAutoSig = `${selectedNode.id}|${selectedNode.price}|${(selectedNode.bookings || []).filter(b => !b._isAutoValuation).map(b => `${b.id}:${b.date}:${b.type}:${b.amount}:${b.shares}:${b.price}:${b.splitRatio}:${b.splitFrom}:${b.splitTo}`).join('|')}`;
+    if (lastAutoValGuardRef.current.sig === nonAutoSig && lastAutoValGuardRef.current.count >= 2) {
+      return;
+    }
+    if (lastAutoValGuardRef.current.sig === nonAutoSig) {
+      lastAutoValGuardRef.current.count += 1;
+    } else {
+      lastAutoValGuardRef.current = { sig: nonAutoSig, count: 1 };
+    }
 
     const evaluated = applyAutoValuation(selectedNode);
     const currentBookings = selectedNode.bookings || [];
@@ -1067,7 +1211,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         if (n.children) return { ...n, children: updateRecursive(n.children) };
         return n;
       });
-      updateTreeData({ banks: updateRecursive(data.banks) });
+      // RC15 Fix: Automatische Bewertungs-Normalisierung beim Anklicken eines Assets darf keinen Phantom-Undo-Eintrag erzeugen!
+      updateTreeData({ banks: updateRecursive(data.banks) }, { skipHistory: true });
       if (priceChanged && setSelectedNode) {
         setSelectedNode(prev => prev && prev.id === selectedNode.id ? { ...prev, bookings: evalBookings, price: nextPrice } : prev);
       }
@@ -1188,7 +1333,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 box.style.cssText = 'margin:12px;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font:600 12px/1.45 system-ui,sans-serif;white-space:pre-wrap;';
                 (document.body || document.documentElement).prepend(box);
               }
-              box.textContent = (box.textContent ? box.textContent + '\n' : '') + '⚠ Plugin-Fehler: ' + msg;
+              box.textContent = (box.textContent ? box.textContent + '\\n' : '') + '⚠ Plugin-Fehler: ' + msg;
             } catch(e) {}
           };
           window.addEventListener('error', function(ev) {
@@ -1199,7 +1344,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           });
         })();
     </script>
-    ${getFinSpaApiScript(activeLang, safeWidgetData, isDarkNow)}
+    ${(() => { const fn = resolveGetFinSpaApiScript(); return typeof fn === 'function' ? fn(activeLang, safeWidgetData, isDarkNow) : ''; })()}
     `;
 
     let finalDoc = cleanHtml;
@@ -1246,6 +1391,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
   // RECHTER FLY-IN DRAWER (SCHLANKER TRIGGER + VOLLSTÄNDIGE SUCHE)
   // =========================================================================
   const renderFlyInDrawer = () => {
+    // Im Kachel-Modus übernimmt die LocationTrailBar + Favoriten + Schnellaktions-Dock den Schnellzugriff (kein überlappender Seiten-Reiter am rechten Rand!)
+    if (effPlatform?.preferTileHub) return null;
     const allPlugins = data?.plugins || [];
     const pinnedPlugins = allPlugins.filter(p => p.isPinned);
     const displayPlugins = pinnedPlugins.length > 0 ? pinnedPlugins : allPlugins.slice(0, 4);
@@ -1331,7 +1478,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 
                 <div className="p-3.5 px-5 border-b border-gray-200 dark:border-slate-800 bg-gray-50/90 dark:bg-slate-900/90 backdrop-blur-md flex justify-between items-center shrink-0">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-2 bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-xl shadow-sm">
+                    <div className="p-2 bg-blue-600 text-white rounded-xl shadow-sm">
                       <Icon name="Zap" size={16} className="text-amber-300" />
                     </div>
                     <div>
@@ -2241,13 +2388,12 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 }
 
                 return (
-                  <iframe
-                    key={`${activePlugin.id}_${activeLang}`}
-                    id="active-plugin-iframe"
-                    srcDoc={buildPluginHtml(activePlugin.code)}
-                    sandbox="allow-scripts allow-downloads allow-forms"
-                    className="w-full h-full min-h-[500px] border-none bg-white"
-                    title={activePlugin.title}
+                  <IsolatedPluginFrame
+                    pluginId={activePlugin.id}
+                    pluginCode={activePlugin.code}
+                    pluginTitle={activePlugin.title}
+                    data={data}
+                    activeLang={activeLang}
                   />
                 );
               })()}
@@ -2374,6 +2520,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 showToast={showToast}
                 isTreeVisible={isTreeVisible}
                 setIsTreeVisible={setIsTreeVisible}
+                activeProfile={effProfile}
             />
         );
     }
@@ -2409,6 +2556,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
       const getReportConfig = (reportId) => {
           const configs = {
+              'accountsHub': { title: safeT(t, 'repAccountsHubTitle', 'Konten · Kachel-Übersicht'), subtitle: safeT(t, 'repAccountsHubSub', 'Tippe auf eine Kachel zum Öffnen oder auf + für eine Schnellbuchung'), iconName: 'Wallet', iconColor: 'text-blue-600', iconBg: 'bg-blue-100' },
+              'bookkeeperHome': { title: safeT(t, 'repBookkeeperHomeTitle', 'Konten & Budget · Übersicht'), subtitle: safeT(t, 'repBookkeeperHomeSub', 'Schnellzugriff auf Konten, Karten, Budget & letzte Buchungen'), iconName: 'Wallet', iconColor: 'text-emerald-600', iconBg: 'bg-emerald-100' },
               'overview': { title: safeT(t, 'repOverviewTitle', 'Vermögensübersicht'), subtitle: safeT(t, 'repOverviewSub', 'Zusammenfassung der finanziellen Situation'), iconName: 'PieChart', iconColor: 'text-blue-600', iconBg: 'bg-blue-100' },
               'allocation': { title: safeT(t, 'repAllocTitle', 'Asset Allokation'), subtitle: safeT(t, 'repAllocSub', 'Verteilung über Anlageklassen'), iconName: 'Layers', iconColor: 'text-purple-600', iconBg: 'bg-purple-100' },
               'liquidity': { title: safeT(t, 'repLiqTitle', 'Liquiditätsplanung'), subtitle: safeT(t, 'repLiqSub', 'Verfügbares Kapital'), iconName: 'Droplet', iconColor: 'text-cyan-600', iconBg: 'bg-cyan-100' },
@@ -2432,6 +2581,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
       const viewContent = () => {
         switch(activeReport) {
+          case 'accountsHub': return <AndroidAccountTileHub data={data} activeAssets={activeAssets} activeProfile={effProfile} activePlatform={effPlatform} setSelectedNode={setSelectedNode} setActiveReport={setActiveReport} setViewMode={setViewMode} setModalObj={setModalObj} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />;
+          case 'bookkeeperHome': return <BookkeeperHomeDashboard data={data} activeAssets={activeAssets} setSelectedNode={setSelectedNode} setActiveReport={setActiveReport} setViewMode={setViewMode} setModalObj={setModalObj} fCur={safeFCur} t={t} />;
           case 'overview': return <AssetOverviewReport data={data} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />;
           case 'allocation': return <AllocationReport data={data} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />;
           case 'liquidity': return <LiquidityReport data={data} activeAssets={activeAssets} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />;
@@ -2451,9 +2602,19 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         }
       };
       
+      if (activeReport === 'accountsHub') {
+        return (
+          <div className="p-3 sm:p-5 lg:p-6 h-full bg-slate-50/70 dark:bg-slate-950 overflow-auto finspa-scrollbar relative">
+            {renderFlyInDrawer()}
+            {viewContent()}
+          </div>
+        );
+      }
+
       return (
-        <div className="p-3 sm:p-5 lg:p-6 h-full bg-white dark:bg-slate-950 overflow-auto finspa-scrollbar relative">
+        <div className={`p-3 sm:p-5 lg:p-6 h-full ${effPlatform?.preferTileHub ? 'bg-slate-50/70 dark:bg-slate-950' : 'bg-white dark:bg-slate-950'} overflow-auto finspa-scrollbar relative`}>
           {renderFlyInDrawer()}
+          <div className={effPlatform?.preferTileHub ? 'max-w-6xl mx-auto w-full' : 'w-full'}>
           <ReportHeader 
               title={headerConfig.title} 
               subtitle={headerConfig.subtitle} 
@@ -2462,9 +2623,10 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               iconBg={headerConfig.iconBg}
               isTreeVisible={isTreeVisible} 
               setIsTreeVisible={setIsTreeVisible}
+              onOpenReportPicker={onOpenReportsSheet}
               t={t}
           >
-              {(() => {
+              {activeReport !== 'accountsHub' && activeReport !== 'bookkeeperHome' && (() => {
                   const fmtIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
                   const parseIso = (s) => {
                       const p = String(s || '').split('-').map(Number);
@@ -2569,6 +2731,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           <div className="report-content-wrapper">
               {viewContent()}
           </div>
+          </div>
         </div>
       );
     }
@@ -2577,7 +2740,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         return (
           <div className="h-full relative overflow-hidden">
             {renderFlyInDrawer()}
-            <BudgetDashboard data={data} fCur={safeFCur} t={t} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} setSelectedNode={setSelectedNode} setModalObj={setModalObj} />
+            <BudgetDashboard data={data} fCur={safeFCur} t={t} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} setSelectedNode={setSelectedNode} setModalObj={setModalObj} activePlatform={effPlatform} setViewMode={setViewMode} setActiveReport={setActiveReport} />
           </div>
         );
     }
@@ -2586,7 +2749,13 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         return (
           <div className="p-3 sm:p-5 lg:p-6 h-full bg-white dark:bg-slate-950 overflow-auto finspa-scrollbar relative">
             {renderFlyInDrawer()}
-            <AllocationReport data={data} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />
+            {effPlatform?.preferTileHub ? (
+              <AndroidAccountTileHub data={data} activeAssets={activeAssets} activeProfile={effProfile} activePlatform={effPlatform} setSelectedNode={setSelectedNode} setActiveReport={setActiveReport} setViewMode={setViewMode} setModalObj={setModalObj} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />
+            ) : effProfile?.id === 'bookkeeper' ? (
+              <BookkeeperHomeDashboard data={data} activeAssets={activeAssets} setSelectedNode={setSelectedNode} setActiveReport={setActiveReport} setViewMode={setViewMode} setModalObj={setModalObj} fCur={safeFCur} t={t} />
+            ) : (
+              <AllocationReport data={data} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />
+            )}
           </div>
         );
     }
@@ -2607,6 +2776,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 isTreeVisible={isTreeVisible}
                 setIsTreeVisible={setIsTreeVisible}
                 setModalObj={setModalObj}
+                activePlatform={effPlatform}
               />
             </div>
           );
@@ -2803,7 +2973,9 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-gray-200 dark:border-slate-800 pb-3 mb-4 gap-3">
               <div>
                 <h2 className="text-xl sm:text-2xl font-black flex items-center gap-2.5">
-                  {!isTreeVisible && <Icon name="ChevronRight" size={20} className="cursor-pointer text-gray-400 print-hide" onClick={() => setIsTreeVisible(true)} />}
+                  {(!effPlatform?.preferTileHub && !isTreeVisible) && (
+                    <Icon name="ChevronRight" size={20} className="cursor-pointer text-gray-400 print-hide" onClick={() => setIsTreeVisible(true)} />
+                  )}
                   {AssetLogo && isBank ? (
                     <AssetLogo node={selectedNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={28} fallbackIcon={headerIcon} fallbackColor="text-slate-500" fallbackIconSize={20} rounded="rounded-lg" />
                   ) : (
@@ -3393,7 +3565,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               {/* Zeile 1: Volle Breite für Titel + Ticker + kompakter Wert (wenn eingeklappt) + Header-Toggle */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className={`${isAssetHeaderExpanded ? 'text-base sm:text-xl' : 'text-sm sm:text-base'} font-black flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1`}>
-                  {!isTreeVisible && (
+                  {(!effPlatform?.preferTileHub && !isTreeVisible) && (
                     <button
                       type="button"
                       onClick={() => setIsTreeVisible(true)}
@@ -3789,8 +3961,18 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                       <Icon name="Filter" size={15}/>
                   </button>
                   <button 
+                      type="button"
+                      onClick={toggleEditorViewPref}
+                      className={`fb-touch-btn px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${useTouchCardsView ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300' : 'bg-white dark:bg-slate-700 border-gray-200 dark:border-slate-600 text-slate-600 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-600'}`}
+                      title={useTouchCardsView ? safeT(t, 'titleSwitchToTableView', 'Zur Tabellenansicht wechseln') : safeT(t, 'titleSwitchToCardView', 'Zur Touch-Kartenansicht wechseln')}
+                  >
+                      <Icon name={useTouchCardsView ? "LayoutGrid" : "Table"} size={14}/>
+                      <span className="hidden sm:inline">{useTouchCardsView ? safeT(t, 'labelCardsView', 'Karten') : safeT(t, 'labelTableView', 'Tabelle')}</span>
+                  </button>
+                  <button 
+                      type="button"
                       onClick={() => setIsCompactMode(!isCompactMode)} 
-                      className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${isCompactMode ? 'bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600 text-blue-600' : 'bg-white dark:bg-slate-700 border-gray-200 dark:border-slate-600 text-gray-500 hover:bg-gray-50 dark:hover:bg-slate-600'}`}
+                      className={`fb-touch-btn p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${isCompactMode ? 'bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600 text-blue-600' : 'bg-white dark:bg-slate-700 border-gray-200 dark:border-slate-600 text-gray-500 hover:bg-gray-50 dark:hover:bg-slate-600'}`}
                       title={safeT(t, 'titleToggleCompact', 'Kompaktansicht umschalten')}
                   >
                       <Icon name={isCompactMode ? "EyeOff" : "Eye"} size={15}/>
@@ -3803,7 +3985,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                       <Icon name="Printer" size={14}/> <span className="hidden sm:inline">{safeT(t, 'filePrint', 'Drucken')}</span>
                   </button>
 
-                  {isSecurities && (
+                  {isSecurities && allowSecuritiesSync && (
                       <>
                           <button 
                               onClick={handleFetchLivePrice}
@@ -4001,8 +4183,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               )}
 
               <div className="overflow-auto finspa-scrollbar flex-1 min-h-0 relative" onScroll={handleEntriesScroll}>
-                {isNarrowViewport ? (
-                  /* MATERIAL-3 ANDROID HOCHFORMAT-ANSICHT (< 768px) — rendert NUR wenn aktiv (50% weniger DOM!) */
+                {useTouchCardsView ? (
+                  /* MATERIAL-3 ANDROID & TABLET TOUCH-KARTENANSICHT (Smartphone + Tablet + Touch-Modus) */
                   <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
                     {renderedItems.length === 0 ? (
                       <div className="p-8 text-center text-gray-400 text-xs">
@@ -4118,12 +4300,12 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                     <div
                                       key={`mob-item-${item.id}`}
                                       onClick={() => { if (setSelectedNode) setSelectedNode({ ...adjustedNode, selectedBooking: item }); }}
-                                      className={`px-2.5 py-2 border-l-[3px] transition-colors ${
+                                      className={`px-3.5 py-3 border-l-[4px] transition-colors cursor-pointer select-none ${
                                         isActiveRow
-                                          ? 'border-l-blue-600 bg-blue-50/70 dark:bg-blue-900/25'
+                                          ? 'border-l-blue-600 bg-blue-50/80 dark:bg-blue-900/30'
                                           : isSelected
-                                            ? 'border-l-indigo-500 bg-indigo-50/50 dark:bg-indigo-900/20'
-                                            : `${vis.accent} active:bg-slate-50 dark:active:bg-slate-800/60`
+                                            ? 'border-l-indigo-500 bg-indigo-50/60 dark:bg-indigo-900/25'
+                                            : `${vis.accent} hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100 dark:active:bg-slate-800/70`
                                       }`}
                                     >
                                       {/* Zeile 1: Checkbox + Kategorie + Typ-Badge + Betrag */}
@@ -4134,9 +4316,9 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                             checked={isSelected}
                                             onChange={() => {}}
                                             onClick={(e) => { e.stopPropagation(); toggleBookingSelection(item.id); }}
-                                            className="w-3.5 h-3.5 text-indigo-600 rounded cursor-pointer shrink-0"
+                                            className="w-4 h-4 text-indigo-600 rounded cursor-pointer shrink-0"
                                           />
-                                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                          <span className="text-[13px] sm:text-sm font-bold text-slate-900 dark:text-slate-100 line-clamp-1 break-words">
                                             {categoryDisplay}
                                           </span>
                                           <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 text-[9.5px] font-bold rounded-full shrink-0 ${vis.badge}`}>
@@ -4204,14 +4386,34 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                             </span>
                                           )}
                                           {!item._isAutoValuation ? (
-                                            <button
-                                              type="button"
-                                              onClick={(e) => handleDeleteEntry(item, e)}
-                                              className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors"
-                                              title={safeT(t, 'btnDelete', 'Löschen')}
-                                            >
-                                              <Icon name="Trash" size={12} />
-                                            </button>
+                                            <div className="flex items-center gap-1">
+                                              {!item._isBal && (
+                                                <button
+                                                  type="button"
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    const { id, _timestamp, ...rest } = item;
+                                                    setModalObj({
+                                                      type: 'addBooking',
+                                                      assetId: adjustedNode.id,
+                                                      prefill: { ...rest, date: new Date().toISOString().split('T')[0] }
+                                                    });
+                                                  }}
+                                                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 active:scale-95 transition-all cursor-pointer"
+                                                  title={safeT(t, 'btnDuplicateBooking', 'Buchung duplizieren')}
+                                                >
+                                                  <Icon name="Copy" size={13} />
+                                                </button>
+                                              )}
+                                              <button
+                                                type="button"
+                                                onClick={(e) => handleDeleteEntry(item, e)}
+                                                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 active:scale-95 transition-all cursor-pointer"
+                                                title={safeT(t, 'btnDelete', 'Löschen')}
+                                              >
+                                                <Icon name="Trash" size={13} />
+                                              </button>
+                                            </div>
                                           ) : (
                                             <span className="inline-flex p-1 text-slate-300 dark:text-slate-700" title={safeT(t, 'titleSystemEntry', "System-Eintrag")}>
                                               <Icon name="Lock" size={11} />
@@ -4623,6 +4825,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 )}
               </div>
             </div>
+
           </div>
         );
       }
@@ -4650,28 +4853,30 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
   return (
     <div className="h-full w-full flex flex-col overflow-hidden relative">
-      <QuickAgentBar 
-        data={data} 
-        allAssets={allAssets}
-        updateTreeData={updateTreeData} 
-        showToast={showToast} 
-        t={t} 
-        selectedNode={selectedNode} 
-        setSelectedNode={setSelectedNode}
-        setActiveReport={setActiveReport}
-        setViewMode={setViewMode}
-        fCur={safeFCur}
-        onOpenGlobalSearch={() => setIsGlobalSearchOpen(true)}
-        isPrivacyMode={isPrivacyMode}
-        onTogglePrivacy={togglePrivacyMode}
-        onQuickSyncActive={() => {
-          if (selectedNode && selectedNode.type === 'asset' && ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(selectedNode.assetClass)) {
-            syncLivePriceForAsset(applyAutoValuation(selectedNode));
-          } else {
-            navigate('liveEditor', null);
-          }
-        }}
-      />
+      {allowQuickAgent && !['ai', 'tradingAgent', 'liveEditor', 'datensicht'].includes(viewMode) && (
+        <QuickAgentBar 
+          data={data} 
+          allAssets={allAssets}
+          updateTreeData={updateTreeData} 
+          showToast={showToast} 
+          t={t} 
+          selectedNode={selectedNode} 
+          setSelectedNode={setSelectedNode}
+          setActiveReport={setActiveReport}
+          setViewMode={setViewMode}
+          fCur={safeFCur}
+          onOpenGlobalSearch={() => setIsGlobalSearchOpen(true)}
+          isPrivacyMode={isPrivacyMode}
+          onTogglePrivacy={togglePrivacyMode}
+          onQuickSyncActive={allowSecuritiesSync ? () => {
+            if (selectedNode && selectedNode.type === 'asset' && ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(selectedNode.assetClass)) {
+              syncLivePriceForAsset(applyAutoValuation(selectedNode));
+            } else {
+              navigate('liveEditor', null);
+            }
+          } : null}
+        />
+      )}
       <GlobalSearchModal
         isOpen={isGlobalSearchOpen}
         onClose={() => setIsGlobalSearchOpen(false)}

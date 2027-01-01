@@ -31,6 +31,7 @@ const {
     isCloudModelFn,
     isLikelyVisionModel,
     parseJsonFromLlm,
+    buildDocumentDiscoveryPrompt,
     buildPensionSystemPrompt,
     buildStandardSystemPrompt,
     callSelectedModel
@@ -96,6 +97,34 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
 
     const [selectedAssetId, setSelectedAssetId] = useState(() => (selectedNode?.type === 'asset' ? selectedNode.id : ''));
     const [showAppliedRows, setShowAppliedRows] = useState(false);
+
+    // RC16 2-Stufen-KI-Pipeline (Pass 1: Dokument-/Asset-Identifikation → FinSPA-Struktur → Pass 2: Währungs-gelockter Detail-Scan)
+    const [twoPassEnabled, setTwoPassEnabled] = useState(true);
+    const [alwaysConfirmStep1, setAlwaysConfirmStep1] = useState(false);
+    const [pendingTwoPass, setPendingTwoPass] = useState(null);
+    const [lastScanContext, setLastScanContext] = useState(null);
+    const [securityAudit, setSecurityAudit] = useState({ status: 'idle', blockedCount: 0, warningCount: 0, findings: [] });
+
+    const mergeSecurityAudit = (report) => {
+        if (!report) return;
+        setSecurityAudit(prev => {
+            const existing = Array.isArray(prev?.findings) ? prev.findings : [];
+            const nextFindings = [...existing];
+            (report.findings || []).forEach(f => {
+                if (!nextFindings.some(x => x.id === f.id && x.label === f.label)) {
+                    nextFindings.push(f);
+                }
+            });
+            const nextBlocked = nextFindings.filter(f => f.severity === 'critical').length;
+            const nextWarnings = nextFindings.filter(f => f.severity === 'warning').length;
+            return {
+                status: nextBlocked > 0 ? 'sanitized' : (nextWarnings > 0 ? 'warning' : 'clean'),
+                blockedCount: nextBlocked,
+                warningCount: nextWarnings,
+                findings: nextFindings
+            };
+        });
+    };
 
     // Models
     const [liveDiscoveredModels, setLiveDiscoveredModels] = useState([]);
@@ -284,18 +313,298 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
         return keys;
     }, [activeBookingCategories]);
 
-    const getBankAssets = (node) => {
+    const getBankAssets = (node, bankMeta = null, categoryName = '') => {
         let assets = [];
-        if (node?.type === 'asset' && !node.isArchived) assets.push(node);
-        if (node?.children) node.children.forEach(child => { assets = assets.concat(getBankAssets(child)); });
+        const curBank = node?.type === 'bank' ? { id: node.id, name: node.name || '' } : bankMeta;
+        const curCat = node?.type === 'category' ? (node.name || categoryName) : categoryName;
+        if (node?.type === 'asset' && !node.isArchived) {
+            assets.push({
+                ...node,
+                _bankId: curBank?.id || node.bankId || '',
+                _bankName: curBank?.name || node.bankName || '',
+                _categoryName: curCat || node.categoryName || ''
+            });
+        }
+        if (node?.children) {
+            node.children.forEach(child => {
+                assets = assets.concat(getBankAssets(child, curBank, curCat));
+            });
+        }
         return assets;
     };
 
     const allAssetsFlat = useMemo(() => {
         const list = [];
-        (data?.banks || []).forEach(b => list.push(...getBankAssets(b)));
+        (data?.banks || []).forEach(b => list.push(...getBankAssets(b, { id: b.id, name: b.name || '' }, '')));
         return list;
     }, [data?.banks]);
+
+    // Deterministischer Multi-Bank & Multi-Asset FinSPA-Matcher für Pass 1 (alle 13 Asset-Klassen, 100% lokal, Zero-PII)
+    const matchDiscoveryToFinSpaAssets = (discovery) => {
+        if (!discovery || typeof discovery !== 'object') {
+            return { candidates: [], topCandidate: null, hasMultiBankDuplicates: false, needsConfirmation: true, reason: 'no_discovery' };
+        }
+        const docType = String(discovery.documentType || 'other').toLowerCase();
+        const assetHint = String(discovery.assetCategoryHint || '').toLowerCase();
+        const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+        const cleanIsin = (s) => String(s || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const cleanDigits = (s) => String(s || '').replace(/[^0-9]/g, '');
+
+        const discIsin = cleanIsin(discovery.isin);
+        const discValor = cleanDigits(discovery.valor);
+        const discTicker = String(discovery.ticker || '').trim().toUpperCase().split('.')[0];
+        const discLast4 = cleanDigits(discovery.accountLast4).slice(-4);
+        const discBank = norm(discovery.bankOrBroker);
+        const discSec = norm(discovery.securityName);
+        const discAccHint = norm(discovery.accountHint);
+        const discPrimaryCur = String(discovery.primaryCurrency || '').trim().toUpperCase();
+        const discSettleCur = String(discovery.settlementCurrency || '').trim().toUpperCase();
+        const discAvailCurs = Array.isArray(discovery.availableCurrencies)
+            ? discovery.availableCurrencies.map(c => String(c || '').trim().toUpperCase()).filter(c => /^[A-Z]{3}$/.test(c))
+            : [];
+
+        const bankStopWords = new Set(['bank', 'ag', 'sa', 'ltd', 'inc', 'gmbh', 'group', 'holding', 'schweiz', 'swiss', 'suisse', 'the', 'der', 'die', 'das', 'banque', 'banca']);
+        const secStopWords = new Set(['corp', 'inc', 'ltd', 'ag', 'sa', 'se', 'nv', 'plc', 'etf', 'ucits', 'reg', 'rg', 'namen', 'aktie', 'aktien', 'shares', 'stock', 'fund', 'fonds', 'trust', 'reit', 'dividende', 'dividend', 'the', 'and', 'und', 'for', 'konto', 'account', 'compte', 'conto']);
+        const discBankTokens = discBank.split(' ').filter(w => w.length >= 3 && !bankStopWords.has(w));
+        const discSecTokens = discSec.split(' ').filter(w => w.length >= 2 && !secStopWords.has(w));
+        const discHintTokens = discAccHint.split(' ').filter(w => w.length >= 3 && !secStopWords.has(w));
+
+        const secClasses = new Set(['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund', 'managed_fund']);
+        const pkClasses = new Set(['pension_cash', 'pension_fund']);
+        const p3aClasses = new Set(['pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed']);
+
+        // Bank-Alias-Erkennung (CH, DACH, EU & Global)
+        const bankAliasGroups = [
+            ['zkb', 'zurcher kantonalbank', 'zuercher kantonalbank'],
+            ['bekb', 'berner kantonalbank', 'bcbe'],
+            ['bkb', 'basler kantonalbank'],
+            ['blkb', 'basellandschaftliche kantonalbank'],
+            ['sgkb', 'st galler kantonalbank'],
+            ['lukb', 'luzerner kantonalbank'],
+            ['akb', 'aargauische kantonalbank'],
+            ['bcv', 'banque cantonale vaudoise'],
+            ['bcge', 'banque cantonale de geneve'],
+            ['pf', 'postfinance', 'post finance'],
+            ['mb', 'migros bank', 'migrosbank'],
+            ['ubs', 'credit suisse', 'cs'],
+            ['ibkr', 'interactive brokers'],
+            ['sq', 'swissquote'],
+            ['tr', 'trade republic'],
+            ['sc', 'scalable capital'],
+            ['tw', 'truewealth', 'true wealth'],
+            ['swisscard', 'cumulus', 'viseca', 'cembra', 'cornercard', 'amex', 'american express']
+        ];
+        const banksMatchViaAlias = (b1, b2) => {
+            if (!b1 || !b2) return false;
+            return bankAliasGroups.some(grp => grp.some(a => b1.includes(a)) && grp.some(a => b2.includes(a)));
+        };
+
+        const abbrevPairs = [
+            ['cap', 'capital'], ['invt', 'investment'], ['inv', 'investment'],
+            ['comm', 'commercial'], ['com', 'commercial'], ['pro', 'properties'],
+            ['prop', 'properties'], ['inc', 'income'], ['div', 'dividend'],
+            ['spdiv', 'superdividend'], ['glbx', 'global'], ['fin', 'financial'],
+            ['tech', 'technology'], ['grp', 'group'], ['hldg', 'holding'],
+            ['ind', 'industrial'], ['intl', 'international'], ['mgmt', 'management'],
+            ['svcs', 'services'], ['rlty', 'realty'], ['mtr', 'mortgage'], ['mtg', 'mortgage'],
+            ['btc', 'bitcoin'], ['eth', 'ethereum'], ['sol', 'solana'], ['xrp', 'ripple'],
+            ['ada', 'cardano'], ['dot', 'polkadot'], ['hypo', 'hypothek'], ['etw', 'eigentumswohnung'],
+            ['mc', 'mastercard'], ['cc', 'kreditkarte'], ['priv', 'privatkonto'], ['spar', 'sparkonto']
+        ];
+        const tokenMatchesWord = (tok, aw) => {
+            if (!tok || !aw) return false;
+            if (aw === tok || aw.includes(tok) || (aw.length >= 3 && tok.startsWith(aw))) return true;
+            return abbrevPairs.some(([shortForm, longForm]) =>
+                (tok === longForm && aw === shortForm) || (tok === shortForm && aw === longForm)
+            );
+        };
+
+        const scored = allAssetsFlat.map(asset => {
+            let score = 0;
+            const reasons = [];
+            const aIsin = cleanIsin(asset.isin);
+            const aTicker = String(asset.ticker || '').trim().toUpperCase().split('.')[0];
+            const aNameNorm = norm(asset.name);
+            const aBankNorm = norm(asset._bankName);
+            const aCatNorm = norm(asset._categoryName);
+            const aTagsNorm = norm(`${asset.tags || ''} ${asset.name || ''}`);
+            const aDigits = cleanDigits(`${asset.name || ''} ${asset.tags || ''}`);
+            const aCur = String(asset.currency || baseCurrency).trim().toUpperCase();
+            const assetWords = `${aNameNorm} ${aCatNorm}`.split(' ').filter(w => w.length >= 2 && !secStopWords.has(w));
+
+            let isinMatch = false;
+            let tickerMatch = false;
+            let valorMatch = false;
+            let last4Match = false;
+            let nameScore = 0;
+            let bankMatched = false;
+
+            if (discIsin && discIsin.length === 12 && aIsin && aIsin === discIsin) {
+                score += 100;
+                isinMatch = true;
+                reasons.push('ISIN');
+            }
+            if (discTicker && discTicker.length >= 2 && aTicker && aTicker === discTicker) {
+                score += 75;
+                tickerMatch = true;
+                reasons.push('Ticker');
+            }
+            if (discValor && discValor.length >= 5 && (aTagsNorm.includes(discValor) || cleanDigits(asset.isin) === discValor)) {
+                score += 65;
+                valorMatch = true;
+                reasons.push('Valor');
+            }
+            if (discLast4 && discLast4.length === 4 && aDigits.includes(discLast4)) {
+                score += 70;
+                last4Match = true;
+                reasons.push(`*${discLast4}`);
+            }
+
+            if (discSecTokens.length > 0) {
+                let hits = 0;
+                let exactHits = 0;
+                discSecTokens.forEach(tok => {
+                    if (aNameNorm.includes(tok) || (aTicker && aTicker.toLowerCase() === tok)) {
+                        hits += 1;
+                        exactHits += 1;
+                    } else if (assetWords.some(aw => tokenMatchesWord(tok, aw))) {
+                        hits += 0.92;
+                    }
+                });
+                if (hits > 0) {
+                    const ratio = Math.min(1, hits / discSecTokens.length);
+                    nameScore = Math.round(ratio * 55) + (exactHits === discSecTokens.length ? 5 : 0);
+                    score += nameScore;
+                    reasons.push('Name');
+                }
+            } else if (discHintTokens.length > 0) {
+                const hintHit = discHintTokens.some(tok => assetWords.some(aw => tokenMatchesWord(tok, aw)));
+                if (hintHit) {
+                    nameScore = 24;
+                    score += 24;
+                    reasons.push('Kontoart');
+                }
+            }
+
+            if (discBank && aBankNorm) {
+                const directBankHit = aBankNorm.includes(discBank) || discBank.includes(aBankNorm) || banksMatchViaAlias(discBank, aBankNorm);
+                const tokenBankHit = discBankTokens.length > 0 && discBankTokens.some(tok => aBankNorm.includes(tok));
+                if (directBankHit || tokenBankHit) {
+                    score += 55;
+                    bankMatched = true;
+                    reasons.push('Bank');
+                } else {
+                    score -= 15;
+                }
+            }
+
+            // Asset-Klassen-Abgleich für alle 13 FinSPA-Klassen
+            if (assetHint && asset.assetClass === assetHint) {
+                score += 22;
+            }
+            if (['dividend', 'trade', 'securities_other'].includes(docType)) {
+                if (['stock', 'fund', 'pension_fund', 'pension_3a_fund'].includes(asset.assetClass)) score += 22;
+                else if (asset.assetClass === 'cash' || asset.assetClass === 'credit_card') score -= 15;
+            } else if (docType === 'crypto_statement') {
+                if (asset.assetClass === 'crypto') { score += 50; reasons.push('Krypto'); }
+                else score -= 15;
+            } else if (docType === 'credit_card') {
+                if (asset.assetClass === 'credit_card') { score += 50; reasons.push('Kreditkarte'); }
+                else score -= 12;
+            } else if (docType === 'mortgage_statement') {
+                if (asset.assetClass === 'mortgage') { score += 55; reasons.push('Hypothek'); }
+                else if (asset.assetClass === 'realestate') score += 10;
+                else score -= 12;
+            } else if (docType === 'realestate_valuation') {
+                if (asset.assetClass === 'realestate') { score += 55; reasons.push('Immobilie'); }
+                else if (asset.assetClass === 'mortgage') score += 10;
+                else score -= 12;
+            } else if (docType === 'managed_fund_report') {
+                if (['managed_fund', 'pension_3a_managed'].includes(asset.assetClass)) { score += 50; reasons.push('Verwaltet'); }
+                else score -= 12;
+            } else if (docType === 'bank_statement') {
+                if (asset.assetClass === 'cash') { score += 30; reasons.push('Konto'); }
+                else if (secClasses.has(asset.assetClass)) score -= 15;
+            } else if (docType === 'pension_pk') {
+                if (pkClasses.has(asset.assetClass)) { score += 50; reasons.push('2. Säule'); }
+                else score -= 15;
+            } else if (docType === 'pension_3a') {
+                if (p3aClasses.has(asset.assetClass)) { score += 50; reasons.push('Säule 3a'); }
+                else score -= 15;
+            }
+
+            if (discPrimaryCur && aCur === discPrimaryCur) {
+                score += 12;
+                reasons.push(aCur);
+            } else if (discSettleCur && aCur === discSettleCur) {
+                score += 5;
+            }
+
+            return {
+                asset,
+                score,
+                reasons: Array.from(new Set(reasons)),
+                isinMatch,
+                tickerMatch,
+                valorMatch,
+                last4Match,
+                nameScore,
+                bankMatched
+            };
+        }).sort((a, b) => b.score - a.score);
+
+        const isSecuritiesDoc = ['dividend', 'trade', 'securities_other', 'crypto_statement'].includes(docType);
+        const hasRealSecHits = isSecuritiesDoc && scored.some(c => c.isinMatch || c.tickerMatch || c.valorMatch || c.nameScore >= 20);
+        const filteredScored = hasRealSecHits
+            ? scored.filter(c => c.isinMatch || c.tickerMatch || c.valorMatch || c.nameScore >= 20)
+            : scored.filter(c => c.score >= 25);
+        const candidates = filteredScored.slice(0, 6);
+        const top1 = candidates[0] || null;
+        const top2 = candidates[1] || null;
+
+        // Multi-Bank-Duplikat-Erkennung für Wertschriften UND andere Asset-Klassen (z.B. mehrere 3a-Konten, mehrere Kreditkarten, mehrere EUR-Konten)
+        const sameAssetMatches = isSecuritiesDoc
+            ? scored.filter(c => c.isinMatch || c.tickerMatch || c.valorMatch || c.nameScore >= 32)
+            : scored.filter(c => c.score >= 45 && top1 && (top1.score - c.score) <= 25);
+        const distinctBanksForSameAsset = new Set(sameAssetMatches.map(c => c.asset._bankId || c.asset._bankName || c.asset.id));
+        const hasMultiBankDuplicates = distinctBanksForSameAsset.size >= 2;
+
+        let needsConfirmation = false;
+        let reason = 'auto_matched';
+
+        if (alwaysConfirmStep1) {
+            needsConfirmation = true;
+            reason = 'manual_confirm_enabled';
+        } else if (!top1) {
+            needsConfirmation = true;
+            reason = 'no_match';
+        } else if (hasMultiBankDuplicates && (!top1.bankMatched || (top2 && (top1.score - top2.score) < 35))) {
+            needsConfirmation = true;
+            reason = 'multi_bank_duplicate';
+        } else if (isSecuritiesDoc && !(top1.isinMatch || top1.tickerMatch || top1.valorMatch || top1.nameScore >= 35)) {
+            needsConfirmation = true;
+            reason = 'weak_security_match';
+        } else if (top1.score < 65 || (top2 && (top1.score - top2.score) < 25)) {
+            needsConfirmation = true;
+            reason = 'ambiguous_candidates';
+        } else if (
+            discAvailCurs.length > 0 &&
+            top1.asset?.currency &&
+            !discAvailCurs.includes(String(top1.asset.currency).trim().toUpperCase())
+        ) {
+            needsConfirmation = true;
+            reason = 'currency_not_on_slip';
+        }
+
+        return {
+            candidates,
+            sameSecurityMatches: sameAssetMatches,
+            topCandidate: top1,
+            hasMultiBankDuplicates,
+            needsConfirmation,
+            reason
+        };
+    };
 
     const recommendedPensionAssets = useMemo(() => {
         if (effectiveProfile === 'pension_pk') {
@@ -320,6 +629,47 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
         () => allAssetsFlat.find(a => a.id === selectedAssetId) || null,
         [allAssetsFlat, selectedAssetId]
     );
+
+    // RC16 Hotfix v2: Automatisches Zuordnen des passenden Wertschriften-Assets nach Wertschriften-/Dividenden-Scan (via ISIN oder Name)
+    const tryAutoSelectSecurityAsset = (mappedTxs = []) => {
+        if (!Array.isArray(mappedTxs) || mappedTxs.length === 0) return;
+        const secClasses = new Set(['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund', 'managed_fund']);
+        const securityAssets = allAssetsFlat.filter(a => !a.isArchived && secClasses.has(a.assetClass));
+        if (securityAssets.length === 0) return;
+
+        // 1) Exakter ISIN-Match (höchste Präzision)
+        const extractedIsins = [...new Set(mappedTxs.map(t => t.isin).filter(Boolean))];
+        if (extractedIsins.length > 0) {
+            const isinMatch = securityAssets.find(a =>
+                a.isin && extractedIsins.includes(String(a.isin).trim().toUpperCase().replace(/[^A-Z0-9]/g, ''))
+            );
+            if (isinMatch) {
+                setSelectedAssetId(isinMatch.id);
+                return;
+            }
+        }
+
+        // 2) Namens-Match (wenn aktuelles Zielkonto leer oder ein Cash-Konto ist)
+        const currentAsset = allAssetsFlat.find(a => a.id === selectedAssetId);
+        const isCurrentSec = currentAsset && secClasses.has(currentAsset.assetClass);
+        const primaryTx = mappedTxs.find(t => ['Dividende', 'Kauf', 'Verkauf'].includes(t.type)) || mappedTxs[0];
+        const vendorClean = String(primaryTx?.vendor || '').toLowerCase().replace(/[^a-z0-9äöüß]+/g, ' ').trim();
+        const vendorTokens = vendorClean.split(' ').filter(w => w.length >= 4 && !['corp', 'inc', 'ltd', 'dividende', 'dividend', 'aktie', 'namen', 'kauf', 'verkauf'].includes(w));
+        if (!isCurrentSec && vendorTokens.length > 0) {
+            let best = null;
+            let bestScore = 0;
+            securityAssets.forEach(a => {
+                const hay = `${a.name || ''} ${a.ticker || ''}`.toLowerCase();
+                let score = 0;
+                vendorTokens.forEach(tok => { if (hay.includes(tok)) score += 2; });
+                if (primaryTx?.currency && a.currency && a.currency.toUpperCase() === primaryTx.currency.toUpperCase()) score += 1;
+                if (score > bestScore) { bestScore = score; best = a; }
+            });
+            if (best && bestScore >= 2) {
+                setSelectedAssetId(best.id);
+            }
+        }
+    };
 
     const existingBalanceOnDate = useMemo(() => {
         if (!selectedTargetAsset || !pensionData?.asOfDate) return null;
@@ -385,6 +735,9 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
         setRawPdfBytes(null);
         setRawPdfName('');
         setProcessingStatus('');
+        setPendingTwoPass(null);
+        setLastScanContext(null);
+        setSecurityAudit({ status: 'idle', blockedCount: 0, warningCount: 0, findings: [] });
     };
 
     const handleApplyCustomRedaction = () => {
@@ -428,6 +781,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
             const result = await extractPdfDocument(uint8Bytes, {
                 password: password || undefined,
                 forceRenderImages,
+                data,
                 onProgress: (msg) => setProcessingStatus(msg)
             });
 
@@ -713,6 +1067,13 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
         const allowedCats = activeBookingCategories[normalizedType] || ['Sonstiges'];
         const matchedCat = allowedCats.find(c => c.toLowerCase() === String(tx.category || '').toLowerCase()) || tx.category || allowedCats[0] || 'Sonstiges';
         const amt = normalizedType === 'Wertanpassung' ? parseSignedAmountSafe(tx.amount) : parseAmountSafe(tx.amount);
+        const allowShares = ['Kauf', 'Verkauf'].includes(normalizedType);
+        const allowPrice = ['Kauf', 'Verkauf', 'Wertanpassung'].includes(normalizedType);
+
+        const rawCur = String(tx.currency || '').trim().toUpperCase();
+        const normalizedCur = /^[A-Z]{3}$/.test(rawCur) ? rawCur : '';
+        const rawIsin = String(tx.isin || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const normalizedIsin = /^[A-Z]{2}[A-Z0-9]{10}$/.test(rawIsin) ? rawIsin : '';
 
         return {
             date: normalizeIsoDate(tx.date),
@@ -720,8 +1081,10 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
             vendor: String(tx.vendor || '').replace(/\*\*/g, '').trim(),
             type: normalizedType,
             category: matchedCat,
-            shares: parseOptionalNumber(tx.shares),
-            price: parseOptionalNumber(tx.price),
+            currency: normalizedCur,
+            isin: normalizedIsin,
+            shares: allowShares ? parseOptionalNumber(tx.shares) : null,
+            price: allowPrice ? parseOptionalNumber(tx.price) : null,
             exchangeRate: parseOptionalNumber(tx.exchangeRate),
             sourceAssetId: '',
             isApplied: false
@@ -784,97 +1147,441 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
         }
     };
 
-    const executeVisionAnalysis = async (imagesToSend) => {
+    // ========================================================================
+    // 2-STUFEN-KI-PIPELINE (PASS 1: ASSET- & BELEGERKENNUNG -> FINSPA-STRUKTUR -> PASS 2: DETAIL-SCAN)
+    // ========================================================================
+
+    const resolveEffectiveProfileFromDiscovery = (discovery, fallbackProfile) => {
+        if (docProfile !== 'auto') return docProfile;
+        const dt = String(discovery?.documentType || '').toLowerCase();
+        if (['dividend', 'trade', 'securities_other', 'crypto_statement'].includes(dt)) return 'securities';
+        if (dt === 'pension_pk') return 'pension_pk';
+        if (dt === 'pension_3a') return 'pension_3a';
+        if (['bank_statement', 'credit_card', 'mortgage_statement', 'realestate_valuation', 'managed_fund_report'].includes(dt)) return 'transactions';
+        return fallbackProfile;
+    };
+
+    const normalizeDiscoveryResult = (rawObj = {}) => {
+        const cleanCur = (c) => {
+            const up = String(c || '').trim().toUpperCase();
+            return /^[A-Z]{3}$/.test(up) ? up : '';
+        };
+        const prim = cleanCur(rawObj.primaryCurrency);
+        const sett = cleanCur(rawObj.settlementCurrency);
+        const availRaw = Array.isArray(rawObj.availableCurrencies) ? rawObj.availableCurrencies.map(cleanCur).filter(Boolean) : [];
+        const availSet = new Set(availRaw);
+        if (prim) availSet.add(prim);
+        if (sett) availSet.add(sett);
+        const fx = parseOptionalNumber(rawObj.printedExchangeRate);
+        const rawIsin = String(rawObj.isin || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+        const rawLast4 = String(rawObj.accountLast4 || '').replace(/[^0-9]/g, '');
+        return {
+            documentType: String(rawObj.documentType || 'other').trim().toLowerCase(),
+            assetCategoryHint: rawObj.assetCategoryHint ? String(rawObj.assetCategoryHint).trim().toLowerCase() : '',
+            bankOrBroker: rawObj.bankOrBroker ? String(rawObj.bankOrBroker).trim() : '',
+            accountHint: rawObj.accountHint ? String(rawObj.accountHint).trim() : '',
+            accountLast4: rawLast4.length >= 4 ? rawLast4.slice(-4) : '',
+            securityName: rawObj.securityName ? String(rawObj.securityName).trim() : '',
+            isin: /^[A-Z]{2}[A-Z0-9]{10}$/.test(rawIsin) ? rawIsin : '',
+            valor: rawObj.valor ? String(rawObj.valor).replace(/[^0-9]/g, '') : '',
+            ticker: rawObj.ticker ? String(rawObj.ticker).trim().toUpperCase() : '',
+            primaryCurrency: prim,
+            settlementCurrency: sett || prim,
+            availableCurrencies: Array.from(availSet),
+            printedExchangeRate: (fx && fx > 0 && fx !== 1) ? fx : null,
+            confidence: String(rawObj.confidence || 'medium').trim().toLowerCase()
+        };
+    };
+
+    const runPass1Discovery = async ({ mode, images = [], pages = [], dicts = [] }) => {
+        const apiKeys = data?.settings?.aiApiKeys || {};
+        const isCloudModel = isCloudModelFn(selectedModel);
+        const mergedDict = Object.assign({}, ...(dicts || []));
+
+        setProcessingStatus(`${safeT('pdfStatusPass1', 'Schritt 1/2: KI identifiziert Bank, Wertschrift & Währungen mit')} ${selectedModel}...`);
+        const discoveryPrompt = buildDocumentDiscoveryPrompt(baseCurrency, mode === 'vision');
+
+        let rawContent = '';
+        if (mode === 'vision') {
+            const firstPages = images.slice(0, 1);
+            rawContent = await callSelectedModel({
+                modelId: selectedModel,
+                apiKeys,
+                systemPrompt: discoveryPrompt,
+                userContent: 'Identify the issuing bank/broker, document type, security (name/ISIN/valor), primary & settlement currencies, and printed FX rate from this first page image as valid JSON.',
+                images: firstPages,
+                safeT
+            });
+        } else {
+            const previewText = (pages || [])
+                .slice(0, 2)
+                .map((p, idx) => `=== SEITE ${idx + 1} ===\n${String(p || '')}`)
+                .join('\n\n')
+                .slice(0, 5000);
+            rawContent = await callSelectedModel({
+                modelId: selectedModel,
+                apiKeys,
+                systemPrompt: discoveryPrompt,
+                userContent: 'First page text:\n\n' + previewText,
+                safeT
+            });
+            if (isCloudModel) rawContent = desanitizeText(rawContent, mergedDict);
+        }
+
+        const parsed = parseJsonFromLlm(rawContent, safeT, { mode: 'discovery', onSecurityAudit: mergeSecurityAudit });
+        return normalizeDiscoveryResult(parsed);
+    };
+
+    const runPass2Extraction = async ({
+        mode,
+        images = [],
+        pages = [],
+        dicts = [],
+        discovery = null,
+        targetAssetId = null,
+        extractCurrency = null,
+        resolvedProfile = null
+    }) => {
+        setPendingTwoPass(null);
         setIsBlackoutMode(false);
+        setIsReviewingText(false);
         setIsLlmProcessing(true);
         setError('');
         setPensionData(null);
         setPensionPackageApplied(false);
-        setAnalyzedVisionPages(imagesToSend);
+        if (mode === 'vision') {
+            setAnalyzedVisionPages(images);
+        } else {
+            setAnalyzedVisionPages([]);
+        }
 
         const apiKeys = data?.settings?.aiApiKeys || {};
-        // Default to pension_pk if profile is 'auto' and we have no text heuristic yet? Keep effectiveProfile.
-        const targetProfile = effectiveProfile;
+        const isCloudModel = isCloudModelFn(selectedModel);
+        const mergedDict = Object.assign({}, ...(dicts || []));
+
+        const resolvedAssetId = targetAssetId !== null && targetAssetId !== undefined ? targetAssetId : selectedAssetId;
+        const resolvedAsset = allAssetsFlat.find(a => a.id === resolvedAssetId) || null;
+        if (resolvedAssetId && resolvedAssetId !== selectedAssetId) {
+            setSelectedAssetId(resolvedAssetId);
+        }
+
+        const finalProfile = resolvedProfile || resolveEffectiveProfileFromDiscovery(discovery, effectiveProfile);
+        if (docProfile === 'auto' && finalProfile && finalProfile !== detectedProfile) {
+            setDetectedProfile(finalProfile);
+        }
+        const finalIsPension = finalProfile === 'pension_pk' || finalProfile === 'pension_3a';
+        const finalExtractCur = (
+            extractCurrency ||
+            resolvedAsset?.currency ||
+            discovery?.primaryCurrency ||
+            baseCurrency
+        ).toUpperCase();
+
+        const targetContext = {
+            assetName: resolvedAsset?.name || discovery?.securityName || '',
+            bankName: resolvedAsset?._bankName || discovery?.bankOrBroker || '',
+            assetClass: resolvedAsset?.assetClass || '',
+            targetCurrency: resolvedAsset?.currency || finalExtractCur,
+            extractCurrency: finalExtractCur,
+            docPrimaryCurrency: discovery?.primaryCurrency || '',
+            docSettlementCurrency: discovery?.settlementCurrency || '',
+            printedExchangeRate: discovery?.printedExchangeRate || null,
+            documentType: discovery?.documentType || ''
+        };
+
+        setLastScanContext({
+            mode,
+            images,
+            pages,
+            dicts,
+            discovery,
+            extractCurrency: finalExtractCur,
+            targetAssetId: resolvedAssetId || '',
+            resolvedProfile: finalProfile
+        });
+
+        const stepPrefix = discovery ? `${safeT('pdfStep2Prefix', 'Schritt 2/2')} (${finalExtractCur}): ` : '';
 
         try {
-            if (isPensionProfile) {
-                const batch = imagesToSend.slice(0, 8);
-                setProcessingStatus(`${safeT('pdfStatusVisionPension', 'Vision-KI analysiert Vorsorge-/PK-Seiten mit')} ${selectedModel}...`);
-                const systemPrompt = buildPensionSystemPrompt(targetProfile, activeBookingCategories, baseCurrency, true);
-                const rawContent = await callSelectedModel({
-                    modelId: selectedModel,
-                    apiKeys,
-                    systemPrompt,
-                    userContent: `Analyze the attached ${batch.length} page image(s) of this pension/retirement statement and extract all pensionSummary metrics and executed transactions as valid JSON.`,
-                    images: batch,
-                    safeT
-                });
-                const jsonResult = parseJsonFromLlm(rawContent, safeT);
-                applyParsedPensionJson(jsonResult);
-            } else if (targetProfile === 'securities' && imagesToSend.length <= 4) {
-                setProcessingStatus(`${safeT('pdfStatusVisionSec', 'Vision-KI analysiert Wertschriftenbeleg mit')} ${selectedModel}...`);
-                const systemPrompt = buildStandardSystemPrompt('securities', activeBookingCategories, baseCurrency, true);
-                const rawContent = await callSelectedModel({
-                    modelId: selectedModel,
-                    apiKeys,
-                    systemPrompt,
-                    userContent: `Analyze the attached ${imagesToSend.length} page image(s) of this securities/dividend document and extract all transactions as valid JSON.`,
-                    images: imagesToSend,
-                    safeT
-                });
-                const jsonResult = parseJsonFromLlm(rawContent, safeT);
-                const mappedTxs = Array.isArray(jsonResult.transactions)
-                    ? jsonResult.transactions
-                        .map(normalizeExtractedTx)
-                        .filter(tx => (tx.type === 'Wertanpassung' ? Math.abs(tx.amount) > 0 : tx.amount > 0))
-                    : [];
-                setTransactions(mappedTxs);
-                if (mappedTxs.length === 0) {
-                    setError(safeT('pdfNoTransactionsFound', 'Die Vision-KI konnte auf den Seiten keine Buchungen erkennen.'));
-                }
-            } else {
-                const systemPrompt = buildStandardSystemPrompt(targetProfile, activeBookingCategories, baseCurrency, true);
-                let allTransactions = [];
-                let hadPageError = false;
+            if (mode === 'vision') {
+                if (finalIsPension) {
+                    const batch = images.slice(0, 8);
+                    setProcessingStatus(`${stepPrefix}${safeT('pdfStatusVisionPension', 'Vision-KI analysiert Vorsorge-/PK-Seiten mit')} ${selectedModel}...`);
+                    const systemPrompt = buildPensionSystemPrompt(finalProfile, activeBookingCategories, baseCurrency, true);
+                    const rawContent = await callSelectedModel({
+                        modelId: selectedModel,
+                        apiKeys,
+                        systemPrompt,
+                        userContent: `Analyze the attached ${batch.length} page image(s) of this pension/retirement statement and extract all pensionSummary metrics and executed transactions as valid JSON.`,
+                        images: batch,
+                        safeT
+                    });
+                    const jsonResult = parseJsonFromLlm(rawContent, safeT, { mode: 'extraction', onSecurityAudit: mergeSecurityAudit });
+                    applyParsedPensionJson(jsonResult);
+                } else if (finalProfile === 'securities' && images.length <= 4) {
+                    setProcessingStatus(`${stepPrefix}${safeT('pdfStatusVisionSec', 'Vision-KI extrahiert Wertschriftenbeleg in')} ${finalExtractCur} ${safeT('pdfStatusWith', 'mit')} ${selectedModel}...`);
+                    const systemPrompt = buildStandardSystemPrompt('securities', activeBookingCategories, baseCurrency, true, finalExtractCur, targetContext);
+                    const rawContent = await callSelectedModel({
+                        modelId: selectedModel,
+                        apiKeys,
+                        systemPrompt,
+                        userContent: `Extract ALL transactions from the attached ${images.length} page image(s) strictly in ${finalExtractCur} (target FinSPA asset: ${targetContext.assetName || 'Security'}, currency: ${finalExtractCur}). Output valid JSON.`,
+                        images,
+                        safeT
+                    });
+                    const jsonResult = parseJsonFromLlm(rawContent, safeT, { mode: 'extraction', onSecurityAudit: mergeSecurityAudit });
+                    const mappedTxs = Array.isArray(jsonResult.transactions)
+                        ? jsonResult.transactions
+                            .map(tx => {
+                                const norm = normalizeExtractedTx(tx);
+                                if (!norm.exchangeRate && discovery?.printedExchangeRate && finalExtractCur !== baseCurrency) {
+                                    norm.exchangeRate = discovery.printedExchangeRate;
+                                }
+                                if (!norm.isin && discovery?.isin) norm.isin = discovery.isin;
+                                return norm;
+                            })
+                            .filter(tx => (tx.type === 'Wertanpassung' ? Math.abs(tx.amount) > 0 : tx.amount > 0))
+                        : [];
+                    setTransactions(mappedTxs);
+                    if (!resolvedAssetId) tryAutoSelectSecurityAsset(mappedTxs);
+                    if (mappedTxs.length === 0) {
+                        setError(safeT('pdfNoTransactionsFound', 'Die Vision-KI konnte auf den Seiten keine Buchungen erkennen.'));
+                    }
+                } else {
+                    const systemPrompt = buildStandardSystemPrompt(finalProfile, activeBookingCategories, baseCurrency, true, finalExtractCur, targetContext);
+                    let allTransactions = [];
+                    let hadPageError = false;
 
-                for (let i = 0; i < imagesToSend.length; i++) {
-                    setProcessingStatus(`${safeT('pdfStatusVisionPage', 'Vision-KI analysiert Seite')} ${i + 1} ${safeT('pdfStatusOf', 'von')} ${imagesToSend.length} ${safeT('pdfStatusWith', 'mit')} ${selectedModel}...`);
-                    try {
-                        const rawContent = await callSelectedModel({
-                            modelId: selectedModel,
-                            apiKeys,
-                            systemPrompt,
-                            userContent: `Analyze page ${i + 1} of ${imagesToSend.length} and extract all financial transactions as valid JSON.`,
-                            images: [imagesToSend[i]],
-                            safeT
-                        });
-                        const jsonResult = parseJsonFromLlm(rawContent, safeT);
-                        if (Array.isArray(jsonResult.transactions) && jsonResult.transactions.length > 0) {
-                            const mappedTxs = jsonResult.transactions
-                                .map(normalizeExtractedTx)
-                                .filter(tx => (tx.type === 'Wertanpassung' ? Math.abs(tx.amount) > 0 : tx.amount > 0));
-                            allTransactions = [...allTransactions, ...mappedTxs];
-                            setTransactions(allTransactions);
+                    for (let i = 0; i < images.length; i++) {
+                        setProcessingStatus(`${stepPrefix}${safeT('pdfStatusVisionPage', 'Vision-KI analysiert Seite')} ${i + 1} ${safeT('pdfStatusOf', 'von')} ${images.length} ${safeT('pdfStatusWith', 'mit')} ${selectedModel}...`);
+                        try {
+                            const rawContent = await callSelectedModel({
+                                modelId: selectedModel,
+                                apiKeys,
+                                systemPrompt,
+                                userContent: `Analyze page ${i + 1} of ${images.length} and extract all financial transactions strictly in ${finalExtractCur} as valid JSON.`,
+                                images: [images[i]],
+                                safeT
+                            });
+                            const jsonResult = parseJsonFromLlm(rawContent, safeT, { mode: 'extraction', onSecurityAudit: mergeSecurityAudit });
+                            if (Array.isArray(jsonResult.transactions) && jsonResult.transactions.length > 0) {
+                                const mappedTxs = jsonResult.transactions
+                                    .map(normalizeExtractedTx)
+                                    .filter(tx => (tx.type === 'Wertanpassung' ? Math.abs(tx.amount) > 0 : tx.amount > 0));
+                                allTransactions = [...allTransactions, ...mappedTxs];
+                                setTransactions(allTransactions);
+                            }
+                        } catch (err) {
+                            console.error(`Vision Fehler bei Seite ${i + 1}:`, err);
+                            hadPageError = true;
+                            setError(`${safeT('pdfErrModelPage', 'Fehler bei Modell')} ${selectedModel} ${safeT('pdfErrOnPage', 'auf Seite')} ${i + 1}: ${err.message}`);
+                            break;
                         }
-                    } catch (err) {
-                        console.error(`Vision Fehler bei Seite ${i + 1}:`, err);
-                        hadPageError = true;
-                        setError(`${safeT('pdfErrModelPage', 'Fehler bei Modell')} ${selectedModel} ${safeT('pdfErrOnPage', 'auf Seite')} ${i + 1}: ${err.message}`);
-                        break;
+                    }
+                    if (allTransactions.length === 0 && !hadPageError) {
+                        setError(safeT('pdfNoTransactionsFound', 'Die Vision-KI konnte auf den Seiten keine Buchungen erkennen.'));
                     }
                 }
+            } else {
+                if (finalIsPension) {
+                    const nonEmptyPages = pages
+                        .map((p, idx) => ({ idx: idx + 1, text: String(p || '').trim() }))
+                        .filter(p => p.text.length >= 20);
 
-                if (allTransactions.length === 0 && !hadPageError) {
-                    setError(safeT('pdfNoTransactionsFound', 'Die Vision-KI konnte auf den Seiten keine Buchungen erkennen.'));
+                    const combinedDoc = nonEmptyPages
+                        .slice(0, 8)
+                        .map(p => `=== SEITE ${p.idx} ===\n${p.text}`)
+                        .join('\n\n')
+                        .slice(0, 45000);
+
+                    setProcessingStatus(`${stepPrefix}${safeT('pdfStatusAnalyzePension', 'Analysiere Vorsorge-/PK-Dokument im Gesamtkontext mit')} ${selectedModel}...`);
+                    const systemPrompt = buildPensionSystemPrompt(finalProfile, activeBookingCategories, baseCurrency, false);
+                    let rawContent = await callSelectedModel({
+                        modelId: selectedModel,
+                        apiKeys,
+                        systemPrompt,
+                        userContent: 'Document text:\n\n' + combinedDoc,
+                        safeT
+                    });
+                    if (isCloudModel) rawContent = desanitizeText(rawContent, mergedDict);
+                    const jsonResult = parseJsonFromLlm(rawContent, safeT, { mode: 'extraction', onSecurityAudit: mergeSecurityAudit });
+                    applyParsedPensionJson(jsonResult);
+                } else if (finalProfile === 'securities' && pages.length <= 4) {
+                    const combinedSec = pages
+                        .map((p, idx) => `=== SEITE ${idx + 1} ===\n${p}`)
+                        .join('\n\n')
+                        .slice(0, 35000);
+
+                    setProcessingStatus(`${stepPrefix}${safeT('pdfStatusAnalyzeSecurities', 'Analysiere Wertschriftenbeleg in')} ${finalExtractCur} ${safeT('pdfStatusWith', 'mit')} ${selectedModel}...`);
+                    const systemPrompt = buildStandardSystemPrompt('securities', activeBookingCategories, baseCurrency, false, finalExtractCur, targetContext);
+                    let rawContent = await callSelectedModel({
+                        modelId: selectedModel,
+                        apiKeys,
+                        systemPrompt,
+                        userContent: `Extract ALL transactions strictly in ${finalExtractCur} (target currency: ${finalExtractCur}).\n\nSecurities/Dividend document:\n\n` + combinedSec,
+                        safeT
+                    });
+                    if (isCloudModel) rawContent = desanitizeText(rawContent, mergedDict);
+                    const jsonResult = parseJsonFromLlm(rawContent, safeT, { mode: 'extraction', onSecurityAudit: mergeSecurityAudit });
+                    const mappedTxs = Array.isArray(jsonResult.transactions)
+                        ? jsonResult.transactions
+                            .map(tx => {
+                                const norm = normalizeExtractedTx(tx);
+                                if (!norm.exchangeRate && discovery?.printedExchangeRate && finalExtractCur !== baseCurrency) {
+                                    norm.exchangeRate = discovery.printedExchangeRate;
+                                }
+                                if (!norm.isin && discovery?.isin) norm.isin = discovery.isin;
+                                return norm;
+                            })
+                            .filter(tx => (tx.type === 'Wertanpassung' ? Math.abs(tx.amount) > 0 : tx.amount > 0))
+                        : [];
+                    setTransactions(mappedTxs);
+                    if (!resolvedAssetId) tryAutoSelectSecurityAsset(mappedTxs);
+                    if (mappedTxs.length === 0) {
+                        setError(safeT('pdfNoTransactionsFound', 'Die KI konnte auf den gelesenen Seiten keine Buchungen erkennen.'));
+                    }
+                } else {
+                    const systemPrompt = buildStandardSystemPrompt(finalProfile, activeBookingCategories, baseCurrency, false, finalExtractCur, targetContext);
+                    let allTransactions = [];
+                    let hadPageError = false;
+
+                    for (let i = 0; i < pages.length; i++) {
+                        const pageText = pages[i];
+                        const dict = dicts[i] || {};
+                        if (pageText.trim().length < 30) continue;
+
+                        setProcessingStatus(`${stepPrefix}${safeT('pdfStatusAnalyzePage', 'Analysiere Seite')} ${i + 1} ${safeT('pdfStatusOf', 'von')} ${pages.length} ${safeT('pdfStatusWith', 'mit')} ${selectedModel}...`);
+                        try {
+                            let rawContent = await callSelectedModel({
+                                modelId: selectedModel,
+                                apiKeys,
+                                systemPrompt,
+                                userContent: `Extract transactions strictly in ${finalExtractCur}.\n\nPage text:\n\n` + pageText,
+                                safeT
+                            });
+                            if (isCloudModel) rawContent = desanitizeText(rawContent, dict);
+                            const jsonResult = parseJsonFromLlm(rawContent, safeT, { mode: 'extraction', onSecurityAudit: mergeSecurityAudit });
+                            if (Array.isArray(jsonResult.transactions) && jsonResult.transactions.length > 0) {
+                                const mappedTxs = jsonResult.transactions
+                                    .map(normalizeExtractedTx)
+                                    .filter(tx => (tx.type === 'Wertanpassung' ? Math.abs(tx.amount) > 0 : tx.amount > 0));
+                                allTransactions = [...allTransactions, ...mappedTxs];
+                                setTransactions(allTransactions);
+                            }
+                        } catch (err) {
+                            console.error(`Fehler bei Seite ${i + 1}:`, err);
+                            hadPageError = true;
+                            setError(`${safeT('pdfErrModelPage', 'Fehler bei Modell')} ${selectedModel} ${safeT('pdfErrOnPage', 'auf Seite')} ${i + 1}: ${err.message}`);
+                            break;
+                        }
+                    }
+
+                    if (allTransactions.length === 0 && !hadPageError) {
+                        setError(safeT('pdfNoTransactionsFound', 'Die KI konnte auf den gelesenen Seiten keine Buchungen erkennen.'));
+                    }
                 }
             }
         } catch (err) {
-            console.error('Vision Analyse Fehler:', err);
+            console.error('Pass 2 Analyse Fehler:', err);
             setError(`${safeT('pdfErrModelPage', 'Fehler bei Modell')} ${selectedModel}: ${err.message}`);
         } finally {
             setProcessingStatus('');
             setIsLlmProcessing(false);
         }
+    };
+
+    const runTwoPassOrchestrator = async ({ mode, images = [], pages = [], dicts = [] }) => {
+        setIsBlackoutMode(false);
+        setIsReviewingText(false);
+        setPendingTwoPass(null);
+        setSecurityAudit({ status: 'idle', blockedCount: 0, warningCount: 0, findings: [] });
+        setError('');
+        setPensionData(null);
+        setPensionPackageApplied(false);
+        setTransactions([]);
+        if (mode === 'vision') setAnalyzedVisionPages(images);
+        else setAnalyzedVisionPages([]);
+
+        const skipPass1 = !twoPassEnabled || (docProfile === 'pension_pk' || docProfile === 'pension_3a');
+        if (skipPass1) {
+            await runPass2Extraction({ mode, images, pages, dicts });
+            return;
+        }
+
+        setIsLlmProcessing(true);
+        let discovery = null;
+        try {
+            discovery = await runPass1Discovery({ mode, images, pages, dicts });
+        } catch (err) {
+            console.warn('Pass 1 Discovery fehlgeschlagen, Fallback direkt auf Pass 2:', err);
+            setIsLlmProcessing(false);
+            await runPass2Extraction({ mode, images, pages, dicts });
+            return;
+        }
+
+        const resolvedProfile = resolveEffectiveProfileFromDiscovery(discovery, effectiveProfile);
+        if (docProfile === 'auto' && resolvedProfile) {
+            setDetectedProfile(resolvedProfile);
+        }
+
+        if (resolvedProfile === 'pension_pk' || resolvedProfile === 'pension_3a') {
+            const matchRes = matchDiscoveryToFinSpaAssets(discovery);
+            const autoTargetId = matchRes.topCandidate?.asset?.id || selectedAssetId || '';
+            await runPass2Extraction({
+                mode,
+                images,
+                pages,
+                dicts,
+                discovery,
+                targetAssetId: autoTargetId,
+                extractCurrency: matchRes.topCandidate?.asset?.currency || discovery.primaryCurrency || baseCurrency,
+                resolvedProfile
+            });
+            return;
+        }
+
+        const matchRes = matchDiscoveryToFinSpaAssets(discovery);
+        const suggestedAsset = matchRes.topCandidate?.asset || selectedTargetAsset || null;
+        const suggestedAssetId = suggestedAsset?.id || '';
+        const suggestedCur = (suggestedAsset?.currency || discovery.primaryCurrency || baseCurrency).toUpperCase();
+
+        if (matchRes.needsConfirmation) {
+            if (suggestedAssetId) setSelectedAssetId(suggestedAssetId);
+            setPendingTwoPass({
+                mode,
+                images,
+                pages,
+                dicts,
+                discovery,
+                candidates: matchRes.candidates,
+                sameSecurityMatches: matchRes.sameSecurityMatches,
+                hasMultiBankDuplicates: matchRes.hasMultiBankDuplicates,
+                reason: matchRes.reason,
+                selectedCandidateId: suggestedAssetId,
+                extractCurrency: suggestedCur,
+                resolvedProfile
+            });
+            setProcessingStatus('');
+            setIsLlmProcessing(false);
+            return;
+        }
+
+        if (suggestedAssetId) setSelectedAssetId(suggestedAssetId);
+        await runPass2Extraction({
+            mode,
+            images,
+            pages,
+            dicts,
+            discovery,
+            targetAssetId: suggestedAssetId,
+            extractCurrency: suggestedCur,
+            resolvedProfile
+        });
+    };
+
+    const executeVisionAnalysis = async (imagesToSend) => {
+        await runTwoPassOrchestrator({ mode: 'vision', images: imagesToSend });
     };
 
     // ========================================================================
@@ -906,118 +1613,24 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
     };
 
     const executeLLMAnalysis = async (pagesToProcess, dictsForPages) => {
-        setIsReviewingText(false);
-        setIsLlmProcessing(true);
-        setError('');
-        setPensionData(null);
-        setPensionPackageApplied(false);
-        setAnalyzedVisionPages([]);
+        await runTwoPassOrchestrator({ mode: 'text', pages: pagesToProcess, dicts: dictsForPages });
+    };
 
-        const isCloudModel = isCloudModelFn(selectedModel);
-        const mergedDict = Object.assign({}, ...(dictsForPages || []));
-        const apiKeys = data?.settings?.aiApiKeys || {};
-
-        try {
-            if (isPensionProfile) {
-                const nonEmptyPages = pagesToProcess
-                    .map((p, idx) => ({ idx: idx + 1, text: String(p || '').trim() }))
-                    .filter(p => p.text.length >= 20);
-
-                const combinedDoc = nonEmptyPages
-                    .slice(0, 8)
-                    .map(p => `=== SEITE ${p.idx} ===\n${p.text}`)
-                    .join('\n\n')
-                    .slice(0, 45000);
-
-                setProcessingStatus(`${safeT('pdfStatusAnalyzePension', 'Analysiere Vorsorge-/PK-Dokument im Gesamtkontext mit')} ${selectedModel}...`);
-
-                const systemPrompt = buildPensionSystemPrompt(effectiveProfile, activeBookingCategories, baseCurrency, false);
-                let rawContent = await callSelectedModel({
-                    modelId: selectedModel,
-                    apiKeys,
-                    systemPrompt,
-                    userContent: 'Document text:\n\n' + combinedDoc,
-                    safeT
-                });
-
-                if (isCloudModel) rawContent = desanitizeText(rawContent, mergedDict);
-
-                const jsonResult = parseJsonFromLlm(rawContent, safeT);
-                applyParsedPensionJson(jsonResult);
-            } else if (effectiveProfile === 'securities' && pagesToProcess.length <= 4) {
-                const combinedSec = pagesToProcess
-                    .map((p, idx) => `=== SEITE ${idx + 1} ===\n${p}`)
-                    .join('\n\n')
-                    .slice(0, 35000);
-
-                setProcessingStatus(`${safeT('pdfStatusAnalyzeSecurities', 'Analysiere Wertschriftenbeleg mit')} ${selectedModel}...`);
-                const systemPrompt = buildStandardSystemPrompt('securities', activeBookingCategories, baseCurrency, false);
-                let rawContent = await callSelectedModel({
-                    modelId: selectedModel,
-                    apiKeys,
-                    systemPrompt,
-                    userContent: 'Securities/Dividend document:\n\n' + combinedSec,
-                    safeT
-                });
-                if (isCloudModel) rawContent = desanitizeText(rawContent, mergedDict);
-                const jsonResult = parseJsonFromLlm(rawContent, safeT);
-                const mappedTxs = Array.isArray(jsonResult.transactions)
-                    ? jsonResult.transactions
-                        .map(normalizeExtractedTx)
-                        .filter(tx => (tx.type === 'Wertanpassung' ? Math.abs(tx.amount) > 0 : tx.amount > 0))
-                    : [];
-                setTransactions(mappedTxs);
-                if (mappedTxs.length === 0) {
-                    setError(safeT('pdfNoTransactionsFound', 'Die KI konnte auf den gelesenen Seiten keine Buchungen erkennen.'));
-                }
-            } else {
-                const systemPrompt = buildStandardSystemPrompt(effectiveProfile, activeBookingCategories, baseCurrency, false);
-                let allTransactions = [];
-                let hadPageError = false;
-
-                for (let i = 0; i < pagesToProcess.length; i++) {
-                    const pageText = pagesToProcess[i];
-                    const dict = dictsForPages[i] || {};
-                    if (pageText.trim().length < 30) continue;
-
-                    setProcessingStatus(`${safeT('pdfStatusAnalyzePage', 'Analysiere Seite')} ${i + 1} ${safeT('pdfStatusOf', 'von')} ${pagesToProcess.length} ${safeT('pdfStatusWith', 'mit')} ${selectedModel}...`);
-
-                    try {
-                        let rawContent = await callSelectedModel({
-                            modelId: selectedModel,
-                            apiKeys,
-                            systemPrompt,
-                            userContent: 'Page text:\n\n' + pageText,
-                            safeT
-                        });
-                        if (isCloudModel) rawContent = desanitizeText(rawContent, dict);
-                        const jsonResult = parseJsonFromLlm(rawContent, safeT);
-                        if (Array.isArray(jsonResult.transactions) && jsonResult.transactions.length > 0) {
-                            const mappedTxs = jsonResult.transactions
-                                .map(normalizeExtractedTx)
-                                .filter(tx => (tx.type === 'Wertanpassung' ? Math.abs(tx.amount) > 0 : tx.amount > 0));
-                            allTransactions = [...allTransactions, ...mappedTxs];
-                            setTransactions(allTransactions);
-                        }
-                    } catch (err) {
-                        console.error(`Fehler bei Seite ${i + 1}:`, err);
-                        hadPageError = true;
-                        setError(`${safeT('pdfErrModelPage', 'Fehler bei Modell')} ${selectedModel} ${safeT('pdfErrOnPage', 'auf Seite')} ${i + 1}: ${err.message}`);
-                        break;
-                    }
-                }
-
-                if (allTransactions.length === 0 && !hadPageError) {
-                    setError(safeT('pdfNoTransactionsFound', 'Die KI konnte auf den gelesenen Seiten keine Buchungen erkennen.'));
-                }
-            }
-        } catch (err) {
-            console.error('PDF Analyse Fehler:', err);
-            setError(`${safeT('pdfErrModelPage', 'Fehler bei Modell')} ${selectedModel}: ${err.message}`);
-        } finally {
-            setProcessingStatus('');
-            setIsLlmProcessing(false);
-        }
+    const handleRerunPass2ForSelectedTarget = async (overrideAssetId = null, overrideCurrency = null) => {
+        if (!lastScanContext) return;
+        const targetId = overrideAssetId !== null ? overrideAssetId : selectedAssetId;
+        const assetObj = allAssetsFlat.find(a => a.id === targetId) || null;
+        const targetCur = (overrideCurrency || assetObj?.currency || baseCurrency).toUpperCase();
+        await runPass2Extraction({
+            mode: lastScanContext.mode,
+            images: lastScanContext.images,
+            pages: lastScanContext.pages,
+            dicts: lastScanContext.dicts,
+            discovery: lastScanContext.discovery,
+            targetAssetId: targetId,
+            extractCurrency: targetCur,
+            resolvedProfile: lastScanContext.resolvedProfile
+        });
     };
 
     // ========================================================================
@@ -1031,9 +1644,45 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
             if (field === 'type') {
                 const cats = activeBookingCategories[value] || ['Sonstiges'];
                 updatedTxs[index].category = cats[0] || '';
+                if (!['Kauf', 'Verkauf'].includes(value)) {
+                    updatedTxs[index].shares = null;
+                }
+                if (!['Kauf', 'Verkauf', 'Wertanpassung'].includes(value)) {
+                    updatedTxs[index].price = null;
+                }
             }
             return updatedTxs;
         });
+    };
+
+    // RC16 Hotfix: 1-Klick Rückrechnung falls ein lokales LLM bei Fremdwährungs-Belegen versehentlich Basiswährung (z.B. CHF) statt Asset-Währung (z.B. USD) extrahiert hat
+    const handleConvertPendingAmountsByFx = (mode = 'divide') => {
+        const targetCur = selectedTargetAsset?.currency || baseCurrency;
+        const detectedFx =
+            transactions.find(tx => !tx.isApplied && Number(tx.exchangeRate) > 0 && Number(tx.exchangeRate) !== 1)?.exchangeRate ||
+            parseFloat(String(selectedTargetAsset?.exchangeRate || 0).replace(',', '.')) ||
+            0;
+        const fx = Number(detectedFx);
+        if (!(fx > 0) || fx === 1) {
+            notify(safeT('pdfFxNoRate', 'Kein gültiger Wechselkurs (FX ≠ 1) erkannt. Bitte Wechselkurs am Zielkonto oder in der Zeile prüfen.'), 'warning');
+            return;
+        }
+        setTransactions(prev => prev.map(tx => {
+            if (tx.isApplied) return tx;
+            const rowFx = (Number(tx.exchangeRate) > 0 && Number(tx.exchangeRate) !== 1) ? Number(tx.exchangeRate) : fx;
+            const curAmt = Number(tx.amount || 0);
+            const nextAmt = mode === 'divide'
+                ? Number((curAmt / rowFx).toFixed(2))
+                : Number((curAmt * rowFx).toFixed(2));
+            const nextCur = mode === 'divide' ? targetCur : baseCurrency;
+            return { ...tx, amount: nextAmt, currency: nextCur, exchangeRate: rowFx };
+        }));
+        notify(
+            mode === 'divide'
+                ? `${safeT('pdfFxConvertedBack', 'Offene Beträge durch FX')} ${fx} (${baseCurrency} → ${targetCur}) ${safeT('pdfFxConvertedDone', 'umgerechnet.')}`
+                : `${safeT('pdfFxMultiplied', 'Offene Beträge mit FX')} ${fx} (${targetCur} → ${baseCurrency}) ${safeT('pdfFxConvertedDone', 'umgerechnet.')}`,
+            'info'
+        );
     };
 
     const handlePensionFieldChange = (field, value) => {
@@ -1137,10 +1786,12 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                     bookingExchangeRate: appliedFx,
                     _timestamp: Date.now()
                 };
-                if (tx.shares !== null && tx.shares !== undefined && tx.shares !== '' && Number(tx.shares) > 0) {
+                const allowSharesOnBooking = ['Kauf', 'Verkauf'].includes(cleanType);
+                const allowPriceOnBooking = ['Kauf', 'Verkauf', 'Wertanpassung'].includes(cleanType);
+                if (allowSharesOnBooking && tx.shares !== null && tx.shares !== undefined && tx.shares !== '' && Number(tx.shares) > 0) {
                     bookingObj.shares = Number(tx.shares);
                 }
-                if (tx.price !== null && tx.price !== undefined && tx.price !== '' && Number(tx.price) > 0) {
+                if (allowPriceOnBooking && tx.price !== null && tx.price !== undefined && tx.price !== '' && Number(tx.price) > 0) {
                     bookingObj.price = Number(tx.price);
                 }
                 accountUpdates[selectedAssetId].push(bookingObj);
@@ -1308,10 +1959,11 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
     const pendingCount = transactions.filter(tx => !tx.isApplied).length;
     const appliedCount = transactions.length - pendingCount;
     const hasResults = transactions.length > 0 || pensionData !== null;
+    const isConfirmingStep1 = Boolean(pendingTwoPass);
     const hasLoadedInput = Boolean(extractedText) || pageImages.length > 0;
-    const showVisualDecisionView = !isLoading && !isLlmProcessing && !isReviewingText && !isBlackoutMode && !hasResults && pageImages.length > 0 && (preferVisualMode || !extractedText);
-    const showTextReadyView = !isLoading && !isLlmProcessing && !isReviewingText && !isBlackoutMode && !hasResults && Boolean(extractedText) && !showVisualDecisionView;
-    const showUploadView = !isLoading && !isLlmProcessing && !isReviewingText && !isBlackoutMode && !hasResults && !hasLoadedInput;
+    const showVisualDecisionView = !isLoading && !isLlmProcessing && !isReviewingText && !isBlackoutMode && !isConfirmingStep1 && !hasResults && pageImages.length > 0 && (preferVisualMode || !extractedText);
+    const showTextReadyView = !isLoading && !isLlmProcessing && !isReviewingText && !isBlackoutMode && !isConfirmingStep1 && !hasResults && Boolean(extractedText) && !showVisualDecisionView;
+    const showUploadView = !isLoading && !isLlmProcessing && !isReviewingText && !isBlackoutMode && !isConfirmingStep1 && !hasResults && !hasLoadedInput;
 
     const PROFILE_OPTIONS = [
         { id: 'auto', label: safeT('pdfProfileAuto', 'Auto-Erkennung') },
@@ -1334,36 +1986,84 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
         return `${n.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || baseCurrency}`;
     };
 
+    const [showMobilePdfOpts, setShowMobilePdfOpts] = useState(false);
     const modelSupportsVision = isLikelyVisionModel(selectedModel);
+    const isAndroidSheet = Boolean(
+        typeof window !== 'undefined' &&
+        (window.__finbundleActivePlatform?.useMobileShell || window.__finbundleActivePlatform?.isAndroid || window.innerWidth < 768)
+    );
 
-    return (
-        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-md flex items-center justify-center z-[100] p-2 sm:p-6 transition-all duration-300">
-            <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl shadow-indigo-500/10 w-full max-w-7xl border border-slate-200/60 dark:border-slate-700/60 overflow-hidden flex flex-col h-[92vh] sm:h-[90vh]">
+    const scannerNode = (
+        <div className={`fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex z-[205] transition-all duration-200 ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-2 sm:p-6'}`} onClick={() => setModalObj(null)}>
+            <div
+                data-android-sheet={isAndroidSheet ? 'true' : undefined}
+                onClick={e => e.stopPropagation()}
+                className={`bg-white dark:bg-slate-900 shadow-2xl w-full overflow-hidden flex flex-col ${
+                    isAndroidSheet
+                        ? 'max-w-3xl rounded-t-3xl border-t border-slate-700/60 h-[94vh] max-h-[94vh]'
+                        : 'max-w-7xl rounded-3xl border border-slate-200/60 dark:border-slate-700/60 h-[92vh] sm:h-[90vh]'
+                }`}
+            >
 
                 {/* Header */}
-                <div className="flex flex-wrap justify-between items-center gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-50 to-white dark:from-slate-800/80 dark:to-slate-900 shrink-0">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 bg-blue-600 rounded-xl text-white shadow-sm">
-                            <Icon name="FileText" size={20} />
+                <div className={isAndroidSheet
+                    ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0 space-y-2.5'
+                    : 'flex flex-wrap justify-between items-center gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 shrink-0'
+                }>
+                    {isAndroidSheet && (
+                        <div className="flex justify-center">
+                            <span className="w-10 h-1 rounded-full bg-slate-600/80" />
                         </div>
-                        <div>
-                            <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white tracking-tight leading-tight">
-                                {safeT('pdfScannerTitle', 'KI Beleg- & Vorsorge-Extraktion')}
-                            </h3>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
-                                {safeT('pdfScannerSubtitleExtended', 'PDF, Scans & Screenshots • PK-Ausweise (2. Säule), 3a/3b, Konto & Wertschriften mit Datenschutz-Filter')}
-                            </p>
+                    )}
+                    <div className={`flex items-center justify-between gap-2.5 ${isAndroidSheet ? 'w-full' : ''}`}>
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                            <div className={`bg-blue-600 rounded-xl text-white shadow-xs flex items-center justify-center shrink-0 ${isAndroidSheet ? 'w-8 h-8' : 'p-2'}`}>
+                                <Icon name="FileText" size={isAndroidSheet ? 16 : 20} className="text-white" />
+                            </div>
+                            <div className="min-w-0">
+                                <h3 className={`font-extrabold tracking-tight leading-tight truncate ${isAndroidSheet ? 'text-sm text-white' : 'text-base sm:text-lg text-slate-900 dark:text-white'}`}>
+                                    {safeT('pdfScannerTitle', 'KI Beleg- & Vorsorge-Extraktion')}
+                                </h3>
+                                <p className={`text-[10.5px] truncate mt-0.5 ${isAndroidSheet ? 'text-sky-300/90' : 'text-slate-500 dark:text-slate-400 hidden sm:block'}`}>
+                                    {safeT('pdfScannerSubtitleExtended', 'PDF, Scans & Screenshots • PK-Ausweise (2. Säule), 3a/3b, Konto & Wertschriften mit Datenschutz-Filter')}
+                                </p>
+                            </div>
                         </div>
+
+                        {isAndroidSheet && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowMobilePdfOpts(v => !v)}
+                                    className={`px-2.5 h-8 rounded-xl border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                                        showMobilePdfOpts
+                                            ? 'bg-blue-600 border-blue-500 text-white'
+                                            : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                                    }`}
+                                >
+                                    <Icon name="Sliders" size={12} className="text-current" />
+                                    <span>{safeT('btnOptionsShort', 'Optionen')}</span>
+                                    <Icon name={showMobilePdfOpts ? 'ChevronUp' : 'ChevronDown'} size={11} />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setModalObj(null)}
+                                    className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                                >
+                                    <Icon name="X" size={15} />
+                                </button>
+                            </div>
+                        )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800">
+                    <div className={`${isAndroidSheet ? (showMobilePdfOpts ? 'flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800 text-slate-800 dark:text-slate-100' : 'hidden') : 'flex flex-wrap items-center gap-2 min-w-0'}`}>
+                        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 max-w-full">
                             <Icon name="Layers" size={13} className="text-indigo-500 shrink-0" />
                             <select
                                 value={docProfile}
                                 onChange={(e) => setDocProfile(e.target.value)}
                                 disabled={isLlmProcessing}
-                                className="text-xs bg-transparent border-none outline-none font-bold text-slate-700 dark:text-slate-200 max-w-[190px] cursor-pointer focus:ring-0"
+                                className="text-xs bg-transparent border-none outline-none font-bold text-slate-700 dark:text-slate-200 max-w-[185px] truncate cursor-pointer focus:ring-0"
                                 title={safeT('pdfSelectProfile', 'Dokumenttyp / Extraktionsprofil wählen')}
                             >
                                 {PROFILE_OPTIONS.map(opt => (
@@ -1372,6 +2072,37 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                     </option>
                                 ))}
                             </select>
+                        </div>
+
+                        <div
+                            className="flex items-center gap-2 bg-slate-100 dark:bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800"
+                            title={safeT('pdfTwoPassTooltip', '2-Stufen-KI: Erkennt zuerst Bank, Wertschrift & Belegwährungen, gleicht mit deiner FinSPA-Struktur ab und liest danach exakt in der Asset-Währung (z.B. USD oder CHF).')}
+                        >
+                            <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap">
+                                <input
+                                    type="checkbox"
+                                    checked={twoPassEnabled}
+                                    onChange={(e) => setTwoPassEnabled(e.target.checked)}
+                                    disabled={isLlmProcessing}
+                                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                />
+                                <span>{safeT('pdfTwoPassLabel', '2-Stufen-KI')}</span>
+                            </label>
+                            {twoPassEnabled && (
+                                <label
+                                    className="flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 cursor-pointer select-none border-l border-slate-300 dark:border-slate-700 pl-2 whitespace-nowrap"
+                                    title={safeT('pdfAlwaysConfirmTooltip', 'Immer nach Schritt 1 kurz anhalten, um Ziel-Asset (Bank/Broker) & Währung manuell zu bestätigen.')}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={alwaysConfirmStep1}
+                                        onChange={(e) => setAlwaysConfirmStep1(e.target.checked)}
+                                        disabled={isLlmProcessing}
+                                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span>{safeT('pdfConfirmStep1Short', 'Ziel bestätigen')}</span>
+                                </label>
+                            )}
                         </div>
 
                         <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-inner">
@@ -1400,9 +2131,11 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                             </button>
                         </div>
 
-                        <button onClick={() => setModalObj(null)} className="text-gray-400 hover:text-slate-800 dark:hover:text-white cursor-pointer p-1">
-                            <Icon name="X" size={22} />
-                        </button>
+                        {!isAndroidSheet && (
+                            <button type="button" onClick={() => setModalObj(null)} className="text-gray-400 hover:text-slate-800 dark:hover:text-white cursor-pointer p-1">
+                                <Icon name="X" size={22} />
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -1412,6 +2145,30 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                     {/* ============================================================
                         1. TOP BANNERS (ALWAYS VISIBLE ABOVE CONTENT — NEVER UNDER h-full)
                        ============================================================ */}
+
+                    {/* A0. SECURITY GUARDRAIL AUDIT BANNER (BLOCKED INJECTION / EXFILTRATION) */}
+                    {securityAudit.status === 'sanitized' && securityAudit.findings.length > 0 && (
+                        <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 border-l-4 border-l-rose-600 rounded-xl shadow-xs flex items-start justify-between gap-3 shrink-0">
+                            <div className="flex items-start gap-2.5 min-w-0">
+                                <Icon name="Shield" size={18} className="text-rose-600 dark:text-rose-400 mt-0.5 shrink-0" />
+                                <div className="min-w-0 space-y-1">
+                                    <h4 className="font-black text-xs sm:text-sm text-rose-900 dark:text-rose-200">
+                                        {safeT('pdfSecGuardBlockedTitle', 'Security-Guardrail aktiv: Verdächtige KI-Ausgabe bereinigt')} ({securityAudit.blockedCount})
+                                    </h4>
+                                    <p className="text-[11px] text-rose-800/90 dark:text-rose-300/90 leading-snug">
+                                        {safeT('pdfSecGuardBlockedDesc', 'Potenzielle Code-Injektionen, externe Callback-URLs oder indirekte Prompt-Befehle aus dem Beleg wurden blockiert, bevor Daten weiterverarbeitet oder zurückgesendet werden konnten.')}
+                                    </p>
+                                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                        {securityAudit.findings.map((f, fi) => (
+                                            <span key={fi} className="px-2 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/70 border border-rose-200 dark:border-rose-800 text-[10px] font-bold text-rose-800 dark:text-rose-200">
+                                                {f.label}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     {/* A. ERROR BANNER */}
                     {error && (
@@ -1524,7 +2281,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                     </span>
                                 )}
                             </div>
-                            {!hasResults && !isReviewingText && !isBlackoutMode && (
+                            {!hasResults && !isReviewingText && !isBlackoutMode && !isConfirmingStep1 && (
                                 <button
                                     type="button"
                                     onClick={resetScanner}
@@ -1710,7 +2467,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                             {getProfileBadgeLabel(effectiveProfile)}
                                         </span>
                                     </div>
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         {PROFILE_OPTIONS.filter(p => p.id !== 'auto').map(opt => {
                                             const active = effectiveProfile === opt.id;
                                             return (
@@ -1718,10 +2475,10 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                     key={opt.id}
                                                     type="button"
                                                     onClick={() => setDocProfile(opt.id)}
-                                                    className={`px-2 py-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                                                    className={`px-3 py-2.5 rounded-xl text-xs font-bold leading-snug text-center break-words border transition-all cursor-pointer min-w-0 ${
                                                         active
                                                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                                                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
                                                     }`}
                                                 >
                                                     {opt.label}
@@ -1956,7 +2713,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                        ============================================================ */}
                     {showTextReadyView && (
                         <div className="flex-1 flex items-center justify-center py-2">
-                            <div className="text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-7 sm:p-8 rounded-3xl shadow-xl max-w-xl w-full">
+                            <div className="text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 rounded-3xl shadow-xl max-w-2xl w-full">
                                 <div className="w-16 h-16 mx-auto mb-4 bg-indigo-50 dark:bg-indigo-500/10 rounded-full flex items-center justify-center">
                                     <Icon name={isPensionProfile ? 'ShieldCheck' : 'FileText'} size={32} className={isPensionProfile ? 'text-teal-600 dark:text-teal-400' : 'text-blue-600 dark:text-blue-400'} />
                                 </div>
@@ -1967,7 +2724,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 </h3>
 
                                 <div className="my-4 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-left space-y-2.5">
-                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                                         <span className="font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px]">
                                             {safeT('pdfDetectedProfileLabel', 'Erkanntes Profil (lokale Heuristik):')}
                                         </span>
@@ -1975,7 +2732,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                             {getProfileBadgeLabel(detectedProfile)}
                                         </span>
                                     </div>
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         {PROFILE_OPTIONS.filter(p => p.id !== 'auto').map(opt => {
                                             const active = effectiveProfile === opt.id;
                                             return (
@@ -1983,10 +2740,10 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                     key={opt.id}
                                                     type="button"
                                                     onClick={() => setDocProfile(opt.id)}
-                                                    className={`px-2 py-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                                                    className={`px-3 py-2.5 rounded-xl text-xs font-bold leading-snug text-center break-words border transition-all cursor-pointer min-w-0 ${
                                                         active
                                                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                                                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
                                                     }`}
                                                 >
                                                     {opt.label}
@@ -2036,9 +2793,344 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                     )}
 
                     {/* ============================================================
+                        7b. PASS 1 -> PASS 2 CONFIRMATION (MULTI-BANK & CURRENCY LOCK)
+                       ============================================================ */}
+                    {isConfirmingStep1 && !isLoading && !isLlmProcessing && pendingTwoPass && (() => {
+                        const disc = pendingTwoPass.discovery || {};
+                        const cands = pendingTwoPass.candidates || [];
+                        const chosenAsset = allAssetsFlat.find(a => a.id === pendingTwoPass.selectedCandidateId) || null;
+                        const activeExtractCur = (pendingTwoPass.extractCurrency || chosenAsset?.currency || disc.primaryCurrency || baseCurrency).toUpperCase();
+                        const currencyChoices = Array.from(new Set([
+                            chosenAsset?.currency ? String(chosenAsset.currency).toUpperCase() : null,
+                            disc.primaryCurrency || null,
+                            disc.settlementCurrency || null,
+                            ...(disc.availableCurrencies || []),
+                            baseCurrency
+                        ].filter(Boolean)));
+
+                        const docTypeLabels = {
+                            dividend: safeT('pdfDocTypeDividend', 'Dividendenabrechnung'),
+                            trade: safeT('pdfDocTypeTrade', 'Börsenabrechnung (Kauf/Verkauf)'),
+                            securities_other: safeT('pdfDocTypeSecurities', 'Wertschriftenbeleg'),
+                            crypto_statement: safeT('pdfDocTypeCrypto', 'Krypto-Beleg'),
+                            bank_statement: safeT('pdfDocTypeBank', 'Kontoauszug'),
+                            credit_card: safeT('pdfDocTypeCard', 'Kreditkartenabrechnung'),
+                            mortgage_statement: safeT('pdfDocTypeMortgage', 'Hypothekenabrechnung'),
+                            realestate_valuation: safeT('pdfDocTypeRealEstate', 'Immobilienbeleg'),
+                            managed_fund_report: safeT('pdfDocTypeManaged', 'Vermögensverwaltung / Robo'),
+                            pension_pk: safeT('pdfDocTypePk', 'Pensionskasse (2. Säule)'),
+                            pension_3a: safeT('pdfDocType3a', 'Säule 3a'),
+                            other: safeT('pdfDocTypeOther', 'Finanzbeleg')
+                        };
+                        const getAssetClassLabel = (ac) => {
+                            const found = (data?.settings?.assetClasses || []).find(c => c.id === ac);
+                            return found?.name || ac || '';
+                        };
+
+                        return (
+                            <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
+                                <div className="lg:col-span-1 flex flex-col h-[68vh]">
+                                    <h4 className="font-bold text-xs text-slate-400 uppercase tracking-wider mb-2.5 flex items-center justify-between">
+                                        <span className="flex items-center gap-1.5">
+                                            <Icon name={pendingTwoPass.mode === 'vision' ? 'FileText' : 'Code'} size={14} />
+                                            {pendingTwoPass.mode === 'vision' ? safeT('pdfVisionPreview', 'Vision-Seiten') : safeT('pdfRawText', 'PDF Rohtext')}
+                                        </span>
+                                        <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-bold">
+                                            Schritt 1/2
+                                        </span>
+                                    </h4>
+                                    <div className="flex-1 flex flex-col rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900">
+                                        {pendingTwoPass.mode === 'vision' && (pendingTwoPass.images || []).length > 0 ? (
+                                            <div className="p-3 overflow-y-auto space-y-3 flex-1 custom-scrollbar">
+                                                {pendingTwoPass.images.map((pg, idx) => (
+                                                    <div key={idx} className="rounded-lg overflow-hidden border border-slate-700 bg-white">
+                                                        <img src={pg.dataUrl} alt={`Seite ${idx + 1}`} className="w-full h-auto" />
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="p-3.5 overflow-y-auto whitespace-pre-wrap font-mono text-[10px] leading-relaxed text-emerald-400/80 flex-1 custom-scrollbar">
+                                                {extractedText}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="lg:col-span-3 flex flex-col h-[68vh] min-h-0">
+                                    <div className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70 rounded-2xl shadow-sm overflow-hidden flex flex-col flex-1 min-h-0">
+                                        <div className="px-4 sm:px-5 py-3 bg-gradient-to-r from-indigo-50 to-blue-50/70 dark:from-indigo-950/50 dark:to-slate-900 border-b border-indigo-200/70 dark:border-indigo-800/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <div className="p-2 rounded-xl bg-indigo-600 text-white shadow-xs shrink-0">
+                                                    <Icon name="Target" size={16} />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                                                        {safeT('pdfStep1ConfirmTitle', 'Schritt 1/2: Ziel-Asset & Buchungswährung festlegen')}
+                                                    </h3>
+                                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                        {safeT('pdfStep1ConfirmSub', 'Wähle das exakte Konto/Depot aus deiner FinSPA-Struktur — Schritt 2 extrahiert die Zahlen dann gezielt in der passenden Währung.')}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300">
+                                                    {docTypeLabels[disc.documentType] || disc.documentType || 'Beleg'}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => runPass2Extraction({
+                                                        mode: pendingTwoPass.mode,
+                                                        images: pendingTwoPass.images,
+                                                        pages: pendingTwoPass.pages,
+                                                        dicts: pendingTwoPass.dicts,
+                                                        discovery: pendingTwoPass.discovery,
+                                                        targetAssetId: pendingTwoPass.selectedCandidateId || '',
+                                                        extractCurrency: activeExtractCur,
+                                                        resolvedProfile: pendingTwoPass.resolvedProfile
+                                                    })}
+                                                    className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                                                >
+                                                    <Icon name="Sparkles" size={13} />
+                                                    <span>{safeT('pdfStartStep2Quick', 'Schritt 2')} ({activeExtractCur})</span>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 min-h-0 custom-scrollbar">
+                                            <div className="flex flex-wrap gap-2 text-xs">
+                                                {disc.bankOrBroker && (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 break-words">
+                                                        {safeT('pdfMetaBankLabel', 'Bank / Institut')}: {disc.bankOrBroker}
+                                                    </span>
+                                                )}
+                                                {disc.securityName && (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 font-bold text-blue-800 dark:text-blue-200 break-words">
+                                                        {safeT('pdfMetaAssetLabel', 'Asset / Produkt')}: {disc.securityName}
+                                                    </span>
+                                                )}
+                                                {disc.accountHint && !disc.securityName && (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 font-bold text-blue-800 dark:text-blue-200">
+                                                        {safeT('pdfMetaAccountTypeLabel', 'Kontoart')}: {disc.accountHint}
+                                                    </span>
+                                                )}
+                                                {disc.accountLast4 && (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-bold text-slate-700 dark:text-slate-200">
+                                                        •••• {disc.accountLast4}
+                                                    </span>
+                                                )}
+                                                {disc.isin && (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 font-mono font-bold text-indigo-700 dark:text-indigo-300">
+                                                        ISIN: {disc.isin}
+                                                    </span>
+                                                )}
+                                                {disc.valor && (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-bold text-slate-600 dark:text-slate-300">
+                                                        Valor: {disc.valor}
+                                                    </span>
+                                                )}
+                                                {disc.availableCurrencies && disc.availableCurrencies.length > 0 && (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                                                        {safeT('pdfMetaCurrenciesLabel', 'Beleg-Währungen')}: {disc.availableCurrencies.join(' / ')}
+                                                    </span>
+                                                )}
+                                                {disc.printedExchangeRate && (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 font-mono font-bold text-amber-800 dark:text-amber-300">
+                                                        FX: {disc.printedExchangeRate}
+                                                    </span>
+                                                )}
+                                                <span className={`px-2.5 py-1 rounded-lg border font-bold flex items-center gap-1 ${securityAudit.blockedCount > 0 ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 text-rose-700 dark:text-rose-300' : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'}`}>
+                                                    <Icon name={securityAudit.blockedCount > 0 ? 'Shield' : 'ShieldCheck'} size={12} />
+                                                    <span>
+                                                        {securityAudit.blockedCount > 0
+                                                            ? `${safeT('pdfSecBadgeSanitized', 'Guardrail bereinigt')} (${securityAudit.blockedCount})`
+                                                            : safeT('pdfSecBadgeClean', 'Security-Guardrail OK')}
+                                                    </span>
+                                                </span>
+                                            </div>
+
+                                            {pendingTwoPass.hasMultiBankDuplicates && (
+                                                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/70 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+                                                    <Icon name="AlertTriangle" size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                                    <div>
+                                                        <strong>{safeT('pdfMultiBankAlertTitle', 'Asset bei mehreren Banken/Brokern vorhanden!')}</strong>{' '}
+                                                        {safeT('pdfMultiBankAlertDesc', 'Diese Wertschrift existiert in deiner FinSPA-Struktur bei mehr als einer Bank. Bitte klicke unten das passende Depot an.')}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {cands.length > 0 && (
+                                                <div className="space-y-2">
+                                                    <div className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                                                        {safeT('pdfStep1Candidates', 'Gefundene Treffer in deiner FinSPA-Struktur')}
+                                                    </div>
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                                        {cands.map(c => {
+                                                            const isSel = pendingTwoPass.selectedCandidateId === c.asset.id;
+                                                            const aCur = (c.asset.currency || baseCurrency).toUpperCase();
+                                                            return (
+                                                                <button
+                                                                    key={c.asset.id}
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setSelectedAssetId(c.asset.id);
+                                                                        setPendingTwoPass(prev => ({
+                                                                            ...prev,
+                                                                            selectedCandidateId: c.asset.id,
+                                                                            extractCurrency: aCur
+                                                                        }));
+                                                                    }}
+                                                                    onDoubleClick={() => runPass2Extraction({
+                                                                        mode: pendingTwoPass.mode,
+                                                                        images: pendingTwoPass.images,
+                                                                        pages: pendingTwoPass.pages,
+                                                                        dicts: pendingTwoPass.dicts,
+                                                                        discovery: pendingTwoPass.discovery,
+                                                                        targetAssetId: c.asset.id,
+                                                                        extractCurrency: aCur,
+                                                                        resolvedProfile: pendingTwoPass.resolvedProfile
+                                                                    })}
+                                                                    title={safeT('pdfCandidateDblClickHint', 'Klick zum Auswählen · Doppelklick startet Schritt 2 direkt')}
+                                                                    className={`text-left p-3 rounded-xl border-2 transition-all cursor-pointer flex flex-col gap-1.5 ${
+                                                                        isSel
+                                                                            ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40 shadow-sm'
+                                                                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:border-indigo-400'
+                                                                    }`}
+                                                                >
+                                                                    <div className="flex items-center justify-between gap-2">
+                                                                        <span className="text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 truncate">
+                                                                            {c.asset._bankName || 'Bank'}
+                                                                        </span>
+                                                                        <span className={`text-[11px] font-mono font-black px-2 py-0.5 rounded ${aCur !== baseCurrency ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'}`}>
+                                                                            {aCur}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate">
+                                                                        {c.asset.name}
+                                                                    </div>
+                                                                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 min-w-0">
+                                                                        <span className="truncate max-w-[65%]">{c.asset._categoryName || getAssetClassLabel(c.asset.assetClass)}</span>
+                                                                        <div className="flex flex-wrap items-center gap-1">
+                                                                            {c.reasons.map((r, ri) => (
+                                                                                <span key={ri} className="px-1.5 py-0.5 rounded bg-indigo-100/80 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-bold">
+                                                                                    {r}
+                                                                                </span>
+                                                                            ))}
+                                                                        </div>
+                                                                    </div>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                                                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5">
+                                                    <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400">
+                                                        {safeT('pdfStep1ManualAccount', 'Oder beliebiges FinSPA Zielkonto wählen')}
+                                                    </label>
+                                                    <select
+                                                        className="w-full text-xs sm:text-sm py-2 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none font-bold text-slate-800 dark:text-slate-100"
+                                                        value={pendingTwoPass.selectedCandidateId || ''}
+                                                        onChange={(e) => {
+                                                            const nextId = e.target.value;
+                                                            const nextAsset = allAssetsFlat.find(a => a.id === nextId) || null;
+                                                            setSelectedAssetId(nextId);
+                                                            setPendingTwoPass(prev => ({
+                                                                ...prev,
+                                                                selectedCandidateId: nextId,
+                                                                extractCurrency: (nextAsset?.currency || disc.primaryCurrency || baseCurrency).toUpperCase()
+                                                            }));
+                                                        }}
+                                                    >
+                                                        <option value="">{safeT('pdfSelectPrompt', '-- Bitte wählen --')}</option>
+                                                        {(data?.banks || []).map(bank => {
+                                                            const bankAssets = getBankAssets(bank, { id: bank.id, name: bank.name || '' }, '');
+                                                            if (bankAssets.length === 0) return null;
+                                                            return (
+                                                                <optgroup key={bank.id} label={bank.name}>
+                                                                    {bankAssets.map(asset => (
+                                                                        <option key={asset.id} value={asset.id}>
+                                                                            {asset.name} ({asset.currency || baseCurrency})
+                                                                        </option>
+                                                                    ))}
+                                                                </optgroup>
+                                                            );
+                                                        })}
+                                                    </select>
+                                                </div>
+
+                                                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5">
+                                                    <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400">
+                                                        {safeT('pdfStep2CurrencyLock', 'Extraktions-Währung für Schritt 2')}
+                                                    </label>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {currencyChoices.map(cur => {
+                                                            const isActive = activeExtractCur === cur;
+                                                            const isAssetCur = chosenAsset && String(chosenAsset.currency || baseCurrency).toUpperCase() === cur;
+                                                            return (
+                                                                <button
+                                                                    key={cur}
+                                                                    type="button"
+                                                                    onClick={() => setPendingTwoPass(prev => ({ ...prev, extractCurrency: cur }))}
+                                                                    className={`px-3 py-1.5 rounded-lg text-xs font-mono font-black border transition-all cursor-pointer ${
+                                                                        isActive
+                                                                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                                                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                                                                    }`}
+                                                                >
+                                                                    {cur}{isAssetCur ? ' ✓ Asset' : ''}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+                                                        {activeExtractCur !== baseCurrency
+                                                            ? `${safeT('pdfStep2ForeignHintA', 'Schritt 2 liest strikt die Originalwerte in')} ${activeExtractCur} ${safeT('pdfStep2ForeignHintB', '(ohne Umrechnungs-Fussnoten) + FX-Kurs.')}`
+                                                            : `${safeT('pdfStep2BaseHintA', 'Schritt 2 liest die Werte in')} ${baseCurrency} ${safeT('pdfStep2BaseHintB', 'passend für dieses Konto.')}`}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="px-4 sm:px-5 py-3 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                                            <button
+                                                type="button"
+                                                onClick={() => setPendingTwoPass(null)}
+                                                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+                                            >
+                                                {safeT('btnBack', 'Zurück')}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => runPass2Extraction({
+                                                    mode: pendingTwoPass.mode,
+                                                    images: pendingTwoPass.images,
+                                                    pages: pendingTwoPass.pages,
+                                                    dicts: pendingTwoPass.dicts,
+                                                    discovery: pendingTwoPass.discovery,
+                                                    targetAssetId: pendingTwoPass.selectedCandidateId || '',
+                                                    extractCurrency: activeExtractCur,
+                                                    resolvedProfile: pendingTwoPass.resolvedProfile
+                                                })}
+                                                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-black shadow-sm transition-colors flex items-center gap-2 cursor-pointer"
+                                            >
+                                                <Icon name="Sparkles" size={15} />
+                                                <span>
+                                                    {safeT('pdfStartStep2Btn', 'Schritt 2: Detail-Scan in')} {activeExtractCur} {safeT('pdfStartStep2Suffix', 'starten')}
+                                                </span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })()}
+
+                    {/* ============================================================
                         8. FINISHED RESULTS STATE
                        ============================================================ */}
-                    {hasResults && !isLoading && !isLlmProcessing && !isReviewingText && !isBlackoutMode && (
+                    {hasResults && !isLoading && !isLlmProcessing && !isReviewingText && !isBlackoutMode && !isConfirmingStep1 && (
                         <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
                             <div className="lg:col-span-1 flex flex-col h-[68vh]">
                                 <h4 className="font-bold text-xs text-slate-400 uppercase tracking-wider mb-2.5 flex items-center justify-between">
@@ -2124,12 +3216,23 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                     </div>
 
                                     <div className="flex flex-wrap items-center gap-2">
+                                        {lastScanContext && selectedAssetId && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRerunPass2ForSelectedTarget(selectedAssetId, selectedTargetAsset?.currency || baseCurrency)}
+                                                className="px-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 text-xs font-bold text-indigo-700 dark:text-indigo-300 shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                                                title={safeT('pdfRerunPass2Tooltip', 'Führt Schritt 2 erneut exakt für das oben gewählte Zielkonto und dessen Währung aus (ohne Datei neu hochzuladen).')}
+                                            >
+                                                <Icon name="Sparkles" size={12} /> {safeT('pdfRerunForTarget', 'Neu scannen')} ({selectedTargetAsset?.currency || baseCurrency})
+                                            </button>
+                                        )}
+
                                         <button
                                             type="button"
                                             onClick={resetScanner}
                                             className="px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-400 hover:text-blue-600 text-xs font-bold text-slate-700 dark:text-slate-200 shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                                         >
-                                            <Icon name="RefreshCw" size={12} /> {safeT('pdfRepeatAnalysis', 'Neue Datei')}
+                                            <Icon name="RefreshCw" size={12} /> {safeT('pdfNewFileBtn', 'Neue Datei')}
                                         </button>
 
                                         <button
@@ -2355,6 +3458,14 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                 <span className="font-bold text-xs sm:text-sm text-slate-700 dark:text-slate-200">
                                                     {safeT('pdfExtractedBookingsTitle', 'Erkannte Buchungen')} ({pendingCount} {safeT('pdfLabelOpen', 'offen')}{appliedCount > 0 ? `, ${appliedCount} ${safeT('labelAppliedCount', 'übernommen')}` : ''})
                                                 </span>
+                                                {securityAudit.status !== 'idle' && (
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 border ${securityAudit.blockedCount > 0 ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'}`}>
+                                                        <Icon name={securityAudit.blockedCount > 0 ? 'Shield' : 'ShieldCheck'} size={11} />
+                                                        {securityAudit.blockedCount > 0
+                                                            ? `${safeT('pdfSecBadgeSanitized', 'Guardrail bereinigt')} (${securityAudit.blockedCount})`
+                                                            : safeT('pdfSecBadgeClean', 'Security-Guardrail OK')}
+                                                    </span>
+                                                )}
                                             </div>
 
                                             <div className="flex items-center gap-2">
@@ -2391,6 +3502,66 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                             </div>
                                         )}
 
+                                        {pendingCount > 0 && (() => {
+                                            const targetCur = selectedTargetAsset?.currency || baseCurrency;
+                                            const docCur = transactions.find(tx => !tx.isApplied && tx.currency)?.currency || '';
+                                            const activeFxHint =
+                                                transactions.find(tx => !tx.isApplied && Number(tx.exchangeRate) > 0 && Number(tx.exchangeRate) !== 1)?.exchangeRate ||
+                                                (targetCur !== baseCurrency ? (parseFloat(String(selectedTargetAsset?.exchangeRate || 0).replace(',', '.')) || null) : null);
+                                            const showBanner =
+                                                (targetCur && targetCur !== baseCurrency) ||
+                                                (docCur && docCur !== targetCur) ||
+                                                (activeFxHint && Number(activeFxHint) !== 1);
+                                            if (!showBanner) return null;
+                                            const foreignCurLabel = (docCur && docCur !== baseCurrency) ? docCur : (targetCur !== baseCurrency ? targetCur : 'FX');
+                                            const hasMismatch = Boolean(docCur && targetCur && docCur !== targetCur);
+                                            return (
+                                                <div className={`px-4 py-2 border-b text-[11px] flex flex-wrap items-center justify-between gap-2 ${hasMismatch ? 'bg-rose-50/85 dark:bg-rose-950/35 border-rose-200/80 dark:border-rose-800/50 text-rose-900 dark:text-rose-200' : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/50 text-amber-900 dark:text-amber-200'}`}>
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <Icon name="Globe" size={13} className={hasMismatch ? 'text-rose-600 dark:text-rose-400 shrink-0' : 'text-amber-600 dark:text-amber-400 shrink-0'} />
+                                                        <span>
+                                                            {docCur && <><strong>{safeT('pdfDocCurrencyLabel', 'Beleg')}: {docCur}</strong> · </>}
+                                                            <strong>{safeT('pdfTargetCurrencyLabel', 'Zielkonto')}: {targetCur}</strong>
+                                                            {activeFxHint ? ` (FX: ${activeFxHint})` : ''} — {hasMismatch
+                                                                ? safeT('pdfCurrencyMismatchHint', 'Währung weicht vom Zielkonto ab! Bitte oben das passende Fremdwährungs-Asset wählen oder Beträge umrechnen.')
+                                                                : safeT('pdfTargetCurrencyHint', 'Beträge müssen in der Originalwährung des Zielkontos stehen.')}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                                        {hasMismatch && lastScanContext && selectedAssetId && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRerunPass2ForSelectedTarget(selectedAssetId, targetCur)}
+                                                                className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
+                                                            >
+                                                                {safeT('pdfPass2RescanIn', 'Schritt 2 in')} {targetCur} {safeT('pdfPass2RescanAction', 'neu scannen')}
+                                                            </button>
+                                                        )}
+                                                        {activeFxHint && Number(activeFxHint) !== 1 && (
+                                                            <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleConvertPendingAmountsByFx('divide')}
+                                                                className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
+                                                                title={safeT('pdfFxBackConvertTooltip', 'Teilt alle offenen Beträge durch den FX-Kurs (z.B. CHF → USD).')}
+                                                            >
+                                                                {baseCurrency} → {foreignCurLabel} (÷ {activeFxHint})
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleConvertPendingAmountsByFx('multiply')}
+                                                                className="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
+                                                                title={safeT('pdfFxForwardConvertTooltip', 'Multipliziert alle offenen Beträge mit dem FX-Kurs (z.B. USD → CHF).')}
+                                                            >
+                                                                {foreignCurLabel} → {baseCurrency} (× {activeFxHint})
+                                                            </button>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+
                                         {pendingCount === 0 && !showAppliedRows ? (
                                             <div className="p-6 text-center text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
                                                 ✓ {safeT('pdfNoMoreBookings', 'Alle erkannten Buchungen wurden übernommen.')}
@@ -2403,7 +3574,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                             <th className="px-3 py-2.5 font-bold">{safeT('pdfColDate', 'Datum')}</th>
                                                             <th className="px-3 py-2.5 font-bold">{safeT('pdfColDesc', 'Beschreibung')}</th>
                                                             <th className="px-3 py-2.5 font-bold">{safeT('pdfColTypeCat', 'Typ & Kategorie')}</th>
-                                                            <th className="px-3 py-2.5 font-bold text-right">{safeT('pdfColAmount', 'Betrag')}</th>
+                                                            <th className="px-3 py-2.5 font-bold text-right">{safeT('pdfColAmount', 'Betrag')}{selectedTargetAsset?.currency ? ` (${selectedTargetAsset.currency})` : ''}</th>
                                                             <th className="px-3 py-2.5 font-bold text-center w-20">{safeT('pdfColAction', 'Aktion')}</th>
                                                         </tr>
                                                     </thead>
@@ -2432,13 +3603,13 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                                             </div>
                                                                         )}
                                                                     </td>
-                                                                    <td className="px-3 py-2.5 align-top">
+                                                                    <td className="px-3 py-2.5 align-top min-w-[185px]">
                                                                         <div className="flex flex-col gap-1.5">
                                                                             <div className="flex items-center gap-1.5">
                                                                                 <input
                                                                                     type="text"
                                                                                     disabled={tx.isApplied}
-                                                                                    className="bg-slate-100 dark:bg-slate-800/60 border border-transparent focus:border-indigo-400 rounded-lg px-2.5 py-1.5 w-full text-xs font-bold text-slate-800 dark:text-slate-200 outline-none"
+                                                                                    className="bg-slate-100 dark:bg-slate-800/60 border border-transparent focus:border-indigo-400 rounded-lg px-2.5 py-1.5 w-full min-w-[140px] text-xs font-bold text-slate-800 dark:text-slate-200 outline-none"
                                                                                     value={tx.vendor || ''}
                                                                                     onChange={(e) => handleTransactionChange(idx, 'vendor', e.target.value)}
                                                                                     placeholder={safeT('pdfPlaceholderDesc', 'Beschreibung')}
@@ -2488,12 +3659,12 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                                             )}
                                                                         </div>
                                                                     </td>
-                                                                    <td className="px-3 py-2.5 align-top">
+                                                                    <td className="px-3 py-2.5 align-top min-w-[235px]">
                                                                         <div className="flex flex-col gap-1.5">
-                                                                            <div className="flex gap-1.5">
+                                                                            <div className="flex gap-1.5 min-w-0">
                                                                                 <select
                                                                                     disabled={tx.isApplied}
-                                                                                    className={`bg-white dark:bg-slate-800 border rounded-lg px-2 py-1.5 text-xs font-bold outline-none ${isPositiveVisual ? 'border-emerald-200 text-emerald-700 dark:border-emerald-900 dark:text-emerald-400' : 'border-rose-200 text-rose-700 dark:border-rose-900 dark:text-rose-400'}`}
+                                                                                    className={`bg-white dark:bg-slate-800 border rounded-lg px-2 py-1.5 text-xs font-bold outline-none shrink-0 ${isPositiveVisual ? 'border-emerald-200 text-emerald-700 dark:border-emerald-900 dark:text-emerald-400' : 'border-rose-200 text-rose-700 dark:border-rose-900 dark:text-rose-400'}`}
                                                                                     value={tx.type || ''}
                                                                                     onChange={(e) => handleTransactionChange(idx, 'type', e.target.value)}
                                                                                 >
@@ -2593,7 +3764,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                 </div>
 
                 {/* Footer */}
-                <div className="px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex justify-between items-center shrink-0 rounded-b-3xl">
+                <div className={`fb-sheet-footer px-4 sm:px-6 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex justify-between items-center shrink-0 ${isAndroidSheet ? '' : 'rounded-b-3xl'}`}>
                     <span className="text-[11px] text-slate-400 hidden sm:flex items-center gap-1.5">
                         <Icon name="ShieldCheck" size={13} className="text-emerald-500" />
                         {isCloudModelFn(selectedModel)
@@ -2601,8 +3772,9 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                             : safeT('pdfFooterLocalShield', '100% lokaler Modus (Ollama / Browser-OCR) — keine Daten verlassen das Gerät')}
                     </span>
                     <button
+                        type="button"
                         onClick={() => setModalObj(null)}
-                        className="px-5 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold hover:border-blue-400 hover:text-blue-600 transition-colors cursor-pointer ml-auto"
+                        className={`px-5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${isAndroidSheet ? 'w-full bg-blue-600 hover:bg-blue-700 text-white shadow-xs' : 'border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-blue-400 hover:text-blue-600 ml-auto'}`}
                     >
                         {safeT('pdfBtnDone', 'Fertig / Schliessen')}
                     </button>
@@ -2622,6 +3794,14 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
             `}} />
         </div>
     );
+
+    try {
+        const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+        if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+            return rDom.createPortal(scannerNode, document.body);
+        }
+    } catch (e) {}
+    return scannerNode;
 };
 
 module.exports = PdfScanner;

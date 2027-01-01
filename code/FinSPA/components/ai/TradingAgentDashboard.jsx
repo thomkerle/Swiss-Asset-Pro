@@ -138,9 +138,16 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
   const latestSavedRun = savedHistoryList[0] || null;
 
   const [activeSubTab, setActiveSubTab] = useState(() => sessionCache?.activeSubTab || 'analyzer');
-  const [mandate, setMandate] = useState(() => sessionCache?.mandate || data?.settings?.tradingAgentDefaults?.mandate || 'optimize');
-  const [riskProfile, setRiskProfile] = useState(() => sessionCache?.riskProfile || data?.settings?.tradingAgentDefaults?.riskProfile || 'balanced');
-  const [horizon, setHorizon] = useState(() => sessionCache?.horizon || 'long');
+  const storedInvestorProfile = data?.settings?.investorProfile || {};
+  const mapHorizonYearsToKey = (yrs) => {
+    const n = Number(yrs || 15);
+    if (n <= 4) return 'short';
+    if (n <= 10) return 'medium';
+    return 'long';
+  };
+  const [mandate, setMandate] = useState(() => sessionCache?.mandate || data?.settings?.tradingAgentDefaults?.mandate || (storedInvestorProfile.strategyFocus === 'dividend' ? 'dividends' : 'optimize'));
+  const [riskProfile, setRiskProfile] = useState(() => sessionCache?.riskProfile || storedInvestorProfile.riskProfile || data?.settings?.tradingAgentDefaults?.riskProfile || 'balanced');
+  const [horizon, setHorizon] = useState(() => sessionCache?.horizon || mapHorizonYearsToKey(storedInvestorProfile.horizonYears));
   const [extraBudget, setExtraBudget] = useState(() => sessionCache?.extraBudget ?? '');
   const [maxFeeDragPct, setMaxFeeDragPct] = useState(() => Number(sessionCache?.maxFeeDragPct ?? data?.settings?.tradingAgentDefaults?.maxFeeDragPct ?? 1.25));
   const [estvGuard, setEstvGuard] = useState(() => sessionCache?.estvGuard !== undefined ? sessionCache.estvGuard : (data?.settings?.tradingAgentDefaults?.estvGuard !== false));
@@ -149,6 +156,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
   const [customDirective, setCustomDirective] = useState(() => sessionCache?.customDirective ?? '');
   const [geminiThinkingLevel, setGeminiThinkingLevel] = useState(() => sessionCache?.geminiThinkingLevel || 'MEDIUM');
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(Boolean(data?.settings?.tradingAgentDisclaimerAcceptedAt));
+  const [disclaimerExpanded, setDisclaimerExpanded] = useState(true);
 
   const [newExtTicker, setNewExtTicker] = useState('');
   const [newExtName, setNewExtName] = useState('');
@@ -936,6 +944,12 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
         mandate: { id: mandate, description: activeMandateMap[mandate] || mandate },
         riskProfile,
         horizon,
+        investorProfile: {
+          strategyFocus: storedInvestorProfile.strategyFocus || 'balanced',
+          horizonYears: Number(storedInvestorProfile.horizonYears) || 15,
+          targetCashPct: Number(storedInvestorProfile.targetCashPct ?? 10),
+          experienceLevel: storedInvestorProfile.experienceLevel || 'intermediate'
+        },
         additionalCashBudgetBase: Number(extraBudget || 0),
         maxAllowedFeeDragPct: Number(maxFeeDragPct || 1.25),
         estvHoldingGuardActive: estvGuard,
@@ -1520,31 +1534,63 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
         />
       )}
       {/* BODY */}
-      <div className="flex-1 overflow-y-auto finspa-scrollbar p-4 sm:p-6 space-y-5 max-w-7xl w-full mx-auto">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden finspa-scrollbar p-3 sm:p-5 space-y-4 max-w-6xl w-full mx-auto pb-24 sm:pb-8">
 
-        {/* PERMANENT SICHTBARER EXPLIZITER KI-WARNHINWEIS */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-300 dark:border-amber-700/70 shadow-xs flex items-start gap-3">
-          <div className="p-2 rounded-xl bg-amber-200/80 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 shrink-0 mt-0.5">
-            <Icon name="AlertTriangle" size={18} />
-          </div>
-          <div className="space-y-1.5 text-xs">
-            <div className="font-black text-amber-900 dark:text-amber-300 uppercase tracking-wide">
-              {L.disclaimerTitle}
+        {/* EXPLIZITER KI-WARNHINWEIS (nach Bestätigung kompakt einklappbar für maximale Bildschirmfläche auf Phones!) */}
+        {disclaimerAccepted && !disclaimerExpanded ? (
+          <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/70 flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0 text-amber-900 dark:text-amber-200 font-bold">
+              <Icon name="CheckCircle" size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="truncate">{safeT(t, 'disclaimerAcceptedCompact', 'KI-Risikohinweis bestätigt (keine Anlageberatung)')}</span>
             </div>
-            <p className="text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
-              {L.disclaimerText}
-            </p>
-            <label className="inline-flex items-center gap-2 pt-1 cursor-pointer font-bold text-amber-950 dark:text-amber-100">
-              <input
-                type="checkbox"
-                checked={disclaimerAccepted}
-                onChange={e => setDisclaimerAccepted(e.target.checked)}
-                className="w-4 h-4 accent-amber-600 rounded cursor-pointer"
-              />
-              <span>{L.disclaimerCheckbox}</span>
-            </label>
+            <button
+              type="button"
+              onClick={() => setDisclaimerExpanded(true)}
+              className="px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-900/60 border border-amber-200 dark:border-amber-800 text-[11px] font-bold text-amber-800 dark:text-amber-300 shrink-0 cursor-pointer flex items-center gap-1"
+            >
+              <span>{safeT(t, 'btnShowDetails', 'Details')}</span>
+              <Icon name="ChevronDown" size={11} />
+            </button>
           </div>
-        </div>
+        ) : (
+          <div className="p-3 sm:p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-300 dark:border-amber-700/70 shadow-xs flex items-start gap-2.5 sm:gap-3">
+            <div className="p-1.5 sm:p-2 rounded-xl bg-amber-200/80 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 shrink-0 mt-0.5">
+              <Icon name="AlertTriangle" size={16} />
+            </div>
+            <div className="space-y-1.5 text-xs flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-extrabold text-amber-900 dark:text-amber-300 uppercase tracking-wide leading-tight">
+                  {L.disclaimerTitle}
+                </div>
+                {disclaimerAccepted && (
+                  <button
+                    type="button"
+                    onClick={() => setDisclaimerExpanded(false)}
+                    className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-900/60 border border-amber-200 dark:border-amber-800 text-[10px] font-bold text-amber-800 dark:text-amber-300 shrink-0 cursor-pointer"
+                  >
+                    {safeT(t, 'btnHideDetails', 'Einklappen')}
+                  </button>
+                )}
+              </div>
+              <p className="text-amber-900/90 dark:text-amber-200/90 leading-snug text-[11.5px]">
+                {L.disclaimerText}
+              </p>
+              <label className="inline-flex items-start gap-2 pt-1 cursor-pointer font-bold text-amber-950 dark:text-amber-100">
+                <input
+                  type="checkbox"
+                  checked={disclaimerAccepted}
+                  onChange={e => {
+                    const checked = e.target.checked;
+                    setDisclaimerAccepted(checked);
+                    if (checked) setDisclaimerExpanded(false);
+                  }}
+                  className="w-4 h-4 mt-0.5 accent-amber-600 rounded cursor-pointer shrink-0"
+                />
+                <span className="leading-snug">{L.disclaimerCheckbox}</span>
+              </label>
+            </div>
+          </div>
+        )}
 
         {/* FEHLENDE API-KEYS HINWEISE */}
         {cloudModels.length === 0 && (
@@ -1691,7 +1737,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1">{L.budgetLabel} ({baseCurrency})</label>
                   <input
-                    type="number"
+                    type="number" inputMode="decimal"
                     min="0"
                     step="500"
                     placeholder={L.placeholderBudget}
@@ -1704,7 +1750,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1">{L.maxFeeDragLabel}</label>
                   <input
-                    type="number"
+                    type="number" inputMode="decimal"
                     min="0.1"
                     max="5"
                     step="0.25"
@@ -1725,6 +1771,20 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                   <input type="checkbox" checked={allowOpenMarket} onChange={e => setAllowOpenMarket(e.target.checked)} className="accent-cyan-600 rounded" />
                   <span>{L.allowOpenMarketLabel}</span>
                 </label>
+
+                {storedInvestorProfile && (
+                  <button
+                    type="button"
+                    onClick={() => setModalObj && setModalObj({ type: 'settings', initialTab: 'profile' })}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 font-bold text-[11px] hover:bg-blue-100 dark:hover:bg-blue-900/50 cursor-pointer transition-colors"
+                    title={safeT(t, 'settingsInvestorProfileTitle', 'Persönliches Anlageprofil bearbeiten')}
+                  >
+                    <Icon name="Target" size={12} />
+                    <span>
+                      {safeT(t, 'labelInvestorProfileShort', 'Anlageprofil')}: {storedInvestorProfile.strategyFocus || 'balanced'} • {Number(storedInvestorProfile.horizonYears) || 15}J • Cash {Number(storedInvestorProfile.targetCashPct ?? 10)}%
+                    </span>
+                  </button>
+                )}
 
                 <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-200">
                   <input type="checkbox" checked={estvGuard} onChange={e => setEstvGuard(e.target.checked)} className="accent-amber-600 rounded" />
@@ -2334,7 +2394,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                           <td className="p-2.5 text-gray-600 dark:text-gray-300">{entry.bankName}</td>
                           <td className="p-2.5 text-right">
                             <input
-                              type="number"
+                              type="number" inputMode="decimal"
                               step="any"
                               min="0"
                               value={entry.estShares ?? ''}

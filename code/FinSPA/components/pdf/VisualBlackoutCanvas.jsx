@@ -63,7 +63,19 @@ const bakeRedactionsIntoImage = async (page, rects) => {
 const VisualBlackoutCanvas = ({ pages = [], selectedModel, isCloudModel, onCancel, onConfirm, safeT }) => {
     const _t = safeT || ((_, fb) => fb);
     const [activeIndex, setActiveIndex] = useState(0);
-    const [rectsByPage, setRectsByPage] = useState({});
+    const [rectsByPage, setRectsByPage] = useState(() => {
+        const init = {};
+        (pages || []).forEach((p, idx) => {
+            if (Array.isArray(p?.suggestedRedactions) && p.suggestedRedactions.length > 0) {
+                init[idx] = p.suggestedRedactions.map(r => ({ ...r }));
+            }
+        });
+        return init;
+    });
+    const totalSuggestedCount = (pages || []).reduce((sum, p) => sum + (Array.isArray(p?.suggestedRedactions) ? p.suggestedRedactions.length : 0), 0);
+    const currentSuggestedCount = Array.isArray(pages[Math.min(activeIndex, Math.max(0, pages.length - 1))]?.suggestedRedactions)
+        ? pages[Math.min(activeIndex, Math.max(0, pages.length - 1))].suggestedRedactions.length
+        : 0;
     const [draftRect, setDraftRect] = useState(null);
     const [isBaking, setIsBaking] = useState(false);
 
@@ -214,6 +226,27 @@ const VisualBlackoutCanvas = ({ pages = [], selectedModel, isCloudModel, onCance
         setRectsByPage({});
     };
 
+    const handleApplyAutoBlackout = () => {
+        setRectsByPage(prev => {
+            const next = { ...prev };
+            (pages || []).forEach((p, idx) => {
+                const sugg = Array.isArray(p?.suggestedRedactions) ? p.suggestedRedactions : [];
+                if (sugg.length === 0) return;
+                const existing = Array.isArray(next[idx]) ? [...next[idx]] : [];
+                sugg.forEach(sr => {
+                    const dup = existing.some(ex =>
+                        Math.abs(ex.x - sr.x) < 0.02 &&
+                        Math.abs(ex.y - sr.y) < 0.012 &&
+                        Math.abs(ex.w - sr.w) < 0.03
+                    );
+                    if (!dup) existing.push({ ...sr });
+                });
+                next[idx] = existing;
+            });
+            return next;
+        });
+    };
+
     // Ctrl/Cmd + Mouse Wheel smooth zoom inside viewport (normal wheel scrolls document)
     useEffect(() => {
         const vp = viewportRef.current;
@@ -297,10 +330,17 @@ const VisualBlackoutCanvas = ({ pages = [], selectedModel, isCloudModel, onCance
         ctx.clearRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
 
-        // Draw committed solid black bars
-        ctx.fillStyle = '#000000';
+        // Draw committed solid black bars (auto-detected PII gets a subtle sky indicator frame in preview only)
         (rects || []).forEach((r) => {
+            ctx.fillStyle = '#000000';
             ctx.fillRect(r.x * w, r.y * h, r.w * w, r.h * h);
+            if (r.auto) {
+                ctx.save();
+                ctx.strokeStyle = '#38BDF8';
+                ctx.lineWidth = Math.max(1.5, Math.round(w / 600));
+                ctx.strokeRect(r.x * w, r.y * h, r.w * w, r.h * h);
+                ctx.restore();
+            }
         });
 
         // Draw live drag preview
@@ -675,8 +715,20 @@ const VisualBlackoutCanvas = ({ pages = [], selectedModel, isCloudModel, onCance
                     </button>
                 </div>
 
-                {/* Right: Undo & Clear */}
+                {/* Right: Auto-Blackout, Undo & Clear */}
                 <div className="flex flex-wrap items-center gap-1.5">
+                    {totalSuggestedCount > 0 && (
+                        <button
+                            type="button"
+                            onClick={handleApplyAutoBlackout}
+                            className="px-2.5 py-1.5 rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 text-xs font-bold text-sky-800 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/50 flex items-center gap-1.5 cursor-pointer transition-colors"
+                            title={_t('pdfAutoBlackoutTooltip', 'Erkannte persönliche Daten (Name, Adresse, PLZ/Ort, IBAN, AHV) automatisch vor-schwärzen')}
+                        >
+                            <Icon name="Sparkles" size={13} className="text-sky-600 dark:text-sky-400" />
+                            <span className="hidden sm:inline">{_t('pdfAutoBlackoutBtn', 'Auto-Schwärzen')}</span>
+                            <span className="px-1.5 py-0.5 rounded-full bg-sky-600 text-white text-[10px] font-mono">{currentSuggestedCount || totalSuggestedCount}</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={handleUndoPage}

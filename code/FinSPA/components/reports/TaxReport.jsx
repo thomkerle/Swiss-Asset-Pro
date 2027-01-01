@@ -403,12 +403,12 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
 
       if (typeof window !== 'undefined' && window.ExcelJS) {
         const wb = new window.ExcelJS.Workbook();
-        wb.creator = 'FinBundle PRO RC14';
+        wb.creator = 'FinBundle PRO RC16';
         wb.created = new Date();
 
         // Blatt 1: Realisierte Kapitalgewinne (Steuer-Lose)
         const wsCap = wb.addWorksheet('Kapitalgewinne');
-        wsCap.addRow([`FinBundle PRO RC14 — ${safeT(t, 'titleTaxLotsEngine', 'Steuer-Lose & Realisierte Kapitalgewinne')} (${countryCode} | ${taxYearLabel} | ${costBasisMethod.toUpperCase()})`]);
+        wsCap.addRow([`FinBundle PRO RC16 — ${safeT(t, 'titleTaxLotsEngine', 'Steuer-Lose & Realisierte Kapitalgewinne')} (${countryCode} | ${taxYearLabel} | ${costBasisMethod.toUpperCase()})`]);
         wsCap.getRow(1).font = { bold: true, size: 13 };
         wsCap.addRow([]);
         const hdr1 = wsCap.addRow([
@@ -449,7 +449,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
 
         // Blatt 2: Quellensteuer- & Verrechnungssteuer-Auszug
         const wsWht = wb.addWorksheet('Quellensteuer');
-        wsWht.addRow([`FinBundle PRO RC14 — ${safeT(t, 'titleWhtStatement', 'Quellensteuer- & Verrechnungssteuer-Auszug')} (${countryCode} | ${taxYearLabel})`]);
+        wsWht.addRow([`FinBundle PRO RC16 — ${safeT(t, 'titleWhtStatement', 'Quellensteuer- & Verrechnungssteuer-Auszug')} (${countryCode} | ${taxYearLabel})`]);
         wsWht.getRow(1).font = { bold: true, size: 13 };
         wsWht.addRow([]);
         const hdr2 = wsWht.addRow([

@@ -42,8 +42,8 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
   const max = Math.max(...history);
   const range = (max - min) || 0.0001; 
 
-  const width = compact ? 38 : 50;
-  const height = compact ? 20 : 24;
+  const width = compact ? 36 : 42;
+  const height = compact ? 18 : 22;
 
   const ptsObj = history.map((val, i) => {
       const x = history.length > 1 ? (i / (history.length - 1)) * width : width;
@@ -73,9 +73,9 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
   const endPoint = ptsObj[ptsObj.length - 1];
 
   return (
-    <div className="flex items-center gap-1.5 opacity-95 hover:opacity-100 transition-opacity relative group" onMouseLeave={() => setHoverIdx(null)}>
-      {labelNode ? labelNode : <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">{label}</span>}
-      <svg width={width} height={height} className="overflow-visible cursor-crosshair ml-0.5 mr-0.5 shrink-0" onMouseMove={handleMouseMove} onTouchStart={handleTouchMove} onTouchMove={handleTouchMove} onTouchEnd={() => setHoverIdx(null)}>
+    <div className="flex items-center gap-1 opacity-95 hover:opacity-100 transition-opacity relative group" onMouseLeave={() => setHoverIdx(null)}>
+      {labelNode ? labelNode : <span className="text-[9.5px] font-black text-slate-400 uppercase tracking-wider">{label}</span>}
+      <svg width={width} height={height} className="overflow-visible cursor-crosshair shrink-0" onMouseMove={handleMouseMove} onTouchStart={handleTouchMove} onTouchMove={handleTouchMove} onTouchEnd={() => setHoverIdx(null)}>
         <defs>
           <linearGradient id={`grad-${id}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={activeColor} stopOpacity="0.5" />
@@ -94,14 +94,14 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
         )}
       </svg>
       <div className="flex flex-col justify-center items-end">
-          <span className={`font-mono ${compact ? 'text-[11px]' : 'text-[13px]'} font-bold text-slate-100 leading-tight tracking-tight whitespace-nowrap`}>{formatValue(displayVal)}</span>
+          <span className={`font-mono ${compact ? 'text-[10.5px]' : 'text-[11.5px]'} font-bold text-slate-100 leading-tight tracking-tight whitespace-nowrap`}>{formatValue(displayVal)}</span>
           {offlineBadge ? (
-            <span className="text-[8.5px] font-black px-1.5 py-[2px] rounded mt-0.5 leading-none tracking-wider bg-rose-500/20 text-rose-300">
+            <span className="text-[8px] font-black px-1 py-[1px] rounded mt-0.5 leading-none tracking-wider bg-rose-500/20 text-rose-300">
               OFFLINE
             </span>
           ) : (
-            <span className={`text-[9px] font-black px-1.5 py-[2px] rounded flex items-center gap-0.5 mt-0.5 leading-none tracking-wider ${overallUp ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
-               <Icon name={overallUp ? "ArrowUpRight" : "ArrowDownRight"} size={10} />
+            <span className={`text-[8.5px] font-black px-1 py-[1px] rounded flex items-center gap-0.5 mt-0.5 leading-none tracking-wider ${overallUp ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
+               <Icon name={overallUp ? "ArrowUpRight" : "ArrowDownRight"} size={9} />
                {Math.abs(pctChange).toFixed(2)}%
             </span>
           )}
@@ -115,7 +115,7 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
   );
 };
 
-const BankSparklines = ({ data, isPrivacyMode = false, t, variant = 'desktop' }) => {
+const BankSparklines = ({ data, isPrivacyMode = false, hideFx = false, t, variant = 'desktop' }) => {
   const isMobileVariant = variant === 'mobile';
   const banks = data?.banks || [];
   const baseCurrency = data?.settings?.baseCurrency || 'CHF';
@@ -329,17 +329,18 @@ const BankSparklines = ({ data, isPrivacyMode = false, t, variant = 'desktop' })
     <div
       ref={pickerRef}
       className={isMobileVariant
-        ? "flex items-center gap-2 px-2 py-0.5 bg-slate-950/75 border border-slate-800 rounded-full shadow-inner relative z-30 shrink-0"
-        : "hidden lg:flex items-center gap-2 px-2.5 py-1 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-1.5 relative z-30 shrink-0"}
+        ? "flex items-center gap-1.5 px-2 py-0.5 bg-slate-950/75 border border-slate-800 rounded-full shadow-inner relative z-30 shrink-0"
+        : "hidden xl:flex items-center gap-1.5 px-2 py-0.5 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-1 relative z-30 shrink-0"}
       style={{ WebkitAppRegion: 'no-drag' }}
     >
       {hasWealth && (
         <>
           <MiniSparkline id={`total-wealth-${variant}`} label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={formatWealthCompact} compact={isMobileVariant} t={t} />
-          <div className={isMobileVariant ? "w-px h-4 bg-slate-800 shrink-0" : "hidden xl:block w-px h-5 bg-slate-800"}></div>
+          {!hideFx && <div className={`${isMobileVariant ? 'block' : 'hidden 2xl:block'} w-px h-4 bg-slate-800 shrink-0`}></div>}
         </>
       )}
-      <div className={isMobileVariant ? "flex items-center gap-1 relative" : "hidden xl:flex items-center gap-1.5 relative"}>
+      {!hideFx && (
+      <div className={isMobileVariant ? "flex items-center gap-1 relative" : "hidden 2xl:flex items-center gap-1 relative"}>
         <MiniSparkline
           id={`fx-rate-${variant}-${fxFrom}-${fxTo}`}
           compact={isMobileVariant}
@@ -456,13 +457,497 @@ const BankSparklines = ({ data, isPrivacyMode = false, t, variant = 'desktop' })
           </div>
         )}
       </div>
+      )}
+    </div>
+  );
+};
+
+
+const ApiSyncEngine = getModule('ApiSyncEngine.jsx') || (typeof window !== 'undefined' && window.ApiSyncEngine) || null;
+
+const DEFAULT_MARKET_INDICES = [
+  { id: 'idx_smi', label: 'SMI', ticker: 'SSMI.INDX', region: 'CH' },
+  { id: 'idx_sp500', label: 'S&P 500', ticker: 'GSPC.INDX', region: 'US' },
+  { id: 'idx_ndx', label: 'NASDAQ 100', ticker: 'NDX.INDX', region: 'US' },
+  { id: 'idx_dax', label: 'DAX', ticker: 'GDAXI.INDX', region: 'DE' },
+  { id: 'idx_stoxx', label: 'Euro Stoxx 50', ticker: 'STOXX50E.INDX', region: 'EU' },
+  { id: 'idx_gold', label: 'Gold', ticker: 'XAUUSD.FOREX', region: 'FX/CMD' },
+  { id: 'idx_btc', label: 'Bitcoin', ticker: 'BTC-USD.CC', region: 'CRYPTO' }
+];
+
+const MarketIndicesButton = ({ data, setModalObj, t, variant = 'desktop' }) => {
+  const [isOpen, setIsOpen] = React.useState(false);
+  const [quotes, setQuotes] = React.useState({});
+  const [isLoading, setIsLoading] = React.useState(false);
+  const [lastUpdated, setLastUpdated] = React.useState(null);
+  const [errorMsg, setErrorMsg] = React.useState('');
+  const popRef = React.useRef(null);
+
+  const showMarketPulse = data?.settings?.showMarketPulse !== false;
+  const eodhdKey = data?.settings?.finApiKeys?.eodhd || '';
+  const configuredIndices = React.useMemo(() => {
+    const raw = data?.settings?.marketIndices;
+    if (Array.isArray(raw) && raw.length > 0) {
+      return raw
+        .filter(item => item && item.ticker && String(item.ticker).trim())
+        .map(item => String(item.ticker).trim().toUpperCase() === 'SMI.INDX' ? { ...item, ticker: 'SSMI.INDX' } : item);
+    }
+    return DEFAULT_MARKET_INDICES;
+  }, [data?.settings?.marketIndices]);
+
+  const tickerKey = configuredIndices.map(i => String(i.ticker).trim().toUpperCase()).join(',');
+
+  const loadIndices = React.useCallback(async (forceFresh = false) => {
+    if (!eodhdKey || configuredIndices.length === 0) return;
+    const engine = ApiSyncEngine || (typeof window !== 'undefined' && window.ApiSyncEngine);
+    if (!engine || typeof engine.fetchRealTimeBatch !== 'function') return;
+
+    setIsLoading(true);
+    setErrorMsg('');
+    try {
+      const tickers = configuredIndices.map(i => String(i.ticker).trim().toUpperCase());
+      const resMap = await engine.fetchRealTimeBatch({
+        tickers,
+        finKeys: data?.settings?.finApiKeys || {},
+        ttlMinutes: forceFresh ? 0 : 10
+      });
+      if (resMap && Object.keys(resMap).length > 0) {
+        setQuotes(prev => ({ ...prev, ...resMap }));
+        setLastUpdated(new Date());
+      } else {
+        setErrorMsg(safeT(t, 'marketPulseNoData', 'Keine Live-Indexdaten empfangen (Ticker oder EODHD-Plan prüfen).'));
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || safeT(t, 'marketPulseFetchErr', 'Abruf der Indexdaten fehlgeschlagen.'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [eodhdKey, tickerKey, data?.settings?.finApiKeys]);
+
+  React.useEffect(() => {
+    if (isOpen && eodhdKey) {
+      loadIndices(false);
+    }
+  }, [isOpen, eodhdKey, loadIndices]);
+
+  React.useEffect(() => {
+    if (!showMarketPulse || !eodhdKey || configuredIndices.length === 0) return;
+    const timer = setTimeout(() => { loadIndices(false); }, 1800);
+    return () => clearTimeout(timer);
+  }, [showMarketPulse, eodhdKey, tickerKey]);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const onDown = (e) => {
+      if (popRef.current && !popRef.current.contains(e.target)) setIsOpen(false);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') setIsOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen]);
+
+  if (!showMarketPulse) return null;
+
+  const leadIdx = configuredIndices[0];
+  const leadQuote = leadIdx ? quotes[String(leadIdx.ticker).trim().toUpperCase()] : null;
+  const leadPct = (leadQuote && typeof leadQuote.change_p === 'number' && isFinite(leadQuote.change_p)) ? leadQuote.change_p : null;
+  const isMobileBtn = variant === 'mobile';
+
+  const formatIndexNumber = (num) => {
+    const val = Number(num || 0);
+    if (!isFinite(val)) return '—';
+    const maxFrac = Math.abs(val) >= 1000 ? 0 : 2;
+    if (typeof window !== 'undefined' && window.FinBundleFormat?.formatNumber) {
+      return window.FinBundleFormat.formatNumber(val, data?.settings || {}, { minimumFractionDigits: maxFrac, maximumFractionDigits: maxFrac });
+    }
+    return val.toLocaleString('de-CH', { minimumFractionDigits: maxFrac, maximumFractionDigits: maxFrac });
+  };
+
+  return (
+    <div ref={popRef} className="relative flex items-center shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>
+      <button
+        type="button"
+        onClick={() => setIsOpen(prev => !prev)}
+        className={isMobileBtn
+          ? `h-7 px-2 flex items-center gap-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer ${
+              isOpen
+                ? 'bg-blue-600 border-blue-500 text-white'
+                : 'bg-slate-800/90 border-slate-700/80 text-slate-200 active:bg-slate-700'
+            }`
+          : `px-1.5 h-7 rounded-md flex items-center gap-1 text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
+              isOpen
+                ? 'bg-blue-600/25 border-blue-500/60 text-white'
+                : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:border-slate-600'
+            }`
+        }
+        title={safeT(t, 'titleMarketPulse', 'Markt-Puls: Wichtige Börsen-Indizes anzeigen')}
+      >
+        <Icon name="Globe" size={12} className={isLoading ? 'animate-spin text-sky-400' : 'text-sky-400'} />
+        {!isMobileBtn && (
+          leadPct !== null ? (
+            <span className="hidden 2xl:inline-flex items-center gap-1 font-mono text-[10px] tabular-nums">
+              <span className="text-slate-300 font-bold">{leadIdx.label}</span>
+              <span className={leadPct >= 0 ? 'text-emerald-400 font-black' : 'text-rose-400 font-black'}>
+                {leadPct >= 0 ? '+' : ''}{leadPct.toFixed(1)}%
+              </span>
+            </span>
+          ) : (
+            <span className="hidden 2xl:inline text-[10.5px]">{safeT(t, 'btnMarketPulseShort', 'Märkte')}</span>
+          )
+        )}
+      </button>
+
+      {isOpen && (
+        <div
+          className={`${isMobileBtn ? 'fixed right-2 left-2 top-[84px] md:top-12 sm:left-auto sm:w-[440px]' : 'absolute right-0 top-9 w-[440px] max-w-[92vw]'} bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700/90 rounded-2xl shadow-2xl z-[130] overflow-hidden`}
+        >
+          <div className="px-3.5 py-2.5 bg-gray-50 dark:bg-slate-900/95 border-b border-gray-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-6 h-6 rounded-lg bg-sky-100 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 flex items-center justify-center shrink-0">
+                <Icon name="Globe" size={13} className="text-sky-600 dark:text-sky-400" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-black tracking-wide text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <span>{safeT(t, 'marketPulseTitle', 'Markt-Puls · Börsen-Indizes')}</span>
+                  {lastUpdated && (
+                    <span className="text-[9.5px] font-mono font-normal text-slate-500 dark:text-slate-400">
+                      {lastUpdated.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {safeT(t, 'marketPulseSubtitle', 'Zentrale Marktübersicht · konfigurierbar in den Einstellungen')}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {eodhdKey && (
+                <button
+                  type="button"
+                  onClick={() => loadIndices(true)}
+                  disabled={isLoading}
+                  className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer disabled:opacity-40"
+                  title={safeT(t, 'btnRefresh', 'Aktualisieren')}
+                >
+                  <Icon name="RefreshCw" size={12} className={isLoading ? 'animate-spin text-sky-600 dark:text-sky-400' : ''} />
+                </button>
+              )}
+              {typeof setModalObj === 'function' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOpen(false);
+                    setModalObj({ type: 'settings', initialTab: 'general' });
+                  }}
+                  className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                  title={safeT(t, 'titleConfigureIndices', 'Indizes & Ticker konfigurieren')}
+                >
+                  <Icon name="Settings" size={12} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+              >
+                <Icon name="X" size={12} />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3 max-h-[68vh] overflow-y-auto finspa-scrollbar">
+            {!eodhdKey ? (
+              <div className="p-4 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-800 text-center space-y-2.5">
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {safeT(t, 'marketPulseNoKey', 'Hinterlege deinen EODHD API-Key unter Einstellungen → Allgemein, um Live-Börsenindizes abzurufen.')}
+                </p>
+                {typeof setModalObj === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsOpen(false);
+                      setModalObj({ type: 'settings', initialTab: 'general' });
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    {safeT(t, 'fileSettings', 'Einstellungen')}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                {errorMsg && (
+                  <div className="mb-2.5 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-[11px]">
+                    {errorMsg}
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {configuredIndices.map((idxItem) => {
+                    const code = String(idxItem.ticker).trim().toUpperCase();
+                    const q = quotes[code];
+                    const hasVal = q && q.price > 0;
+                    const chgPct = hasVal ? Number(q.change_p || 0) : null;
+                    const chgAbs = hasVal ? Number(q.change || 0) : null;
+                    const isUp = chgPct === null ? true : chgPct >= 0;
+                    const low = hasVal ? Number(q.low || q.price) : 0;
+                    const high = hasVal ? Number(q.high || q.price) : 0;
+                    const rangePos = (high > low) ? Math.max(0, Math.min(100, ((q.price - low) / (high - low)) * 100)) : 50;
+
+                    return (
+                      <div
+                        key={idxItem.id || code}
+                        className="p-2.5 rounded-xl bg-gray-50/90 dark:bg-slate-900/90 border border-gray-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-slate-700 transition-colors flex flex-col gap-1.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-black text-slate-900 dark:text-white truncate">{idxItem.label || code}</span>
+                              {idxItem.region && (
+                                <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-gray-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400 shrink-0">
+                                  {idxItem.region}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[9.5px] font-mono text-slate-500 dark:text-slate-500 truncate">{code}</div>
+                          </div>
+                          <span className={`font-mono text-[10.5px] font-black px-1.5 py-0.5 rounded tabular-nums shrink-0 ${
+                            chgPct === null
+                              ? 'bg-gray-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                              : (isUp
+                                  ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300')
+                          }`}>
+                            {chgPct === null ? '—' : `${isUp ? '▲ ' : '▼ '}${isUp ? '+' : ''}${chgPct.toFixed(2)}%`}
+                          </span>
+                        </div>
+
+                        <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
+                          <span className="text-sm font-black text-slate-900 dark:text-slate-100">
+                            {hasVal ? formatIndexNumber(q.price) : (isLoading ? '…' : '—')}
+                          </span>
+                          {chgAbs !== null && (
+                            <span className={`text-[10px] font-semibold ${isUp ? 'text-emerald-600 dark:text-emerald-400/90' : 'text-rose-600 dark:text-rose-400/90'}`}>
+                              {chgAbs >= 0 ? '+' : ''}{formatIndexNumber(chgAbs)}
+                            </span>
+                          )}
+                        </div>
+
+                        {hasVal && high > low && (
+                          <div className="space-y-0.5 pt-0.5">
+                            <div className="h-1 w-full bg-gray-200 dark:bg-slate-800 rounded-full relative overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${isUp ? 'bg-emerald-500 dark:bg-emerald-500/70' : 'bg-rose-500 dark:bg-rose-500/70'}`}
+                                style={{ width: `${Math.max(8, rangePos)}%` }}
+                              />
+                            </div>
+                            <div className="flex justify-between text-[8.5px] font-mono text-slate-500 dark:text-slate-500 tabular-nums">
+                              <span>L {formatIndexNumber(low)}</span>
+                              <span>H {formatIndexNumber(high)}</span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+
+const UndoHistoryPopover = ({ undoEntries = [], redoEntries = [], onUndoTo, onRedoTo, onSelectiveUndo, onSelectiveRedo, variant = 'desktop', t }) => {
+  const [isOpen, setIsOpen] = React.useState(false);
+  const popRef = React.useRef(null);
+  const totalCount = undoEntries.length + redoEntries.length;
+  const isMobileBtn = variant === 'mobile';
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const onDown = (e) => {
+      if (popRef.current && !popRef.current.contains(e.target)) setIsOpen(false);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') setIsOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen]);
+
+  const fmtTime = (ts) => {
+    if (!ts) return '';
+    try {
+      return new Date(ts).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    } catch (e) { return ''; }
+  };
+
+  return (
+    <div ref={popRef} className="relative flex items-center shrink-0">
+      <button
+        type="button"
+        onClick={() => setIsOpen(v => !v)}
+        disabled={totalCount === 0}
+        className={isMobileBtn
+          ? `h-7 px-1.5 rounded-lg flex items-center gap-1 text-[10px] font-bold border transition-colors cursor-pointer disabled:opacity-30 shrink-0 ${
+              isOpen
+                ? 'bg-blue-600 border-blue-500 text-white'
+                : 'bg-slate-800/90 border-slate-700/80 text-slate-200 active:bg-slate-700'
+            }`
+          : `px-1.5 h-7 rounded-md flex items-center gap-1 text-[10px] font-bold border transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shrink-0 ${
+              isOpen
+                ? 'bg-blue-600/25 border-blue-500/60 text-white'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600'
+            }`
+        }
+        title={safeT(t, 'titleUndoHistory', 'Änderungsverlauf anzeigen (einzelne Buchung oder bis Schritt rückgängig machen)')}
+      >
+        <Icon name="History" size={12} />
+        {totalCount > 0 && (
+          <span className="font-mono text-[9.5px] text-sky-400 tabular-nums">{undoEntries.length}{redoEntries.length > 0 ? `/${redoEntries.length}` : ''}</span>
+        )}
+      </button>
+
+      {isOpen && (
+        <div className={`${isMobileBtn ? 'fixed left-2 right-2 top-[84px] md:top-12 sm:left-auto sm:w-[390px]' : 'absolute right-0 top-9 w-[390px] max-w-[92vw]'} bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700/90 rounded-2xl shadow-2xl z-[130] overflow-hidden`}>
+          <div className="px-3.5 py-2.5 bg-gray-50 dark:bg-slate-900/95 border-b border-gray-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Icon name="History" size={14} className="text-sky-600 dark:text-sky-400 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-black text-slate-900 dark:text-white truncate">
+                  {safeT(t, 'undoHistoryTitle', 'Änderungsverlauf (Undo / Redo)')}
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {safeT(t, 'undoHistorySubtitle', 'Einzelne Buchung gezielt zurücknehmen oder zu Schritt springen')}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              className="p-1 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+            >
+              <Icon name="X" size={12} />
+            </button>
+          </div>
+
+          <div className="p-2.5 max-h-[62vh] overflow-y-auto finspa-scrollbar space-y-2.5">
+            {redoEntries.length > 0 && (
+              <div className="space-y-1">
+                <div className="px-1.5 text-[9.5px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center justify-between">
+                  <span>{safeT(t, 'undoHistoryRedoSection', 'Wiederherstellbar (Redo)')}</span>
+                  <span className="font-mono">{redoEntries.length}</span>
+                </div>
+                {redoEntries.map((item) => (
+                  <div
+                    key={`redo_${item.id}`}
+                    className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/40 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-amber-950 dark:text-amber-100 truncate">{item.label}</div>
+                      <div className="text-[9.5px] font-mono text-amber-700/80 dark:text-amber-300/70">{fmtTime(item.timestamp)}</div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {item.delta && typeof onSelectiveRedo === 'function' && item.steps > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => { onSelectiveRedo(item.id); setIsOpen(false); }}
+                          className="px-2 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-bold cursor-pointer"
+                          title={safeT(t, 'tooltipSelectiveRedo', 'Stellt gezielt nur diese eine Buchung wieder her')}
+                        >
+                          {safeT(t, 'btnRedoOnlyThis', 'Nur diese')}
+                        </button>
+                      )}
+                      {typeof onRedoTo === 'function' && (
+                        <button
+                          type="button"
+                          onClick={() => { onRedoTo(item.steps); setIsOpen(false); }}
+                          className="px-2 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold cursor-pointer"
+                        >
+                          {item.steps === 1
+                            ? safeT(t, 'btnRedoToHere', 'Wiederherstellen')
+                            : `${safeT(t, 'btnRedoToHere', 'Wiederherstellen')} (${item.steps}×)`}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <div className="px-1.5 text-[9.5px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                <span>{safeT(t, 'undoHistoryUndoSection', 'Letzte Aktionen (Undo)')}</span>
+                <span className="font-mono">{undoEntries.length}</span>
+              </div>
+              {undoEntries.length === 0 ? (
+                <div className="p-3 text-center text-xs text-slate-500 italic">
+                  {safeT(t, 'undoHistoryEmpty', 'Noch keine rückgängig machbaren Aktionen in dieser Sitzung.')}
+                </div>
+              ) : (
+                undoEntries.map((item, i) => (
+                  <div
+                    key={item.id}
+                    className="p-2 rounded-xl bg-gray-50/90 dark:bg-slate-900/90 border border-gray-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-slate-700 transition-colors space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold text-slate-900 dark:text-slate-100 leading-snug break-words">
+                          <span className="font-mono text-[10px] text-sky-600 dark:text-sky-400 mr-1.5">#{i + 1}</span>
+                          {item.label}
+                        </div>
+                        <div className="text-[9.5px] font-mono text-slate-500 mt-0.5">{fmtTime(item.timestamp)}</div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {item.delta && typeof onSelectiveUndo === 'function' && (
+                        <button
+                          type="button"
+                          onClick={() => { onSelectiveUndo(item.id); setIsOpen(false); }}
+                          className="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          title={safeT(t, 'tooltipSelectiveUndo', 'Macht gezielt nur diese eine Buchung rückgängig – spätere Buchungen bleiben erhalten')}
+                        >
+                          <Icon name="RotateCcw" size={10} />
+                          <span>{safeT(t, 'btnUndoOnlyThis', 'Nur diese rückgängig')}</span>
+                        </button>
+                      )}
+                      {typeof onUndoTo === 'function' && (
+                        <button
+                          type="button"
+                          onClick={() => { onUndoTo(item.steps); setIsOpen(false); }}
+                          className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-gray-300 dark:border-slate-700 text-[10px] font-bold cursor-pointer transition-colors"
+                          title={safeT(t, 'tooltipUndoToHere', 'Setzt alle Änderungen bis einschliesslich diesem Schritt zurück')}
+                        >
+                          {item.steps === 1
+                            ? safeT(t, 'btnUndo', 'Rückgängig')
+                            : safeT(t, 'btnUndoToStep', 'Bis hier ({n}×)').replace('{n}', item.steps)}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
 const MenuBar = ({ 
   data, viewMode, setViewMode, activeReport, setActiveReport, setSelectedNode, 
-  theme, setTheme, isPrivacyMode = false, togglePrivacyMode, canUndo = false, canRedo = false, undoCount = 0, redoCount = 0, onUndo, onRedo, showRunningBar = false, toggleRunningBar, isPropsVisible = true, togglePropsVisible, hideSparklines = false, lang, setLang, setModalObj, updateTreeData, t, 
+  theme, setTheme, isPrivacyMode = false, togglePrivacyMode, canUndo = false, canRedo = false, undoCount = 0, redoCount = 0, undoLabel = '', redoLabel = '', undoEntries = [], redoEntries = [], onUndo, onRedo, onUndoTo, onRedoTo, onSelectiveUndo, onSelectiveRedo, showRunningBar = false, toggleRunningBar, isPropsVisible = true, togglePropsVisible, hideSparklines = false, activeProfile = null, activePlatform = null, lang, setLang, setModalObj, updateTreeData, t, 
   handleNewProject, handleOpenProject, handleSaveProject, 
   handleImportCSV, handleImportParqetCSV, handleExportCSV, handlePrint, handleExportPDF
 }) => {
@@ -471,26 +956,11 @@ const MenuBar = ({
     window.finspaHostAPI ||
     (window.navigator && window.navigator.userAgent && window.navigator.userAgent.includes('Electron'))
   );
-  const isMac = typeof navigator !== 'undefined' && navigator.platform.toUpperCase().indexOf('MAC') >= 0;
-
-  // Manueller Modus ('auto' | 'show' | 'hide') in localStorage speicherbar
-  const [windowControlsMode, setWindowControlsMode] = React.useState(() => {
-    if (typeof window === 'undefined') return 'auto';
-    try {
-      const saved = localStorage.getItem('finbundle_window_controls');
-      if (saved === 'show' || saved === 'hide' || saved === 'auto') return saved;
-    } catch (e) {}
-    return 'auto';
-  });
-
-  const saveWindowControlsMode = (mode) => {
-    setWindowControlsMode(mode);
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        localStorage.setItem('finbundle_window_controls', mode);
-      }
-    } catch (e) {}
-  };
+  const platReg = (typeof window !== 'undefined' && window.FinBundlePlatform) || getModule('PlatformRegistry.js') || null;
+  const shortcutHelper = (typeof window !== 'undefined' && window.FinBundleShortcuts) || getModule('PlatformShortcutHelper.js') || null;
+  const effPlatform = activePlatform || (typeof window !== 'undefined' && window.__finbundleActivePlatform) || (platReg?.resolveEffectivePlatform ? platReg.resolveEffectivePlatform(data?.settings || {}) : null);
+  const isMac = effPlatform ? Boolean(effPlatform.isMac) : (typeof navigator !== 'undefined' && /mac|darwin/i.test(String(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '')) && !/iphone|ipad|ipod/i.test(String(navigator.userAgent || '')));
+  const fmtKey = (actionKey, fallbackStr) => (shortcutHelper?.formatShortcut ? shortcutHelper.formatShortcut(actionKey, { activePlatform: effPlatform, lang }) : fallbackStr);
 
   // Automatisch erkennen, ob eine native System-Titelleiste sichtbar ist (outerHeight - innerHeight >= 24px)
   const detectFrameless = () => {
@@ -503,7 +973,7 @@ const MenuBar = ({
     if (oh > 0 && ih > 0) {
       return Math.abs(oh - ih) < 24;
     }
-    return true;
+    return Boolean(window.chrome && window.chrome.webview);
   };
 
   const [isAutoFrameless, setIsAutoFrameless] = React.useState(detectFrameless);
@@ -512,19 +982,19 @@ const MenuBar = ({
     if (typeof window === 'undefined' || !isStandalone) return;
     const onResize = () => setIsAutoFrameless(detectFrameless());
     onResize();
+    const tmr = setTimeout(onResize, 250);
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    return () => {
+      clearTimeout(tmr);
+      window.removeEventListener('resize', onResize);
+    };
   }, [isStandalone]);
 
-  const showCustomWindowControls = isStandalone && (
-    window.__finspaFrameless === true
-      ? true
-      : (window.__finspaFrameless === false
-          ? false
-          : (windowControlsMode === 'show'
-              ? true
-              : (windowControlsMode === 'hide' ? false : isAutoFrameless)))
-  );
+  // OS-sensitive Fenster-Chrome-Steuerung über PlatformRegistry (Windows/Linux Frameless -> — □ × rechts; macOS Frameless -> 76px Ampel-Reserve links; Web/Android -> keine)
+  const isFramelessDesktop = isStandalone && (window.__finspaFrameless === true || (window.__finspaFrameless !== false && isAutoFrameless));
+  const showWindowControls = isFramelessDesktop && (effPlatform?.windowChrome ? Boolean(effPlatform.windowChrome.showWindowControls) : !isMac);
+  const reserveMacTrafficLights = isFramelessDesktop && (effPlatform?.windowChrome ? Boolean(effPlatform.windowChrome.reserveMacTrafficLights) : isMac);
+  const isDraggableTitleBar = isFramelessDesktop;
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -563,8 +1033,8 @@ const MenuBar = ({
   };
 
   const MenuItem = ({ title, alignRight = false, compact = false, children }) => (
-    <div className={`relative group ${compact ? 'px-2' : 'px-2.5'} h-full flex items-center cursor-pointer text-slate-300 hover:text-white text-[13px] font-medium transition-colors`} style={{ WebkitAppRegion: 'no-drag' }}>
-      <span className="px-2 py-1 rounded-md group-hover:bg-slate-800/90 transition-colors flex items-center gap-1">{title}</span>
+    <div className="relative group px-0.5 h-full flex items-center cursor-pointer text-slate-300 hover:text-white text-[12px] font-medium transition-colors" style={{ WebkitAppRegion: 'no-drag' }}>
+      <span className={`${compact ? 'px-1.5' : 'px-1.5 xl:px-2'} py-1 rounded-md group-hover:bg-slate-800/90 transition-colors flex items-center gap-1 whitespace-nowrap`}>{title}</span>
       <div className={`absolute ${alignRight ? 'right-0' : 'left-0'} top-full pt-1 opacity-0 pointer-events-none translate-y-1 group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 transition-all duration-150 z-[9999]`} style={{ WebkitAppRegion: 'no-drag', cursor: 'default' }}>
         <div className={`bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 shadow-2xl border border-slate-200 dark:border-slate-700/90 ${compact ? 'w-[170px]' : 'w-[264px]'} rounded-xl p-1.5`}>
           {children}
@@ -599,6 +1069,28 @@ const MenuBar = ({
   );
 
   const jReg = (typeof window !== 'undefined' && window.FinBundleJurisdictions) || getModule('JurisdictionRegistry.js') || null;
+  const pReg = (typeof window !== 'undefined' && window.FinBundleProfiles) || getModule('ProfileRegistry.js') || null;
+  const effProfile = activeProfile || (typeof window !== 'undefined' && window.__finbundleActiveProfile) || null;
+  const hasFeat = (key) => {
+    if (pReg && typeof pReg.isFeatureEnabled === 'function' && effProfile) {
+      return pReg.isFeatureEnabled(effProfile, key);
+    }
+    return true;
+  };
+  const canRep = (repId) => {
+    if (pReg && typeof pReg.isReportAllowed === 'function' && effProfile) {
+      return pReg.isReportAllowed(effProfile, repId);
+    }
+    return true;
+  };
+  const profMeta = (pReg && typeof pReg.getProfileMeta === 'function' && effProfile)
+    ? pReg.getProfileMeta(effProfile.id, lang)
+    : { id: 'pro_investor', shortName: 'PRO', color: 'blue', name: 'PRO' };
+  const profileBadgeCls = profMeta.color === 'emerald'
+    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40 hover:bg-emerald-500/30'
+    : (profMeta.color === 'indigo'
+        ? 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40 hover:bg-indigo-500/30'
+        : 'bg-blue-600/20 text-sky-400 border-blue-500/30 hover:bg-blue-600/35');
   const activeCountryCode = data?.settings?.homeCountry || 'CH';
   const dynReportLabels = (jReg && typeof jReg.getReportLabels === 'function')
     ? jReg.getReportLabels(activeCountryCode, lang, t)
@@ -620,52 +1112,81 @@ const MenuBar = ({
 
   return (
     <div 
-      className="print-hide flex bg-slate-950 text-slate-200 select-none items-center shadow-sm border-b border-slate-800/90 relative z-50 h-11"
-      style={{ WebkitAppRegion: showCustomWindowControls ? 'drag' : 'auto' }}
+      className="print-hide w-full max-w-full flex bg-slate-950 text-slate-200 select-none items-center shadow-sm border-b border-slate-800/90 relative z-50 h-11"
+      style={{ WebkitAppRegion: isDraggableTitleBar ? 'drag' : 'auto' }}
       onDoubleClick={(e) => {
-        if (showCustomWindowControls && e.target === e.currentTarget) {
+        if (isDraggableTitleBar && e.target === e.currentTarget) {
           handleWindowAction('maximize');
         }
       }}
     >
+      {/* Reservierter Sicherheitsbereich für native macOS Ampel-Buttons (links vor dem Logo) */}
+      {reserveMacTrafficLights && (
+        <div
+          className="w-[76px] h-full shrink-0"
+          style={{ WebkitAppRegion: 'drag' }}
+          onDoubleClick={() => handleWindowAction('maximize')}
+        />
+      )}
+
       {/* Professioneller FinBundle PRO Brand-Block links */}
       <div
-        className="flex items-center gap-2.5 pl-3 pr-3.5 h-full border-r border-slate-800/90 shrink-0 cursor-pointer hover:bg-slate-900/80 transition-colors"
+        className="flex items-center gap-2 pl-2.5 pr-2.5 h-full border-r border-slate-800/90 shrink-0 cursor-pointer hover:bg-slate-900/80 transition-colors"
         style={{ WebkitAppRegion: 'no-drag' }}
-        onClick={() => { setViewMode('vermoegen'); setActiveReport('allocation'); setSelectedNode(null); }}
+        onClick={() => {
+          setViewMode(effProfile?.defaultView || 'vermoegen');
+          setActiveReport(effPlatform?.preferTileHub ? 'accountsHub' : (effProfile?.defaultReport || 'allocation'));
+          setSelectedNode(null);
+        }}
         title="FinBundle PRO"
       >
-        <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center p-1 shadow-sm shadow-blue-600/30 shrink-0">
+        <div className="w-6 h-6 rounded-lg bg-blue-600 flex items-center justify-center p-0.5 shadow-sm shadow-blue-600/30 shrink-0">
           <MenuBarLogo className="w-full h-full" />
         </div>
-        <div className="flex items-baseline gap-1.5 leading-none">
-          <span className="text-[13px] font-black tracking-tight text-white">FinBundle</span>
-          <span className="text-[10px] font-black tracking-wider uppercase px-1.5 py-0.5 rounded bg-blue-600/20 text-sky-400 border border-blue-500/30">PRO</span>
+        <div className="flex items-baseline gap-1 leading-none">
+          <span className="text-[12.5px] font-black tracking-tight text-white">FinBundle</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (typeof setModalObj === 'function') setModalObj({ type: 'settings', initialTab: 'profile' });
+            }}
+            className={`text-[9px] font-black tracking-wider uppercase px-1.5 py-0.5 rounded border transition-colors cursor-pointer ${profileBadgeCls}`}
+            title={`${safeT(t, 'tabProfileDesign', 'Profil & Design')}: ${profMeta.name}`}
+          >
+            {profMeta.shortName || 'PRO'}
+          </button>
         </div>
       </div>
       
-      <div className="flex items-center h-full px-1.5 relative z-20 shrink-0">
+      <div className="flex items-center h-full px-1 relative z-20 shrink-0">
           
           {/* 1. DATEI */}
           <MenuItem title={safeT(t, 'menuFile', 'Datei')}>
             <MenuSubItem label={safeT(t, 'fileNew', 'Neu (Leeres Projekt)')} iconName="FilePlus" onClick={handleNewProject} />
-            <label className="px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-lg flex items-center gap-3 cursor-pointer transition-colors duration-100" style={{ WebkitAppRegion: 'no-drag' }}>
-              <Icon name="FolderOpen" size={14} className="w-4"/> 
-              <span className="text-sm font-medium tracking-wide">{safeT(t, 'fileOpen', 'Öffnen')}</span>
-              <input type="file" accept=".json,.zip" className="hidden" onChange={handleOpenProject} />
-            </label>
+            {(typeof window !== 'undefined' && typeof window.showOpenFilePicker === 'function') ? (
+              <MenuSubItem label={safeT(t, 'fileOpen', 'Öffnen')} iconName="FolderOpen" onClick={() => handleOpenProject()} />
+            ) : (
+              <label className="px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-lg flex items-center gap-3 cursor-pointer transition-colors duration-100" style={{ WebkitAppRegion: 'no-drag' }}>
+                <Icon name="FolderOpen" size={14} className="w-4"/> 
+                <span className="text-sm font-medium tracking-wide">{safeT(t, 'fileOpen', 'Öffnen')}</span>
+                <input type="file" accept=".json,.zip" className="hidden" onChange={handleOpenProject} />
+              </label>
+            )}
             <MenuSubItem label={safeT(t, 'fileSave', 'Speichern')} iconName="Save" onClick={() => handleSaveProject(false)} />
             <MenuSubItem label={safeT(t, 'fileSaveAs', 'Speichern unter...')} iconName="Copy" onClick={() => handleSaveProject(true)} />
             <hr className="border-slate-100 dark:border-slate-800 my-1"/>
             
             <MenuNestedItem label={safeT(t, 'fileImport', 'Importieren')} iconName="Download">
               <MenuSubItem label={safeT(t, 'fileImportStandard', 'Buchungen importieren (CSV Wizard)')} iconName="List" onClick={() => setModalObj({type: 'csvImport'})} />
-              <label className="px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-lg flex items-center gap-3 cursor-pointer transition-colors duration-100">
-                <Icon name="TrendingUp" size={14} className="w-4"/> 
-                <span className="text-sm font-medium tracking-wide">{safeT(t, 'fileImportParqet', 'Parqet Daten importieren')}</span>
-                <input type="file" accept=".csv" className="hidden" onChange={handleImportParqetCSV} />
-              </label>
-              {data?.settings?.aiEnabled !== false && (
+              {hasFeat('parqetImport') && (
+                <label className="px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-lg flex items-center gap-3 cursor-pointer transition-colors duration-100">
+                  <Icon name="TrendingUp" size={14} className="w-4"/> 
+                  <span className="text-sm font-medium tracking-wide">{safeT(t, 'fileImportParqet', 'Parqet Daten importieren')}</span>
+                  <input type="file" accept=".csv" className="hidden" onChange={handleImportParqetCSV} />
+                </label>
+              )}
+              {hasFeat('aiPdfScanner') && (
                   <MenuSubItem label={safeT(t, 'fileImportPdfKI', 'PDF Rechnung scannen (KI)')} iconName="FileText" onClick={() => setModalObj({type: 'pdfImport'})} />
               )}
             </MenuNestedItem>
@@ -732,91 +1253,196 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
             </MenuNestedItem>
             
             <hr className="border-slate-100 dark:border-slate-800 my-1"/>
-            <MenuSubItem label={safeT(t, 'filePrint', 'Drucken')} iconName="Printer" onClick={handlePrint} rightText={isMac ? "⌘P" : "Ctrl+P"} />
+            <MenuSubItem label={safeT(t, 'filePrint', 'Drucken')} iconName="Printer" onClick={handlePrint} rightText={fmtKey('print', isMac ? '⌘P' : 'Ctrl+P')} />
             <hr className="border-slate-100 dark:border-slate-800 my-1"/>
             <MenuSubItem label={safeT(t, 'fileSettings', 'Einstellungen')} iconName="Settings" onClick={() => setModalObj({type: 'settings'})} />
           </MenuItem>
 
-          {/* 2. ANSICHTEN */}
-          <MenuItem title={safeT(t, 'menuViews', 'Ansichten')}>
-            <MenuSubItem label={safeT(t, 'viewWealth', 'Vermögensverwaltung')} iconName="Shield" onClick={() => { setViewMode('vermoegen'); setActiveReport('allocation'); setSelectedNode(null); }} rightText={viewMode === 'vermoegen' ? '✓' : ''} />
-            <MenuSubItem label={safeT(t, 'viewBudget', 'Budgetverwaltung')} iconName="DollarSign" onClick={() => { setViewMode('budget'); setActiveReport(null); setSelectedNode(null); }} rightText={viewMode === 'budget' ? '✓' : ''} />
-            <MenuSubItem label={safeT(t, 'menuRecurringBookings', 'Automatische Buchungen')} iconName="RefreshCw" onClick={() => setModalObj({ type: 'manageRecurring' })} rightText={(data?.recurringBookings || []).filter(r => r.active !== false).length > 0 ? String((data?.recurringBookings || []).filter(r => r.active !== false).length) : ''} />
-            <hr className="border-slate-100 dark:border-slate-800 my-1"/>
-            <MenuSubItem label={safeT(t, 'viewLiveEditor', 'API LiveEditor')} iconName="Cloud" onClick={() => { setViewMode('liveEditor'); setActiveReport(null); setSelectedNode(null); }} rightText={viewMode === 'liveEditor' ? '✓' : ''} />
-            <hr className="border-slate-100 dark:border-slate-800 my-1"/>
-            <MenuSubItem label={safeT(t, 'viewData', 'Datensicht')} iconName="Settings" onClick={() => { setViewMode('datensicht'); setActiveReport(null); }} rightText={viewMode === 'datensicht' ? '✓' : ''} />
+          {/* 2. ARBEITSBEREICHE & BUCHFÜHRUNG (Kern-Navigation, laufende Werkzeuge & Darstellung) */}
+          <MenuItem title={safeT(t, 'menuWorkspaces', 'Arbeitsbereiche')}>
+            <div className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 rounded text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1 mx-1">
+              {safeT(t, 'menuHeaderCoreAreas', 'Kern-Bereiche')}
+            </div>
+            <MenuSubItem
+              label={effPlatform?.preferTileHub ? safeT(t, 'repAccountsHubTitle', 'Konten · Kachel-Übersicht') : safeT(t, 'viewWealth', 'Vermögensverwaltung')}
+              iconName={effPlatform?.preferTileHub ? 'LayoutGrid' : 'Shield'}
+              onClick={() => {
+                setViewMode('vermoegen');
+                setActiveReport(effPlatform?.preferTileHub ? 'accountsHub' : (effProfile?.defaultReport || 'allocation'));
+                setSelectedNode(null);
+              }}
+              rightText={viewMode === 'vermoegen' ? '✓' : ''}
+            />
+            {hasFeat('budget') && (
+              <MenuSubItem
+                label={safeT(t, 'viewBudget', 'Budgetverwaltung')}
+                iconName="DollarSign"
+                onClick={() => { setViewMode('budget'); setActiveReport(null); setSelectedNode(null); }}
+                rightText={viewMode === 'budget' ? '✓' : ''}
+              />
+            )}
+
+            <div className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 rounded text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1 mt-2 mx-1">
+              {safeT(t, 'menuHeaderBookkeepingTools', 'Buchführung & Werkzeuge')}
+            </div>
+            {hasFeat('recurringBookings') && (
+              <MenuSubItem
+                label={safeT(t, 'menuRecurringBookings', 'Automatische Buchungen')}
+                iconName="RefreshCw"
+                onClick={() => setModalObj({ type: 'manageRecurring' })}
+                rightText={(data?.recurringBookings || []).filter(r => r.active !== false).length > 0 ? String((data?.recurringBookings || []).filter(r => r.active !== false).length) : ''}
+              />
+            )}
+            {hasFeat('aiPdfScanner') && (
+              <MenuSubItem
+                label={safeT(t, 'fileImportPdfKI', 'PDF Beleg scannen (KI)')}
+                iconName="FileText"
+                onClick={() => setModalObj({ type: 'pdfImport' })}
+              />
+            )}
+            {hasFeat('csvImport') && (
+              <MenuSubItem
+                label={safeT(t, 'fileImportStandard', 'Buchungen (CSV Wizard)')}
+                iconName="List"
+                onClick={() => setModalObj({ type: 'csvImport' })}
+              />
+            )}
+
+            <div className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 rounded text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1 mt-2 mx-1">
+              {safeT(t, 'menuHeaderDisplay', 'Darstellung')}
+            </div>
             {typeof togglePrivacyMode === 'function' && (
+              <MenuSubItem
+                label={safeT(t, 'menuPrivacyMode', 'Diskret-Modus (Privacy)')}
+                iconName={isPrivacyMode ? 'Lock' : 'Eye'}
+                onClick={togglePrivacyMode}
+                rightText={isPrivacyMode ? '✓' : fmtKey('privacy', isMac ? '⌘⇧P' : 'Ctrl+Shift+P')}
+              />
+            )}
+            {typeof togglePropsVisible === 'function' && (
+              <MenuSubItem
+                label={safeT(t, 'menuPropsPanel', 'Eigenschaften-Leiste')}
+                iconName="Settings"
+                onClick={togglePropsVisible}
+                rightText={isPropsVisible ? '✓' : ''}
+              />
+            )}
+            <MenuSubItem
+              label={safeT(t, 'menuProfileAndDisplayMode', 'Profil, OS-Modus & Schriftart...')}
+              iconName="SlidersHorizontal"
+              onClick={() => setModalObj({ type: 'settings', initialTab: 'profile' })}
+            />
+          </MenuItem>
+
+          {/* 3. KI & MÄRKTE (Dedizierte Top-Level-Ebene für die Vollbild-Editoren: LiveEditor, Trading Agent, KI-Copilot & Datensicht) */}
+          {(hasFeat('liveEditor') || hasFeat('tradingAgent') || hasFeat('aiCopilot') || hasFeat('dataView')) && (
+          <MenuItem title={safeT(t, 'menuAiMarkets', 'KI & Märkte')}>
+            {(hasFeat('aiCopilot') || hasFeat('tradingAgent') || hasFeat('liveEditor')) && (
               <>
-                <hr className="border-slate-100 dark:border-slate-800 my-1"/>
-                <MenuSubItem
-                  label={safeT(t, 'menuPrivacyMode', 'Diskret-Modus (Privacy)')}
-                  iconName={isPrivacyMode ? 'Lock' : 'Eye'}
-                  onClick={togglePrivacyMode}
-                  rightText={isPrivacyMode ? '✓' : (isMac ? '⌘⇧P' : 'Ctrl+Shift+P')}
-                />
-                {typeof togglePropsVisible === 'function' && (
+                <div className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 rounded text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1 mx-1">
+                  {safeT(t, 'menuHeaderStudioEditors', 'KI- & Markt-Editoren')}
+                </div>
+                {hasFeat('liveEditor') && (
                   <MenuSubItem
-                    label={safeT(t, 'menuPropsPanel', 'Eigenschaften-Leiste')}
-                    iconName="Settings"
-                    onClick={togglePropsVisible}
-                    rightText={isPropsVisible ? '✓' : ''}
+                    label={safeT(t, 'viewLiveEditor', 'API LiveEditor')}
+                    iconName="Cloud"
+                    onClick={() => { setViewMode('liveEditor'); setActiveReport(null); setSelectedNode(null); }}
+                    rightText={viewMode === 'liveEditor' ? '✓' : ''}
+                  />
+                )}
+                {hasFeat('tradingAgent') && (
+                  <MenuSubItem
+                    label={safeT(t, 'menuTradingAgent', 'Trading Agent (KI)')}
+                    iconName="TrendingUp"
+                    onClick={() => { setViewMode('tradingAgent'); setActiveReport(null); setSelectedNode(null); }}
+                    rightText={viewMode === 'tradingAgent' ? '✓' : ''}
+                  />
+                )}
+                {hasFeat('aiCopilot') && (
+                  <MenuSubItem
+                    label={safeT(t, 'menuAiAssistant', 'KI-Assistent (Copilot)')}
+                    iconName="Cpu"
+                    onClick={() => { setViewMode('ai'); setActiveReport(null); setSelectedNode(null); }}
+                    rightText={viewMode === 'ai' ? '✓' : ''}
                   />
                 )}
               </>
             )}
-            {isStandalone && window.__finspaFrameless === undefined && (
+            {hasFeat('dataView') && (
               <>
-                <hr className="border-slate-100 dark:border-slate-800 my-1"/>
-                <MenuNestedItem label={safeT(t, 'menuWindowControls', 'Fenster-Buttons')} iconName="Monitor">
-                  <MenuSubItem label={safeT(t, 'winControlsAuto', 'Automatisch erkennen')} onClick={() => saveWindowControlsMode('auto')} rightText={windowControlsMode === 'auto' ? '✓' : ''} />
-                  <MenuSubItem label={safeT(t, 'winControlsShow', 'Immer anzeigen (— □ ×)')} onClick={() => saveWindowControlsMode('show')} rightText={windowControlsMode === 'show' ? '✓' : ''} />
-                  <MenuSubItem label={safeT(t, 'winControlsHide', 'Immer ausblenden')} onClick={() => saveWindowControlsMode('hide')} rightText={windowControlsMode === 'hide' ? '✓' : ''} />
-                </MenuNestedItem>
-              </>
-            )}
-            {data?.settings?.aiEnabled !== false && (
-              <>
-                <hr className="border-slate-100 dark:border-slate-800 my-1"/>
-                <MenuSubItem label={safeT(t, 'menuAiAssistant', 'KI-Assistent (Copilot)')} iconName="Cpu" onClick={() => { setViewMode('ai'); setActiveReport(null); setSelectedNode(null); }} rightText={viewMode === 'ai' ? '✓' : ''} />
-                {data?.settings?.tradingAgentEnabled && (
-                  <MenuSubItem label={safeT(t, 'menuTradingAgent', 'Trading Agent (KI)')} iconName="TrendingUp" onClick={() => { setViewMode('tradingAgent'); setActiveReport(null); setSelectedNode(null); }} rightText={viewMode === 'tradingAgent' ? '✓' : ''} />
-                )}
+                <div className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 rounded text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1 mt-2 mx-1">
+                  {safeT(t, 'menuHeaderSystemData', 'System & Daten')}
+                </div>
+                <MenuSubItem
+                  label={safeT(t, 'viewData', 'Datensicht (JSON)')}
+                  iconName="Code"
+                  onClick={() => { setViewMode('datensicht'); setActiveReport(null); setSelectedNode(null); }}
+                  rightText={viewMode === 'datensicht' ? '✓' : ''}
+                />
               </>
             )}
           </MenuItem>
+          )}
 
-          {/* 3. REPORTS */}
+          {/* 3. REPORTS (RC16: dynamisch nach aktivem Profil gefiltert) */}
           <MenuItem title={safeT(t, 'menuReports', 'Reports')}>
-            <div className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 rounded text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1 mx-1">
-              {safeT(t, 'menuHeaderStockReports', 'Bestandesreports')}
-            </div>
-            <MenuSubItem label={safeT(t, 'repOverview', 'Banken & Kategorien')} iconName="List" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('overview'); }} />
-            <MenuSubItem label={safeT(t, 'repAlloc', 'Allokation nach Banken')} iconName="PieChart" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('allocation'); }} />
-            <MenuSubItem label={safeT(t, 'repLiq', 'Liquiditätsrisiko')} iconName="PieChart" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('liquidity'); }} />
-            <MenuSubItem label={safeT(t, 'repHist', 'Historischer Verlauf')} iconName="TrendingUp" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('history'); }} />
-            <MenuSubItem label={dynReportLabels.taxMenu} iconName="List" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('tax'); }} />
-            <MenuSubItem label={dynReportLabels.pensionMenu} iconName="Lock" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('pension3a'); }} />
-            <MenuSubItem label={safeT(t, 'repSecurities', 'Aktien & Fonds Performance')} iconName="TrendingUp" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('securities'); }} />
-            
-            <div className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 rounded text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1 mt-2 mx-1">
-              {safeT(t, 'menuHeaderFlowReports', 'Bewegungsreports')}
-            </div>
-            <MenuSubItem label={safeT(t, 'repCatFlow', 'Kategorienfluss')} iconName="BarChart" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('categoryFlow'); }} />
-            <MenuSubItem label={safeT(t, 'repWaterfall', 'Wasserfallfluss')} iconName="BarChart" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('waterfall'); }} />
-            <MenuSubItem label={safeT(t, 'repPassive', 'Passives Einkommen')} iconName="DollarSign" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('passive'); }} />
-            <MenuSubItem label={safeT(t, 'repTopFlow', 'Top Flow Assets')} iconName="BarChart" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('topFlow'); }} />
-            <MenuSubItem label={safeT(t, 'repBookAna', 'Buchungsanalyse')} iconName="PieChart" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('bookingAnalysis'); }} />
-            
-            <div className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 rounded text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1 mt-2 mx-1">
-              {safeT(t, 'menuHeaderFutureReports', 'Zukunftsreports')}
-            </div>
-            <MenuSubItem label={safeT(t, 'repDividendCalendar', 'Dividenden-Kalender')} iconName="Calendar" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('dividendCalendar'); }} />
-            <MenuSubItem label={safeT(t, 'repSimReg', 'Simulation & Regression')} iconName="TrendingUp" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('future'); }} />
-            <MenuSubItem label={safeT(t, 'repScenFire', 'Szenarien & FIRE')} iconName="Target" onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport('scenarios'); }} />
+            {(() => {
+              const groups = [
+                {
+                  title: safeT(t, 'menuHeaderStockReports', 'Bestandesreports'),
+                  items: [
+                    ...(effPlatform?.preferTileHub ? [{ id: 'accountsHub', label: safeT(t, 'repAccountsHubTitle', 'Konten · Kachel-Übersicht'), icon: 'LayoutGrid' }] : []),
+                    ...(effProfile?.id === 'bookkeeper' ? [{ id: 'bookkeeperHome', label: safeT(t, 'repBookkeeperHomeTitle', 'Konten & Budget · Übersicht'), icon: 'Wallet' }] : []),
+                    { id: 'overview', label: safeT(t, 'repOverview', 'Banken & Kategorien'), icon: 'List' },
+                    { id: 'allocation', label: safeT(t, 'repAlloc', 'Allokation nach Banken'), icon: 'PieChart' },
+                    { id: 'liquidity', label: safeT(t, 'repLiq', 'Liquiditätsrisiko'), icon: 'PieChart' },
+                    { id: 'history', label: safeT(t, 'repHist', 'Historischer Verlauf'), icon: 'TrendingUp' },
+                    { id: 'tax', label: dynReportLabels.taxMenu, icon: 'List' },
+                    { id: 'pension3a', label: dynReportLabels.pensionMenu, icon: 'Lock' },
+                    { id: 'securities', label: safeT(t, 'repSecurities', 'Aktien & Fonds Performance'), icon: 'TrendingUp' }
+                  ]
+                },
+                {
+                  title: safeT(t, 'menuHeaderFlowReports', 'Bewegungsreports'),
+                  items: [
+                    { id: 'categoryFlow', label: safeT(t, 'repCatFlow', 'Kategorienfluss'), icon: 'BarChart' },
+                    { id: 'waterfall', label: safeT(t, 'repWaterfall', 'Wasserfallfluss'), icon: 'BarChart' },
+                    { id: 'passive', label: safeT(t, 'repPassive', 'Passives Einkommen'), icon: 'DollarSign' },
+                    { id: 'topFlow', label: safeT(t, 'repTopFlow', 'Top Flow Assets'), icon: 'BarChart' },
+                    { id: 'bookingAnalysis', label: safeT(t, 'repBookAna', 'Buchungsanalyse'), icon: 'PieChart' }
+                  ]
+                },
+                {
+                  title: safeT(t, 'menuHeaderFutureReports', 'Zukunftsreports'),
+                  items: [
+                    { id: 'dividendCalendar', label: safeT(t, 'repDividendCalendar', 'Dividenden-Kalender'), icon: 'Calendar' },
+                    { id: 'future', label: safeT(t, 'repSimReg', 'Simulation & Regression'), icon: 'TrendingUp' },
+                    { id: 'scenarios', label: safeT(t, 'repScenFire', 'Szenarien & FIRE'), icon: 'Target' }
+                  ]
+                }
+              ].map(g => ({ ...g, items: g.items.filter(it => canRep(it.id)) })).filter(g => g.items.length > 0);
+
+              return groups.map((g, gi) => (
+                <React.Fragment key={g.title}>
+                  <div className={`px-3 py-1 bg-slate-50 dark:bg-slate-800/60 rounded text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1 ${gi > 0 ? 'mt-2' : ''} mx-1`}>
+                    {g.title}
+                  </div>
+                  {g.items.map(it => (
+                    <MenuSubItem
+                      key={it.id}
+                      label={it.label}
+                      iconName={it.icon}
+                      onClick={() => { setViewMode('vermoegen'); setSelectedNode(null); setActiveReport(it.id); }}
+                      rightText={(viewMode === 'vermoegen' && activeReport === it.id) ? '✓' : ''}
+                    />
+                  ))}
+                </React.Fragment>
+              ));
+            })()}
           </MenuItem>
 
-          {/* 4. PLUGINS */}
+          {/* 4. PLUGINS (nur wenn im Profil aktiv) */}
+          {hasFeat('plugins') && (
           <MenuItem title="Plugins">
             {plugins.length === 0 ? (
               <>
@@ -873,27 +1499,42 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
               </>
             )}
           </MenuItem>
+          )}
           
           {/* 5. HILFE */}
           <MenuItem title={safeT(t, 'menuHelp', 'Hilfe')}>
              <MenuSubItem label={safeT(t, 'helpManual', 'Benutzerhandbuch')} iconName="Info" onClick={() => setModalObj({type: 'help'})} />
+             <MenuSubItem label={safeT(t, 'menuOnboardingWizard', 'Einrichtungsassistent')} iconName="SlidersHorizontal" onClick={() => setModalObj({type: 'onboarding'})} />
+             <MenuSubItem label={safeT(t, 'menuSecurityHealth', 'Sicherheits- & Daten-Check')} iconName="ShieldCheck" onClick={() => setModalObj({type: 'securityHealth'})} />
              <hr className="border-slate-100 dark:border-slate-800 my-1"/>
              <MenuSubItem label={safeT(t, 'helpAbout', 'Über FinBundle')} iconName="Star" onClick={() => setModalObj({type: 'about'})} />
           </MenuItem>
       </div>
 
-      <div className="ml-auto flex items-center h-full relative z-20 gap-0.5 pl-3 shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>      
-         {!hideSparklines && <BankSparklines data={data} isPrivacyMode={isPrivacyMode} t={t} />}
+      {/* Dedizierte freie Fenster-Drag- & Doppelklick-Zone (Windows & macOS) */}
+      <div
+        className="flex-1 min-w-[6px] h-full cursor-default"
+        style={{ WebkitAppRegion: isDraggableTitleBar ? 'drag' : 'auto' }}
+        onDoubleClick={() => {
+          if (isDraggableTitleBar) handleWindowAction('maximize');
+        }}
+        title={isDraggableTitleBar ? safeT(t, 'titleDoubleClickMaximize', 'Doppelklick zum Vergrössern / Verkleinern') : undefined}
+      />
 
-         {/* Undo / Redo Buttons (RC14 Welle 1: Strg+Z / Strg+Y) */}
+      <div className="flex items-center h-full relative z-20 gap-0.5 pl-1 shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>      
+         {!hideSparklines && <BankSparklines data={data} isPrivacyMode={isPrivacyMode} hideFx={!hasFeat('fxSparkline')} t={t} />}
+
+         {/* Undo / Redo Buttons (RC15: Detaillierte Aktions-Tooltips & Verlaufs-History) */}
          {(typeof onUndo === 'function' || typeof onRedo === 'function') && (
-           <div className="flex items-center gap-0.5 mr-1 pr-1.5 border-r border-slate-800/80 shrink-0">
+           <div className="flex items-center gap-0.5 mr-0.5 pr-1 border-r border-slate-800/80 shrink-0">
              <button
                type="button"
                onClick={onUndo}
                disabled={!canUndo}
-               className="px-2 h-7 rounded-md flex items-center gap-1 text-[11px] font-bold border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
-               title={`${safeT(t, 'btnUndo', 'Rückgängig')} (${isMac ? '⌘Z' : 'Strg+Z'})${undoCount > 0 ? ` [${undoCount}]` : ''}`}
+               className="px-1.5 h-7 rounded-md flex items-center gap-1 text-[11px] font-bold border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+               title={canUndo
+                 ? `${safeT(t, 'btnUndo', 'Rückgängig')}: ${undoLabel || safeT(t, 'labelLastChange', 'Letzte Änderung')} (${isMac ? '⌘Z' : 'Strg+Z'})${undoCount > 0 ? ` [${undoCount}]` : ''}`
+                 : `${safeT(t, 'btnUndo', 'Rückgängig')} (${safeT(t, 'tooltipNoAction', 'keine Aktion verfügbar')})`}
              >
                <Icon name="RotateCcw" size={12} />
              </button>
@@ -901,27 +1542,44 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
                type="button"
                onClick={onRedo}
                disabled={!canRedo}
-               className="px-2 h-7 rounded-md flex items-center gap-1 text-[11px] font-bold border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
-               title={`${safeT(t, 'btnRedo', 'Wiederherstellen')} (${isMac ? '⌘⇧Z' : 'Strg+Y'})${redoCount > 0 ? ` [${redoCount}]` : ''}`}
+               className="px-1.5 h-7 rounded-md flex items-center gap-1 text-[11px] font-bold border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+               title={canRedo
+                 ? `${safeT(t, 'btnRedo', 'Wiederherstellen')}: ${redoLabel || safeT(t, 'labelLastChange', 'Letzte Änderung')} (${isMac ? '⌘⇧Z' : 'Strg+Y'})${redoCount > 0 ? ` [${redoCount}]` : ''}`
+                 : `${safeT(t, 'btnRedo', 'Wiederherstellen')} (${safeT(t, 'tooltipNoAction', 'keine Aktion verfügbar')})`}
              >
                <Icon name="RotateCw" size={12} />
              </button>
+             <UndoHistoryPopover
+               undoEntries={undoEntries}
+               redoEntries={redoEntries}
+               onUndoTo={onUndoTo}
+               onRedoTo={onRedoTo}
+               onSelectiveUndo={onSelectiveUndo}
+               onSelectiveRedo={onSelectiveRedo}
+               variant="desktop"
+               t={t}
+             />
            </div>
          )}
 
-         {/* Running-Bar (Börsen-Laufband) Toggle */}
-         {typeof toggleRunningBar === 'function' && (
+         {/* Zentraler Markt-Puls (Börsen-Indizes Popover, nur wenn im Profil aktiv) */}
+         {hasFeat('marketPulse') && (
+           <MarketIndicesButton data={data} setModalObj={setModalObj} t={t} variant="desktop" />
+         )}
+
+         {/* Running-Bar (Börsen-Laufband) Toggle (nur wenn im Profil aktiv) */}
+         {hasFeat('runningBar') && typeof toggleRunningBar === 'function' && (
            <button
              type="button"
              onClick={toggleRunningBar}
-             className={`px-2 h-7 mx-0.5 rounded-md flex items-center gap-1 text-[11px] font-bold border transition-colors cursor-pointer ${
+             className={`px-1.5 h-7 rounded-md flex items-center gap-1 text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
                showRunningBar
                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
              }`}
              title={showRunningBar ? safeT(t, 'titleHideRunningBar', 'Börsen-Laufband ausblenden') : safeT(t, 'titleShowRunningBar', 'Börsen-Laufband einblenden')}
            >
-             <Icon name="Activity" size={13} />
+             <Icon name="Activity" size={12} />
            </button>
          )}
 
@@ -930,15 +1588,15 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
            <button
              type="button"
              onClick={togglePrivacyMode}
-             className={`px-2.5 h-7 mx-0.5 rounded-md flex items-center gap-1.5 text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
+             className={`px-1.5 h-7 rounded-md flex items-center gap-1 text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
                isPrivacyMode
                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 hover:bg-amber-500/30'
                  : 'bg-slate-900 border-slate-700/80 text-slate-300 hover:text-white hover:border-blue-400'
              }`}
-             title={isPrivacyMode ? safeT(t, 'titlePrivacyOff', 'Diskret-Modus deaktivieren (Strg+Shift+P)') : safeT(t, 'titlePrivacyOn', 'Diskret-Modus aktivieren (Strg+Shift+P)')}
+             title={isPrivacyMode ? `${safeT(t, 'titlePrivacyOff', 'Diskret-Modus deaktivieren')} (${isMac ? '⌘⇧P' : 'Strg+Shift+P'})` : `${safeT(t, 'titlePrivacyOn', 'Diskret-Modus aktivieren')} (${isMac ? '⌘⇧P' : 'Strg+Shift+P'})`}
            >
-             <Icon name={isPrivacyMode ? 'Lock' : 'Eye'} size={13} />
-             {isPrivacyMode && <span className="hidden lg:inline font-mono text-[10px]">••••</span>}
+             <Icon name={isPrivacyMode ? 'Lock' : 'Eye'} size={12} />
+             {isPrivacyMode && <span className="hidden xl:inline font-mono text-[10px]">••••</span>}
            </button>
          )}
 
@@ -951,24 +1609,39 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
 
         <button
           type="button"
-          className="px-3 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80 border-l border-slate-800/80 transition-colors"
+          className="px-2 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80 border-l border-slate-800/80 transition-colors shrink-0"
           onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
           title={theme === 'light' ? 'Dark Mode' : 'Light Mode'}
         >
           <Icon name={theme === 'light' ? "Moon" : "Sun"} size={14} />
         </button>
 
-        {/* Fenster-Buttons: automatisch bei Frameless / ohne System-Titelleiste, oder manuell unter Ansichten → Fenster-Buttons */}
-        {showCustomWindowControls && (
+        {/* Kompakte Fenster-Buttons (nur bei rahmenlosem Windows/Linux-Desktop ohne native OS-Titelleiste) */}
+        {showWindowControls && (
           <div className="flex items-center border-l border-slate-800/80 h-full shrink-0" style={{ WebkitAppRegion: 'no-drag' }}>
-            <button type="button" className="px-3.5 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/90 transition-colors shrink-0" onClick={() => handleWindowAction('minimize')} title={safeT(t, 'titleMinimize', "Minimieren")}>
-              <Icon name="Minus" size={14} />
+            <button
+              type="button"
+              className="w-8 h-full flex items-center justify-center cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/90 transition-colors shrink-0"
+              onClick={() => handleWindowAction('minimize')}
+              title={safeT(t, 'titleMinimize', 'Minimieren')}
+            >
+              <Icon name="Minus" size={13} />
             </button>
-            <button type="button" className="px-3.5 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/90 transition-colors shrink-0" onClick={() => handleWindowAction('maximize')} title={safeT(t, 'titleMaximize', "Maximieren/Wiederherstellen")}>
-              <Icon name="Square" size={12} />
+            <button
+              type="button"
+              className="w-8 h-full flex items-center justify-center cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/90 transition-colors shrink-0"
+              onClick={() => handleWindowAction('maximize')}
+              title={safeT(t, 'titleMaximize', 'Maximieren / Verkleinern')}
+            >
+              <Icon name="Square" size={11} />
             </button>
-            <button type="button" className="px-3.5 h-full flex items-center cursor-pointer text-slate-400 hover:text-white hover:bg-red-600 transition-colors shrink-0" onClick={() => handleWindowAction('close')} title={safeT(t, 'titleCloseWindow', "Schließen")}>
-              <Icon name="X" size={14} />
+            <button
+              type="button"
+              className="w-8 h-full flex items-center justify-center cursor-pointer text-slate-400 hover:text-white hover:bg-red-600 transition-colors shrink-0"
+              onClick={() => handleWindowAction('close')}
+              title={safeT(t, 'titleCloseWindow', 'Schliessen')}
+            >
+              <Icon name="X" size={13} />
             </button>
           </div>
         )}
@@ -978,4 +1651,7 @@ const blob = await ExcelExportEngine.exportPortfolio(data, DataEngine, t);
 };
 
 MenuBar.BankSparklines = BankSparklines;
+MenuBar.MarketIndicesButton = MarketIndicesButton;
+MenuBar.UndoHistoryPopover = UndoHistoryPopover;
+MenuBar.DEFAULT_MARKET_INDICES = DEFAULT_MARKET_INDICES;
 module.exports = MenuBar;
