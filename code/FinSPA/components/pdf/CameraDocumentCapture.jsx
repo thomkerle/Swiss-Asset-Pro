@@ -21,6 +21,7 @@ const CameraDocumentCapture = ({
     onCancel,
     onComplete,
     onFallbackNativeCamera,
+    onFallbackFilePicker,
     initialPageOffset = 0,
     safeT
 }) => {
@@ -31,6 +32,8 @@ const CameraDocumentCapture = ({
     const flashTimerRef = useRef(null);
 
     const [facingMode, setFacingMode] = useState('environment');
+    const [videoDevices, setVideoDevices] = useState([]);
+    const [selectedDeviceId, setSelectedDeviceId] = useState('');
     const [cameraError, setCameraError] = useState('');
     const [isStarting, setIsStarting] = useState(true);
     const [isCapturing, setIsCapturing] = useState(false);
@@ -99,24 +102,37 @@ const CameraDocumentCapture = ({
                 return;
             }
 
-            const attempts = [
-                {
-                    video: {
-                        facingMode: { ideal: facingMode },
-                        width: { ideal: 1920 },
-                        height: { ideal: 1080 }
-                    },
-                    audio: false
-                },
-                {
-                    video: { facingMode: facingMode },
-                    audio: false
-                },
-                {
-                    video: true,
-                    audio: false
+            let knownCams = [];
+            try {
+                if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+                    const devs = await navigator.mediaDevices.enumerateDevices();
+                    knownCams = (devs || []).filter(d => d && d.kind === 'videoinput');
+                    if (!cancelled) setVideoDevices(knownCams);
                 }
-            ];
+            } catch (enumErr) {}
+
+            const altFacing = facingMode === 'environment' ? 'user' : 'environment';
+            const attempts = [];
+
+            if (selectedDeviceId) {
+                attempts.push({ video: { deviceId: { exact: selectedDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+                attempts.push({ video: { deviceId: { exact: selectedDeviceId } }, audio: false });
+            }
+
+            // Tablet-kompatibles HD-Profil (1280×720) zuerst — 1920×1080 verursacht auf manchen Android-Tablet-Chipsätzen (Unisoc/MediaTek) schwarze Frames!
+            attempts.push(
+                { video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+                { video: { facingMode: facingMode }, audio: false },
+                { video: { facingMode: { ideal: altFacing } }, audio: false }
+            );
+
+            knownCams.forEach((cam) => {
+                if (cam.deviceId && cam.deviceId !== selectedDeviceId) {
+                    attempts.push({ video: { deviceId: { exact: cam.deviceId } }, audio: false });
+                }
+            });
+
+            attempts.push({ video: true, audio: false });
 
             let stream = null;
             let lastErr = null;
@@ -124,14 +140,23 @@ const CameraDocumentCapture = ({
             for (const constraints of attempts) {
                 try {
                     stream = await navigator.mediaDevices.getUserMedia(constraints);
-                    if (stream) break;
+                    if (stream && stream.getVideoTracks().length > 0) break;
                 } catch (err) {
                     lastErr = err;
-                    // Bei expliziter Berechtigungsverweigerung nicht sinnlos wiederholen
                     if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
                         break;
                     }
                 }
+            }
+
+            if (stream && !cancelled) {
+                try {
+                    if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+                        const devsAfter = await navigator.mediaDevices.enumerateDevices();
+                        const camsAfter = (devsAfter || []).filter(d => d && d.kind === 'videoinput');
+                        if (camsAfter.length > 0) setVideoDevices(camsAfter);
+                    }
+                } catch (e) {}
             }
 
             if (cancelled) {
@@ -177,25 +202,38 @@ const CameraDocumentCapture = ({
 
             const videoEl = videoRef.current;
             if (videoEl) {
-                videoEl.srcObject = stream;
-                videoEl.onloadedmetadata = () => {
+                const syncVideoReady = () => {
                     if (cancelled) return;
-                    setVideoRes({
-                        w: videoEl.videoWidth || 0,
-                        h: videoEl.videoHeight || 0
-                    });
-                    videoEl.play().catch(() => {});
-                    setIsStarting(false);
-                };
-                try {
-                    await videoEl.play();
-                    if (!cancelled) {
-                        setVideoRes({ w: videoEl.videoWidth || 0, h: videoEl.videoHeight || 0 });
+                    const vw = videoEl.videoWidth || 0;
+                    const vh = videoEl.videoHeight || 0;
+                    if (vw > 0 && vh > 0) {
+                        setVideoRes({ w: vw, h: vh });
                         setIsStarting(false);
                     }
-                } catch (playErr) {
-                    if (!cancelled) setIsStarting(false);
-                }
+                };
+                videoEl.onloadedmetadata = () => {
+                    syncVideoReady();
+                    videoEl.play().catch(() => {});
+                };
+                videoEl.oncanplay = syncVideoReady;
+                videoEl.onplaying = syncVideoReady;
+                videoEl.setAttribute('playsinline', 'true');
+                videoEl.setAttribute('webkit-playsinline', 'true');
+                videoEl.muted = true;
+                videoEl.srcObject = stream;
+
+                try {
+                    await videoEl.play();
+                    syncVideoReady();
+                } catch (playErr) {}
+
+                setTimeout(() => {
+                    if (cancelled) return;
+                    if (videoEl.videoWidth > 0) {
+                        setVideoRes({ w: videoEl.videoWidth, h: videoEl.videoHeight });
+                    }
+                    setIsStarting(false);
+                }, 2500);
             } else {
                 setIsStarting(false);
             }
@@ -208,7 +246,7 @@ const CameraDocumentCapture = ({
             if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
             stopCurrentStream();
         };
-    }, [facingMode, retryTick, stopCurrentStream]);
+    }, [facingMode, selectedDeviceId, retryTick, stopCurrentStream]);
 
     const handleToggleTorch = async () => {
         if (!streamRef.current || !torchSupported) return;
@@ -331,10 +369,19 @@ const CameraDocumentCapture = ({
                             </button>
                         )}
 
-                        {/* Kamera wechseln (Rück / Front) */}
+                        {/* Kamera wechseln (zykliert durch alle physischen Kameras auf Tablets, sonst Rück/Front) */}
                         <button
                             type="button"
-                            onClick={() => setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'))}
+                            onClick={() => {
+                                if (videoDevices.length > 1) {
+                                    const curIdx = videoDevices.findIndex(d => d.deviceId === selectedDeviceId);
+                                    const nextCam = videoDevices[(curIdx + 1) % videoDevices.length];
+                                    setSelectedDeviceId(nextCam?.deviceId || '');
+                                } else {
+                                    setSelectedDeviceId('');
+                                    setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'));
+                                }
+                            }}
                             className="w-8 h-8 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-200 hover:bg-slate-700 flex items-center justify-center cursor-pointer transition-colors"
                             title={tr('pdfCamFlip', 'Kamera wechseln')}
                         >
@@ -425,6 +472,16 @@ const CameraDocumentCapture = ({
                                 >
                                     <Icon name="Camera" size={14} className="text-white" />
                                     <span>{tr('pdfCamOpenSystem', 'System-Kamera öffnen')}</span>
+                                </button>
+                            )}
+                            {typeof onFallbackFilePicker === 'function' && (
+                                <button
+                                    type="button"
+                                    onClick={() => { stopCurrentStream(); onFallbackFilePicker(); }}
+                                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer shadow-sm"
+                                >
+                                    <Icon name="Image" size={14} className="text-white" />
+                                    <span>{tr('pdfCamChoosePhoto', 'Foto / Kamera wählen')}</span>
                                 </button>
                             )}
                         </div>

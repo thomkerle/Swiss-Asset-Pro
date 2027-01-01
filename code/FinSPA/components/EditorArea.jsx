@@ -732,7 +732,7 @@ const IsolatedPluginFrame = React.memo(({ pluginId, pluginCode, pluginTitle, dat
   );
 });
 
-const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActiveReport, selectedNode, setSelectedNode, isTreeVisible, setIsTreeVisible, showArchived, dateRange, setDateRange, modalObj, setModalObj, updateTreeData, activeProfile = null, activePlatform = null, onOpenReportsSheet = null, fCur, t, showToast }) => {
+const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActiveReport, selectedNode, setSelectedNode, isTreeVisible, setIsTreeVisible, showArchived, setShowArchived, deleteNode, dateRange, setDateRange, modalObj, setModalObj, updateTreeData, activeProfile = null, activePlatform = null, onOpenReportsSheet = null, fCur, t, showToast }) => {
   const effProfile = activeProfile || (typeof window !== 'undefined' && window.__finbundleActiveProfile) || null;
   const effPlatform = activePlatform || (typeof window !== 'undefined' && window.__finbundleActivePlatform) || (PlatformRegistry?.resolveEffectivePlatform ? PlatformRegistry.resolveEffectivePlatform(data?.settings || {}) : null);
   const allowQuickAgent = effProfile?.features?.aiVoice !== false || effProfile?.features?.aiCopilot !== false;
@@ -2619,7 +2619,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
       const viewContent = () => {
         switch(activeReport) {
-          case 'accountsHub': return <AndroidAccountTileHub data={data} activeAssets={activeAssets} activeProfile={effProfile} activePlatform={effPlatform} setSelectedNode={setSelectedNode} setActiveReport={setActiveReport} setViewMode={setViewMode} setModalObj={setModalObj} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />;
+          case 'accountsHub': return <AndroidAccountTileHub data={data} activeAssets={activeAssets} activeProfile={effProfile} activePlatform={effPlatform} showArchived={showArchived} setShowArchived={setShowArchived} updateTreeData={updateTreeData} deleteNode={deleteNode} setSelectedNode={setSelectedNode} setActiveReport={setActiveReport} setViewMode={setViewMode} setModalObj={setModalObj} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />;
           case 'bookkeeperHome': return <BookkeeperHomeDashboard data={data} activeAssets={activeAssets} setSelectedNode={setSelectedNode} setActiveReport={setActiveReport} setViewMode={setViewMode} setModalObj={setModalObj} fCur={safeFCur} t={t} />;
           case 'overview': return <AssetOverviewReport data={data} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />;
           case 'allocation': return <AllocationReport data={data} dateRange={dateRange} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />;
@@ -2788,7 +2788,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           <div className="p-3 sm:p-5 lg:p-6 h-full bg-white dark:bg-slate-950 overflow-auto finspa-scrollbar relative">
             {renderFlyInDrawer()}
             {effPlatform?.preferTileHub ? (
-              <AndroidAccountTileHub data={data} activeAssets={activeAssets} activeProfile={effProfile} activePlatform={effPlatform} setSelectedNode={setSelectedNode} setActiveReport={setActiveReport} setViewMode={setViewMode} setModalObj={setModalObj} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />
+              <AndroidAccountTileHub data={data} activeAssets={activeAssets} activeProfile={effProfile} activePlatform={effPlatform} showArchived={showArchived} setShowArchived={setShowArchived} updateTreeData={updateTreeData} deleteNode={deleteNode} setSelectedNode={setSelectedNode} setActiveReport={setActiveReport} setViewMode={setViewMode} setModalObj={setModalObj} isTreeVisible={isTreeVisible} setIsTreeVisible={setIsTreeVisible} fCur={safeFCur} t={t} />
             ) : effProfile?.id === 'bookkeeper' ? (
               <BookkeeperHomeDashboard data={data} activeAssets={activeAssets} setSelectedNode={setSelectedNode} setActiveReport={setActiveReport} setViewMode={setViewMode} setModalObj={setModalObj} fCur={safeFCur} t={t} />
             ) : (
@@ -3022,6 +3022,52 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                   {selectedNode.name}
                 </h2>
                 <p className="text-gray-500 text-xs mt-0.5">{headerSubtitle}</p>
+                <div className="print-hide flex flex-wrap items-center gap-1.5 mt-2">
+                  {setModalObj && (
+                    <button
+                      type="button"
+                      onClick={() => setModalObj({ type: 'addAsset', parentId: selectedNode.id })}
+                      className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shadow-xs"
+                    >
+                      <Icon name="Plus" size={12} className="text-white" />
+                      <span>{safeT(t, 'btnNewAssetShort', 'Neues Asset')}</span>
+                    </button>
+                  )}
+                  {isBank && setModalObj && (
+                    <button
+                      type="button"
+                      onClick={() => setModalObj({ type: 'addCategory', parentId: selectedNode.id })}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Icon name="FolderPlus" size={12} className="text-amber-500" />
+                      <span>{safeT(t, 'btnNewCategoryShort', 'Neue Kategorie')}</span>
+                    </button>
+                  )}
+                  {updateTreeData && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextArch = !selectedNode.isArchived;
+                        const updRec = (nodes) => (nodes || []).map(n => {
+                          if (n.id === selectedNode.id) return { ...n, isArchived: nextArch };
+                          if (n.children) return { ...n, children: updRec(n.children) };
+                          return n;
+                        });
+                        updateTreeData({ banks: updRec(data?.banks || []) });
+                        setSelectedNode && setSelectedNode(prev => (prev ? { ...prev, isArchived: nextArch } : null));
+                        showToast && showToast(nextArch ? safeT(t, 'msgArchived', 'Archiviert') : safeT(t, 'msgUnarchived', 'Aus Archiv wiederhergestellt'), 'success');
+                      }}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                        selectedNode.isArchived
+                          ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-400 text-amber-800 dark:text-amber-300'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400'
+                      }`}
+                    >
+                      <Icon name="Archive" size={12} />
+                      <span>{selectedNode.isArchived ? safeT(t, 'btnUnarchive', 'Wiederherstellen') : safeT(t, 'btnArchiveOnly', 'Archivieren')}</span>
+                    </button>
+                  )}
+                </div>
               </div>
               
               <div className="flex flex-wrap items-center justify-center sm:justify-end gap-4 sm:gap-6 w-full sm:w-auto">
@@ -3692,6 +3738,32 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                       {safeT(t, 'sparklineBothBtn', 'Kombi')}
                     </button>
                   </div>
+                )}
+
+                {updateTreeData && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextArch = !adjustedNode.isArchived;
+                      const updRec = (nodes) => (nodes || []).map(n => {
+                        if (n.id === adjustedNode.id) return { ...n, isArchived: nextArch };
+                        if (n.children) return { ...n, children: updRec(n.children) };
+                        return n;
+                      });
+                      updateTreeData({ banks: updRec(data?.banks || []) });
+                      setSelectedNode && setSelectedNode(prev => (prev ? { ...prev, isArchived: nextArch } : null));
+                      showToast && showToast(nextArch ? safeT(t, 'msgArchived', 'Archiviert') : safeT(t, 'msgUnarchived', 'Aus Archiv wiederhergestellt'), 'success');
+                    }}
+                    className={`print-hide inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer shrink-0 ${
+                      adjustedNode.isArchived
+                        ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-400 text-amber-800 dark:text-amber-300'
+                        : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-slate-500 dark:text-slate-300 hover:border-amber-400 hover:text-amber-600'
+                    }`}
+                    title={adjustedNode.isArchived ? safeT(t, 'btnUnarchive', 'Wiederherstellen') : safeT(t, 'btnArchiveOnly', 'Archivieren')}
+                  >
+                    <Icon name="Archive" size={12} />
+                    <span className="hidden sm:inline">{adjustedNode.isArchived ? safeT(t, 'btnUnarchive', 'Wiederherstellen') : safeT(t, 'btnArchiveOnly', 'Archivieren')}</span>
+                  </button>
                 )}
 
                 <button

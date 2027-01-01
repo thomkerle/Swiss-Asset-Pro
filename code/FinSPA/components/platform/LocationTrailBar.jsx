@@ -72,28 +72,27 @@ const REPORT_TREE_META = {
   scenarios: { subKey: 'repScenSub', subFb: 'Auswirkungen von Ereignissen', tint: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300' }
 };
 
-const collectBankCategories = (bank) => {
+const collectBankCategories = (bank, includeArchived = false) => {
   const cats = [];
   const walk = (nodes, fallbackCat = '') => {
     (nodes || []).forEach(n => {
       if (!n) return;
       if (n.type === 'category') {
+        if (n.isArchived && !includeArchived) return;
         const directAssets = [];
         const collectAssets = (arr) => {
           (arr || []).forEach(ch => {
             if (!ch) return;
-            if (ch.type === 'asset' && !ch.isArchived && !ch.isWatchlist) directAssets.push(ch);
+            if (ch.type === 'asset' && (includeArchived || !ch.isArchived) && !ch.isWatchlist) directAssets.push(ch);
             else if (ch.children) collectAssets(ch.children);
           });
         };
         collectAssets(n.children);
-        if (directAssets.length > 0) {
-          cats.push({ id: n.id, name: n.name, assets: directAssets });
-        }
-      } else if (n.type === 'asset' && !n.isArchived && !n.isWatchlist) {
+        cats.push({ id: n.id, name: n.name, isArchived: Boolean(n.isArchived), isRealCategory: true, assets: directAssets });
+      } else if (n.type === 'asset' && (includeArchived || !n.isArchived) && !n.isWatchlist) {
         let rootCat = cats.find(c => c.id === '__root__');
         if (!rootCat) {
-          rootCat = { id: '__root__', name: fallbackCat || 'Konten', assets: [] };
+          rootCat = { id: '__root__', name: fallbackCat || 'Konten', isArchived: false, isRealCategory: false, assets: [] };
           cats.push(rootCat);
         }
         rootCat.assets.push(n);
@@ -144,6 +143,11 @@ const LocationTrailBar = ({
   handleSelectNode,
   handleSelectReport,
   hasProfileFeature,
+  showArchived = false,
+  setShowArchived,
+  setModalObj,
+  updateTreeData,
+  deleteNode,
   fCur,
   t
 }) => {
@@ -181,31 +185,49 @@ const LocationTrailBar = ({
     [data?.banks, selectedNode?.id, selectedNode?.budgetType]
   );
 
+  const toggleArchiveNode = (e, nodeId, nextArchived) => {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    if (!updateTreeData || !nodeId) return;
+    const upd = (nodes) => (nodes || []).map(n => {
+      if (n.id === nodeId) return { ...n, isArchived: nextArchived };
+      if (n.children) return { ...n, children: upd(n.children) };
+      return n;
+    });
+    updateTreeData({ banks: upd(data?.banks || []) });
+    if (typeof window !== 'undefined' && window.showToast) {
+      window.showToast(nextArchived ? safeT('msgArchived', 'Archiviert') : safeT('msgUnarchived', 'Aus Archiv wiederhergestellt'), 'success');
+    }
+  };
+
   // Vorberechnete Banken + Gesamtsummen
   const treeBankData = useMemo(() => {
-    const banksList = (data?.banks || []).map(bank => {
-      const cats = collectBankCategories(bank);
-      let bankTotal = 0;
-      let assetCount = 0;
-      const valuedCats = cats.map(cat => {
-        let catTotal = 0;
-        const valuedAssets = cat.assets.map(a => {
-          const valBase = Number(getAssetValueAtDate(a, todayStr, [], baseCur) || 0);
-          catTotal += valBase;
-          bankTotal += valBase;
-          assetCount += 1;
-          return { ...a, _valBase: valBase };
-        }).sort((a, b) => Math.abs(b._valBase) - Math.abs(a._valBase));
-        return { ...cat, totalBase: catTotal, assets: valuedAssets };
+    const banksList = (data?.banks || [])
+      .filter(bank => bank && (showArchived || !bank.isArchived))
+      .map(bank => {
+        const cats = collectBankCategories(bank, showArchived);
+        let bankTotal = 0;
+        let assetCount = 0;
+        const valuedCats = cats.map(cat => {
+          let catTotal = 0;
+          const valuedAssets = cat.assets.map(a => {
+            const valBase = Number(getAssetValueAtDate(a, todayStr, [], baseCur) || 0);
+            if (!a.isArchived) {
+              catTotal += valBase;
+              bankTotal += valBase;
+            }
+            assetCount += 1;
+            return { ...a, _valBase: valBase };
+          }).sort((a, b) => Math.abs(b._valBase) - Math.abs(a._valBase));
+          return { ...cat, totalBase: catTotal, assets: valuedAssets };
+        });
+        return { bank, cats: valuedCats, totalBase: bankTotal, assetCount };
       });
-      return { bank, cats: valuedCats, totalBase: bankTotal, assetCount };
-    }).filter(b => b.assetCount > 0 || !b.bank.isArchived);
 
     banksList.sort((a, b) => Math.abs(b.totalBase) - Math.abs(a.totalBase));
     const grandTotal = banksList.reduce((s, b) => s + b.totalBase, 0);
     const totalAssets = banksList.reduce((s, b) => s + b.assetCount, 0);
     return { banksList, grandTotal, totalAssets };
-  }, [data?.banks, todayStr, baseCur]);
+  }, [data?.banks, todayStr, baseCur, showArchived]);
 
   // Bereinigte Report-Gruppen (ohne doppeltes 'accountsHub', mit sicherem Fallback)
   const cleanReportGroups = useMemo(() => {
@@ -659,6 +681,50 @@ const LocationTrailBar = ({
             </div>
           </div>
 
+          {/* Aktionsleiste im Konten-Tab: + Neue Bank, + Neues Asset, Archiv-Toggle */}
+          {treeTab === 'wealth' && (setModalObj || setShowArchived) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {setModalObj && (
+                <button
+                  type="button"
+                  onClick={() => { setIsTreePopoverOpen(false); setModalObj({ type: 'addBank' }); }}
+                  className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shadow-xs"
+                >
+                  <Icon name="Building" size={12} className="text-white" />
+                  <span>+ {safeT('btnNewBankShort', 'Neue Bank')}</span>
+                </button>
+              )}
+              {setModalObj && (data?.banks || []).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const b = assetLocation?.bank || (data?.banks || []).find(x => !x.isArchived) || (data?.banks || [])[0];
+                    setIsTreePopoverOpen(false);
+                    setModalObj({ type: 'addAsset', parentId: b?.id });
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shadow-xs"
+                >
+                  <Icon name="Plus" size={12} className="text-white" />
+                  <span>+ {safeT('btnNewAssetShort', 'Neues Asset')}</span>
+                </button>
+              )}
+              {typeof setShowArchived === 'function' && (
+                <button
+                  type="button"
+                  onClick={() => setShowArchived(v => !v)}
+                  className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1 cursor-pointer ml-auto transition-colors ${
+                    showArchived
+                      ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-400 text-amber-800 dark:text-amber-300'
+                      : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400'
+                  }`}
+                >
+                  <Icon name="Archive" size={12} />
+                  <span>{safeT('labelArchiveShort', 'Archiv')}</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Schnellsuche */}
           <div className="relative">
             <Icon name="Search" size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -773,17 +839,55 @@ const LocationTrailBar = ({
 
                   {isExp && (
                     <div className="px-2.5 pb-2.5 pt-2 space-y-2.5 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-950/40">
-                      <button
-                        type="button"
-                        onClick={() => goBankInHub(bank.name, null)}
-                        className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 text-[11px] font-bold text-blue-600 dark:text-blue-400 flex items-center justify-between cursor-pointer transition-colors"
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <Icon name="LayoutGrid" size={12} />
-                          <span>{safeT('trailOpenBankInHub', 'Bank als Kacheln öffnen')}</span>
-                        </span>
-                        <Icon name="ChevronRight" size={12} />
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => goBankInHub(bank.name, null)}
+                          className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 text-[11px] font-bold text-blue-600 dark:text-blue-400 flex items-center justify-between cursor-pointer transition-colors"
+                        >
+                          <span className="flex items-center gap-1.5 truncate">
+                            <Icon name="LayoutGrid" size={12} />
+                            <span className="truncate">{safeT('trailOpenBankInHub', 'Bank als Kacheln öffnen')}</span>
+                          </span>
+                          <Icon name="ChevronRight" size={12} />
+                        </button>
+                        {setModalObj && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => { setIsTreePopoverOpen(false); setModalObj({ type: 'addAsset', parentId: bank.id }); }}
+                              className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                              title={safeT('btnNewAssetShort', 'Neues Asset')}
+                            >
+                              <Icon name="Plus" size={11} className="text-white" />
+                              <span>{safeT('btnNewAssetShort', 'Asset')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setIsTreePopoverOpen(false); setModalObj({ type: 'addCategory', parentId: bank.id }); }}
+                              className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-amber-400 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                              title={safeT('btnNewCategoryShort', 'Neue Kategorie')}
+                            >
+                              <Icon name="FolderPlus" size={11} className="text-amber-500" />
+                              <span>{safeT('category', 'Kategorie')}</span>
+                            </button>
+                          </>
+                        )}
+                        {updateTreeData && (
+                          <button
+                            type="button"
+                            onClick={(e) => toggleArchiveNode(e, bank.id, !bank.isArchived)}
+                            className={`p-1.5 rounded-xl border cursor-pointer shrink-0 ${
+                              bank.isArchived
+                                ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-400 text-amber-700 dark:text-amber-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500 hover:text-amber-600'
+                            }`}
+                            title={bank.isArchived ? safeT('btnUnarchive', 'Wiederherstellen') : safeT('btnArchiveOnly', 'Archivieren')}
+                          >
+                            <Icon name="Archive" size={12} />
+                          </button>
+                        )}
+                      </div>
 
                       {filteredCats.map(cat => (
                         <div key={cat.id} className="space-y-1">
@@ -792,9 +896,21 @@ const LocationTrailBar = ({
                               <Icon name="FolderOpen" size={11} className="text-amber-500 shrink-0" />
                               <span className="truncate">{cat.name}</span>
                             </span>
-                            <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-                              {fmt(cat.totalBase)}
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                {fmt(cat.totalBase)}
+                              </span>
+                              {cat.isRealCategory && setModalObj && (
+                                <button
+                                  type="button"
+                                  onClick={() => { setIsTreePopoverOpen(false); setModalObj({ type: 'addAsset', parentId: cat.id }); }}
+                                  className="px-1.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-600 text-blue-600 dark:text-blue-300 hover:text-white transition-colors cursor-pointer"
+                                  title={`${safeT('btnNewAssetShort', 'Neues Asset')} → ${cat.name}`}
+                                >
+                                  <Icon name="Plus" size={10} />
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           <div className="space-y-1">
@@ -822,7 +938,14 @@ const LocationTrailBar = ({
                                       <Icon name={acMeta.icon} size={13} />
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                      <div className="truncate leading-snug">{asset.name}</div>
+                                      <div className="truncate leading-snug flex items-center gap-1.5">
+                                        <span className="truncate">{asset.name}</span>
+                                        {asset.isArchived && (
+                                          <span className="px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[9px] font-bold uppercase shrink-0">
+                                            {safeT('isArchived', 'Archiviert')}
+                                          </span>
+                                        )}
+                                      </div>
                                       {asset.ticker && (
                                         <div className="text-[10px] font-mono text-slate-400 truncate">{asset.ticker}</div>
                                       )}

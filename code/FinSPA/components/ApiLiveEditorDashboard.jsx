@@ -1017,6 +1017,324 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
         ? safeT(t, 'wsApiConnected', 'API verbunden')
         : safeT(t, 'wsApiMissing', 'API-Key fehlt');
 
+    // Einheitliches, vollständiges Asset-Profil (identischer Funktionsumfang in Karten- & Tabellenansicht!)
+    const formatCompactMcap = (val) => {
+        const n = Number(val || 0);
+        if (!isFinite(n) || n <= 0) return '';
+        if (n >= 1e12) return `${(n / 1e12).toFixed(2)} Bio.`;
+        if (n >= 1e9) return `${(n / 1e9).toFixed(2)} Mrd.`;
+        if (n >= 1e6) return `${(n / 1e6).toFixed(1)} Mio.`;
+        return n.toLocaleString('de-CH', { maximumFractionDigits: 0 });
+    };
+
+    const renderFundamentalProfilePanel = (asset, fundData, metrics, price, isCardMode = false) => {
+        if (!fundData) return null;
+        const rawY = Number(fundData.yield || 0);
+        const yieldPct = rawY > 0 ? Number((rawY > 1 ? rawY : rawY * 100).toFixed(2)) : 0;
+        const curAssetYield = Number(asset.forwardYield || 0);
+        const isYieldApplied = yieldPct > 0 && Math.abs(curAssetYield - yieldPct) < 0.05;
+        const divHistory = Array.isArray(fundData.dividendHistory) ? fundData.dividendHistory : [];
+        const splitHistory = Array.isArray(fundData.splitHistory) ? fundData.splitHistory : [];
+        const h52 = Number(fundData.high52 || 0);
+        const l52 = Number(fundData.low52 || 0);
+        const curP = Number(fundData.lastClose || metrics?.price || price || 0);
+        const rangePct = (h52 > l52 && curP > 0) ? Math.max(0, Math.min(100, ((curP - l52) / (h52 - l52)) * 100)) : null;
+
+        const svgDivs = divHistory.slice(0, 12).reverse();
+        const maxSvgDiv = Math.max(0.0001, ...svgDivs.map(d => Number(d.value || 0)));
+
+        const peNum = Number(fundData.pe);
+        const epsNum = Number(fundData.eps);
+        const mcapTxt = formatCompactMcap(fundData.mcap);
+        const hasExtraFundamentals = Boolean(
+            fundData.sector ||
+            fundData.industry ||
+            (isFinite(peNum) && peNum > 0) ||
+            (isFinite(epsNum) && epsNum !== 0) ||
+            mcapTxt
+        );
+
+        const sourceLabel = fundData.source === 'eodhd_fundamentals'
+            ? 'EODHD Fundamentals + All-World'
+            : (fundData.source === 'alphavantage'
+                ? 'Alpha Vantage Overview'
+                : 'EODHD All-World Profil ($19.99)');
+
+        return (
+            <div className={`${isCardMode ? 'bg-slate-50/90 dark:bg-slate-950/75 p-3 sm:p-4' : 'bg-white dark:bg-slate-950/70 p-4'} border border-gray-200 dark:border-slate-800 rounded-2xl space-y-3.5 shadow-xs`}>
+                {/* Kopfzeile mit Quelle, Endpoint-Status, Neu laden & Schliessen */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-gray-200/80 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
+                        <span className="font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                            <Icon name="Globe" size={14} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                            <span>{sourceLabel}</span>
+                        </span>
+                        {fundData.endpointsOk?.eod && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                EOD ✓ ({fundData.eodCount || 0}T)
+                            </span>
+                        )}
+                        {fundData.endpointsOk?.div && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                Dividenden ✓ ({divHistory.length})
+                            </span>
+                        )}
+                        {fundData.endpointsOk?.splits && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-[10px] font-bold text-blue-700 dark:text-blue-300">
+                                Splits ✓ ({splitHistory.length})
+                            </span>
+                        )}
+                        {fundData.yieldBasisNote && (
+                            <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-800 text-[10px] font-mono text-gray-500">
+                                Basis: {fundData.yieldBasisNote}
+                            </span>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => handleToggleFundamentals(asset, true)}
+                            disabled={loadingFundId === asset.id}
+                            className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                        >
+                            <Icon name={loadingFundId === asset.id ? 'Loader' : 'RefreshCw'} size={12} className={loadingFundId === asset.id ? 'animate-spin' : ''} />
+                            <span>{safeT(t, 'btnReloadLive', 'Neu laden')}</span>
+                        </button>
+                        {isCardMode && (
+                            <button
+                                type="button"
+                                onClick={() => handleToggleFundamentals(asset, false)}
+                                className="w-7 h-7 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer"
+                                title={safeT(t, 'btnClose', 'Schliessen')}
+                            >
+                                <Icon name="X" size={13} />
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {Array.isArray(fundData.errors) && fundData.errors.length > 0 && (
+                    <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-800 dark:text-amber-300 font-mono">
+                        {fundData.errors.join(' | ')}
+                    </div>
+                )}
+
+                {/* Optionale Unternehmens-/Fundamentaldaten (EODHD Fundamentals / Alpha Vantage) */}
+                {hasExtraFundamentals && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {fundData.sector && (
+                            <span className="px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 font-bold">
+                                {fundData.sector}{fundData.industry ? ` · ${fundData.industry}` : ''}
+                            </span>
+                        )}
+                        {isFinite(peNum) && peNum > 0 && (
+                            <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 font-mono font-bold text-slate-700 dark:text-slate-200">
+                                P/E: {peNum.toFixed(1)}
+                            </span>
+                        )}
+                        {isFinite(epsNum) && epsNum !== 0 && (
+                            <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 font-mono font-bold text-slate-700 dark:text-slate-200">
+                                EPS: {epsNum.toFixed(2)} {asset.currency}
+                            </span>
+                        )}
+                        {mcapTxt && (
+                            <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 font-mono font-bold text-slate-700 dark:text-slate-200">
+                                MCap: {mcapTxt}
+                            </span>
+                        )}
+                    </div>
+                )}
+
+                {/* 5 Kennzahlen-Karten (Dividendenrendite + Übernehmen, Ex-Datum, 52W Range, RSI/1J, SMA 50/200) */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 col-span-2 sm:col-span-1 lg:col-span-2 flex flex-col justify-between gap-2">
+                        <div>
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{safeT(t, 'fundDivYield', 'Div. Rendite (TTM)')}</div>
+                            <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
+                                <span className="font-mono font-black text-base text-slate-900 dark:text-white">
+                                    {yieldPct > 0 ? `${yieldPct.toFixed(2)}%` : '—'}
+                                </span>
+                                {fundData.ttmDividend > 0 && (
+                                    <span className="text-[10px] font-mono text-gray-500">
+                                        ({fundData.ttmDividend.toFixed(3)} {asset.currency}/Stk.)
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                        {yieldPct > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const updates = { forwardYield: yieldPct };
+                                    if (Array.isArray(fundData.payoutMonths) && fundData.payoutMonths.length > 0) {
+                                        updates.payoutMonths = fundData.payoutMonths.join(',');
+                                    }
+                                    if (fundData.inferredInterval) {
+                                        updates.payoutFrequency = fundData.inferredInterval;
+                                    }
+                                    if (fundData.exDate) {
+                                        updates.exDividendDate = fundData.exDate;
+                                    }
+                                    handleInlineUpdateMulti(asset.id, updates);
+                                    if (showToast) {
+                                        const mTxt = updates.payoutMonths ? ` • Mt: ${updates.payoutMonths}` : '';
+                                        showToast(`${asset.name}: ${safeT(t, 'msgYieldApplied', 'Dividendenrendite übernommen')} (${yieldPct.toFixed(2)}%${mTxt})`, 'success');
+                                    }
+                                }}
+                                className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                                    isYieldApplied
+                                        ? 'bg-emerald-600 text-white'
+                                        : 'bg-blue-600 hover:bg-blue-700 text-white'
+                                }`}
+                            >
+                                <Icon name="Check" size={12} />
+                                <span>
+                                    {isYieldApplied
+                                        ? `${safeT(t, 'lblYieldSaved', 'Übernommen')} (${curAssetYield.toFixed(2)}%)`
+                                        : safeT(t, 'btnApplyYieldAndMonths', 'Rendite & Monate übernehmen')}
+                                </span>
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{safeT(t, 'fundExDate', 'Letztes Ex-Datum')}</div>
+                        <div className="font-mono font-bold text-sm text-slate-800 dark:text-slate-100 mt-1">{formatDateLocal(fundData.exDate)}</div>
+                        {fundData.payoutMonths?.length > 0 && (
+                            <div className="text-[10px] font-mono text-gray-500 mt-0.5 truncate" title={fundData.payoutMonths.join(', ')}>
+                                Mt: {fundData.payoutMonths.join(', ')}
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{safeT(t, 'fund52W', '52W Tief / Hoch')}</div>
+                        <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-100 mt-1">
+                            {h52 > 0 && l52 > 0 ? `${l52.toFixed(2)} – ${h52.toFixed(2)}` : '—'}
+                        </div>
+                        {rangePct !== null && (
+                            <div className="mt-2">
+                                <div className="h-1.5 w-full bg-gray-200 dark:bg-slate-700 rounded-full relative">
+                                    <div className="h-full bg-blue-600 rounded-full" style={{ width: `${rangePct}%` }} />
+                                    <span className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-slate-900 dark:bg-white border-2 border-blue-500" style={{ left: `calc(${rangePct}% - 5px)` }} />
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">RSI (14) / 1J</div>
+                        <div className="font-mono font-black text-sm text-slate-800 dark:text-slate-100 mt-1">
+                            {fundData.rsi14 !== null && fundData.rsi14 !== undefined ? Number(fundData.rsi14).toFixed(1) : '—'}
+                        </div>
+                        {fundData.return1Y !== null && fundData.return1Y !== undefined && (
+                            <div className={`text-[11px] font-mono font-bold mt-0.5 ${fundData.return1Y >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                1J: {fundData.return1Y >= 0 ? '+' : ''}{Number(fundData.return1Y).toFixed(1)}%
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">SMA 50 / 200</div>
+                        <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-100 mt-1">
+                            {fundData.sma50 ? Number(fundData.sma50).toFixed(2) : '—'} / {fundData.sma200 ? Number(fundData.sma200).toFixed(2) : '—'}
+                        </div>
+                        {fundData.lastSplit && (
+                            <div className="text-[10px] font-mono text-gray-500 mt-1 truncate">Split: {fundData.lastSplit}</div>
+                        )}
+                    </div>
+                </div>
+
+                {/* Dividenden-Historie, Ausschüttungsverlauf-Chart & Splits */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 pt-2.5 border-t border-gray-200/70 dark:border-slate-800">
+                    <div className="lg:col-span-7 min-w-0">
+                        <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2 flex items-center justify-between gap-2">
+                            <span className="truncate">{safeT(t, 'titleDividendHistory', 'Dividenden-Historie (EODHD /api/div)')}</span>
+                            <span className="font-mono shrink-0">{divHistory.length} {safeT(t, 'labelEntries', 'Einträge')}</span>
+                        </div>
+                        {divHistory.length === 0 ? (
+                            <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-dashed border-gray-200 dark:border-slate-800 text-xs text-gray-400 text-center">
+                                {safeT(t, 'msgNoDivHistory', 'Keine Dividenden-Historie für diesen Ticker gefunden (z. B. thesaurierender ETF oder Wachstumstitel).')}
+                            </div>
+                        ) : (
+                            <div className="max-h-52 overflow-auto finspa-scrollbar border border-gray-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+                                <table className="w-full text-left text-xs">
+                                    <thead className="bg-gray-50 dark:bg-slate-900 sticky top-0 text-[10px] uppercase text-gray-500">
+                                        <tr>
+                                            <th className="py-1.5 px-2.5 sm:px-3">Ex-Datum</th>
+                                            <th className="py-1.5 px-2.5 sm:px-3">Zahltag</th>
+                                            <th className="py-1.5 px-2.5 sm:px-3 text-right">Betrag / Stk.</th>
+                                            <th className="py-1.5 px-2.5 sm:px-3 text-right">Periode</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100 dark:divide-slate-800/70 font-mono">
+                                        {divHistory.slice(0, 24).map((d, di) => (
+                                            <tr key={di} className="hover:bg-gray-50 dark:hover:bg-slate-900/50">
+                                                <td className="py-1.5 px-2.5 sm:px-3 text-slate-700 dark:text-slate-200 whitespace-nowrap">{formatDateLocal(d.date)}</td>
+                                                <td className="py-1.5 px-2.5 sm:px-3 text-gray-500 whitespace-nowrap">{formatDateLocal(d.paymentDate)}</td>
+                                                <td className="py-1.5 px-2.5 sm:px-3 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                                                    {Number(d.value).toFixed(4)} {d.currency || asset.currency}
+                                                </td>
+                                                <td className="py-1.5 px-2.5 sm:px-3 text-right text-gray-400 font-sans text-[10px] whitespace-nowrap">{d.period || '—'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="lg:col-span-5 flex flex-col justify-between gap-3 min-w-0">
+                        {svgDivs.length > 0 && (
+                            <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
+                                <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">
+                                    {safeT(t, 'titleDivTrendChart', 'Ausschüttungsverlauf (letzte 12)')}
+                                </div>
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96" width="100%" height="96" data-pdf-chart="true" data-pdf-title={`${asset.name} Dividends`}>
+                                    {svgDivs.map((dv, idx) => {
+                                        const step = 304 / Math.max(1, svgDivs.length);
+                                        const bw = Math.max(8, step - 6);
+                                        const bh = Math.max(4, (Number(dv.value || 0) / maxSvgDiv) * 64);
+                                        const bx = 8 + idx * step;
+                                        const by = 74 - bh;
+                                        return (
+                                            <g key={idx}>
+                                                <rect x={bx.toFixed(1)} y={by.toFixed(1)} width={bw.toFixed(1)} height={bh.toFixed(1)} rx="3" fill="#10b981" />
+                                                <text x={(bx + bw / 2).toFixed(1)} y="88" textAnchor="middle" fill="#64748b" fontSize="7.5" fontFamily="Arial, sans-serif">
+                                                    {String(dv.date || '').slice(2, 7)}
+                                                </text>
+                                            </g>
+                                        );
+                                    })}
+                                </svg>
+                            </div>
+                        )}
+
+                        {splitHistory.length > 0 && (
+                            <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 text-[11px]">
+                                <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 mb-1">Splits ({splitHistory.length})</div>
+                                <div className="flex flex-wrap gap-1.5 font-mono">
+                                    {splitHistory.slice(0, 6).map((sp, si) => (
+                                        <span key={si} className="px-2 py-0.5 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                                            {formatDateLocal(sp.date)}: {sp.splitFrom}:{sp.splitTo}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {fundData.description && (
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed pt-2 border-t border-gray-200/70 dark:border-slate-800 line-clamp-4">
+                        {fundData.description}
+                    </p>
+                )}
+            </div>
+        );
+    };
+
     return (
         <div className="h-full bg-gray-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col overflow-hidden">
             {WorkspaceHeader && (
@@ -1232,9 +1550,12 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
                         </div>
                     </div>
 
-                    <div className="flex-1 overflow-auto border border-gray-200 dark:border-slate-700 rounded-b-xl finspa-scrollbar">
+                    <div
+                        className="flex-1 min-h-0 overflow-auto overscroll-contain border border-gray-200 dark:border-slate-700 rounded-b-xl finspa-scrollbar"
+                        style={{ WebkitOverflowScrolling: 'touch' }}
+                    >
                         {useLiveCardsView ? (
-                            <div className="p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 bg-gray-50/50 dark:bg-slate-950/30">
+                            <div className="p-3 sm:p-4 pb-12 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 bg-gray-50/50 dark:bg-slate-950/30">
                                 {filteredAssets.length === 0 ? (
                                     <div className="col-span-full p-8 text-center text-gray-500 italic text-xs">
                                         {safeT(t, 'msgNoAssetsFound', 'Keine passenden Assets gefunden.')}
@@ -1255,6 +1576,8 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
                                         <div
                                             key={`livecard_${asset.id}`}
                                             className={`fb-android-tile p-3.5 rounded-2xl bg-white dark:bg-slate-900 border transition-all flex flex-col justify-between gap-3 ${
+                                                isFundExpanded ? 'md:col-span-2 xl:col-span-3' : ''
+                                            } ${
                                                 isSelected
                                                     ? 'border-blue-500 ring-2 ring-blue-500/15 bg-blue-50/20 dark:bg-blue-950/20'
                                                     : 'border-slate-200 dark:border-slate-800'
@@ -1345,36 +1668,8 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
                                                 )}
                                             </div>
 
-                                            {/* Kompaktes Profil / Dividenden-Panel direkt in der Touch-Karte */}
-                                            {isFundExpanded && (
-                                                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <span className="font-bold text-slate-700 dark:text-slate-200 truncate">
-                                                            {fundData.sector || fundData.source || 'All-World Profil'}
-                                                        </span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleToggleFundamentals(asset, true)}
-                                                            disabled={loadingFundId === asset.id}
-                                                            className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-blue-600 dark:text-blue-400 cursor-pointer shrink-0"
-                                                        >
-                                                            <Icon name="RefreshCw" size={11} />
-                                                        </button>
-                                                    </div>
-                                                    <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
-                                                        {yieldPct > 0 && (
-                                                            <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold">
-                                                                Yield: {yieldPct.toFixed(2)}%
-                                                            </div>
-                                                        )}
-                                                        {Number(fundData.high52) > 0 && (
-                                                            <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
-                                                                52W: {Number(fundData.low52 || 0).toFixed(1)}–{Number(fundData.high52).toFixed(1)}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            )}
+                                            {/* Vollständiges Profil- & Dividenden-Panel direkt in der Touch-Karte */}
+                                            {isFundExpanded && renderFundamentalProfilePanel(asset, fundData, metrics, price, true)}
                                         </div>
                                     );
                                 })}
@@ -1518,235 +1813,13 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
                                                     )}
                                                 </td>
                                             </tr>
-                                            {isFundExpanded && (() => {
-                                                const rawY = Number(fundData.yield || 0);
-                                                const yieldPct = rawY > 0 ? Number((rawY > 1 ? rawY : rawY * 100).toFixed(2)) : 0;
-                                                const curAssetYield = Number(asset.forwardYield || 0);
-                                                const isYieldApplied = yieldPct > 0 && Math.abs(curAssetYield - yieldPct) < 0.05;
-                                                const divHistory = Array.isArray(fundData.dividendHistory) ? fundData.dividendHistory : [];
-                                                const splitHistory = Array.isArray(fundData.splitHistory) ? fundData.splitHistory : [];
-                                                const h52 = Number(fundData.high52 || 0);
-                                                const l52 = Number(fundData.low52 || 0);
-                                                const curP = Number(fundData.lastClose || metrics?.price || price || 0);
-                                                const rangePct = (h52 > l52 && curP > 0) ? Math.max(0, Math.min(100, ((curP - l52) / (h52 - l52)) * 100)) : null;
-
-                                                const svgDivs = divHistory.slice(0, 12).reverse();
-                                                const maxSvgDiv = Math.max(0.0001, ...svgDivs.map(d => Number(d.value || 0)));
-
-                                                return (
+                                            {isFundExpanded && (
                                                 <tr className="bg-gray-50/90 dark:bg-slate-900/90 border-b border-gray-200 dark:border-slate-800">
                                                     <td colSpan="7" className="p-4 sm:p-5">
-                                                        <div className="bg-white dark:bg-slate-950/70 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 space-y-4 shadow-xs">
-                                                            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-slate-800">
-                                                                <div className="flex flex-wrap items-center gap-2 text-xs">
-                                                                    <span className="font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                                                                        <Icon name="Globe" size={14} className="text-blue-600 dark:text-blue-400" />
-                                                                        <span>{fundData.source === 'eodhd_fundamentals' ? 'EODHD Fundamentals + All-World' : (fundData.source === 'alphavantage' ? 'Alpha Vantage Overview' : 'EODHD All-World Profil ($19.99)')}</span>
-                                                                    </span>
-                                                                    {fundData.endpointsOk?.eod && <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">EOD ✓ ({fundData.eodCount || 0}T)</span>}
-                                                                    {fundData.endpointsOk?.div && <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">Dividenden ✓ ({divHistory.length})</span>}
-                                                                    {fundData.endpointsOk?.splits && <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-[10px] font-bold text-blue-700 dark:text-blue-300">Splits ✓ ({splitHistory.length})</span>}
-                                                                    {fundData.yieldBasisNote && <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-800 text-[10px] font-mono text-gray-500">Basis: {fundData.yieldBasisNote}</span>}
-                                                                </div>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleToggleFundamentals(asset, true)}
-                                                                    disabled={loadingFundId === asset.id}
-                                                                    className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 flex items-center gap-1 cursor-pointer disabled:opacity-40"
-                                                                >
-                                                                    <Icon name={loadingFundId === asset.id ? 'Loader' : 'RefreshCw'} size={12} className={loadingFundId === asset.id ? 'animate-spin' : ''} />
-                                                                    <span>{safeT(t, 'btnReloadLive', 'Neu laden')}</span>
-                                                                </button>
-                                                            </div>
-
-                                                            {Array.isArray(fundData.errors) && fundData.errors.length > 0 && (
-                                                                <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-800 dark:text-amber-300 font-mono">
-                                                                    {fundData.errors.join(' | ')}
-                                                                </div>
-                                                            )}
-
-                                                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
-                                                                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 col-span-2 sm:col-span-1 lg:col-span-2 flex flex-col justify-between gap-2">
-                                                                    <div>
-                                                                        <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{safeT(t, 'fundDivYield', 'Div. Rendite (TTM)')}</div>
-                                                                        <div className="flex items-baseline gap-2 mt-0.5">
-                                                                            <span className="font-mono font-black text-base text-slate-900 dark:text-white">
-                                                                                {yieldPct > 0 ? `${yieldPct.toFixed(2)}%` : '—'}
-                                                                            </span>
-                                                                            {fundData.ttmDividend > 0 && (
-                                                                                <span className="text-[10px] font-mono text-gray-500">
-                                                                                    ({fundData.ttmDividend.toFixed(3)} {asset.currency}/Stk.)
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-                                                                    {yieldPct > 0 && (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => {
-                                                                                const updates = { forwardYield: yieldPct };
-                                                                                if (Array.isArray(fundData.payoutMonths) && fundData.payoutMonths.length > 0) {
-                                                                                    updates.payoutMonths = fundData.payoutMonths.join(',');
-                                                                                }
-                                                                                if (fundData.inferredInterval) {
-                                                                                    updates.payoutFrequency = fundData.inferredInterval;
-                                                                                }
-                                                                                if (fundData.exDate) {
-                                                                                    updates.exDividendDate = fundData.exDate;
-                                                                                }
-                                                                                handleInlineUpdateMulti(asset.id, updates);
-                                                                                if (showToast) {
-                                                                                    const mTxt = updates.payoutMonths ? ` • Mt: ${updates.payoutMonths}` : '';
-                                                                                    showToast(`${asset.name}: ${safeT(t, 'msgYieldApplied', 'Dividendenrendite übernommen')} (${yieldPct.toFixed(2)}%${mTxt})`, 'success');
-                                                                                }
-                                                                            }}
-                                                                            className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                                                                                isYieldApplied
-                                                                                    ? 'bg-emerald-600 text-white'
-                                                                                    : 'bg-blue-600 hover:bg-blue-700 text-white'
-                                                                            }`}
-                                                                        >
-                                                                            <Icon name="Check" size={12} />
-                                                                            <span>
-                                                                                {isYieldApplied
-                                                                                    ? `${safeT(t, 'lblYieldSaved', 'Übernommen')} (${curAssetYield.toFixed(2)}%)`
-                                                                                    : safeT(t, 'btnApplyYieldAndMonths', 'Rendite & Monate übernehmen')}
-                                                                            </span>
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-
-                                                                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
-                                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{safeT(t, 'fundExDate', 'Letztes Ex-Datum')}</div>
-                                                                    <div className="font-mono font-bold text-sm text-slate-800 dark:text-slate-100 mt-1">{formatDateLocal(fundData.exDate)}</div>
-                                                                    {fundData.payoutMonths?.length > 0 && (
-                                                                        <div className="text-[10px] font-mono text-gray-500 mt-0.5 truncate" title={fundData.payoutMonths.join(', ')}>
-                                                                            Mt: {fundData.payoutMonths.join(', ')}
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-
-                                                                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
-                                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{safeT(t, 'fund52W', '52W Tief / Hoch')}</div>
-                                                                    <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-100 mt-1">
-                                                                        {h52 > 0 && l52 > 0 ? `${l52.toFixed(2)} – ${h52.toFixed(2)}` : '—'}
-                                                                    </div>
-                                                                    {rangePct !== null && (
-                                                                        <div className="mt-2">
-                                                                            <div className="h-1.5 w-full bg-gray-200 dark:bg-slate-700 rounded-full relative">
-                                                                                <div className="h-full bg-blue-600 rounded-full" style={{ width: `${rangePct}%` }} />
-                                                                                <span className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-slate-900 dark:bg-white border-2 border-blue-500" style={{ left: `calc(${rangePct}% - 5px)` }} />
-                                                                            </div>
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-
-                                                                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
-                                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">RSI (14) / 1J</div>
-                                                                    <div className="font-mono font-black text-sm text-slate-800 dark:text-slate-100 mt-1">
-                                                                        {fundData.rsi14 !== null && fundData.rsi14 !== undefined ? Number(fundData.rsi14).toFixed(1) : '—'}
-                                                                    </div>
-                                                                    {fundData.return1Y !== null && fundData.return1Y !== undefined && (
-                                                                        <div className={`text-[11px] font-mono font-bold mt-0.5 ${fundData.return1Y >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                                                            1J: {fundData.return1Y >= 0 ? '+' : ''}{Number(fundData.return1Y).toFixed(1)}%
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-
-                                                                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
-                                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">SMA 50 / 200</div>
-                                                                    <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-100 mt-1">
-                                                                        {fundData.sma50 ? Number(fundData.sma50).toFixed(2) : '—'} / {fundData.sma200 ? Number(fundData.sma200).toFixed(2) : '—'}
-                                                                    </div>
-                                                                    {fundData.lastSplit && (
-                                                                        <div className="text-[10px] font-mono text-gray-500 mt-1 truncate">Split: {fundData.lastSplit}</div>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-
-                                                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-gray-100 dark:border-slate-800">
-                                                                <div className="lg:col-span-7">
-                                                                    <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2 flex items-center justify-between">
-                                                                        <span>{safeT(t, 'titleDividendHistory', 'Dividenden-Historie (EODHD /api/div)')}</span>
-                                                                        <span className="font-mono">{divHistory.length} {safeT(t, 'labelEntries', 'Einträge')}</span>
-                                                                    </div>
-                                                                    {divHistory.length === 0 ? (
-                                                                        <div className="p-4 rounded-xl bg-gray-50 dark:bg-slate-900 border border-dashed border-gray-200 dark:border-slate-800 text-xs text-gray-400 text-center">
-                                                                            {safeT(t, 'msgNoDivHistory', 'Keine Dividenden-Historie für diesen Ticker gefunden (z. B. thesaurierender ETF oder Wachstumstitel).')}
-                                                                        </div>
-                                                                    ) : (
-                                                                        <div className="max-h-48 overflow-y-auto finspa-scrollbar border border-gray-200 dark:border-slate-800 rounded-xl">
-                                                                            <table className="w-full text-left text-xs">
-                                                                                <thead className="bg-gray-50 dark:bg-slate-900 sticky top-0 text-[10px] uppercase text-gray-500">
-                                                                                    <tr>
-                                                                                        <th className="py-1.5 px-3">Ex-Datum</th>
-                                                                                        <th className="py-1.5 px-3">Zahltag</th>
-                                                                                        <th className="py-1.5 px-3 text-right">Betrag / Stk.</th>
-                                                                                        <th className="py-1.5 px-3 text-right">Periode</th>
-                                                                                    </tr>
-                                                                                </thead>
-                                                                                <tbody className="divide-y divide-gray-100 dark:divide-slate-800/70 font-mono">
-                                                                                    {divHistory.slice(0, 24).map((d, di) => (
-                                                                                        <tr key={di} className="hover:bg-gray-50 dark:hover:bg-slate-900/50">
-                                                                                            <td className="py-1.5 px-3 text-slate-700 dark:text-slate-200">{formatDateLocal(d.date)}</td>
-                                                                                            <td className="py-1.5 px-3 text-gray-500">{formatDateLocal(d.paymentDate)}</td>
-                                                                                            <td className="py-1.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                                                                                                {Number(d.value).toFixed(4)} {d.currency || asset.currency}
-                                                                                            </td>
-                                                                                            <td className="py-1.5 px-3 text-right text-gray-400 font-sans text-[10px]">{d.period || '—'}</td>
-                                                                                        </tr>
-                                                                                    ))}
-                                                                                </tbody>
-                                                                            </table>
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-
-                                                                <div className="lg:col-span-5 flex flex-col justify-between gap-3">
-                                                                    {svgDivs.length > 0 && (
-                                                                        <div className="p-3 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800">
-                                                                            <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">
-                                                                                {safeT(t, 'titleDivTrendChart', 'Ausschüttungsverlauf (letzte 12)')}
-                                                                            </div>
-                                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96" width="100%" height="96" data-pdf-chart="true" data-pdf-title={`${asset.name} Dividends`}>
-                                                                                {svgDivs.map((dv, idx) => {
-                                                                                    const step = 304 / Math.max(1, svgDivs.length);
-                                                                                    const bw = Math.max(8, step - 6);
-                                                                                    const bh = Math.max(4, (Number(dv.value || 0) / maxSvgDiv) * 64);
-                                                                                    const bx = 8 + idx * step;
-                                                                                    const by = 74 - bh;
-                                                                                    return (
-                                                                                        <g key={idx}>
-                                                                                            <rect x={bx.toFixed(1)} y={by.toFixed(1)} width={bw.toFixed(1)} height={bh.toFixed(1)} rx="3" fill="#10b981" />
-                                                                                            <text x={(bx + bw / 2).toFixed(1)} y="88" textAnchor="middle" fill="#64748b" fontSize="7.5" fontFamily="Arial, sans-serif">
-                                                                                                {String(dv.date || '').slice(2, 7)}
-                                                                                            </text>
-                                                                                        </g>
-                                                                                    );
-                                                                                })}
-                                                                            </svg>
-                                                                        </div>
-                                                                    )}
-
-                                                                    {splitHistory.length > 0 && (
-                                                                        <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 text-[11px]">
-                                                                            <div className="text-[10px] font-black uppercase tracking-wider text-gray-500 mb-1">Splits ({splitHistory.length})</div>
-                                                                            <div className="flex flex-wrap gap-1.5 font-mono">
-                                                                                {splitHistory.slice(0, 6).map((sp, si) => (
-                                                                                    <span key={si} className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
-                                                                                        {formatDateLocal(sp.date)}: {sp.splitFrom}:{sp.splitTo}
-                                                                                    </span>
-                                                                                ))}
-                                                                            </div>
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        </div>
+                                                        {renderFundamentalProfilePanel(asset, fundData, metrics, price, false)}
                                                     </td>
                                                 </tr>
-                                                );
-                                            })()}
+                                            )}
                                         </React.Fragment>
                                     );
                                 })}

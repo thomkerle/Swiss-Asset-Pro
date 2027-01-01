@@ -67,6 +67,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
     const [isCameraOpen, setIsCameraOpen] = useState(false);
     const [cameraAppendMode, setCameraAppendMode] = useState(false);
     const nativeCameraInputRef = useRef(null);
+    const fallbackPhotoInputRef = useRef(null);
     const nativeCameraAppendRef = useRef(false);
 
     // Drag & Drop + Protected PDF Password states
@@ -1011,10 +1012,14 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
             console.warn('[PdfScanner] Capacitor Camera Fallback -> HTML capture input:', capErr);
         }
 
-        // Tier 3: Standard Android/Mobile Camera Intent via <input type="file" accept="image/*" capture="environment">
-        if (nativeCameraInputRef.current) {
-            nativeCameraInputRef.current.value = '';
-            nativeCameraInputRef.current.click();
+        // Tier 3: Standard Android/Mobile Camera Intent
+        // Auf Android-Tablets blockieren manche ROMs das strenge capture="environment";
+        // dort öffnet ein regulärer image/*-Picker sauber die System-Auswahl (Kamera + Galerie).
+        const isTabletWidth = typeof window !== 'undefined' && Number(window.innerWidth || 0) >= 720;
+        const targetInput = (isTabletWidth && fallbackPhotoInputRef.current) ? fallbackPhotoInputRef.current : nativeCameraInputRef.current;
+        if (targetInput) {
+            targetInput.value = '';
+            targetInput.click();
         }
     };
 
@@ -2102,11 +2107,22 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
     );
 
     const scannerNode = (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[205] p-2 sm:p-4 transition-all duration-200" onClick={() => setModalObj(null)}>
+        <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[205] px-2 sm:px-4 transition-all duration-200"
+            style={{
+                paddingTop: 'calc(var(--fb-safe-top, 0px) + 0.5rem)',
+                paddingBottom: 'calc(var(--fb-safe-bottom, 0px) + 0.5rem)'
+            }}
+            onClick={() => setModalObj(null)}
+        >
             <div
                 data-android-sheet={isAndroidSheet ? 'true' : undefined}
                 onClick={e => e.stopPropagation()}
-                className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] xl:max-w-7xl border border-slate-200 dark:border-slate-700/90 overflow-hidden flex flex-col h-[92vh] max-h-[92vh]"
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] xl:max-w-7xl border border-slate-200 dark:border-slate-700/90 overflow-hidden flex flex-col"
+                style={{
+                    height: 'min(92vh, calc(100dvh - var(--fb-safe-top, 0px) - var(--fb-safe-bottom, 0px) - 1rem))',
+                    maxHeight: 'calc(100dvh - var(--fb-safe-top, 0px) - var(--fb-safe-bottom, 0px) - 1rem)'
+                }}
             >
                 <div className={`px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 shrink-0 ${isAndroidSheet ? 'space-y-2.5' : 'flex flex-wrap justify-between items-center gap-3'}`}>
                     <div className={`flex items-center justify-between gap-2.5 ${isAndroidSheet ? 'w-full' : ''}`}>
@@ -2233,8 +2249,11 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                     </div>
                 </div>
 
-                {/* Main Scrollable Content Area */}
-                <div className="p-4 sm:p-6 overflow-y-auto flex-1 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col gap-4">
+                {/* Main Scrollable Content Area (min-h-0 verhindert Flexbox-Clipping auf Android-Tablets!) */}
+                <div
+                    className="p-3 sm:p-5 overflow-y-auto overscroll-contain flex-1 min-h-0 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col gap-3 finspa-scrollbar"
+                    style={{ WebkitOverflowScrolling: 'touch' }}
+                >
 
                     {/* ============================================================
                         1. TOP BANNERS (ALWAYS VISIBLE ABOVE CONTENT — NEVER UNDER h-full)
@@ -2387,7 +2406,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                         </div>
                     )}
 
-                    {/* Verstecktes Native-Camera-Input für Android/iOS System-Kamera (capture="environment") */}
+                    {/* Versteckte Kamera-/Foto-Inputs (Phone capture="environment" + Tablet System-Chooser image/*) */}
                     <input
                         ref={nativeCameraInputRef}
                         type="file"
@@ -2396,12 +2415,20 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                         className="sr-only"
                         onChange={(e) => handleFileUpload(e, nativeCameraAppendRef.current)}
                     />
+                    <input
+                        ref={fallbackPhotoInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => handleFileUpload(e, nativeCameraAppendRef.current)}
+                    />
 
                     {/* ============================================================
                         2. UPLOAD STATE (KAMERA-SCAN + DRAG & DROP + MULTI-FILE + CLIPBOARD)
+                        WICHTIG: my-auto statt justify-center auf überlaufendem Flex-Child -> nichts wird oben abgeschnitten!
                        ============================================================ */}
                     {showUploadView && (
-                        <div className="flex-1 flex flex-col items-center justify-center min-h-[340px] py-2 gap-4">
+                        <div className="w-full my-auto flex flex-col items-center py-1 gap-3">
                             {/* DIREKTER KAMERA-ZUGRIFF FÜR ANDROID, TABLET & WEBCAM */}
                             <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <button
@@ -2450,16 +2477,16 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 onDragOver={handleDragOver}
                                 onDragLeave={handleDragLeave}
                                 onDrop={handleDrop}
-                                className={`group cursor-pointer flex flex-col items-center justify-center w-full max-w-2xl p-8 sm:p-12 bg-white dark:bg-slate-900 border-2 border-dashed rounded-3xl transition-all duration-200 shadow-sm hover:shadow-xl ${
+                                className={`group cursor-pointer flex flex-col items-center justify-center w-full max-w-2xl p-5 sm:p-7 bg-white dark:bg-slate-900 border-2 border-dashed rounded-2xl transition-all duration-200 shadow-sm hover:shadow-xl ${
                                     isDragActive
                                         ? 'border-indigo-500 bg-indigo-50/80 dark:bg-indigo-900/25 scale-[1.01]'
                                         : 'border-indigo-200 dark:border-indigo-500/30 hover:border-indigo-500 dark:hover:border-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-900/10'
                                 }`}
                             >
-                                <div className={`w-20 h-20 mb-5 rounded-full bg-indigo-100 dark:bg-indigo-500/20 flex items-center justify-center transition-all duration-300 ${isDragActive ? 'scale-110' : 'group-hover:scale-110'}`}>
-                                    <Icon name="Upload" size={34} className="text-blue-600 dark:text-blue-400" />
+                                <div className={`w-14 h-14 mb-3 rounded-full bg-indigo-100 dark:bg-indigo-500/20 flex items-center justify-center transition-all duration-300 ${isDragActive ? 'scale-110' : 'group-hover:scale-110'}`}>
+                                    <Icon name="Upload" size={26} className="text-blue-600 dark:text-blue-400" />
                                 </div>
-                                <span className="font-extrabold text-slate-700 dark:text-slate-200 text-xl sm:text-2xl mb-2 text-center">
+                                <span className="font-extrabold text-slate-700 dark:text-slate-200 text-base sm:text-xl mb-1.5 text-center">
                                     {isDragActive
                                         ? safeT('pdfDropNow', 'Datei(en) jetzt loslassen')
                                         : safeT('pdfUploadBoxExtended', 'PDF oder Bilder/Screenshots hier ablegen')}
@@ -3962,6 +3989,16 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                     onFallbackNativeCamera={() => {
                         setIsCameraOpen(false);
                         setTimeout(() => handleOpenNativeCamera(cameraAppendMode), 60);
+                    }}
+                    onFallbackFilePicker={() => {
+                        setIsCameraOpen(false);
+                        nativeCameraAppendRef.current = Boolean(cameraAppendMode);
+                        setTimeout(() => {
+                            if (fallbackPhotoInputRef.current) {
+                                fallbackPhotoInputRef.current.value = '';
+                                fallbackPhotoInputRef.current.click();
+                            }
+                        }, 60);
                     }}
                     safeT={safeT}
                 />

@@ -110,6 +110,41 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         ? RecurringBookingEngine.getLocalTodayStr()
         : new Date().toISOString().split('T')[0];
 
+    // Ziel-Elternknoten für neues Asset / neue Kategorie (erlaubt Bank- & Kategorie-Auswahl direkt im Dialog auf Android & Tablet!)
+    const [targetParentId, setTargetParentId] = useState(() => {
+        if (modalObj?.parentId) return modalObj.parentId;
+        const firstBank = (data?.banks || []).find(b => !b.isArchived) || (data?.banks || [])[0];
+        return firstBank?.id || '';
+    });
+
+    const parentOptions = useMemo(() => {
+        const opts = [];
+        const walkCats = (children, bankName, depth = 0) => {
+            (children || []).forEach(ch => {
+                if (!ch || ch.type !== 'category') return;
+                const prefix = depth > 0 ? `${'  '.repeat(depth)}↳ ` : '↳ ';
+                opts.push({
+                    id: ch.id,
+                    label: `${bankName} ${prefix}${ch.name}`,
+                    type: 'category',
+                    bankName
+                });
+                if (Array.isArray(ch.children)) walkCats(ch.children, bankName, depth + 1);
+            });
+        };
+        (data?.banks || []).forEach(b => {
+            if (!b) return;
+            opts.push({
+                id: b.id,
+                label: `${b.name}${b.isArchived ? ` (${safeT(t, 'isArchived', 'Archiviert')})` : ''}`,
+                type: 'bank',
+                bankName: b.name
+            });
+            walkCats(b.children, b.name, 0);
+        });
+        return opts;
+    }, [data?.banks]);
+
     const [activeAssetId, setActiveAssetId] = useState(() => {
         if (modalObj?.assetId) return modalObj.assetId;
         if (modalObj?.rule?.assetId) return modalObj.rule.assetId;
@@ -832,7 +867,15 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         } else if (modalObj.type === 'addScenario') {
             newData.scenarios = [...(data.scenarios || []), { id: generateId(), name: form.name || safeT(t, 'newTargetName', 'Neu'), date: form.date, impact: Number(form.impact || 0) }];
         } else if (modalObj.type === 'addBank') {
-            newData.banks = [...(data.banks || []), { id: generateId(), name: form.name || safeT(t, 'newBankName', 'Neue Bank'), type: 'bank', isArchived: false, children: [] }];
+            const createdBankName = (form.name || '').trim() || safeT(t, 'newBankName', 'Neue Bank');
+            newData.banks = [...(data.banks || []), { id: generateId(), name: createdBankName, type: 'bank', isArchived: false, children: [] }];
+            if (typeof window !== 'undefined') {
+                setTimeout(() => {
+                    window.dispatchEvent(new CustomEvent('finbundle-tilehub-navigate', {
+                        detail: { bankName: createdBankName, categoryName: 'ALL' }
+                    }));
+                }, 40);
+            }
         } else if (modalObj.type === 'addBudget' || modalObj.type === 'editBudget') {
             const group = modalObj.budgetGroup;
             newData.budget = {
@@ -1038,8 +1081,15 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
             setModalObj(null);
             return;
         } else if (modalObj.type === 'addCategory' || modalObj.type === 'addAsset') {
+            const effectiveParentId = targetParentId || modalObj.parentId || ((data?.banks || []).find(b => !b.isArchived)?.id || (data?.banks || [])[0]?.id);
+            if (!effectiveParentId) {
+                if (typeof window !== 'undefined' && window.showToast) {
+                    window.showToast(safeT(t, 'msgCreateBankFirst', 'Bitte zuerst eine Bank / ein Institut anlegen.'), 'warning');
+                }
+                return;
+            }
             const updateRecursive = (nodes) => nodes.map(n => {
-                if (n.id === modalObj.parentId) {
+                if (n.id === effectiveParentId) {
                     let copy = { ...n, children: Array.isArray(n.children) ? [...n.children] : [] };
                     if (modalObj.type === 'addCategory') {
                         copy.children.push({
@@ -1578,6 +1628,28 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
 
               {(modalObj.type === 'addCategory' || modalObj.type === 'addAsset' || modalObj.type === 'addBank' || modalObj.type === 'addBudget' || modalObj.type === 'editBudget') && (
                   <>
+                      {(modalObj.type === 'addAsset' || modalObj.type === 'addCategory') && parentOptions.length > 0 && (
+                          <div className="mb-3">
+                              <label className="block font-bold mb-1 text-xs uppercase text-gray-500">
+                                  {modalObj.type === 'addCategory'
+                                      ? safeT(t, 'labelTargetBank', 'Bank / Institut')
+                                      : safeT(t, 'labelTargetBankOrCategory', 'Bank / Kategorie (Zielordner)')}
+                              </label>
+                              <select
+                                  className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 text-slate-800 dark:text-slate-100 bg-transparent font-semibold text-xs sm:text-sm"
+                                  value={targetParentId || ''}
+                                  onChange={e => setTargetParentId(e.target.value)}
+                              >
+                                  {parentOptions
+                                      .filter(opt => modalObj.type === 'addCategory' ? opt.type === 'bank' : true)
+                                      .map(opt => (
+                                          <option key={opt.id} value={opt.id}>
+                                              {opt.label}
+                                          </option>
+                                      ))}
+                              </select>
+                          </div>
+                      )}
                       <div>
                           <label className="block font-bold mb-1">{safeT(t, 'propName', 'Name')}</label>
                           <input 

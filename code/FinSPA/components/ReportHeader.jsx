@@ -59,17 +59,6 @@ const ReportHeader = ({
            </div>
          </div>
 
-         {typeof onOpenReportPicker === 'function' && (
-           <button
-              type="button"
-              onClick={onOpenReportPicker}
-              className="print-hide shrink-0 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-400 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-           >
-              <Icon name="PieChart" size={12} className="text-blue-500" />
-              <span>{safeT('btnSwitchReport', 'Wechseln')}</span>
-              <Icon name="ChevronDown" size={11} className="text-slate-400" />
-           </button>
-         )}
       </div>
 
       {/* Platz für Aktionen (DatePicker, Filter, Quick-Add) */}

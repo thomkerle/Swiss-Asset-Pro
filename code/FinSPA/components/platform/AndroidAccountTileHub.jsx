@@ -26,6 +26,7 @@ const Icon = getModule('Icons.jsx', () => require('../Icons.jsx')) || (({ name }
 const AssetLogo = getModule('AssetLogo.jsx', () => require('../AssetLogo.jsx')) || null;
 const DataEngine = getModule('DataEngine.jsx', () => require('../../data/DataEngine.jsx')) || {};
 const {
+  getAllAssets = () => [],
   getAssetValueAtDate = () => 0,
   getAssetRawValueAtDate = () => 0,
   getAssetSharesAtDate = () => 0,
@@ -62,6 +63,10 @@ const AndroidAccountTileHub = ({
   activeAssets = [],
   activeProfile = null,
   activePlatform = null,
+  showArchived = false,
+  setShowArchived,
+  updateTreeData,
+  deleteNode,
   setSelectedNode,
   setActiveReport,
   setViewMode,
@@ -129,8 +134,34 @@ const AndroidAccountTileHub = ({
     return map;
   }, [data?.banks]);
 
+  const archivedStats = useMemo(() => {
+    const allRaw = typeof getAllAssets === 'function' ? (getAllAssets(data?.banks || []) || []) : [];
+    const archivedAssetsCount = allRaw.filter(a => a && a.isArchived && !a.isWatchlist).length;
+    const archivedBanksCount = (data?.banks || []).filter(b => b && b.isArchived).length;
+    return { total: archivedAssetsCount + archivedBanksCount, assets: archivedAssetsCount, banks: archivedBanksCount };
+  }, [data?.banks]);
+
+  const toggleArchiveNodeById = (e, nodeId, nextArchived) => {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    if (!updateTreeData || !nodeId) return;
+    const updateRec = (nodes) => (nodes || []).map(n => {
+      if (n.id === nodeId) return { ...n, isArchived: nextArchived };
+      if (n.children) return { ...n, children: updateRec(n.children) };
+      return n;
+    });
+    updateTreeData({ banks: updateRec(data?.banks || []) });
+    if (typeof window !== 'undefined' && window.showToast) {
+      window.showToast(
+        nextArchived
+          ? safeT('msgArchived', 'Archiviert')
+          : safeT('msgUnarchived', 'Aus Archiv wiederhergestellt'),
+        'success'
+      );
+    }
+  };
+
   const hubData = useMemo(() => {
-    const visibleAssets = (activeAssets || []).filter(a => a && !a.isArchived && !a.isWatchlist);
+    const visibleAssets = (activeAssets || []).filter(a => a && (showArchived || !a.isArchived) && !a.isWatchlist);
     const enriched = visibleAssets.map(asset => {
       const valBase = Number(getAssetValueAtDate(asset, todayStr, visibleAssets, baseCur) || 0);
       const valRaw = Number(getAssetRawValueAtDate(asset, todayStr) || 0);
@@ -251,14 +282,15 @@ const AndroidAccountTileHub = ({
       composition,
       recent: recent.slice(0, 8)
     };
-  }, [activeAssets, data?.budget, todayStr, baseCur]);
+  }, [activeAssets, data?.budget, todayStr, baseCur, showArchived]);
 
   useEffect(() => {
-    if (selectedBankName && !hubData.enriched.some(e => e.bankName === selectedBankName)) {
+    const bankExistsInData = (data?.banks || []).some(b => b && b.name === selectedBankName && (showArchived || !b.isArchived));
+    if (selectedBankName && !bankExistsInData && !hubData.enriched.some(e => e.bankName === selectedBankName)) {
       setSelectedBankName(null);
       setSelectedBankCategory('ALL');
     }
-  }, [hubData.enriched, selectedBankName]);
+  }, [hubData.enriched, data?.banks, selectedBankName, showArchived]);
 
   // Synchronisiert den aktuellen Bank-/Kategorie-Standort live mit der LocationTrailBar oben
   useEffect(() => {
@@ -322,15 +354,43 @@ const AndroidAccountTileHub = ({
 
   const bankSummaries = useMemo(() => {
     const map = new Map();
+    const q = searchQuery.trim().toLowerCase();
+
+    // WICHTIG (RC17 Fix a/b): Alle sichtbaren Banken aus data.banks aufnehmen — auch brandneue, noch leere Banken (0 Assets)!
+    if (activeFilter === 'ALL') {
+      (data?.banks || []).forEach(b => {
+        if (!b || !b.name) return;
+        if (b.isArchived && !showArchived) return;
+        if (q && !b.name.toLowerCase().includes(q)) return;
+        const catsMap = new Map();
+        (b.children || []).forEach(ch => {
+          if (ch && ch.type === 'category' && (showArchived || !ch.isArchived)) {
+            catsMap.set(ch.name, 0);
+          }
+        });
+        map.set(b.name, {
+          bankName: b.name,
+          bankNode: b,
+          items: [],
+          totalBase: 0,
+          categories: catsMap,
+          categoryNodes: (b.children || []).filter(ch => ch && ch.type === 'category' && (showArchived || !ch.isArchived))
+        });
+      });
+    }
+
     filteredItems.forEach(item => {
       const bKey = item.bankName;
+      const bNode = bankNodeMap[bKey] || null;
+      if (bNode && bNode.isArchived && !showArchived) return;
       if (!map.has(bKey)) {
         map.set(bKey, {
           bankName: bKey,
-          bankNode: bankNodeMap[bKey] || null,
+          bankNode: bNode,
           items: [],
           totalBase: 0,
-          categories: new Map()
+          categories: new Map(),
+          categoryNodes: (bNode?.children || []).filter(ch => ch && ch.type === 'category' && (showArchived || !ch.isArchived))
         });
       }
       const grp = map.get(bKey);
@@ -339,8 +399,14 @@ const AndroidAccountTileHub = ({
       const catName = item.categoryName;
       grp.categories.set(catName, (grp.categories.get(catName) || 0) + 1);
     });
-    return Array.from(map.values()).sort((a, b) => Math.abs(b.totalBase) - Math.abs(a.totalBase));
-  }, [filteredItems, bankNodeMap]);
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (Boolean(a.bankNode?.isArchived) !== Boolean(b.bankNode?.isArchived)) {
+        return a.bankNode?.isArchived ? 1 : -1;
+      }
+      return Math.abs(b.totalBase) - Math.abs(a.totalBase);
+    });
+  }, [filteredItems, bankNodeMap, data?.banks, activeFilter, showArchived, searchQuery]);
 
   const activeBankSummary = useMemo(
     () => (selectedBankName ? bankSummaries.find(b => b.bankName === selectedBankName) || null : null),
@@ -407,7 +473,11 @@ const AndroidAccountTileHub = ({
       <div
         key={asset.id}
         onClick={() => openAssetDetail(asset)}
-        className="fb-android-tile group relative p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500 cursor-pointer flex flex-col justify-between gap-3 select-none h-full"
+        className={`fb-android-tile group relative p-4 rounded-2xl border hover:border-blue-400 dark:hover:border-blue-500 cursor-pointer flex flex-col justify-between gap-3 select-none h-full ${
+          asset.isArchived
+            ? 'bg-amber-50/40 dark:bg-slate-900/60 border-amber-300/80 dark:border-amber-800/60 opacity-85'
+            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+        }`}
       >
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -438,6 +508,11 @@ const AndroidAccountTileHub = ({
                 {asset.isPinned && (
                   <Icon name="Bookmark" size={11} className="text-amber-500 inline ml-1.5 align-middle" />
                 )}
+                {asset.isArchived && (
+                  <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[9px] font-bold uppercase align-middle">
+                    {safeT('isArchived', 'Archiviert')}
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
                 {asset.ticker && (
@@ -452,14 +527,30 @@ const AndroidAccountTileHub = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={(e) => openQuickBookingForAsset(e, asset)}
-            className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 active:scale-95 text-emerald-700 dark:text-emerald-300 hover:text-white border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-center shrink-0 transition-all cursor-pointer"
-            title={`${safeT('bkHomeNewBooking', 'Neue Buchung')}: ${asset.name}`}
-          >
-            <Icon name="Plus" size={18} />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {updateTreeData && (
+              <button
+                type="button"
+                onClick={(e) => toggleArchiveNodeById(e, asset.id, !asset.isArchived)}
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                  asset.isArchived
+                    ? 'bg-amber-100 dark:bg-amber-950/70 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-white'
+                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-amber-600 hover:border-amber-300'
+                }`}
+                title={asset.isArchived ? safeT('btnUnarchive', 'Wiederherstellen') : safeT('btnArchiveOnly', 'Archivieren')}
+              >
+                <Icon name="Archive" size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={(e) => openQuickBookingForAsset(e, asset)}
+              className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 active:scale-95 text-emerald-700 dark:text-emerald-300 hover:text-white border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-center transition-all cursor-pointer"
+              title={`${safeT('bkHomeNewBooking', 'Neue Buchung')}: ${asset.name}`}
+            >
+              <Icon name="Plus" size={17} />
+            </button>
+          </div>
         </div>
 
         <div className="space-y-1.5 pt-1 mt-auto">
@@ -748,11 +839,51 @@ const AndroidAccountTileHub = ({
           <button
             type="button"
             onClick={() => setModalObj && setModalObj({ type: 'addBank' })}
-            className="fb-touch-btn px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+            className="fb-touch-btn px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-400 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
           >
-            <Icon name="PlusCircle" size={14} className="text-emerald-500" />
-            <span>{safeT('bkHomeAddAccount', 'Konto / Bank')}</span>
+            <Icon name="Building" size={14} className="text-emerald-500" />
+            <span>+ {safeT('btnNewBankShort', 'Neue Bank')}</span>
           </button>
+
+          {(data?.banks || []).length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const targetBank = activeBankSummary?.bankNode || (data?.banks || []).find(b => !b.isArchived) || (data?.banks || [])[0];
+                const matchingCat = activeBankSummary && selectedBankCategory !== 'ALL'
+                  ? (activeBankSummary.categoryNodes || []).find(c => c.name === selectedBankCategory)
+                  : null;
+                setModalObj && setModalObj({ type: 'addAsset', parentId: matchingCat?.id || targetBank?.id });
+              }}
+              className="fb-touch-btn px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+            >
+              <Icon name="PlusCircle" size={14} className="text-blue-500" />
+              <span>+ {safeT('btnNewAssetShort', 'Neues Asset')}</span>
+            </button>
+          )}
+
+          {typeof setShowArchived === 'function' && (
+            <button
+              type="button"
+              onClick={() => setShowArchived(v => !v)}
+              className={`fb-touch-btn px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                showArchived
+                  ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-400 text-amber-800 dark:text-amber-300'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-amber-400 text-slate-700 dark:text-slate-200'
+              }`}
+              title={safeT('toggleShowArchived', 'Archivierte Banken & Assets ein-/ausblenden')}
+            >
+              <Icon name="Archive" size={14} className={showArchived ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500'} />
+              <span>{safeT('labelArchiveShort', 'Archiv')}</span>
+              {archivedStats.total > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+                  showArchived ? 'bg-amber-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                }`}>
+                  {archivedStats.total}
+                </span>
+              )}
+            </button>
+          )}
 
           {/* Zusätzliche Vollbild-Modul-Pills nur in der Mobile-/Android-Shell (auf Desktop stehen sie bereits direkt oben in der Menüleiste) */}
           {activePlatform?.useMobileShell && allowTradingAgent && (
@@ -968,6 +1099,64 @@ const AndroidAccountTileHub = ({
                 </div>
               </div>
 
+              {/* Bank-Verwaltungsleiste: + Neues Asset, + Kategorie, Details & Archivieren */}
+              {activeBankSummary.bankNode && (
+                <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const matchingCat = selectedBankCategory !== 'ALL'
+                        ? (activeBankSummary.categoryNodes || []).find(c => c.name === selectedBankCategory)
+                        : null;
+                      setModalObj && setModalObj({
+                        type: 'addAsset',
+                        parentId: matchingCat?.id || activeBankSummary.bankNode.id
+                      });
+                    }}
+                    className="fb-touch-btn px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <Icon name="Plus" size={14} className="text-white" />
+                    <span>{safeT('btnNewAssetShort', 'Neues Asset')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setModalObj && setModalObj({ type: 'addCategory', parentId: activeBankSummary.bankNode.id })}
+                    className="fb-touch-btn px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Icon name="FolderPlus" size={14} className="text-amber-500" />
+                    <span>{safeT('btnNewCategoryShort', 'Neue Kategorie')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (setActiveReport) setActiveReport(null);
+                      if (setSelectedNode) setSelectedNode(activeBankSummary.bankNode);
+                    }}
+                    className="fb-touch-btn px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Icon name="Settings" size={13} />
+                    <span>{safeT('labelDetails', 'Details')}</span>
+                  </button>
+
+                  {updateTreeData && (
+                    <button
+                      type="button"
+                      onClick={(e) => toggleArchiveNodeById(e, activeBankSummary.bankNode.id, !activeBankSummary.bankNode.isArchived)}
+                      className={`fb-touch-btn px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ml-auto ${
+                        activeBankSummary.bankNode.isArchived
+                          ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-400 text-amber-800 dark:text-amber-300'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400 hover:text-amber-700'
+                      }`}
+                    >
+                      <Icon name="Archive" size={13} />
+                      <span>{activeBankSummary.bankNode.isArchived ? safeT('btnUnarchive', 'Wiederherstellen') : safeT('btnArchiveOnly', 'Archivieren')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               {activeBankSummary.categories.size > 1 && (
                 <div className="flex items-center gap-1.5 overflow-x-auto pt-2.5 border-t border-slate-100 dark:border-slate-800 finspa-scrollbar">
                   <button
@@ -1002,9 +1191,38 @@ const AndroidAccountTileHub = ({
               )}
             </div>
 
-            <div className={`grid ${tileGridCls} gap-3`}>
-              {activeBankVisibleItems.map(item => renderAccountTile(item, false))}
-            </div>
+            {activeBankVisibleItems.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border-2 border-dashed border-slate-200 dark:border-slate-800 text-center space-y-3">
+                <Icon name="Wallet" size={30} className="mx-auto text-slate-300 dark:text-slate-600" />
+                <div className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                  {safeT('tileHubEmptyBankTitle', 'Diese Bank enthält noch keine Konten oder Wertschriften')}
+                </div>
+                {activeBankSummary.bankNode && (
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setModalObj && setModalObj({ type: 'addAsset', parentId: activeBankSummary.bankNode.id })}
+                      className="fb-touch-btn px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    >
+                      <Icon name="Plus" size={14} className="text-white" />
+                      <span>{safeT('btnAddFirstAsset', 'Erstes Konto / Asset hinzufügen')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalObj && setModalObj({ type: 'addCategory', parentId: activeBankSummary.bankNode.id })}
+                      className="fb-touch-btn px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Icon name="FolderPlus" size={14} className="text-amber-500" />
+                      <span>{safeT('btnNewCategoryShort', 'Neue Kategorie')}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className={`grid ${tileGridCls} gap-3`}>
+                {activeBankVisibleItems.map(item => renderAccountTile(item, false))}
+              </div>
+            )}
           </div>
         ) : (
           /* EBENE 1: ANGEPINNTE FAVORITEN + EINHEITLICHE BANK-ORDNER-KACHELN MIT ANTEILSBALKEN */
@@ -1147,24 +1365,52 @@ const AndroidAccountTileHub = ({
             const isCollapsed = Boolean(collapsedBanks[bankGrp.bankName]);
             return (
               <div key={bankGrp.bankName} className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => toggleBankCollapse(bankGrp.bankName)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 hover:border-blue-300 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
+                <div className="w-full px-3.5 py-2 rounded-xl bg-slate-100/90 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleBankCollapse(bankGrp.bankName)}
+                    className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                  >
                     <Icon name={isCollapsed ? 'ChevronRight' : 'ChevronDown'} size={15} className="text-blue-500 shrink-0" />
                     <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">
                       {bankGrp.bankName}
                     </h3>
+                    {bankGrp.bankNode?.isArchived && (
+                      <span className="px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[9px] font-bold uppercase shrink-0">
+                        {safeT('isArchived', 'Archiviert')}
+                      </span>
+                    )}
                     <span className="px-1.5 py-0.5 rounded-full bg-white dark:bg-slate-800 text-[10px] font-mono font-bold text-slate-500 shrink-0">
                       {bankGrp.items.length}
                     </span>
+                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-mono font-extrabold tabular-nums text-slate-700 dark:text-slate-200">
+                      {fmt(bankGrp.totalBase)}
+                    </span>
+                    {bankGrp.bankNode && setModalObj && (
+                      <button
+                        type="button"
+                        onClick={() => setModalObj({ type: 'addAsset', parentId: bankGrp.bankNode.id })}
+                        className="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-bold flex items-center gap-1 cursor-pointer"
+                        title={safeT('btnNewAssetShort', 'Neues Asset')}
+                      >
+                        <Icon name="Plus" size={11} className="text-white" />
+                        <span className="hidden sm:inline">{safeT('btnNewAssetShort', 'Asset')}</span>
+                      </button>
+                    )}
+                    {bankGrp.bankNode && updateTreeData && (
+                      <button
+                        type="button"
+                        onClick={(e) => toggleArchiveNodeById(e, bankGrp.bankNode.id, !bankGrp.bankNode.isArchived)}
+                        className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-amber-600 cursor-pointer"
+                        title={bankGrp.bankNode.isArchived ? safeT('btnUnarchive', 'Wiederherstellen') : safeT('btnArchiveOnly', 'Archivieren')}
+                      >
+                        <Icon name="Archive" size={12} />
+                      </button>
+                    )}
                   </div>
-                  <span className="text-xs font-mono font-extrabold tabular-nums text-slate-700 dark:text-slate-200 shrink-0">
-                    {fmt(bankGrp.totalBase)}
-                  </span>
-                </button>
+                </div>
 
                 {!isCollapsed && (
                   <div className={`grid ${tileGridCls} gap-3`}>
