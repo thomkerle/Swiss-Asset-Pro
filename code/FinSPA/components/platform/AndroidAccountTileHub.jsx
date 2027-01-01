@@ -1121,15 +1121,6 @@ const AndroidAccountTileHub = ({
 
                   <button
                     type="button"
-                    onClick={() => setModalObj && setModalObj({ type: 'addCategory', parentId: activeBankSummary.bankNode.id })}
-                    className="fb-touch-btn px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Icon name="FolderPlus" size={14} className="text-amber-500" />
-                    <span>{safeT('btnNewCategoryShort', 'Neue Kategorie')}</span>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => {
                       if (setActiveReport) setActiveReport(null);
                       if (setSelectedNode) setSelectedNode(activeBankSummary.bankNode);
@@ -1206,14 +1197,6 @@ const AndroidAccountTileHub = ({
                     >
                       <Icon name="Plus" size={14} className="text-white" />
                       <span>{safeT('btnAddFirstAsset', 'Erstes Konto / Asset hinzufügen')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setModalObj && setModalObj({ type: 'addCategory', parentId: activeBankSummary.bankNode.id })}
-                      className="fb-touch-btn px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Icon name="FolderPlus" size={14} className="text-amber-500" />
-                      <span>{safeT('btnNewCategoryShort', 'Neue Kategorie')}</span>
                     </button>
                   </div>
                 )}

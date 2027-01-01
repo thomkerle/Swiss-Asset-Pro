@@ -1187,6 +1187,11 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
       }
 
       // 3. ASSET ANSICHT
+      const assetBaseCurrency = data?.settings?.baseCurrency || 'CHF';
+      const activeNodeCurrency = selectedNode.currency || assetBaseCurrency;
+      const isNodeForeignCurrency = String(activeNodeCurrency).trim().toUpperCase() !== String(assetBaseCurrency).trim().toUpperCase();
+      const assetHomeCountry = String(data?.settings?.homeCountry || 'CH').toUpperCase();
+
       const handlePropChange = (keyOrObj, val) => {
           const changes = typeof keyOrObj === 'object' ? keyOrObj : { [keyOrObj]: val };
           const updateRecursive = (nodes) => nodes.map(n => {
@@ -1198,13 +1203,23 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           setSelectedNode(prev => ({ ...prev, ...changes }));
       };
 
-      const handleQuickFX = async (e) => {
+      const estimateOfflineCrossRate = (fromCur, toCur) => {
+          const usdPivot = { USD: 1, EUR: 0.92, CHF: 0.88, GBP: 0.79, JPY: 150, CAD: 1.38, AUD: 1.52, SEK: 10.6, NOK: 10.8, DKK: 6.86, BTC: 1 / 65000, ETH: 1 / 3400 };
+          const f = String(fromCur || '').toUpperCase();
+          const tC = String(toCur || '').toUpperCase();
+          if (!f || !tC || f === tC) return 1;
+          if (usdPivot[f] && usdPivot[tC]) return Number((usdPivot[tC] / usdPivot[f]).toFixed(4));
+          return null;
+      };
+
+      const handleQuickFX = async (e, overrideFromCur = null) => {
           if (e) e.preventDefault();
           
-          const baseCurrency = data?.settings?.baseCurrency || 'CHF';
-          const fromCurrency = selectedNode.currency;
+          const baseCurrency = assetBaseCurrency;
+          const fromCurrency = overrideFromCur || selectedNode.currency || baseCurrency;
           
-          if (!fromCurrency || fromCurrency === baseCurrency) {
+          if (!fromCurrency || String(fromCurrency).toUpperCase() === String(baseCurrency).toUpperCase()) {
+              handlePropChange('exchangeRate', 1);
               if (typeof window !== 'undefined' && window.showToast) window.showToast(safeT('msgSameCurrencies', `Basiswährung und Asset-Währung sind identisch (${baseCurrency}).`), "info");
               return;
           }
@@ -1236,11 +1251,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
               }
 
               if (!liveRate) {
-                  const mockMap = {
-                      'USD_CHF': 0.89, 'EUR_CHF': 0.95, 'GBP_CHF': 1.13, 'JPY_CHF': 0.0056,
-                      'CHF_USD': 1.12, 'CHF_EUR': 1.05, 'CHF_GBP': 0.88, 'BTC_CHF': 58000, 'ETH_CHF': 3200
-                  };
-                  liveRate = mockMap[`${fromCurrency}_${baseCurrency}`];
+                  liveRate = estimateOfflineCrossRate(fromCurrency, baseCurrency);
                   if (liveRate && typeof window !== 'undefined' && window.showToast) {
                       window.showToast(safeT('msgApiBlockedOfflineRate', "API blockiert. Verwende Offline-Richtwert."), "warning");
                   }
@@ -1331,16 +1342,46 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
               <div className="flex flex-col justify-end h-full">
                 <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('currency', 'Währung')}</label>
-                <select className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs" value={selectedNode.currency || 'CHF'} onChange={e => handlePropChange('currency', e.target.value)}>
-                  <option>CHF</option><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>CAD</option><option>AUD</option><option>SEK</option><option>NOK</option><option>DKK</option>
+                <select
+                  className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs font-mono font-bold"
+                  value={activeNodeCurrency}
+                  onChange={e => {
+                    const nextCur = e.target.value;
+                    if (String(nextCur).toUpperCase() === String(assetBaseCurrency).toUpperCase()) {
+                      handlePropChange({ currency: nextCur, exchangeRate: 1 });
+                    } else {
+                      const estRate = estimateOfflineCrossRate(nextCur, assetBaseCurrency) || 1;
+                      handlePropChange({ currency: nextCur, exchangeRate: estRate });
+                    }
+                  }}
+                >
+                  {Array.from(new Set([assetBaseCurrency, 'EUR', 'CHF', 'USD', 'GBP', 'JPY', 'CAD', 'AUD', 'SEK', 'NOK', 'DKK'])).map(c => (
+                    <option key={c} value={c}>{c}{c === assetBaseCurrency ? ` (${safeT('labelBaseShort', 'Basis')})` : ''}</option>
+                  ))}
                 </select>
               </div>
               <div className="flex flex-col justify-end h-full relative group">
-                <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate" title={safeT('propTrackRateTitle', 'Genereller Tracking-Kurs')}>{safeT('propCurrentRate', 'Aktueller Kurs')}</label>
-                <div className="relative">
-                    <input type="number" inputMode="decimal" step="any" className="w-full p-1.5 pl-2 pr-7 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums focus:ring-2 focus:ring-blue-500 outline-none" value={selectedNode.exchangeRate ?? ''} onChange={e => handlePropChange('exchangeRate', e.target.value)} onBlur={e => { if (syncExchangeRates) syncExchangeRates(selectedNode.currency, e.target.value); }} />
-                    <button type="button" onMouseDown={(e) => { e.preventDefault(); }} onClick={handleQuickFX} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-500 transition-colors cursor-pointer p-0.5" title={safeT('titleUpdateRate', "Kurs aktualisieren")}><Icon name="RefreshCw" size={12} /></button>
-                </div>
+                {isNodeForeignCurrency ? (
+                  <>
+                    <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate" title={safeT('propTrackRateTitle', 'Genereller Tracking-Kurs')}>
+                      {safeT('propCurrentRate', 'Kurs')} ({activeNodeCurrency} → {assetBaseCurrency})
+                    </label>
+                    <div className="relative">
+                        <input type="number" inputMode="decimal" step="any" className="w-full p-1.5 pl-2 pr-7 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs tabular-nums focus:ring-2 focus:ring-blue-500 outline-none" value={selectedNode.exchangeRate ?? ''} onChange={e => handlePropChange('exchangeRate', e.target.value)} onBlur={e => { if (syncExchangeRates) syncExchangeRates(activeNodeCurrency, e.target.value); }} />
+                        <button type="button" onMouseDown={(e) => { e.preventDefault(); }} onClick={handleQuickFX} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-500 transition-colors cursor-pointer p-0.5" title={safeT('titleUpdateRate', "Kurs aktualisieren")}><Icon name="RefreshCw" size={12} /></button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">
+                      {safeT('labelBaseCurrency', 'Basiswährung')}
+                    </label>
+                    <div className="w-full p-1.5 px-2.5 border border-emerald-200 dark:border-emerald-800/60 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-mono font-bold flex items-center justify-between">
+                      <span>1 : 1 ({assetBaseCurrency})</span>
+                      <Icon name="CheckCircle" size={12} className="shrink-0" />
+                    </div>
+                  </>
+                )}
               </div>
             </div>
             
@@ -1388,7 +1429,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                  
                  <div>
                     <label className="text-[10px] text-indigo-900 dark:text-indigo-300 font-bold mb-0.5 block uppercase leading-tight">
-                        {safeT('propCardLimit', 'Kreditlimite')} ({selectedNode.currency || 'CHF'})
+                        {safeT('propCardLimit', 'Kreditlimite')} ({activeNodeCurrency})
                     </label>
                     <input 
                       type="number" inputMode="decimal" 
@@ -1443,7 +1484,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                     >
                       <option value="">{safeT('optSelectBankAccount', '-- Bankkonto für Abrechnung wählen --')}</option>
                       {allCashAssets.map(asset => (
-                        <option key={asset.id} value={asset.id}>{asset.name} ({asset.currency || 'CHF'})</option>
+                        <option key={asset.id} value={asset.id}>{asset.name} ({asset.currency || assetBaseCurrency})</option>
                       ))}
                     </select>
                     <p className="text-[9px] text-gray-500 dark:text-gray-400 mt-0.5 leading-tight">
@@ -1454,7 +1495,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                  <div className="pt-1.5 border-t border-indigo-200/60 dark:border-slate-700/80">
                     <div className="flex justify-between text-[10px] font-bold text-slate-800 dark:text-slate-200 mb-1">
                        <span>{safeT('labelCardUsage', 'Aktuelle Auslastung:')}</span>
-                       <span className="font-mono">{cardBalanceRaw.toFixed(2)} / {cardLimit.toFixed(2)} {selectedNode.currency || 'CHF'}</span>
+                       <span className="font-mono">{cardBalanceRaw.toFixed(2)} / {cardLimit.toFixed(2)} {activeNodeCurrency}</span>
                     </div>
                     <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden mb-1">
                        <div 
@@ -1464,7 +1505,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                     </div>
                     <div className="flex justify-between text-[9px] text-gray-500 dark:text-gray-400">
                        <span>{cardUsagePct.toFixed(1)}% {safeT('labelCardUsedPct', 'beansprucht')}</span>
-                       <span>{safeT('labelRestShort', 'Rest')}: {availableCardAmount.toFixed(2)} {selectedNode.currency || 'CHF'}</span>
+                       <span>{safeT('labelRestShort', 'Rest')}: {availableCardAmount.toFixed(2)} {activeNodeCurrency}</span>
                     </div>
                  </div>
               </div>
@@ -1475,11 +1516,11 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                         <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('ticker', 'Ticker (API)')}</label>
-                        <input className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs focus:ring-2 focus:ring-blue-500 outline-none transition-shadow text-xs uppercase" placeholder={safeT('placeholderEgTicker', 'z.B. AAPL.US')} value={selectedNode.ticker || ''} onChange={e => handlePropChange('ticker', e.target.value.toUpperCase())} />
+                        <input className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs focus:ring-2 focus:ring-blue-500 outline-none transition-shadow text-xs uppercase" placeholder={({ DE: 'z.B. SAP.XETRA', AT: 'z.B. EBS.VI', FR: 'z.B. MC.PA', IT: 'z.B. ENEL.MI', ES: 'z.B. SAN.MC', UK: 'z.B. SHEL.LSE', US: 'z.B. AAPL.US', CH: 'z.B. NESN.SW' }[assetHomeCountry]) || 'z.B. AAPL.US'} value={selectedNode.ticker || ''} onChange={e => handlePropChange('ticker', e.target.value.toUpperCase())} />
                     </div>
                     <div>
                         <label className="block text-gray-500 dark:text-gray-400 text-[10px] font-bold mb-1 uppercase leading-tight truncate">{safeT('isin', 'ISIN (Optional)')}</label>
-                        <input className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs focus:ring-2 focus:ring-blue-500 outline-none transition-shadow text-xs uppercase" placeholder={safeT('placeholderEgIsin', 'z.B. CH0038863350')} value={selectedNode.isin || ''} onChange={e => handlePropChange('isin', e.target.value.toUpperCase())} />
+                        <input className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs focus:ring-2 focus:ring-blue-500 outline-none transition-shadow text-xs uppercase" placeholder={({ DE: 'z.B. DE0007164600', AT: 'z.B. AT0000652011', FR: 'z.B. FR0000121014', IT: 'z.B. IT0003128367', ES: 'z.B. ES0113900J37', UK: 'z.B. GB00BP6MXD84', US: 'z.B. US0378331005', CH: 'z.B. CH0038863350' }[assetHomeCountry]) || 'z.B. IE00BK5BQT80'} value={selectedNode.isin || ''} onChange={e => handlePropChange('isin', e.target.value.toUpperCase())} />
                     </div>
                   </div>
                   {renderLogoManagerCard(selectedNode, handlePropChange)}
@@ -1508,7 +1549,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                      </label>
                      <div className="w-full p-1.5 px-2 border border-yellow-200/60 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-mono shadow-inner select-all tabular-nums truncate flex items-center justify-between gap-1">
                          <span className="truncate">{actualPrice.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</span>
-                         <span className="text-[9px] font-bold text-gray-400 shrink-0">{selectedNode.currency || 'CHF'}</span>
+                         <span className="text-[9px] font-bold text-gray-400 shrink-0">{activeNodeCurrency}</span>
                      </div>
                    </div>
                  </div>
@@ -1729,7 +1770,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
               <div className="bg-amber-50/60 dark:bg-slate-800/50 border border-amber-200 dark:border-slate-700 p-2.5 rounded-xl space-y-1.5 relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-1 h-full bg-amber-400"></div>
                 <h4 className="font-bold text-[10px] text-amber-800 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <Icon name="Bell" size={11} /> {safeT('propPriceAlerts', 'Kurs-Alarme')} ({selectedNode.currency || 'CHF'})
+                  <Icon name="Bell" size={11} /> {safeT('propPriceAlerts', 'Kurs-Alarme')} ({activeNodeCurrency})
                 </h4>
                 <div className="grid grid-cols-2 gap-2">
                   <div>

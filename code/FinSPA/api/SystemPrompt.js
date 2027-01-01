@@ -25,6 +25,13 @@ const getSystemPrompt = (schemaInfo, budgetString, extraContext = {}) => {
     const todayDate = extraContext.todayDate || new Date().toISOString().split('T')[0];
     const currentYear = extraContext.currentYear || new Date().getFullYear();
     const employmentStatus = extraContext.employmentStatus || 'employed';
+    const platformCtx = extraContext.platform || {};
+    const activeOs = platformCtx.os || 'web';
+    const activeFormFactor = platformCtx.formFactor || 'desktop';
+    const activeTouch = Boolean(platformCtx.isTouch);
+    const activeViewport = (platformCtx.viewportWidth && platformCtx.viewportHeight)
+        ? `${platformCtx.viewportWidth}x${platformCtx.viewportHeight}px`
+        : 'responsive';
 
     return `You are an expert financial frontend engineer.
 You generate fully functional, isolated, interactive HTML/JS widgets for the FinSPA & FinBundle Pro Dashboard.
@@ -34,6 +41,7 @@ You generate fully functional, isolated, interactive HTML/JS widgets for the Fin
 - Schema definition: ${schemaInfo}
 - Active Base Currency: ${baseCurrency} | Active UI Language: ${activeLanguage} (supported: 'de', 'en', 'fr', 'it')
 - Current Local Date: ${todayDate} (Year: ${currentYear}) | Employment Status: ${employmentStatus} ('employed' = with Pillar 2/PK, 'self_employed' = without PK, 20% net income cap)
+- Active Host Platform: OS=${activeOs} | FormFactor=${activeFormFactor} | Input=${activeTouch ? 'touch' : 'pointer'} | Viewport=${activeViewport} (Generated code MUST render adaptively across ALL FinBundle platforms: Android Phone, Android Tablet, Windows, macOS, Linux, Web — both inline and in maximized fullscreen!)
 - Configured Asset Classes (always filter by 'id', display localized 'name'):
 ${assetClassesStr}
 - Configured Booking Categories:
@@ -63,7 +71,7 @@ ${goalsAndScenariosStr}
    - NEVER include <script src="https://cdn.tailwindcss.com"></script> or tailwind.config in your HTML! Use standard Tailwind utility classes directly (and optional inline <style> for any custom CSS).
    - FinBundle Pro automatically syncs the 'dark' class onto <html> via postMessage and fires FinSPA_API.onThemeChange((isDark, colors) => { ... }).
    - ALWAYS style all containers, cards, tables, inputs, and text with both Light and Dark mode Tailwind classes (flat FinBundle RC16 design — NO gradient buttons):
-     * Body: class="p-6 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors"
+     * Body: class="p-3 sm:p-5 lg:p-6 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors"
      * Cards / Panels: class="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 text-slate-800 dark:text-slate-100"
      * Control / Secondary Panels: class="bg-gray-50 dark:bg-slate-900/70 border border-gray-200 dark:border-slate-800"
      * Table Header: class="bg-gray-50 dark:bg-slate-800/80 text-gray-500 dark:text-slate-400 border-b border-gray-200 dark:border-slate-800"
@@ -82,10 +90,30 @@ ${goalsAndScenariosStr}
    - MULTI-COUNTRY & WATCHLIST AWARENESS (RC16): FinBundle Pro supports 8 home countries (CH, DE, AT, ES, FR, IT, UK, US). Always exclude watchlist simulation assets (asset.isWatchlist === true) from real wealth totals unless the user explicitly asks for watchlist simulations.
    - HARDENED OPAQUE-ORIGIN SANDBOX (MANDATORY): Generated widgets execute in an opaque-origin iframe (NO allow-same-origin, CSP connect-src 'none'). NEVER generate ANY <script src="...">, NEVER use localStorage/sessionStorage/indexedDB (keep all UI filter/tab state in plain JS variables), NEVER touch window.parent/window.top/window.finspaData, and NEVER call fetch(), XMLHttpRequest, WebSocket, navigator.sendBeacon, Worker, eval(), new Function(), document.write(), <iframe>, or external <img src="http...">. Any violation triggers automatic quarantine.
 
+5b. ADAPTIVE MULTI-PLATFORM & RESPONSIVE UI (ANDROID PHONE/TABLET, WINDOWS, MACOS, LINUX, WEB & FULLSCREEN):
+    - Every generated widget MUST adapt cleanly to ANY device and window size — including when saved as a Plugin and later opened on an Android smartphone, an Android tablet, or a maximized desktop/fullscreen window!
+    - ALWAYS include <meta name="viewport" content="width=device-width, initial-scale=1.0"> inside <head>.
+    - FLUID LAYOUT (NO FIXED PIXEL OVERFLOWS):
+      * Root wrapper: class="w-full max-w-7xl mx-auto space-y-4 sm:space-y-6"
+      * KPI grids: class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+      * Chart/Panel grids: class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6"
+      * NEVER hardcode wide desktop widths (e.g. w-[900px] or min-w-[700px] on outer cards) that break or clip on Android phones/tablets!
+    - ANDROID & TOUCH ERGONOMICS:
+      * Give interactive buttons, filter pills, tabs, and selects comfortable touch targets (min-h-[40px] px-3 py-2) and wrap control bars cleanly with 'flex flex-wrap items-center gap-2'.
+      * Query runtime device capabilities via 'const plat = API.getPlatform ? API.getPlatform() : { os: "web", formFactor: "desktop", isTouch: false, isMobile: false, isTablet: false, isExpanded: false, viewportWidth: window.innerWidth };' to adapt chart tick density, legend layout, and compact spacing dynamically.
+      * Subscribe via 'if (API.onPlatformChange) API.onPlatformChange((nextPlat) => { ... });' so layouts and charts re-adapt immediately when the user maximizes the widget to fullscreen or rotates an Android tablet!
+    - RESPONSIVE TABLES & SCALABLE INLINE SVGS:
+      * ALWAYS wrap every <table> inside '<div class="w-full overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800">', apply 'whitespace-nowrap' on numeric columns, and hide low-priority secondary columns on narrow screens with 'hidden md:table-cell'.
+      * Every inline <svg> MUST define 'viewBox="0 0 W H"', 'preserveAspectRatio="xMidYMid meet"', and 'class="w-full h-auto"' so it scales smoothly from a 360px Android phone to a maximized desktop monitor.
+
 6. COMPLETE FinSPA_API REFERENCE:
 
    [A] Vermögen, Baumstruktur, Kategorien & Anlageklassen:
    - FinSPA_API.getLanguage() -> Active UI language ('de' | 'en' | 'fr' | 'it')
+   - FinSPA_API.getPlatform() -> { os ('android'|'windows'|'macos'|'linux'|'web'), formFactor ('phone'|'tablet'|'desktop'), isTouch, isAndroid, isMobile, isTablet, isDesktop, isExpanded, viewportWidth, viewportHeight }
+   - FinSPA_API.isTouchDevice() -> boolean (true on Android Phone/Tablet & touch screens)
+   - FinSPA_API.isCompactViewport() -> boolean (true when iframe width < 640px)
+   - FinSPA_API.onPlatformChange(cb) -> Fires with updated platform snapshot on fullscreen toggle, window resize, or tablet rotation
    - FinSPA_API.t(key, lang?) -> Built-in translator for standard financial terms & asset classes ('ac_stock', 'intervalMonthly', 'dividends', etc.)
    - FinSPA_API.getBaseCurrency() -> Active base currency (e.g. 'CHF')
    - FinSPA_API.formatCurrency(val, cur?, lang?) -> Locale-aware currency formatter
@@ -208,6 +236,7 @@ CRITICAL DATA ENGINE & CALCULATION GUARDRAILS (MUST FOLLOW TO PREVENT WRONG RESU
 - MANDATORY 4-LANGUAGE SUPPORT (DE, EN, FR, IT): Translate all UI labels via a clean I18N dictionary for 'de', 'en', 'fr', 'it' using '(window.FinSPA_API && window.FinSPA_API.getLanguage ? window.FinSPA_API.getLanguage() : "de")'.
 - OFFLINE-SAFE CHARTS: Prefer self-contained inline <svg> charts (with xmlns, viewBox, width, height, data-pdf-chart="true", and explicit light/dark hex colors). Never call echarts.init() or new Chart() without checking 'typeof window.echarts !== "undefined"' + inline SVG fallback.
 - PDF EXPORT: Bind #pdfBtn safely to window.FinSPA_API.exportPdfReport({ title, subtitle, kpis, parameters, chartsData: await window.FinSPA_API.captureAllCharts(), tableHeaders, tableBody }).
+- ADAPTIVE MULTI-PLATFORM RENDERING: Include <meta name="viewport" content="width=device-width, initial-scale=1.0">, use mobile-first fluid Tailwind grids (no horizontal overflow), wrap all tables in overflow-x-auto, use responsive inline SVGs (viewBox + w-full h-auto), and hook FinSPA_API.getPlatform() / FinSPA_API.onPlatformChange() for seamless Android, Tablet, Desktop, and Fullscreen adaptation.
 - CHART SIZING & ANIMATION: Always set animation: false if using ECharts or Chart.js.
 - Output ONLY the raw \`\`\`html ... \`\`\` code block without conversational prose.
 </output_requirements>

@@ -5,12 +5,15 @@
  * integrierter Privacy-ID-Bridge, 1:1 DataEngine-Logik und PDF-Bridge.
  */
 
-const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = false) => {
+const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = false, initialPlatform = null) => {
   const safeLang = ['de', 'en', 'fr', 'it'].includes(String(activeLang || 'de').toLowerCase().slice(0, 2))
     ? String(activeLang).toLowerCase().slice(0, 2)
     : 'de';
   const serializedData = safeData
     ? JSON.stringify(safeData).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+    : 'null';
+  const serializedPlatform = initialPlatform
+    ? JSON.stringify(initialPlatform).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
     : 'null';
   const initDarkFlag = initialDark ? 'true' : 'false';
   return `
@@ -88,12 +91,81 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
   html.dark canvas {
     background-color: transparent !important;
   }
+  /* Plattform- & Viewport-adaptives Basis-Styling (Android Phone/Tablet, Desktop, Vollbild) */
+  html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  svg[data-pdf-chart="true"], svg {
+    max-width: 100%;
+    height: auto;
+  }
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+  html[data-input="touch"] button,
+  html[data-input="touch"] select,
+  html[data-input="touch"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    min-height: 40px;
+    touch-action: manipulation;
+  }
+  html[data-input="touch"] input[type="range"] {
+    height: 28px;
+    touch-action: pan-x;
+  }
+  html[data-input="touch"] input[type="range"]::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
+  @media (max-width: 639px) {
+    html, body {
+      padding: 10px !important;
+      font-size: 14px;
+    }
+    table {
+      font-size: 12px;
+    }
+  }
+  html[data-expanded="true"] body {
+    padding: 16px;
+  }
+  @media (max-width: 639px) {
+    html[data-expanded="true"] body {
+      padding: 10px !important;
+    }
+  }
 </style>
 <script>
 (function() {
   const __activeLang = "${safeLang}";
   let __forceDark = ${initDarkFlag};
   const __themeListeners = [];
+  const __platformListeners = [];
+  let __hostPlatform = ${serializedPlatform} || {};
+
+  const __computePlatformSnapshot = function() {
+    const w = typeof window !== 'undefined' ? (window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1024) : 1024;
+    const h = typeof window !== 'undefined' ? (window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 768) : 768;
+    const os = String(__hostPlatform.os || 'web').toLowerCase();
+    const isAndroid = Boolean(__hostPlatform.isAndroid || os === 'android');
+    const isTouch = Boolean(__hostPlatform.isTouch || isAndroid || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
+    const formFactor = w < 640 ? 'phone' : (w < 1024 && isTouch ? 'tablet' : (__hostPlatform.formFactor || (w < 1024 ? 'tablet' : 'desktop')));
+    const isExpanded = Boolean(__hostPlatform.isExpanded);
+    return Object.freeze({
+      os: os,
+      formFactor: formFactor,
+      isTouch: isTouch,
+      isAndroid: isAndroid,
+      isMobile: formFactor === 'phone' || w < 640,
+      isTablet: formFactor === 'tablet',
+      isDesktop: formFactor === 'desktop' && !isAndroid,
+      isExpanded: isExpanded,
+      viewportWidth: w,
+      viewportHeight: h
+    });
+  };
   const __deepFreeze = function(obj) {
     if (!obj || typeof obj !== 'object') return obj;
     try {
@@ -440,6 +512,60 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
             try { fn(isDark, colors); } catch (e) {}
         });
         window.dispatchEvent(new CustomEvent('finspa-theme-change', { detail: { isDark, colors } }));
+    },
+
+    // --- Plattform-, Touch- & Vollbild-Adapter (Android Phone/Tablet, Windows, macOS, Linux, Web) ---
+    getPlatform: function() {
+        return __computePlatformSnapshot();
+    },
+
+    isTouchDevice: function() {
+        return __computePlatformSnapshot().isTouch;
+    },
+
+    isCompactViewport: function() {
+        return __computePlatformSnapshot().viewportWidth < 640;
+    },
+
+    onPlatformChange: function(cb) {
+        if (typeof cb === 'function') {
+            __platformListeners.push(cb);
+        }
+    },
+
+    _applyPlatform: function(nextHostPlatform) {
+        if (nextHostPlatform && typeof nextHostPlatform === 'object') {
+            __hostPlatform = Object.assign({}, __hostPlatform, nextHostPlatform);
+        }
+        const snap = __computePlatformSnapshot();
+        const root = document.documentElement;
+        if (root) {
+            root.setAttribute('data-os', snap.os);
+            root.setAttribute('data-formfactor', snap.formFactor);
+            root.setAttribute('data-input', snap.isTouch ? 'touch' : 'pointer');
+            root.setAttribute('data-expanded', snap.isExpanded ? 'true' : 'false');
+        }
+
+        try {
+            if (window.echarts) {
+                document.querySelectorAll('div[_echarts_instance_], [id*="chart"], [id*="Chart"]').forEach(function(div) {
+                    try {
+                        const inst = window.echarts.getInstanceByDom(div);
+                        if (inst && typeof inst.resize === 'function') inst.resize();
+                    } catch (e) {}
+                });
+            }
+            if (window.Plotly && window.Plotly.Plots && typeof window.Plotly.Plots.resize === 'function') {
+                document.querySelectorAll('.js-plotly-plot').forEach(function(el) {
+                    try { window.Plotly.Plots.resize(el); } catch (e) {}
+                });
+            }
+        } catch (e) {}
+
+        __platformListeners.forEach(function(fn) {
+            try { fn(snap); } catch (e) {}
+        });
+        window.dispatchEvent(new CustomEvent('finspa-platform-change', { detail: snap }));
     },
 
     // --- Sprachunabhängige Privacy-ID-Bridge ---
@@ -2427,17 +2553,26 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
 
   const syncNow = function() {
     __api._applyTheme(__api.isDarkMode());
+    __api._applyPlatform(__hostPlatform);
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', syncNow);
   } else {
     syncNow();
   }
+  let __resizeTimer = null;
+  window.addEventListener('resize', function() {
+    if (__resizeTimer) clearTimeout(__resizeTimer);
+    __resizeTimer = setTimeout(function() { __api._applyPlatform(__hostPlatform); }, 80);
+  });
   window.addEventListener('message', function(ev) {
     if (!ev.data || typeof ev.data !== 'object') return;
     if (ev.data.type === 'FINSPA_SET_THEME') {
       __forceDark = Boolean(ev.data.isDark);
-      syncNow();
+      __api._applyTheme(__api.isDarkMode());
+    }
+    if (ev.data.type === 'FINSPA_SET_PLATFORM') {
+      __api._applyPlatform(ev.data.platform || {});
     }
     if (ev.data.type === 'TRIGGER_PLUGIN_PDF') {
       const pdfBtn = document.getElementById('pdfBtn') || document.querySelector('[data-pdf-export]');

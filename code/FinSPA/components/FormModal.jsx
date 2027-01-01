@@ -162,7 +162,8 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         return selectedNode;
     }, [activeAssetId, selectedNode, allAssets]);
 
-    const isForeignCurrency = Boolean(targetAssetNode?.currency && targetAssetNode.currency !== baseCurrency);
+    const normCurCode = (c) => String(c || '').trim().toUpperCase();
+    const isForeignCurrency = Boolean(targetAssetNode?.currency && normCurCode(targetAssetNode.currency) !== normCurCode(baseCurrency));
     const currentYear = new Date().getFullYear();
 
     const getActualShares = (node) => {
@@ -1734,7 +1735,9 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                           value={form.currency || baseCurrency}
                                           onChange={e => setForm({...form, currency: e.target.value})}
                                       >
-                                          <option value="CHF">CHF</option><option value="EUR">EUR</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="JPY">JPY</option><option value="CAD">CAD</option><option value="AUD">AUD</option><option value="SEK">SEK</option><option value="NOK">NOK</option><option value="DKK">DKK</option>
+                                          {Array.from(new Set([baseCurrency, 'EUR', 'CHF', 'USD', 'GBP', 'JPY', 'CAD', 'AUD', 'SEK', 'NOK', 'DKK'])).map(c => (
+                                              <option key={c} value={c}>{c}{c === baseCurrency ? ` (${safeT(t, 'labelBaseShort', 'Basis')})` : ''}</option>
+                                          ))}
                                       </select>
                                   </div>
                               </div>
@@ -1758,18 +1761,35 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                   </div>
                               )}
 
-                              {showSecuritiesInputs && ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund', 'managed_fund', 'pension_3a_managed'].includes(form.assetClass || 'cash') && (
+                              {normCurCode(form.currency || baseCurrency) !== normCurCode(baseCurrency) && (
+                                  <div className="px-3 py-2 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/60 text-[11px] font-mono text-blue-800 dark:text-blue-300 flex items-center justify-between gap-2">
+                                      <span className="flex items-center gap-1.5">
+                                          <Icon name="Globe" size={12} />
+                                          <span>{safeT(t, 'labelForeignAssetFxHint', 'Fremdwährung')} ({form.currency} → {baseCurrency})</span>
+                                      </span>
+                                      <span className="font-bold">
+                                          {isFetchingFx ? '…' : (suggestedFxRate ? `1 ${form.currency} = ${Number(suggestedFxRate).toFixed(4)} ${baseCurrency}` : safeT(t, 'labelRateAuto', 'Auto'))}
+                                      </span>
+                                  </div>
+                              )}
+
+                              {showSecuritiesInputs && ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund', 'managed_fund', 'pension_3a_managed'].includes(form.assetClass || 'cash') && (() => {
+                                  const hc = String(data?.settings?.homeCountry || 'CH').toUpperCase();
+                                  const tickerEx = ({ DE: 'z.B. SAP.XETRA / VWCE.XETRA', AT: 'z.B. EBS.VI / OMV.VI', FR: 'z.B. MC.PA / TTE.PA', IT: 'z.B. ENEL.MI / ISP.MI', ES: 'z.B. SAN.MC / ITX.MC', UK: 'z.B. SHEL.LSE / VWRL.LSE', US: 'z.B. AAPL.US / O.US', CH: 'z.B. NESN.SW / O.US' }[hc]) || 'z.B. AAPL.US / VWCE.XETRA';
+                                  const isinEx = ({ DE: 'z.B. DE0007164600', AT: 'z.B. AT0000652011', FR: 'z.B. FR0000121014', IT: 'z.B. IT0003128367', ES: 'z.B. ES0113900J37', UK: 'z.B. GB00BP6MXD84', US: 'z.B. US0378331005', CH: 'z.B. CH0038863350' }[hc]) || 'z.B. IE00BK5BQT80';
+                                  return (
                                   <div className="grid grid-cols-2 gap-3 pt-1">
                                       <div>
                                           <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'ticker', 'Ticker (API)')}</label>
-                                          <input type="text" className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent uppercase text-sm font-mono" placeholder={safeT(t, 'placeholderEgTicker', 'z.B. O.US / NESN.SW')} value={form.ticker || ''} onChange={e=>setForm({...form, ticker: e.target.value.toUpperCase()})}/>
+                                          <input type="text" className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent uppercase text-sm font-mono" placeholder={tickerEx} value={form.ticker || ''} onChange={e=>setForm({...form, ticker: e.target.value.toUpperCase()})}/>
                                       </div>
                                       <div>
                                           <label className="block font-bold mb-1 text-xs uppercase text-gray-500">{safeT(t, 'isin', 'ISIN')}</label>
-                                          <input type="text" className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent uppercase text-sm font-mono" placeholder={safeT(t, 'placeholderEgIsin', 'z.B. CH0038863350')} value={form.isin || ''} onChange={e=>setForm({...form, isin: e.target.value.toUpperCase()})}/>
+                                          <input type="text" className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg dark:bg-slate-800 bg-transparent uppercase text-sm font-mono" placeholder={isinEx} value={form.isin || ''} onChange={e=>setForm({...form, isin: e.target.value.toUpperCase()})}/>
                                       </div>
                                   </div>
-                              )}
+                                  );
+                              })()}
                           </div>
                       )}
                   </>

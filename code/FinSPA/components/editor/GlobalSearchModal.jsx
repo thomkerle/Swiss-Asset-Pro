@@ -85,7 +85,7 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
           });
         }
         if (n.type === 'asset') {
-          const valBase = getAssetValueAtDate(n, todayStr, allAssets);
+          const valBase = getAssetValueAtDate(n, todayStr, allAssets, baseCur);
           const valRaw = getAssetRawValueAtDate(n, todayStr);
           const pathStr = pathArr.join(' → ');
           assetsWithPath.push({
@@ -144,7 +144,14 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
     }
 
     return { assets: assetsWithPath, bookings: bookingsList, nodes: nodesList, budgets };
-  }, [isOpen, data?.banks, data?.budget, allAssets, todayStr]);
+  }, [isOpen, data?.banks, data?.budget, allAssets, todayStr, baseCur]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const onBack = (ev) => { ev.preventDefault(); onClose && onClose(); };
+    window.addEventListener('finbundle-android-back', onBack);
+    return () => window.removeEventListener('finbundle-android-back', onBack);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -213,13 +220,6 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
 
   const displayedBookings = matchedBookings.slice(0, visibleLimit);
   const remainingBookingsCount = Math.max(0, matchedBookings.length - displayedBookings.length);
-
-  useEffect(() => {
-    if (!isOpen || typeof window === 'undefined') return;
-    const onBack = (ev) => { ev.preventDefault(); onClose && onClose(); };
-    window.addEventListener('finbundle-android-back', onBack);
-    return () => window.removeEventListener('finbundle-android-back', onBack);
-  }, [isOpen, onClose]);
 
   const searchOverlay = (
     <div className="fixed inset-0 z-[210] fb-modal-top-safe flex items-start justify-center sm:pt-12 px-2 sm:px-4">

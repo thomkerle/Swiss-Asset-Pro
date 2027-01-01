@@ -64,8 +64,8 @@ const WaterfallReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTr
       categoryColors
   } = useMemo(() => {
       const safeAssets = activeAssets || [];
-      const sVal = getTotalWealthAtDate ? getTotalWealthAtDate(safeAssets, rangeFrom) : 0;
-      const eVal = getTotalWealthAtDate ? getTotalWealthAtDate(safeAssets, rangeTo) : 0;
+      const sVal = getTotalWealthAtDate ? getTotalWealthAtDate(safeAssets, rangeFrom, baseCurrency) : 0;
+      const eVal = getTotalWealthAtDate ? getTotalWealthAtDate(safeAssets, rangeTo, baseCurrency) : 0;
 
       let inc = 0;
       let exp = 0;

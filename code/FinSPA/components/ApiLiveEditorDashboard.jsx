@@ -133,7 +133,7 @@ const AssetGridSparkline = ({ asset, dates, isBaseCurrency, fxRates, baseCurrenc
     if (!history || history.length < 2 || history.every(v => v === 0 || v === history[0])) {
         return (
             <div className="flex flex-col items-center">
-                <div className="w-[124px] h-[46px] bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/70 rounded-xl p-1.5 flex items-center justify-center shadow-sm text-[10px] text-gray-400 italic">
+                <div className="w-[152px] h-[56px] bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/70 rounded-xl p-1.5 flex items-center justify-center shadow-sm text-[10px] text-gray-400 italic">
                     N/A
                 </div>
                 <span className="text-[9px] font-bold text-slate-400 uppercase mt-1.5 tracking-wider">
@@ -153,8 +153,8 @@ const AssetGridSparkline = ({ asset, dates, isBaseCurrency, fxRates, baseCurrenc
     
     const colorStroke = isUp ? '#10b981' : '#f43f5e';
 
-    const width = 110;
-    const height = 34;
+    const width = 138;
+    const height = 44;
     const padX = 6;
     const padY = 6;
 
@@ -174,7 +174,7 @@ const AssetGridSparkline = ({ asset, dates, isBaseCurrency, fxRates, baseCurrenc
 
     return (
         <div className="flex flex-col items-center">
-            <div className="w-[124px] h-[46px] bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/70 rounded-xl flex items-center justify-center shadow-sm hover:shadow transition-shadow">
+            <div className="w-[152px] h-[56px] bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/70 rounded-xl flex items-center justify-center shadow-sm hover:shadow transition-shadow">
                 <svg width={width} height={height} className="overflow-visible">
                     <defs>
                         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">

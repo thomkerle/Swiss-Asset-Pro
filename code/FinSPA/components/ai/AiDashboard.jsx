@@ -321,16 +321,59 @@ const sanitizeOutboundText = (rawText, banks = [], settings = {}) => {
 };
 
 
-// Memoisierte Widget-Iframe-Komponente (RC15): verhindert leere iFrames nach Neustart & unnötige Reloads beim Tippen/Model-Discovery
+const getHostPlatformSnapshot = (isExpanded = false) => {
+    const p = (typeof window !== 'undefined' && window.__finbundleActivePlatform) || {};
+    const w = typeof window !== 'undefined' ? (window.innerWidth || 1280) : 1280;
+    const h = typeof window !== 'undefined' ? (window.innerHeight || 800) : 800;
+    const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+    const os = p.os || (/android/i.test(ua) ? 'android' : (/mac/i.test(ua) ? 'macos' : (/win/i.test(ua) ? 'windows' : (/linux/i.test(ua) ? 'linux' : 'web'))));
+    const isAndroid = Boolean(p.isAndroid || os === 'android');
+    const isTouch = Boolean(p.isTouch || isAndroid || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
+    const formFactor = w < 640 ? 'phone' : (w < 1024 && isTouch ? 'tablet' : (p.formFactor || (w < 1024 ? 'tablet' : 'desktop')));
+    return {
+        os,
+        formFactor,
+        isTouch,
+        isAndroid,
+        useMobileShell: Boolean(p.useMobileShell || isAndroid || w < 768),
+        isExpanded: Boolean(isExpanded),
+        viewportWidth: w,
+        viewportHeight: h
+    };
+};
+
+// Memoisierte Widget-Iframe-Komponente (RC17): plattformadaptiv, live Theme- & Resize-Sync ohne Reload
 const IsolatedWidgetFrame = React.memo(({ htmlContent, data, activeLang, isDarkMode, isExpanded, reloadTick, title }) => {
+    const iframeRef = useRef(null);
     const dataFingerprint = useMemo(() => {
         try {
             return `${data?.lastModified || ''}|${(data?.banks || []).length}|${data?.settings?.baseCurrency || ''}|${data?.settings?.employmentStatus || ''}|${activeLang}`;
         } catch (e) { return activeLang; }
     }, [data?.lastModified, data?.banks, data?.settings?.baseCurrency, data?.settings?.employmentStatus, activeLang]);
 
-    // Initiales Dark-Mode-Flag beim Aufbau; spätere Theme-Wechsel laufen ohne Reload über postMessage (FINSPA_SET_THEME)
+    // Initiales Dark-Mode- & Plattform-Flag beim Aufbau; spätere Wechsel laufen ohne Reload über postMessage
     const initialDarkRef = useRef(isDarkMode);
+    const initialExpandedRef = useRef(Boolean(isExpanded));
+
+    useEffect(() => {
+        const postPlat = () => {
+            try {
+                iframeRef.current?.contentWindow?.postMessage(
+                    { type: 'FINSPA_SET_PLATFORM', platform: getHostPlatformSnapshot(isExpanded) },
+                    '*'
+                );
+            } catch (e) {}
+        };
+        postPlat();
+        const t1 = setTimeout(postPlat, 180);
+        window.addEventListener('resize', postPlat);
+        window.addEventListener('orientationchange', postPlat);
+        return () => {
+            clearTimeout(t1);
+            window.removeEventListener('resize', postPlat);
+            window.removeEventListener('orientationchange', postPlat);
+        };
+    }, [isExpanded, reloadTick]);
 
     const finalHtml = useMemo(() => {
         const apiScriptFn = (typeof window !== 'undefined' && typeof window.getFinSpaApiScript === 'function')
@@ -346,8 +389,15 @@ const IsolatedWidgetFrame = React.memo(({ htmlContent, data, activeLang, isDarkM
         const securityPreamble = (ProjectSecurityGuard && typeof ProjectSecurityGuard.getIframeSecurityPreamble === 'function')
             ? ProjectSecurityGuard.getIframeSecurityPreamble()
             : '';
+        const hostPlat = getHostPlatformSnapshot(initialExpandedRef.current);
+
+        let doc = ProjectSecurityGuard?.sanitizeAiHtml ? ProjectSecurityGuard.sanitizeAiHtml(htmlContent || '') : String(htmlContent || '');
+        const docLow = doc.toLowerCase();
+        const hasViewportMeta = docLow.includes('name="viewport"') || docLow.includes("name='viewport'");
+        const viewportMetaTag = hasViewportMeta ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1.0">';
 
         const injectedScripts = `
+        ${viewportMetaTag}
         ${securityPreamble}
         ${offlineTailwindBlock}
         <style>
@@ -362,7 +412,7 @@ const IsolatedWidgetFrame = React.memo(({ htmlContent, data, activeLang, isDarkM
             * { box-sizing: inherit; }
             canvas {
                 max-width: 100% !important;
-                max-height: 400px !important;
+                max-height: 440px !important;
                 height: auto !important;
             }
         </style>
@@ -409,10 +459,9 @@ const IsolatedWidgetFrame = React.memo(({ htmlContent, data, activeLang, isDarkM
                 };
             }
         <\/script>
-        ${apiScriptFn(activeLang, safeWidgetData, initialDarkRef.current)}
+        ${apiScriptFn(activeLang, safeWidgetData, initialDarkRef.current, hostPlat)}
         `;
 
-        let doc = ProjectSecurityGuard?.sanitizeAiHtml ? ProjectSecurityGuard.sanitizeAiHtml(htmlContent || '') : String(htmlContent || '');
         if (initialDarkRef.current && /<html[^>]*>/i.test(doc)) {
             doc = doc.replace(/<html([^>]*)>/i, (match, attrs) => {
                 if (/class\s*=\s*["'][^"']*["']/i.test(attrs)) {
@@ -430,13 +479,18 @@ const IsolatedWidgetFrame = React.memo(({ htmlContent, data, activeLang, isDarkM
         return doc;
     }, [htmlContent, dataFingerprint, activeLang, reloadTick]);
 
+    const isPhoneInline = typeof window !== 'undefined' && window.innerWidth < 640;
+
     return (
         <iframe
+            ref={iframeRef}
+            data-finbundle-ai-frame="true"
+            data-expanded-frame={isExpanded ? 'true' : 'false'}
             key={`${reloadTick}_${activeLang}`}
             srcDoc={finalHtml}
             sandbox="allow-scripts"
-            className="w-full bg-transparent"
-            style={{ minHeight: isExpanded ? '100%' : '500px', height: isExpanded ? '100%' : '520px', border: 'none' }}
+            className={isExpanded ? 'absolute inset-0 w-full h-full border-none bg-transparent block' : 'w-full border-none bg-transparent block'}
+            style={isExpanded ? undefined : { minHeight: isPhoneInline ? '380px' : '480px', height: isPhoneInline ? '440px' : '520px' }}
             title={title}
         />
     );
@@ -479,8 +533,8 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
     }, []);
 
     useEffect(() => {
-        if (!chatContainerRef.current) return;
-        const iframes = chatContainerRef.current.querySelectorAll('iframe');
+        if (typeof document === 'undefined') return;
+        const iframes = document.querySelectorAll('iframe[data-finbundle-ai-frame="true"]');
         iframes.forEach(ifr => {
             try {
                 ifr.contentWindow?.postMessage({ type: 'FINSPA_SET_THEME', isDark: isDarkMode }, '*');
@@ -699,7 +753,35 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
         return availableModels[0]?.id || 'qwen3-coder:30b';
     });
     const [expandedWidgetIdx, setExpandedWidgetIdx] = useState(null);
+    const [showExpandedCode, setShowExpandedCode] = useState(false);
+    const [viewportTick, setViewportTick] = useState(0);
     const [unlockedWidgets, setUnlockedWidgets] = useState({});
+
+    useEffect(() => {
+        if (expandedWidgetIdx === null) {
+            setShowExpandedCode(false);
+            return;
+        }
+        if (typeof window === 'undefined') return;
+        const onKey = (e) => {
+            if (e.key === 'Escape') setExpandedWidgetIdx(null);
+        };
+        const onBack = (ev) => {
+            ev.preventDefault();
+            setExpandedWidgetIdx(null);
+        };
+        const onResize = () => setViewportTick(c => c + 1);
+        window.addEventListener('keydown', onKey);
+        window.addEventListener('finbundle-android-back', onBack);
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', onResize);
+        return () => {
+            window.removeEventListener('keydown', onKey);
+            window.removeEventListener('finbundle-android-back', onBack);
+            window.removeEventListener('resize', onResize);
+            window.removeEventListener('orientationchange', onResize);
+        };
+    }, [expandedWidgetIdx]);
     const [widgetReloadTicks, setWidgetReloadTicks] = useState({});
     const [editingMsgIdx, setEditingMsgIdx] = useState(null);
     const [promptPreviewModal, setPromptPreviewModal] = useState(null);
@@ -916,6 +998,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
             todayDate,
             currentYear: new Date().getFullYear(),
             employmentStatus: data?.settings?.employmentStatus || 'employed',
+            platform: getHostPlatformSnapshot(false),
             assetClasses: data?.settings?.assetClasses || DataEngine.initialData?.settings?.assetClasses || [],
             bookingCategories: data?.settings?.bookingCategories || DataEngine.defaultBookingCategories || {},
             treeStructure: buildSanitizedTreeStructure(data?.banks || []),
@@ -1413,137 +1496,302 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
         const secScan = { ...liveScan, findings: mergedFindings, criticalCount: Math.max(liveScan.criticalCount, storedFindings.filter(f => f.severity === 'critical').length) };
         const isQuarantinedWidget = hasCriticalIssue && !unlockedWidgets[msgIdx] && !msgMeta?._securityUnlockedByUser;
 
-        return (
-            <div className={`flex flex-col mt-3 w-full animate-fade-in-up ${isExpanded ? 'fixed inset-3 sm:inset-5 z-[220] mt-0' : ''}`}>
-                <div className={`rounded-2xl overflow-hidden border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl transition-all flex flex-col ${isExpanded ? 'h-full' : ''}`}>
-                    <div className="bg-gray-50 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-4 py-2.5 flex flex-wrap justify-between items-center gap-2 shrink-0">
-                        <div className="flex items-center gap-2">
-                            <div className="flex gap-1.5 opacity-70">
-                                <div className="w-3 h-3 rounded-full bg-[#ff5f56] border border-[#e0443e]"></div>
+        // viewportTick sorgt bei Resize/Drehung im Vollbild für sofortige Neuberechnung
+        const _vpTick = viewportTick;
+        const hostPlat = getHostPlatformSnapshot(isExpanded);
+        const isPhoneFs = hostPlat.viewportWidth < 640;
+        const isTabletFs = hostPlat.isAndroid && !isPhoneFs;
+        const showMacLights = hostPlat.os === 'macos' || (!hostPlat.isAndroid && !isPhoneFs);
+        const btnPadCls = hostPlat.isTouch ? 'min-h-[36px] min-w-[36px] px-2.5 py-1.5' : 'p-1.5';
+
+        const triggerExpandedPdf = () => {
+            try {
+                const frame = document.querySelector('iframe[data-finbundle-ai-frame="true"][data-expanded-frame="true"]');
+                if (frame && frame.contentWindow) {
+                    frame.contentWindow.postMessage({ type: 'TRIGGER_PLUGIN_PDF' }, '*');
+                }
+            } catch (e) {}
+        };
+
+        const renderQuarantineBox = () => (
+            <div className="p-5 sm:p-6 max-w-xl mx-auto my-6 bg-rose-50/80 dark:bg-rose-950/30 border-2 border-rose-300 dark:border-rose-800 rounded-2xl space-y-3">
+                <div className="flex items-start gap-3">
+                    <div className="p-2 rounded-xl bg-rose-600 text-white shrink-0">
+                        <Icon name="Shield" size={18} />
+                    </div>
+                    <div>
+                        <h4 className="font-black text-sm text-rose-900 dark:text-rose-200">
+                            {safeT(t, 'secWidgetBlockedTitle', 'KI-Code aus Sicherheitsgründen blockiert')}
+                        </h4>
+                        <p className="text-xs text-rose-800/90 dark:text-rose-300/90 mt-1">
+                            {safeT(t, 'secWidgetBlockedDesc', 'Das KI-Modell hat verdächtige Befehle generiert (z. B. Netzwerkaufrufe, Host-Zugriffe oder unerlaubte Skripte). Das Widget wurde nicht ausgeführt.')}
+                        </p>
+                    </div>
+                </div>
+                <ul className="space-y-1 bg-white dark:bg-slate-900 p-3 rounded-xl border border-rose-200 dark:border-rose-900 text-xs">
+                    {(secScan.findings || []).map((f, fi) => (
+                        <li key={fi} className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-black uppercase ${f.severity === 'critical' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300' : 'bg-amber-100 text-amber-800'}`}>{f.severity}</span>
+                            <span>{f.label}</span>
+                        </li>
+                    ))}
+                </ul>
+                <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setUnlockedWidgets(prev => ({ ...prev, [msgIdx]: true }));
+                            setChatHistory(prevHist => {
+                                const nextHist = prevHist.map((m, i) => i === msgIdx ? { ...m, _securityStatus: 'unlocked', _securityUnlockedByUser: true } : m);
+                                if (updateTreeData) updateTreeData({ aiContext: { history: nextHist } });
+                                return nextHist;
+                            });
+                        }}
+                        className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                        {safeT(t, 'btnUnlockSandbox', 'Bereinigt in strikter Sandbox öffnen (Netzwerk gesperrt)')}
+                    </button>
+                </div>
+            </div>
+        );
+
+        const renderHeaderBar = (expandedMode) => (
+            <div className={`bg-gray-50/95 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 shrink-0 ${expandedMode && isPhoneFs ? 'fb-top-bar-safe' : ''}`}>
+                <div className="px-3 sm:px-4 py-2 flex flex-wrap justify-between items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                        {showMacLights && (
+                            <div className="flex gap-1.5 opacity-75 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={expandedMode ? () => setExpandedWidgetIdx(null) : undefined}
+                                    className={`w-3 h-3 rounded-full bg-[#ff5f56] border border-[#e0443e] ${expandedMode ? 'cursor-pointer hover:brightness-90' : 'cursor-default'}`}
+                                    title={expandedMode ? safeT(t, 'aiCollapseWidget', 'Vollbild schliessen') : ''}
+                                />
                                 <div className="w-3 h-3 rounded-full bg-[#ffbd2e] border border-[#dea123]"></div>
-                                <div className="w-3 h-3 rounded-full bg-[#27c93f] border border-[#1aab29]"></div>
+                                <button
+                                    type="button"
+                                    onClick={() => setExpandedWidgetIdx(expandedMode ? null : msgIdx)}
+                                    className="w-3 h-3 rounded-full bg-[#27c93f] border border-[#1aab29] cursor-pointer hover:brightness-90"
+                                    title={expandedMode ? safeT(t, 'aiCollapseWidget', 'Vollbild schliessen') : safeT(t, 'aiExpandWidget', 'Vollbild')}
+                                />
                             </div>
-                            <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400 ml-2 tracking-wider uppercase">
-                                {safeT(t, 'aiWidgetTitle', 'FinBundle AI Widget')}
+                        )}
+                        <span className="text-[11px] font-bold text-gray-600 dark:text-gray-300 tracking-wider uppercase truncate">
+                            {safeT(t, 'aiWidgetTitle', 'FinBundle AI Widget')}
+                        </span>
+                        {expandedMode && (
+                            <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
+                                <Icon name={isPhoneFs ? 'Smartphone' : (isTabletFs ? 'Tablet' : 'Monitor')} size={10} />
+                                <span>{hostPlat.os.toUpperCase()} · {hostPlat.formFactor}</span>
                             </span>
-                            {hasCriticalIssue ? (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 inline-flex items-center gap-1">
-                                    <Icon name="AlertTriangle" size={10} />
-                                    <span>{isQuarantinedWidget ? safeT(t, 'badgeSecurityQuarantine', 'Quarantäne') : safeT(t, 'badgeSecuritySandboxUnlocked', 'Sandbox aktiv')}</span>
-                                </span>
-                            ) : (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 inline-flex items-center gap-1">
-                                    <Icon name="Shield" size={10} />
-                                    <span>{safeT(t, 'badgeSecTradingClean', 'Security-Check ✓')}</span>
-                                </span>
-                            )}
-                        </div>
-
-                        <div className="flex items-center gap-1.5 sm:gap-2">
-                            <button
-                                type="button"
-                                onClick={() => handleOpenSavePlugin(htmlContent, lastPrompt, msgMeta)}
-                                className="flex items-center gap-1.5 px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm cursor-pointer"
-                                title={safeT(t, 'aiSaveAsPluginTooltip', 'Diesen Report dauerhaft im Menü unter Plugins speichern')}
-                            >
-                                <Icon name="FolderPlus" size={13} className="text-white" />
-                                <span className="hidden sm:inline">{safeT(t, 'aiSaveAsPluginBtn', 'Als Plugin speichern')}</span>
-                            </button>
-
-                            {lastPrompt && (
-                                <button
-                                    type="button"
-                                    disabled={isLoading}
-                                    onClick={() => executePrompt(lastPrompt)}
-                                    className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
-                                    title={safeT(t, 'aiRegeneratePrompt', 'Antwort neu generieren')}
-                                >
-                                    <Icon name="Sparkles" size={14} />
-                                </button>
-                            )}
-
-                            {msgMeta?.sentPromptPreview && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setPromptPreviewTab('user');
-                                        setPromptPreviewModal({ mode: 'sent', ...msgMeta.sentPromptPreview });
-                                    }}
-                                    className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                    title={safeT(t, 'aiViewSentPrompt', 'Übermittelten Prompt einsehen')}
-                                >
-                                    <Icon name="Eye" size={14} />
-                                </button>
-                            )}
-
-                            <button
-                                type="button"
-                                className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                title={safeT(t, 'aiWidgetReload', 'Widget neu laden')}
-                                onClick={() => setWidgetReloadTicks(prev => ({ ...prev, [msgIdx]: (prev[msgIdx] || 0) + 1 }))}
-                            >
-                                <Icon name="RefreshCw" size={14} />
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setExpandedWidgetIdx(isExpanded ? null : msgIdx)}
-                                className="p-1.5 rounded-lg text-gray-500 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                title={isExpanded ? safeT(t, 'aiCollapseWidget', 'Vollbild schliessen') : safeT(t, 'aiExpandWidget', 'Vollbild')}
-                            >
-                                <Icon name={isExpanded ? 'X' : 'ArrowUpRight'} size={14} />
-                            </button>
-                        </div>
+                        )}
+                        {hasCriticalIssue ? (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 inline-flex items-center gap-1 shrink-0">
+                                <Icon name="AlertTriangle" size={10} />
+                                <span>{isQuarantinedWidget ? safeT(t, 'badgeSecurityQuarantine', 'Quarantäne') : safeT(t, 'badgeSecuritySandboxUnlocked', 'Sandbox aktiv')}</span>
+                            </span>
+                        ) : (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 inline-flex items-center gap-1 shrink-0">
+                                <Icon name="Shield" size={10} />
+                                <span className="hidden xs:inline">{safeT(t, 'badgeSecTradingClean', 'Security-Check ✓')}</span>
+                            </span>
+                        )}
                     </div>
 
-                    <div className={`relative bg-white dark:bg-slate-950 ${isExpanded ? 'flex-1' : ''}`}>
-                        {isQuarantinedWidget ? (
-                            <div className="p-6 max-w-xl mx-auto my-6 bg-rose-50/80 dark:bg-rose-950/30 border-2 border-rose-300 dark:border-rose-800 rounded-2xl space-y-3">
-                                <div className="flex items-start gap-3">
-                                    <div className="p-2 rounded-xl bg-rose-600 text-white shrink-0">
-                                        <Icon name="Shield" size={18} />
-                                    </div>
-                                    <div>
-                                        <h4 className="font-black text-sm text-rose-900 dark:text-rose-200">
-                                            {safeT(t, 'secWidgetBlockedTitle', 'KI-Code aus Sicherheitsgründen blockiert')}
-                                        </h4>
-                                        <p className="text-xs text-rose-800/90 dark:text-rose-300/90 mt-1">
-                                            {safeT(t, 'secWidgetBlockedDesc', 'Das KI-Modell hat verdächtige Befehle generiert (z. B. Netzwerkaufrufe, Host-Zugriffe oder unerlaubte Skripte). Das Widget wurde nicht ausgeführt.')}
-                                        </p>
-                                    </div>
-                                </div>
-                                <ul className="space-y-1 bg-white dark:bg-slate-900 p-3 rounded-xl border border-rose-200 dark:border-rose-900 text-xs">
-                                    {(secScan.findings || []).map((f, fi) => (
-                                        <li key={fi} className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
-                                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-black uppercase ${f.severity === 'critical' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300' : 'bg-amber-100 text-amber-800'}`}>{f.severity}</span>
-                                            <span>{f.label}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                                <div className="flex flex-wrap gap-2 pt-1">
+                    <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => handleOpenSavePlugin(htmlContent, lastPrompt, msgMeta)}
+                            className={`flex items-center justify-center gap-1.5 ${hostPlat.isTouch ? 'min-h-[36px] px-3 py-1.5' : 'px-3 py-1'} bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm cursor-pointer`}
+                            title={safeT(t, 'aiSaveAsPluginTooltip', 'Diesen Report dauerhaft im Menü unter Plugins speichern')}
+                        >
+                            <Icon name="FolderPlus" size={13} className="text-white" />
+                            <span className="hidden sm:inline">{safeT(t, 'aiSaveAsPluginBtn', 'Als Plugin speichern')}</span>
+                        </button>
+
+                        {expandedMode && !isQuarantinedWidget && (
+                            <button
+                                type="button"
+                                onClick={triggerExpandedPdf}
+                                className={`${btnPadCls} rounded-lg text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-gray-200 dark:hover:border-slate-700 transition-colors cursor-pointer flex items-center justify-center gap-1 text-xs font-bold`}
+                                title={safeT(t, 'btnExportPdf', 'Als PDF exportieren')}
+                            >
+                                <Icon name="FilePdf" size={14} />
+                                <span className="hidden lg:inline">PDF</span>
+                            </button>
+                        )}
+
+                        {expandedMode && (
+                            <button
+                                type="button"
+                                onClick={() => setShowExpandedCode(v => !v)}
+                                className={`${btnPadCls} rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1 text-xs font-bold ${
+                                    showExpandedCode
+                                        ? 'bg-slate-800 text-white dark:bg-blue-600'
+                                        : 'text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800'
+                                }`}
+                                title={safeT(t, 'aiViewCode', 'Code anzeigen')}
+                            >
+                                <Icon name="Code" size={14} />
+                                <span className="hidden lg:inline">Code</span>
+                            </button>
+                        )}
+
+                        {lastPrompt && (
+                            <button
+                                type="button"
+                                disabled={isLoading}
+                                onClick={() => executePrompt(lastPrompt)}
+                                className={`${btnPadCls} rounded-lg text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 flex items-center justify-center`}
+                                title={safeT(t, 'aiRegeneratePrompt', 'Antwort neu generieren')}
+                            >
+                                <Icon name="Sparkles" size={14} />
+                            </button>
+                        )}
+
+                        {msgMeta?.sentPromptPreview && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPromptPreviewTab('user');
+                                    setPromptPreviewModal({ mode: 'sent', ...msgMeta.sentPromptPreview });
+                                }}
+                                className={`${btnPadCls} rounded-lg text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center justify-center`}
+                                title={safeT(t, 'aiViewSentPrompt', 'Übermittelten Prompt einsehen')}
+                            >
+                                <Icon name="Eye" size={14} />
+                            </button>
+                        )}
+
+                        <button
+                            type="button"
+                            className={`${btnPadCls} rounded-lg text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center justify-center`}
+                            title={safeT(t, 'aiWidgetReload', 'Widget neu laden')}
+                            onClick={() => setWidgetReloadTicks(prev => ({ ...prev, [msgIdx]: (prev[msgIdx] || 0) + 1 }))}
+                        >
+                            <Icon name="RefreshCw" size={14} />
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setExpandedWidgetIdx(expandedMode ? null : msgIdx)}
+                            className={`${btnPadCls} rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1 text-xs font-bold ${
+                                expandedMode
+                                    ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-white hover:bg-rose-600 hover:text-white'
+                                    : 'text-gray-500 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800'
+                            }`}
+                            title={expandedMode ? safeT(t, 'aiCollapseWidget', 'Vollbild schliessen') : safeT(t, 'aiExpandWidget', 'Vollbild')}
+                        >
+                            <Icon name={expandedMode ? 'Minimize2' : 'Maximize2'} size={14} />
+                            {expandedMode && <span className="hidden sm:inline">{safeT(t, 'btnClose', 'Schliessen')}</span>}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+
+        const renderExpandedPortal = () => {
+            const shellCls = isPhoneFs
+                ? 'fixed inset-0 z-[240] flex flex-col bg-white dark:bg-slate-950 overflow-hidden'
+                : (isTabletFs
+                    ? 'fixed inset-2 z-[240] flex flex-col rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl'
+                    : 'fixed inset-3 lg:inset-5 z-[240] flex flex-col rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl');
+
+            const modalOverlay = (
+                <div className="fixed inset-0 z-[235]" data-viewport-tick={_vpTick}>
+                    {!isPhoneFs && (
+                        <div
+                            className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs animate-fade-in"
+                            onClick={() => setExpandedWidgetIdx(null)}
+                        />
+                    )}
+                    <div
+                        data-android-sheet={hostPlat.isAndroid ? 'true' : undefined}
+                        className={shellCls}
+                    >
+                        {renderHeaderBar(true)}
+
+                        <div className="relative flex-1 min-h-0 w-full flex flex-col bg-white dark:bg-slate-950 overflow-hidden fb-bottom-nav-safe">
+                            {showExpandedCode ? (
+                                <div className="relative flex-1 min-h-0 overflow-auto p-3 sm:p-5 bg-[#0d1117]">
                                     <button
                                         type="button"
-                                        onClick={() => {
-                                            setUnlockedWidgets(prev => ({ ...prev, [msgIdx]: true }));
-                                            setChatHistory(prevHist => {
-                                                const nextHist = prevHist.map((m, i) => i === msgIdx ? { ...m, _securityStatus: 'unlocked', _securityUnlockedByUser: true } : m);
-                                                if (updateTreeData) updateTreeData({ aiContext: { history: nextHist } });
-                                                return nextHist;
-                                            });
-                                        }}
-                                        className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                                        onClick={() => copyToClipboard(htmlContent)}
+                                        className="sticky top-2 float-right flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-600 shadow-md z-10 cursor-pointer text-xs font-bold"
+                                        title={safeT(t, 'aiCopyCode', 'Code kopieren')}
                                     >
-                                        {safeT(t, 'btnUnlockSandbox', 'Bereinigt in strikter Sandbox öffnen (Netzwerk gesperrt)')}
+                                        <Icon name="Copy" size={14} />
+                                        <span>{safeT(t, 'aiCopyCode', 'Code kopieren')}</span>
                                     </button>
+                                    <pre className="text-[#c9d1d9] text-xs font-mono leading-relaxed whitespace-pre-wrap break-words pr-4">
+                                        {htmlContent}
+                                    </pre>
                                 </div>
-                            </div>
+                            ) : isQuarantinedWidget ? (
+                                <div className="flex-1 overflow-auto p-4">{renderQuarantineBox()}</div>
+                            ) : (
+                                <div className="relative flex-1 min-h-0 w-full h-full">
+                                    <IsolatedWidgetFrame
+                                        htmlContent={htmlContent}
+                                        data={data}
+                                        activeLang={activeLang}
+                                        isDarkMode={isDarkMode}
+                                        isExpanded={true}
+                                        reloadTick={reloadTick}
+                                        title={safeT(t, 'aiIframeTitle', 'AI Generated Widget')}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+
+            try {
+                const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+                if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+                    return rDom.createPortal(modalOverlay, document.body);
+                }
+            } catch (e) {}
+            return modalOverlay;
+        };
+
+        if (isExpanded) {
+            return (
+                <>
+                    <div className="mt-3 p-3.5 rounded-2xl border border-blue-200 dark:border-blue-800/80 bg-blue-50/60 dark:bg-blue-950/30 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 text-xs font-bold text-blue-700 dark:text-blue-300 min-w-0">
+                            <Icon name="Maximize2" size={14} className="shrink-0" />
+                            <span className="truncate">{safeT(t, 'aiWidgetTitle', 'FinBundle AI Widget')} — {safeT(t, 'aiExpandWidget', 'Vollbild')}</span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setExpandedWidgetIdx(null)}
+                            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+                        >
+                            {safeT(t, 'aiCollapseWidget', 'Vollbild schliessen')}
+                        </button>
+                    </div>
+                    {renderExpandedPortal()}
+                </>
+            );
+        }
+
+        return (
+            <div className="flex flex-col mt-3 w-full animate-fade-in-up">
+                <div className="rounded-2xl overflow-hidden border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl transition-all flex flex-col">
+                    {renderHeaderBar(false)}
+
+                    <div className="relative bg-white dark:bg-slate-950">
+                        {isQuarantinedWidget ? (
+                            renderQuarantineBox()
                         ) : (
                             <IsolatedWidgetFrame
                                 htmlContent={htmlContent}
                                 data={data}
                                 activeLang={activeLang}
                                 isDarkMode={isDarkMode}
-                                isExpanded={isExpanded}
+                                isExpanded={false}
                                 reloadTick={reloadTick}
                                 title={safeT(t, 'aiIframeTitle', 'AI Generated Widget')}
                             />
@@ -1551,27 +1799,25 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                     </div>
                 </div>
 
-                {!isExpanded && (
-                    <details className="mt-3 text-sm text-gray-500 dark:text-slate-400 group/code">
-                        <summary className="cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors list-none flex items-center gap-2 font-medium bg-gray-50 dark:bg-slate-900/50 w-max px-3.5 py-1.5 rounded-xl border border-transparent hover:border-gray-200 dark:hover:border-slate-800 text-xs">
-                            <Icon name="Code" size={14} /> {safeT(t, 'aiViewCode', 'Code anzeigen')}
-                            <Icon name="ChevronDown" size={13} className="ml-1 group-open/code:rotate-180 transition-transform" />
-                        </summary>
-                        <div className="mt-2.5 relative animate-fade-in-up">
-                            <button
-                                type="button"
-                                onClick={() => copyToClipboard(htmlContent)}
-                                className="absolute top-3 right-3 p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors border border-slate-600 shadow-md z-10 cursor-pointer"
-                                title={safeT(t, 'aiCopyCode', 'Code kopieren')}
-                            >
-                                <Icon name="Copy" size={15} />
-                            </button>
-                            <pre className="p-4 bg-[#0d1117] text-[#c9d1d9] rounded-2xl overflow-x-auto whitespace-pre-wrap border border-slate-800 shadow-inner text-xs font-mono leading-relaxed custom-scrollbar max-h-[380px]">
-                                {htmlContent}
-                            </pre>
-                        </div>
-                    </details>
-                )}
+                <details className="mt-3 text-sm text-gray-500 dark:text-slate-400 group/code">
+                    <summary className="cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors list-none flex items-center gap-2 font-medium bg-gray-50 dark:bg-slate-900/50 w-max px-3.5 py-1.5 rounded-xl border border-transparent hover:border-gray-200 dark:hover:border-slate-800 text-xs">
+                        <Icon name="Code" size={14} /> {safeT(t, 'aiViewCode', 'Code anzeigen')}
+                        <Icon name="ChevronDown" size={13} className="ml-1 group-open/code:rotate-180 transition-transform" />
+                    </summary>
+                    <div className="mt-2.5 relative animate-fade-in-up">
+                        <button
+                            type="button"
+                            onClick={() => copyToClipboard(htmlContent)}
+                            className="absolute top-3 right-3 p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors border border-slate-600 shadow-md z-10 cursor-pointer"
+                            title={safeT(t, 'aiCopyCode', 'Code kopieren')}
+                        >
+                            <Icon name="Copy" size={15} />
+                        </button>
+                        <pre className="p-4 bg-[#0d1117] text-[#c9d1d9] rounded-2xl overflow-x-auto whitespace-pre-wrap border border-slate-800 shadow-inner text-xs font-mono leading-relaxed custom-scrollbar max-h-[380px]">
+                            {htmlContent}
+                        </pre>
+                    </div>
+                </details>
             </div>
         );
     };

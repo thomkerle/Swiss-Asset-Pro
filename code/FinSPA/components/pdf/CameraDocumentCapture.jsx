@@ -35,6 +35,8 @@ const CameraDocumentCapture = ({
     const [videoDevices, setVideoDevices] = useState([]);
     const [selectedDeviceId, setSelectedDeviceId] = useState('');
     const [cameraError, setCameraError] = useState('');
+    const [cameraDiag, setCameraDiag] = useState('');
+    const [startStep, setStartStep] = useState('');
     const [isStarting, setIsStarting] = useState(true);
     const [isCapturing, setIsCapturing] = useState(false);
     const [shutterFlash, setShutterFlash] = useState(false);
@@ -83,15 +85,83 @@ const CameraDocumentCapture = ({
         };
     }, [onCancel, stopCurrentStream]);
 
-    // Kamera-Stream starten (gestufter Fallback für Android-Geräte & Emulatoren)
+    // Kamera-Stream starten (mit striktem Timeout-Schutz gegen Endlos-Spinner auf Android 13 / Unisoc WebViews)
     useEffect(() => {
         let cancelled = false;
+        let masterWatchdog = null;
+        let videoWatchdog = null;
+        let activePhase = 'init';
+
+        const withTimeout = (promise, ms, timeoutCode) => new Promise((resolve, reject) => {
+            let settled = false;
+            const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                const err = new Error(timeoutCode || 'Timeout');
+                err.name = 'TimeoutError';
+                reject(err);
+            }, ms);
+            Promise.resolve(promise).then(
+                (val) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    resolve(val);
+                },
+                (err) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    reject(err);
+                }
+            );
+        });
+
+        const secCtx = typeof window !== 'undefined' ? Boolean(window.isSecureContext) : false;
+        const proto = typeof window !== 'undefined' ? String(window.location?.protocol || '') : '';
+        const hasCapCam = typeof window !== 'undefined' && Boolean(window.Capacitor?.Plugins?.Camera?.getPhoto);
+
         const startCamera = async () => {
             stopCurrentStream();
             setIsStarting(true);
             setCameraError('');
+            setCameraDiag('');
+            setStartStep('1/3 · Berechtigung');
+
+            // Harter Master-Watchdog (8s): verhindert GARANTIERT jeden Endlos-Spinner auf Android-WebViews!
+            masterWatchdog = setTimeout(() => {
+                if (cancelled) return;
+                cancelled = true;
+                stopCurrentStream();
+                setCameraDiag(`Timeout@${activePhase} · Secure=${secCtx} · Proto=${proto} · CapCam=${hasCapCam}`);
+                setCameraError(
+                    tr(
+                        'pdfCamTimeoutMsg',
+                        'Die Live-Kamera der WebView antwortet auf diesem Gerät nicht rechtzeitig. Nutze direkt die native System-Kamera unten.'
+                    )
+                );
+                setIsStarting(false);
+            }, 8000);
+
+            // Schritt 1: Android 13 Laufzeit-Berechtigung über @capacitor/camera prüfen/anfordern (max. 3s)
+            activePhase = 'permissions';
+            try {
+                const capCam = typeof window !== 'undefined' && window.Capacitor?.Plugins?.Camera;
+                if (capCam && typeof capCam.checkPermissions === 'function') {
+                    const st = await withTimeout(capCam.checkPermissions(), 2000, 'checkPermTimeout');
+                    if (st && st.camera !== 'granted' && typeof capCam.requestPermissions === 'function') {
+                        await withTimeout(capCam.requestPermissions({ permissions: ['camera'] }), 4000, 'reqPermTimeout');
+                    }
+                } else if (capCam && typeof capCam.requestPermissions === 'function') {
+                    await withTimeout(capCam.requestPermissions({ permissions: ['camera'] }), 4000, 'reqPermTimeout');
+                }
+            } catch (permErr) {}
+
+            if (cancelled) return;
 
             if (typeof navigator === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+                clearTimeout(masterWatchdog);
+                setCameraDiag(`NoMediaDevices · Secure=${secCtx} · Proto=${proto} · CapCam=${hasCapCam}`);
                 setCameraError(
                     tr(
                         'pdfCamNoMediaDevices',
@@ -102,45 +172,52 @@ const CameraDocumentCapture = ({
                 return;
             }
 
+            // Schritt 2: Schlanke, schnelle Kamera-Versuche (je max. 3.2s Timeout — kein minutenlanges Hängen!)
+            activePhase = 'enumerate';
+            setStartStep('2/3 · Kamera suchen');
             let knownCams = [];
             try {
                 if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
-                    const devs = await navigator.mediaDevices.enumerateDevices();
+                    const devs = await withTimeout(navigator.mediaDevices.enumerateDevices(), 1500, 'enumTimeout');
                     knownCams = (devs || []).filter(d => d && d.kind === 'videoinput');
                     if (!cancelled) setVideoDevices(knownCams);
                 }
             } catch (enumErr) {}
 
-            const altFacing = facingMode === 'environment' ? 'user' : 'environment';
+            if (cancelled) return;
+
             const attempts = [];
-
             if (selectedDeviceId) {
-                attempts.push({ video: { deviceId: { exact: selectedDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
                 attempts.push({ video: { deviceId: { exact: selectedDeviceId } }, audio: false });
+            } else {
+                // Max. 2 schnelle, tablet-kompatible Versuche: erst HD-Rückkamera, dann universelles { video: true }
+                attempts.push(
+                    { video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+                    { video: true, audio: false }
+                );
             }
-
-            // Tablet-kompatibles HD-Profil (1280×720) zuerst — 1920×1080 verursacht auf manchen Android-Tablet-Chipsätzen (Unisoc/MediaTek) schwarze Frames!
-            attempts.push(
-                { video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
-                { video: { facingMode: facingMode }, audio: false },
-                { video: { facingMode: { ideal: altFacing } }, audio: false }
-            );
-
-            knownCams.forEach((cam) => {
-                if (cam.deviceId && cam.deviceId !== selectedDeviceId) {
-                    attempts.push({ video: { deviceId: { exact: cam.deviceId } }, audio: false });
-                }
-            });
-
-            attempts.push({ video: true, audio: false });
 
             let stream = null;
             let lastErr = null;
+            activePhase = 'getUserMedia';
+            setStartStep('3/3 · Live-Stream starten');
 
-            for (const constraints of attempts) {
+            for (let idx = 0; idx < attempts.length; idx++) {
+                if (cancelled) break;
                 try {
-                    stream = await navigator.mediaDevices.getUserMedia(constraints);
-                    if (stream && stream.getVideoTracks().length > 0) break;
+                    const candidate = await withTimeout(
+                        navigator.mediaDevices.getUserMedia(attempts[idx]),
+                        3200,
+                        `getUserMediaTimeout#${idx + 1}`
+                    );
+                    if (cancelled) {
+                        if (candidate) candidate.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
+                        return;
+                    }
+                    if (candidate && candidate.getVideoTracks().length > 0) {
+                        stream = candidate;
+                        break;
+                    }
                 } catch (err) {
                     lastErr = err;
                     if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
@@ -149,28 +226,28 @@ const CameraDocumentCapture = ({
                 }
             }
 
-            if (stream && !cancelled) {
-                try {
-                    if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
-                        const devsAfter = await navigator.mediaDevices.enumerateDevices();
-                        const camsAfter = (devsAfter || []).filter(d => d && d.kind === 'videoinput');
-                        if (camsAfter.length > 0) setVideoDevices(camsAfter);
-                    }
-                } catch (e) {}
-            }
-
             if (cancelled) {
                 if (stream) stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
                 return;
             }
 
             if (!stream) {
+                clearTimeout(masterWatchdog);
                 const errName = lastErr?.name || '';
+                const errMsg = lastErr?.message || '';
+                setCameraDiag(`${errName || 'NoStream'}${errMsg ? `: ${errMsg}` : ''} · Secure=${secCtx} · Cams=${knownCams.length} · CapCam=${hasCapCam}`);
                 if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
                     setCameraError(
                         tr(
                             'pdfCamPermissionDenied',
                             'Kamerazugriff wurde verweigert. Bitte erlaube FinBundle in den Android-App-Berechtigungen den Kamerazugriff — oder nutze die System-Kamera.'
+                        )
+                    );
+                } else if (errName === 'TimeoutError') {
+                    setCameraError(
+                        tr(
+                            'pdfCamTimeoutMsg',
+                            'Die Live-Kamera der WebView antwortet auf diesem Gerät nicht rechtzeitig. Nutze direkt die native System-Kamera unten.'
                         )
                     );
                 } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
@@ -191,7 +268,18 @@ const CameraDocumentCapture = ({
 
             streamRef.current = stream;
 
-            // Prüfe Taschenlampe / Torch-Unterstützung auf Android-Geräten
+            // Geräte-Labels im Hintergrund aktualisieren (nicht blockierend)
+            try {
+                if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+                    navigator.mediaDevices.enumerateDevices().then((devsAfter) => {
+                        if (cancelled) return;
+                        const camsAfter = (devsAfter || []).filter(d => d && d.kind === 'videoinput');
+                        if (camsAfter.length > 0) setVideoDevices(camsAfter);
+                    }).catch(() => {});
+                }
+            } catch (e) {}
+
+            // Prüfe Taschenlampe / Torch-Unterstützung
             try {
                 const videoTrack = stream.getVideoTracks()[0];
                 const caps = videoTrack && typeof videoTrack.getCapabilities === 'function' ? videoTrack.getCapabilities() : null;
@@ -200,6 +288,7 @@ const CameraDocumentCapture = ({
                 setTorchSupported(false);
             }
 
+            activePhase = 'videoPlay';
             const videoEl = videoRef.current;
             if (videoEl) {
                 const syncVideoReady = () => {
@@ -207,6 +296,8 @@ const CameraDocumentCapture = ({
                     const vw = videoEl.videoWidth || 0;
                     const vh = videoEl.videoHeight || 0;
                     if (vw > 0 && vh > 0) {
+                        clearTimeout(masterWatchdog);
+                        if (videoWatchdog) clearTimeout(videoWatchdog);
                         setVideoRes({ w: vw, h: vh });
                         setIsStarting(false);
                     }
@@ -223,18 +314,30 @@ const CameraDocumentCapture = ({
                 videoEl.srcObject = stream;
 
                 try {
-                    await videoEl.play();
+                    await withTimeout(videoEl.play(), 2000, 'videoPlayTimeout');
                     syncVideoReady();
                 } catch (playErr) {}
 
-                setTimeout(() => {
+                videoWatchdog = setTimeout(() => {
                     if (cancelled) return;
+                    clearTimeout(masterWatchdog);
                     if (videoEl.videoWidth > 0) {
                         setVideoRes({ w: videoEl.videoWidth, h: videoEl.videoHeight });
+                        setIsStarting(false);
+                    } else {
+                        stopCurrentStream();
+                        setCameraDiag(`NoVideoFrames · Secure=${secCtx} · Cams=${knownCams.length} · CapCam=${hasCapCam}`);
+                        setCameraError(
+                            tr(
+                                'pdfCamTimeoutMsg',
+                                'Die Live-Kamera der WebView antwortet auf diesem Gerät nicht rechtzeitig. Nutze direkt die native System-Kamera unten.'
+                            )
+                        );
+                        setIsStarting(false);
                     }
-                    setIsStarting(false);
                 }, 2500);
             } else {
+                clearTimeout(masterWatchdog);
                 setIsStarting(false);
             }
         };
@@ -243,6 +346,8 @@ const CameraDocumentCapture = ({
 
         return () => {
             cancelled = true;
+            if (masterWatchdog) clearTimeout(masterWatchdog);
+            if (videoWatchdog) clearTimeout(videoWatchdog);
             if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
             stopCurrentStream();
         };
@@ -431,13 +536,30 @@ const CameraDocumentCapture = ({
                     </div>
                 )}
 
-                {/* Ladevorgang */}
+                {/* Ladevorgang (mit Schrittanzeige & direktem 1-Tap Wechsel auf native System-Kamera) */}
                 {isStarting && !cameraError && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/85 z-20">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/90 p-5 text-center z-20">
                         <Icon name="Loader" size={28} className="animate-spin text-sky-400" />
-                        <span className="text-xs font-bold text-slate-300">
-                            {tr('pdfCamStarting', 'Kamera wird aktiviert...')}
-                        </span>
+                        <div className="space-y-1">
+                            <div className="text-xs font-bold text-slate-200">
+                                {tr('pdfCamStarting', 'Kamera wird aktiviert...')}
+                            </div>
+                            {startStep && (
+                                <div className="text-[10.5px] font-mono text-slate-400">
+                                    {startStep}
+                                </div>
+                            )}
+                        </div>
+                        {typeof onFallbackNativeCamera === 'function' && (
+                            <button
+                                type="button"
+                                onClick={handleTriggerNativeFallback}
+                                className="mt-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
+                            >
+                                <Icon name="Camera" size={14} className="text-white" />
+                                <span>{tr('pdfCamOpenSystem', 'System-Kamera öffnen')}</span>
+                            </button>
+                        )}
                     </div>
                 )}
 
@@ -454,6 +576,11 @@ const CameraDocumentCapture = ({
                             <p className="text-xs text-slate-300 leading-relaxed">
                                 {cameraError}
                             </p>
+                            {cameraDiag && (
+                                <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 font-mono text-[10px] text-amber-300/90 break-all">
+                                    {cameraDiag}
+                                </div>
+                            )}
                         </div>
                         <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
                             <button

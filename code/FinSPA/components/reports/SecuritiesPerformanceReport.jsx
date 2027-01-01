@@ -81,9 +81,6 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
     return (activeAssets || []).filter(a => securitiesClasses.includes(a.assetClass));
   }, [activeAssets]);
   
-  const stockAssets = useMemo(() => securitiesAssets.filter(a => a.assetClass === 'stock'), [securitiesAssets]);
-  const fundAssets = useMemo(() => securitiesAssets.filter(a => a.assetClass === 'fund'), [securitiesAssets]);
-  const managedAssets = useMemo(() => securitiesAssets.filter(a => a.assetClass === 'managed_fund'), [securitiesAssets]);
 
   const earliestDate = useMemo(() => {
       if (dateRange?.from) return dateRange.from;
@@ -95,110 +92,144 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
       return minD;
   }, [dateRange?.from, securitiesAssets]);
 
-  const calculateCumulativeStats = (asset, targetDate) => {
-      const investedInBase = DataEngine.getInvestedCapitalAtDate ? DataEngine.getInvestedCapitalAtDate(asset, targetDate, activeAssets, baseCurrency) : 0;
-      const isForeign = asset.currency && asset.currency !== baseCurrency;
-      let totalDividendsBase = 0;
-
-      const sortedBookings = [...(asset.bookings || [])].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
-
-      sortedBookings.forEach(bk => {
-          if (bk._isAutoValuation || bk.type === 'Split') return;
-          if (bk.date && bk.date <= targetDate) {
-              const bkRate = parseFloat(String(bk.bookingExchangeRate || '0').replace(',', '.'));
-              const assetRate = parseFloat(String(asset.exchangeRate || '1').replace(',', '.')) || 1;
-              const rate = isForeign ? ((bkRate && bkRate !== 1) ? bkRate : assetRate) : 1;
-              
-              const rawType = String(bk.type || '').toLowerCase();
-              const catStr = String(bk.subCategory || bk.category || '').toLowerCase();
-              
-              if (['dividende', 'ausschüttung'].includes(rawType) || catStr.includes('dividende')) {
-                  totalDividendsBase += Number(bk.amount || 0) * rate;
-              }
-          }
-      });
-      
-      return { invested: investedInBase, yields: totalDividendsBase, delta: investedInBase };
-  };
-
-  const calculatePeriodicStats = (asset, startDate, targetDate) => {
-      const hasHistoryBeforeStart = (asset.balances || []).some(b => b.date <= startDate) || 
-                                    (asset.bookings || []).some(b => b.date <= startDate);
-      
-      const actualStart = hasHistoryBeforeStart ? (getAssetValueAtDate(asset, startDate, activeAssets, baseCurrency) || 0) : 0;
-      const cumStart = calculateCumulativeStats(asset, startDate);
-      const cumTarget = calculateCumulativeStats(asset, targetDate);
-
-      return { 
-          invested: actualStart + (cumTarget.invested - cumStart.invested), 
-          yields: cumTarget.yields - cumStart.yields,
-          delta: cumTarget.invested - cumStart.invested 
-      };
-  };
+  // Einmaliger O(log B)-Evaluator für alle Wertschriften & FX-Kurse (geteilt zwischen Zeitreihe & TWR/XIRR!)
+  const portfolioEval = useMemo(() => {
+      if (DataEngine && typeof DataEngine.createPortfolioEvaluator === 'function' && securitiesAssets.length > 0) {
+          return DataEngine.createPortfolioEvaluator(securitiesAssets, activeAssets, baseCurrency);
+      }
+      return null;
+  }, [securitiesAssets, activeAssets, baseCurrency]);
 
   const { monthlyDataPoints, currentStats, positionRows } = useMemo(() => {
       let monthlyDates = generateMonthEnds(earliestDate, todayStr);
       if (!monthlyDates.includes(earliestDate)) monthlyDates.push(earliestDate);
       if (!monthlyDates.includes(todayStr)) monthlyDates.push(todayStr);
-      
-      monthlyDates = [...new Set(monthlyDates)].sort((a, b) => a.localeCompare(b));
+
+      monthlyDates = [...new Set(monthlyDates)].sort();
 
       if (monthlyDates.length < 2) {
           monthlyDates.unshift(subtractMonthsSafe(todayStr, 1));
       }
+
+      // Fallback für ältere DataEngine ohne createPortfolioEvaluator
+      const fallbackCumStats = (asset, targetDate) => {
+          const investedInBase = DataEngine.getInvestedCapitalAtDate ? DataEngine.getInvestedCapitalAtDate(asset, targetDate, activeAssets, baseCurrency) : 0;
+          const isForeign = asset.currency && asset.currency !== baseCurrency;
+          const assetRate = parseFloat(String(asset.exchangeRate || '1').replace(',', '.')) || 1;
+          let totalDividendsBase = 0;
+          const bks = asset.bookings || [];
+          for (let i = 0; i < bks.length; i++) {
+              const bk = bks[i];
+              if (!bk || bk._isAutoValuation || bk.type === 'Split') continue;
+              if (bk.date && bk.date <= targetDate) {
+                  const rawType = String(bk.type || '').toLowerCase();
+                  const catStr = String(bk.subCategory || bk.category || '').toLowerCase();
+                  if (rawType === 'dividende' || rawType === 'ausschüttung' || catStr.includes('dividende')) {
+                      const bkRate = parseFloat(String(bk.bookingExchangeRate || '0').replace(',', '.'));
+                      const rate = isForeign ? ((bkRate && bkRate !== 1) ? bkRate : assetRate) : 1;
+                      totalDividendsBase += Number(bk.amount || 0) * rate;
+                  }
+              }
+          }
+          return { invested: investedInBase, yields: totalDividendsBase };
+      };
+
+      const isPeriodic = calcMethod === 'periodic';
+
+      // Pro Asset einmalig Evaluator + (im Zeitraum-Modus) Start-Basis vorberechnen (statt 1x pro Monat!)
+      const preparedAssets = securitiesAssets.map(asset => {
+          const ev = portfolioEval ? portfolioEval.getEvaluator(asset) : null;
+          let startActual = 0;
+          let startInv = 0;
+          let startYields = 0;
+          if (isPeriodic) {
+              const hasHist = ev
+                  ? ev.hasHistoryOnOrBefore(earliestDate)
+                  : ((asset.balances || []).some(b => b.date <= earliestDate) || (asset.bookings || []).some(b => b.date <= earliestDate));
+              startActual = hasHist ? (ev ? ev.getValueAt(earliestDate) : (getAssetValueAtDate(asset, earliestDate, activeAssets, baseCurrency) || 0)) : 0;
+              if (ev) {
+                  startInv = ev.getInvestedAt(earliestDate);
+                  startYields = ev.getDividendsBaseAt(earliestDate);
+              } else {
+                  const cs = fallbackCumStats(asset, earliestDate);
+                  startInv = cs.invested;
+                  startYields = cs.yields;
+              }
+          }
+          return {
+              asset,
+              ev,
+              cls: asset.assetClass,
+              startActual,
+              startInv,
+              startYields
+          };
+      });
+
+      const evalAssetAt = (p, targetDate) => {
+          let cumInv = 0;
+          let cumYields = 0;
+          let act = 0;
+          if (p.ev) {
+              cumInv = p.ev.getInvestedAt(targetDate);
+              cumYields = p.ev.getDividendsBaseAt(targetDate);
+              act = p.ev.getValueAt(targetDate);
+          } else {
+              const cs = fallbackCumStats(p.asset, targetDate);
+              cumInv = cs.invested;
+              cumYields = cs.yields;
+              act = getAssetValueAtDate(p.asset, targetDate, activeAssets, baseCurrency);
+          }
+          if (isPeriodic) {
+              const delta = cumInv - p.startInv;
+              return {
+                  invested: p.startActual + delta,
+                  yields: cumYields - p.startYields,
+                  delta,
+                  actual: act
+              };
+          }
+          return {
+              invested: cumInv,
+              yields: cumYields,
+              delta: cumInv,
+              actual: act
+          };
+      };
 
       let points = monthlyDates.map(targetDate => {
           let stockInvested = 0, stockActual = 0, stockYields = 0, stockDelta = 0, stockPriceProfit = 0;
           let fundInvested = 0, fundActual = 0, fundYields = 0, fundDelta = 0, fundPriceProfit = 0;
           let managedInvested = 0, managedActual = 0, managedYields = 0, managedDelta = 0, managedPriceProfit = 0;
 
-          stockAssets.forEach(asset => {
-              const stats = calcMethod === 'cumulative' 
-                  ? calculateCumulativeStats(asset, targetDate)
-                  : calculatePeriodicStats(asset, earliestDate, targetDate);
-              const act = getAssetValueAtDate(asset, targetDate, activeAssets, baseCurrency);
-              
-              stockInvested += stats.invested;
-              stockYields += stats.yields;
-              stockDelta += stats.delta || 0;
-              stockActual += act;
-              stockPriceProfit += (act - stats.invested);
-          });
-
-          fundAssets.forEach(asset => {
-              const stats = calcMethod === 'cumulative' 
-                  ? calculateCumulativeStats(asset, targetDate)
-                  : calculatePeriodicStats(asset, earliestDate, targetDate);
-              const act = getAssetValueAtDate(asset, targetDate, activeAssets, baseCurrency);
-              
-              fundInvested += stats.invested;
-              fundYields += stats.yields;
-              fundDelta += stats.delta || 0;
-              fundActual += act;
-              fundPriceProfit += (act - stats.invested);
-          });
-
-          managedAssets.forEach(asset => {
-              const stats = calcMethod === 'cumulative' 
-                  ? calculateCumulativeStats(asset, targetDate)
-                  : calculatePeriodicStats(asset, earliestDate, targetDate);
-              const act = getAssetValueAtDate(asset, targetDate, activeAssets, baseCurrency);
-              
-              let pp = act - stats.invested;
-              pp -= stats.yields;
-
-              managedInvested += stats.invested;
-              managedYields += stats.yields;
-              managedDelta += stats.delta || 0;
-              managedActual += act;
-              managedPriceProfit += pp;
-          });
+          for (let i = 0; i < preparedAssets.length; i++) {
+              const p = preparedAssets[i];
+              const st = evalAssetAt(p, targetDate);
+              if (p.cls === 'stock') {
+                  stockInvested += st.invested;
+                  stockYields += st.yields;
+                  stockDelta += st.delta;
+                  stockActual += st.actual;
+                  stockPriceProfit += (st.actual - st.invested);
+              } else if (p.cls === 'fund') {
+                  fundInvested += st.invested;
+                  fundYields += st.yields;
+                  fundDelta += st.delta;
+                  fundActual += st.actual;
+                  fundPriceProfit += (st.actual - st.invested);
+              } else if (p.cls === 'managed_fund') {
+                  managedInvested += st.invested;
+                  managedYields += st.yields;
+                  managedDelta += st.delta;
+                  managedActual += st.actual;
+                  managedPriceProfit += (st.actual - st.invested - st.yields);
+              }
+          }
 
           const totalInvested = stockInvested + fundInvested + managedInvested;
           const totalActual = stockActual + fundActual + managedActual;
           const totalYields = stockYields + fundYields + managedYields;
           const totalDelta = stockDelta + fundDelta + managedDelta;
-          
           const priceProfit = stockPriceProfit + fundPriceProfit + managedPriceProfit;
           const profit = priceProfit + totalYields;
 
@@ -232,41 +263,40 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
       };
 
       const posList = [];
-      securitiesAssets.forEach(asset => {
-          const stats = calcMethod === 'cumulative'
-              ? calculateCumulativeStats(asset, todayStr)
-              : calculatePeriodicStats(asset, earliestDate, todayStr);
-          const act = getAssetValueAtDate(asset, todayStr, activeAssets, baseCurrency);
-          if (cStats[asset.assetClass]) {
-              cStats[asset.assetClass].invested += stats.invested;
-              cStats[asset.assetClass].yields += stats.yields;
-              cStats[asset.assetClass].delta += stats.delta || 0;
-              cStats[asset.assetClass].actual += act;
+      for (let i = 0; i < preparedAssets.length; i++) {
+          const p = preparedAssets[i];
+          const asset = p.asset;
+          const st = evalAssetAt(p, todayStr);
+          if (cStats[p.cls]) {
+              cStats[p.cls].invested += st.invested;
+              cStats[p.cls].yields += st.yields;
+              cStats[p.cls].delta += st.delta;
+              cStats[p.cls].actual += st.actual;
           }
-          let pp = act - stats.invested;
-          if (asset.assetClass === 'managed_fund') pp -= stats.yields;
-          const totProfit = pp + stats.yields;
-          const roi = stats.invested > 0 ? (totProfit / stats.invested) * 100 : 0;
-          if (act > 0 || stats.invested > 0 || stats.yields > 0) {
+          let pp = st.actual - st.invested;
+          if (p.cls === 'managed_fund') pp -= st.yields;
+          const totProfit = pp + st.yields;
+          const roi = st.invested > 0 ? (totProfit / st.invested) * 100 : 0;
+          if (st.actual > 0 || st.invested > 0 || st.yields > 0) {
               posList.push({
                   id: asset.id,
                   name: asset.name,
                   ticker: asset.ticker || asset.isin || '',
-                  assetClass: asset.assetClass,
+                  assetClass: p.cls,
                   currency: asset.currency || baseCurrency,
-                  invested: stats.invested,
-                  actual: act,
+                  invested: st.invested,
+                  actual: st.actual,
                   priceProfit: pp,
-                  yields: stats.yields,
+                  yields: st.yields,
                   totalProfit: totProfit,
                   roi
               });
           }
-      });
+      }
 
       posList.sort((a, b) => b.totalProfit - a.totalProfit);
       return { monthlyDataPoints: points, currentStats: cStats, positionRows: posList };
-  }, [earliestDate, todayStr, stockAssets, fundAssets, managedAssets, securitiesAssets, calcMethod, activeAssets, baseCurrency]);
+  }, [earliestDate, todayStr, securitiesAssets, calcMethod, activeAssets, baseCurrency, portfolioEval]);
 
   const latestData = monthlyDataPoints[monthlyDataPoints.length - 1]?.total || { invested: 0, actual: 0, delta: 0, priceProfit: 0, profit: 0, priceRoi: 0, roi: 0 };
 
@@ -280,9 +310,10 @@ const SecuritiesPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisi
       startDate: calcMethod === 'periodic' ? earliestDate : null,
       endDate: todayStr,
       baseCurrency,
-      DataEngine
+      DataEngine,
+      portfolioEval
     });
-  }, [securitiesAssets, activeAssets, calcMethod, earliestDate, todayStr, baseCurrency, latestData.priceProfit, latestData.yields]);
+  }, [securitiesAssets, activeAssets, calcMethod, earliestDate, todayStr, baseCurrency, portfolioEval]);
 
   const repTitle = safeT(t, 'titleSecuritiesReport', "Wertschriften & Portfolio Performance");
   const repSub = safeT(t, 'subSecuritiesReport', `Aktien, Fonds/ETFs & Managed Accounts per {date}`).replace('{date}', formatIsoDate(todayStr, locale));

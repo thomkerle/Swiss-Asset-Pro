@@ -76,10 +76,26 @@ const DEFAULT_MARKET_INDICES_CFG = [
     { id: 'idx_btc', label: 'Bitcoin', ticker: 'BTC-USD.CC', region: 'CRYPTO' }
 ];
 
+const COUNTRY_DEFAULT_CUR_FALLBACK = { CH: 'CHF', DE: 'EUR', AT: 'EUR', ES: 'EUR', FR: 'EUR', IT: 'EUR', UK: 'GBP', US: 'USD' };
+const USD_PIVOT_RATES_SETTINGS = {
+    USD: 1.0, EUR: 0.92, CHF: 0.88, GBP: 0.79, JPY: 150.0, CAD: 1.38, AUD: 1.52, SEK: 10.6, NOK: 10.8, DKK: 6.86
+};
+const estimateCrossFxRate = (fromCur, toCur) => {
+    const f = String(fromCur || '').toUpperCase();
+    const tCur = String(toCur || '').toUpperCase();
+    if (!f || !tCur || f === tCur) return 1;
+    const rf = USD_PIVOT_RATES_SETTINGS[f];
+    const rt = USD_PIVOT_RATES_SETTINGS[tCur];
+    if (rf && rt) return Number((rt / rf).toFixed(4));
+    return 1;
+};
+
 const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBookingCategories, initialTab = null, activeProfile = null, activePlatform = null, t }) => {
     const { useState, useEffect } = React;
     const [activeTab, setActiveTab] = useState(() => (initialTab && ['profile', 'user', 'categories', 'assets', 'ai', 'general'].includes(initialTab) ? initialTab : 'user'));
     const [visibleKeys, setVisibleKeys] = useState({});
+    const [currencyMigrationMode, setCurrencyMigrationMode] = useState('convert_same_base');
+    const originalBaseCurrency = String(data?.settings?.baseCurrency || 'CHF').toUpperCase();
 
     const safeT = (key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
@@ -395,9 +411,64 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
         }
         finalSettings.marketIndices = (finalSettings.marketIndices || []).filter(i => i && i.ticker && String(i.ticker).trim());
 
-        updateTreeData({ settings: finalSettings }); 
-        setModalObj(null); 
-        showToast(safeT('msgSettingsSaved', 'Einstellungen erfolgreich gespeichert.'), "success"); 
+        const nextBaseCur = String(finalSettings.baseCurrency || 'CHF').toUpperCase();
+        const baseChanged = nextBaseCur !== originalBaseCurrency;
+        let migratedBanks = null;
+
+        if (baseChanged) {
+            finalSettings.fxSparklinePair = null;
+            try { localStorage.setItem('finbundle_menubar_fx_pair', 'AUTO'); } catch (e) {}
+
+            if (Array.isArray(data?.banks) && data.banks.length > 0) {
+                const crossOldToNew = estimateCrossFxRate(originalBaseCurrency, nextBaseCur);
+                const migrateNodes = (nodes) => (nodes || []).map(n => {
+                    if (!n) return n;
+                    let copy = { ...n };
+                    if (copy.type === 'asset') {
+                        const nodeCur = String(copy.currency || originalBaseCurrency).toUpperCase();
+                        if (nodeCur === originalBaseCurrency) {
+                            if (currencyMigrationMode === 'convert_same_base') {
+                                copy.currency = nextBaseCur;
+                                copy.exchangeRate = 1;
+                                if (Array.isArray(copy.bookings)) {
+                                    copy.bookings = copy.bookings.map(b => (b ? { ...b, bookingExchangeRate: 1 } : b));
+                                }
+                                if (Array.isArray(copy.balances)) {
+                                    copy.balances = copy.balances.map(b => (b && b.bookingExchangeRate ? { ...b, bookingExchangeRate: 1 } : b));
+                                }
+                            } else {
+                                copy.currency = originalBaseCurrency;
+                                copy.exchangeRate = crossOldToNew;
+                            }
+                        } else if (nodeCur === nextBaseCur) {
+                            copy.exchangeRate = 1;
+                            if (Array.isArray(copy.bookings)) {
+                                copy.bookings = copy.bookings.map(b => (b ? { ...b, bookingExchangeRate: 1 } : b));
+                            }
+                            if (Array.isArray(copy.balances)) {
+                                copy.balances = copy.balances.map(b => (b && b.bookingExchangeRate ? { ...b, bookingExchangeRate: 1 } : b));
+                            }
+                        } else {
+                            copy.exchangeRate = estimateCrossFxRate(nodeCur, nextBaseCur);
+                        }
+                    }
+                    if (Array.isArray(copy.children)) {
+                        copy.children = migrateNodes(copy.children);
+                    }
+                    return copy;
+                });
+                migratedBanks = migrateNodes(data.banks);
+            }
+        }
+
+        updateTreeData(migratedBanks ? { settings: finalSettings, banks: migratedBanks } : { settings: finalSettings });
+        setModalObj(null);
+        showToast(
+            baseChanged
+                ? `${safeT('msgSettingsSaved', 'Einstellungen erfolgreich gespeichert.')} (${originalBaseCurrency} → ${nextBaseCur})`
+                : safeT('msgSettingsSaved', 'Einstellungen erfolgreich gespeichert.'),
+            "success"
+        );
     };
     
     const removeCategory = (cat) => {
@@ -1729,7 +1800,26 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                     <select
                                                         className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500"
                                                         value={localSettings.homeCountry || 'CH'}
-                                                        onChange={e => setLocalSettings({ ...localSettings, homeCountry: e.target.value })}
+                                                        onChange={e => {
+                                                            const nextCode = e.target.value;
+                                                            const nextCountryObj = countries.find(c => c.code === nextCode);
+                                                            const nextCur = nextCountryObj?.defaultCurrency || COUNTRY_DEFAULT_CUR_FALLBACK[nextCode] || localSettings.baseCurrency || 'CHF';
+                                                            const nextPack = nextCountryObj?.pack || (JurisdictionRegistry?.getJurisdictionPack ? JurisdictionRegistry.getJurisdictionPack(nextCode) : null);
+                                                            const validEmp = nextPack?.pension?.employmentOptions || [];
+                                                            const nextEmp = nextCode === 'CH'
+                                                                ? (['employed', 'self_employed'].includes(localSettings.employmentStatus) ? localSettings.employmentStatus : 'employed')
+                                                                : (validEmp.some(o => o.id === localSettings.employmentStatus) ? localSettings.employmentStatus : (validEmp[0]?.id || 'single'));
+                                                            const nextState = {
+                                                                ...localSettings,
+                                                                homeCountry: nextCode,
+                                                                baseCurrency: nextCur,
+                                                                employmentStatus: nextEmp
+                                                            };
+                                                            if (nextCode !== 'CH') {
+                                                                nextState.pillar3aMaxLimit = '';
+                                                            }
+                                                            setLocalSettings(nextState);
+                                                        }}
                                                     >
                                                         {countries.map(c => (
                                                             <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.code} · {c.defaultCurrency})</option>
@@ -1739,13 +1829,84 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                 <div>
                                                     <label className="block font-bold mb-1.5 text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">{safeT('labelBaseCurrency', 'Basiswährung')}</label>
                                                     <select className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500" value={localSettings.baseCurrency||'CHF'} onChange={e=>setLocalSettings({...localSettings, baseCurrency: e.target.value})}>
-                                                        <option value="CHF">CHF</option>
-                                                        <option value="EUR">EUR</option>
-                                                        <option value="USD">USD</option>
-                                                        <option value="GBP">GBP</option>
+                                                        {Array.from(new Set([localSettings.baseCurrency || 'CHF', 'EUR', 'CHF', 'USD', 'GBP', 'CAD', 'AUD', 'JPY', 'SEK', 'NOK', 'DKK'])).map(c => (
+                                                            <option key={c} value={c}>{c}</option>
+                                                        ))}
                                                     </select>
                                                 </div>
                                             </div>
+                                            {(() => {
+                                                const nextBase = String(localSettings.baseCurrency || 'CHF').toUpperCase();
+                                                if (nextBase === originalBaseCurrency) return null;
+                                                let legacyCount = 0;
+                                                let matchingNewCount = 0;
+                                                const countWalk = (nodes) => {
+                                                    (nodes || []).forEach(n => {
+                                                        if (!n) return;
+                                                        if (n.type === 'asset') {
+                                                            const nc = String(n.currency || originalBaseCurrency).toUpperCase();
+                                                            if (nc === originalBaseCurrency) legacyCount++;
+                                                            else if (nc === nextBase) matchingNewCount++;
+                                                        }
+                                                        if (n.children) countWalk(n.children);
+                                                    });
+                                                };
+                                                countWalk(data?.banks || []);
+                                                if (legacyCount === 0 && matchingNewCount === 0) return null;
+                                                return (
+                                                    <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-800/70 space-y-2.5 text-xs">
+                                                        <div className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                                                            <Icon name="RefreshCw" size={13} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                                                            <span>
+                                                                {safeT('settingsBaseCurChangedTitle', 'Basiswährung wechselt')}: {originalBaseCurrency} → {nextBase}
+                                                                {legacyCount > 0 ? ` (${legacyCount} ${originalBaseCurrency}-${safeT('labelAccountsShort', 'Konten/Assets')})` : ''}
+                                                            </span>
+                                                        </div>
+                                                        {legacyCount > 0 ? (
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setCurrencyMigrationMode('convert_same_base')}
+                                                                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                                                                        currencyMigrationMode === 'convert_same_base'
+                                                                            ? 'bg-white dark:bg-slate-900 border-blue-500 ring-1 ring-blue-500 text-slate-900 dark:text-white'
+                                                                            : 'bg-white/60 dark:bg-slate-900/40 border-amber-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                                                    }`}
+                                                                >
+                                                                    <div className="font-bold text-[11px] flex items-center justify-between gap-1">
+                                                                        <span>{safeT('settingsMigrateCurConvert', `Konten auf ${nextBase} umstellen (1:1)`)}</span>
+                                                                        {currencyMigrationMode === 'convert_same_base' && <Icon name="CheckCircle" size={13} className="text-blue-600 shrink-0" />}
+                                                                    </div>
+                                                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                                                                        {safeT('settingsMigrateCurConvertDesc', `Empfohlen bei Landeswechsel: setzt bestehende ${originalBaseCurrency}-Konten direkt auf ${nextBase} (keine ${originalBaseCurrency}⇄${nextBase}-Umrechnung mehr).`)}
+                                                                    </p>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setCurrencyMigrationMode('keep_as_foreign')}
+                                                                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                                                                        currencyMigrationMode === 'keep_as_foreign'
+                                                                            ? 'bg-white dark:bg-slate-900 border-blue-500 ring-1 ring-blue-500 text-slate-900 dark:text-white'
+                                                                            : 'bg-white/60 dark:bg-slate-900/40 border-amber-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                                                    }`}
+                                                                >
+                                                                    <div className="font-bold text-[11px] flex items-center justify-between gap-1">
+                                                                        <span>{safeT('settingsMigrateCurKeep', `Als ${originalBaseCurrency}-Fremdwährung behalten`)}</span>
+                                                                        {currencyMigrationMode === 'keep_as_foreign' && <Icon name="CheckCircle" size={13} className="text-blue-600 shrink-0" />}
+                                                                    </div>
+                                                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                                                                        {safeT('settingsMigrateCurKeepDesc', `Behält ${originalBaseCurrency} als echte Fremdwährung bei (z.B. für Grenzgänger) und passt die Kurse auf ${originalBaseCurrency} → ${nextBase} an.`)}
+                                                                    </p>
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <p className="text-[11px] text-amber-800 dark:text-amber-200">
+                                                                {safeT('settingsMigrateAlreadyTarget', `${matchingNewCount} bestehende ${nextBase}-Konten werden beim Speichern automatisch auf 1:1-Basiswährung (ohne FX-Umrechnung) umgestellt.`)}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
                                             {activeCountry && activeCountry.summary && (
                                                 <div className="p-3 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/50 text-xs text-slate-700 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
                                                     <div className="space-y-0.5 min-w-0 flex-1">
@@ -1882,7 +2043,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                             onChange={e => setLocalSettings({ ...localSettings, currencyDisplay: e.target.value })}
                                                         >
                                                             <option value="auto">{safeT('optSystemDefault', 'Systemstandard')}</option>
-                                                            <option value="code">{safeT('optCurCode', 'ISO-Code (CHF, EUR, USD)')}</option>
+                                                            <option value="code">{safeT('optCurCode', `ISO-Code (${localSettings.baseCurrency || 'EUR'}, USD, GBP)`)}</option>
                                                             <option value="symbol">{safeT('optCurSymbol', 'Symbol (Fr., €, $, £)')}</option>
                                                         </select>
                                                     </div>
@@ -1897,8 +2058,8 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                             onChange={e => setLocalSettings({ ...localSettings, currencyPosition: e.target.value })}
                                                         >
                                                             <option value="auto">{safeT('optSystemDefault', 'Systemstandard')}</option>
-                                                            <option value="prefix">{safeT('optCurPrefix', 'Vor dem Betrag (CHF 100.00)')}</option>
-                                                            <option value="suffix">{safeT('optCurSuffix', 'Nach dem Betrag (100.00 CHF)')}</option>
+                                                            <option value="prefix">{safeT('optCurPrefix', 'Vor dem Betrag')} ({localSettings.baseCurrency || 'EUR'} 100.00)</option>
+                                                            <option value="suffix">{safeT('optCurSuffix', 'Nach dem Betrag')} (100.00 {localSettings.baseCurrency || 'EUR'})</option>
                                                         </select>
                                                     </div>
 

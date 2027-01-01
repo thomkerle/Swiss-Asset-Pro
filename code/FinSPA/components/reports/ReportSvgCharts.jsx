@@ -148,13 +148,45 @@ const DivergingBarSvg = ({ title = 'Performance', items = [], maxRows = 10, suff
 
   if (selected.length === 0) return null;
 
-  const maxAbs = Math.max(1, ...selected.map(it => Math.abs(Number(it.value))));
+  const prepared = selected.map(it => {
+    const val = Number(it.value);
+    const isPos = val >= 0;
+    const rawLbl = String(it.label || '');
+    const labelShort = rawLbl.length > 24 ? `${rawLbl.slice(0, 23)}…` : rawLbl;
+    const valTxt = `${isPos ? '+' : ''}${val.toFixed(1)}${suffix}`;
+    return { ...it, val, isPos, labelShort, valTxt };
+  });
+
+  const maxAbs = Math.max(1, ...prepared.map(it => Math.abs(it.val)));
   const rowH = 26;
   const topPad = 24;
-  const h = topPad + selected.length * rowH + 18;
-  const w = 640;
-  const centerX = 340;
-  const halfBarW = 195;
+  const h = topPad + prepared.length * rowH + 18;
+  const w = 760;
+  const labelEndX = 174;
+  const plotLeft = 186;
+  const plotRight = w - 16;
+
+  const negLens = prepared.filter(it => !it.isPos).map(it => it.valTxt.length);
+  const posLens = prepared.filter(it => it.isPos).map(it => it.valTxt.length);
+  const hasNeg = negLens.length > 0;
+  const hasPos = posLens.length > 0;
+  const negValReserve = hasNeg ? Math.min(130, Math.max(60, Math.ceil(Math.max(...negLens) * 7.0) + 14)) : 12;
+  const posValReserve = hasPos ? Math.min(130, Math.max(60, Math.ceil(Math.max(...posLens) * 7.0) + 14)) : 12;
+
+  let centerX = Math.round((plotLeft + plotRight) / 2);
+  let halfBarW = 180;
+  if (hasNeg && hasPos) {
+    const barZoneLeft = plotLeft + negValReserve;
+    const barZoneRight = plotRight - posValReserve;
+    centerX = Math.round((barZoneLeft + barZoneRight) / 2);
+    halfBarW = Math.max(60, Math.floor((barZoneRight - barZoneLeft) / 2));
+  } else if (hasPos) {
+    centerX = plotLeft + 6;
+    halfBarW = Math.max(80, Math.floor(plotRight - posValReserve - centerX));
+  } else {
+    centerX = plotRight - 6;
+    halfBarW = Math.max(80, Math.floor(centerX - (plotLeft + negValReserve)));
+  }
 
   return (
     <svg
@@ -169,20 +201,16 @@ const DivergingBarSvg = ({ title = 'Performance', items = [], maxRows = 10, suff
       <line x1={centerX} y1={14} x2={centerX} y2={h - 14} stroke={C.border} strokeWidth="1.5" />
       <text x={centerX} y={11} textAnchor="middle" fill={C.muted} fontSize="9.5" fontWeight="700">0{suffix}</text>
 
-      {selected.map((it, idx) => {
+      {prepared.map((it, idx) => {
         const y = topPad + idx * rowH;
-        const val = Number(it.value);
-        const isPos = val >= 0;
-        const barW = Math.max(3, (Math.abs(val) / maxAbs) * halfBarW);
-        const bx = isPos ? centerX : centerX - barW;
-        const labelShort = String(it.label || '').length > 21 ? `${String(it.label).slice(0, 20)}…` : String(it.label || '');
-        const valTxt = `${isPos ? '+' : ''}${val.toFixed(1)}${suffix}`;
+        const barW = Math.max(3, (Math.abs(it.val) / maxAbs) * halfBarW);
+        const bx = it.isPos ? centerX : centerX - barW;
 
         return (
           <g key={idx}>
             <line x1={12} y1={y + rowH - 3} x2={w - 12} y2={y + rowH - 3} stroke={C.track} strokeOpacity="0.45" strokeWidth="0.7" />
-            <text x={135} y={y + 15} textAnchor="end" fill={C.textSub} fontSize="10.5" fontWeight="700">
-              {labelShort}
+            <text x={labelEndX} y={y + 15} textAnchor="end" fill={C.textSub} fontSize="10.5" fontWeight="700">
+              {it.labelShort}
             </text>
             <rect
               x={bx.toFixed(1)}
@@ -190,17 +218,17 @@ const DivergingBarSvg = ({ title = 'Performance', items = [], maxRows = 10, suff
               width={barW.toFixed(1)}
               height={rowH - 10}
               rx="4"
-              fill={isPos ? '#10b981' : '#ef4444'}
+              fill={it.isPos ? '#10b981' : '#ef4444'}
             />
             <text
-              x={isPos ? (centerX + barW + 6).toFixed(1) : (centerX - barW - 6).toFixed(1)}
+              x={it.isPos ? (centerX + barW + 8).toFixed(1) : (centerX - barW - 8).toFixed(1)}
               y={y + 15}
-              textAnchor={isPos ? 'start' : 'end'}
-              fill={isPos ? '#059669' : '#dc2626'}
+              textAnchor={it.isPos ? 'start' : 'end'}
+              fill={it.isPos ? '#059669' : '#dc2626'}
               fontSize="10"
               fontWeight="800"
             >
-              {valTxt}
+              {it.valTxt}
             </text>
           </g>
         );
@@ -445,13 +473,46 @@ const AttributionSplitSvg = ({
   const rows = (items || []).filter(it => it && isFinite(Number(it.value)));
   if (rows.length === 0) return null;
 
-  const maxAbs = Math.max(1, ...rows.map(r => Math.abs(Number(r.value))));
-  const w = 640;
+  const prepared = rows.map(r => {
+    const val = Number(r.value);
+    const isPos = val >= 0;
+    const rawLbl = String(r.label || '');
+    const labelShort = rawLbl.length > 22 ? `${rawLbl.slice(0, 21)}…` : rawLbl;
+    const valTxt = isPrivacyMode ? '••••' : `${isPos ? '+' : ''}${formatValue(val)}`;
+    return { ...r, val, isPos, labelShort, valTxt };
+  });
+
+  const maxAbs = Math.max(1, ...prepared.map(r => Math.abs(r.val)));
+  const w = 760;
   const rowH = 34;
   const topPad = 24;
-  const h = topPad + rows.length * rowH + 14;
-  const zeroX = 330;
-  const maxBarW = 190;
+  const h = topPad + prepared.length * rowH + 14;
+  const labelEndX = 166;
+  const plotLeft = 178;
+  const plotRight = w - 16;
+
+  // Dynamische Wert-Spaltenbreite links & rechts reservieren, damit Negativwerte nie ins Zeilenlabel ragen
+  const negLens = prepared.filter(r => !r.isPos).map(r => r.valTxt.length);
+  const posLens = prepared.filter(r => r.isPos).map(r => r.valTxt.length);
+  const hasNeg = negLens.length > 0;
+  const hasPos = posLens.length > 0;
+  const negValReserve = hasNeg ? Math.min(165, Math.max(76, Math.ceil(Math.max(...negLens) * 7.2) + 14)) : 12;
+  const posValReserve = hasPos ? Math.min(165, Math.max(76, Math.ceil(Math.max(...posLens) * 7.2) + 14)) : 12;
+
+  let zeroX = Math.round((plotLeft + plotRight) / 2);
+  let maxBarW = 175;
+  if (hasNeg && hasPos) {
+    const barZoneLeft = plotLeft + negValReserve;
+    const barZoneRight = plotRight - posValReserve;
+    zeroX = Math.round((barZoneLeft + barZoneRight) / 2);
+    maxBarW = Math.max(60, Math.floor((barZoneRight - barZoneLeft) / 2));
+  } else if (hasPos) {
+    zeroX = plotLeft + 6;
+    maxBarW = Math.max(80, Math.floor(plotRight - posValReserve - zeroX));
+  } else {
+    zeroX = plotRight - 6;
+    maxBarW = Math.max(80, Math.floor(zeroX - (plotLeft + negValReserve)));
+  }
 
   return (
     <svg
@@ -466,20 +527,17 @@ const AttributionSplitSvg = ({
       <line x1={zeroX} y1={14} x2={zeroX} y2={h - 10} stroke={C.border} strokeWidth="1.5" />
       <text x={zeroX} y={11} textAnchor="middle" fill={C.muted} fontSize="9.5" fontWeight="700">0</text>
 
-      {rows.map((r, idx) => {
+      {prepared.map((r, idx) => {
         const y = topPad + idx * rowH;
-        const val = Number(r.value);
-        const isPos = val >= 0;
-        const barW = Math.max(3, (Math.abs(val) / maxAbs) * maxBarW);
-        const bx = isPos ? zeroX : zeroX - barW;
-        const fillCol = r.color || (isPos ? '#10b981' : '#ef4444');
-        const valTxt = isPrivacyMode ? '••••' : `${isPos ? '+' : ''}${formatValue(val)}`;
+        const barW = Math.max(3, (Math.abs(r.val) / maxAbs) * maxBarW);
+        const bx = r.isPos ? zeroX : zeroX - barW;
+        const fillCol = r.color || (r.isPos ? '#10b981' : '#ef4444');
 
         return (
           <g key={idx}>
             <line x1={12} y1={y + rowH - 3} x2={w - 12} y2={y + rowH - 3} stroke={C.track} strokeOpacity="0.45" strokeWidth="0.7" />
-            <text x={132} y={y + 19} textAnchor="end" fill={C.text} fontSize="11" fontWeight="800">
-              {String(r.label || '').slice(0, 20)}
+            <text x={labelEndX} y={y + 19} textAnchor="end" fill={C.text} fontSize="11" fontWeight="800">
+              {r.labelShort}
             </text>
             <rect
               x={bx.toFixed(1)}
@@ -490,14 +548,14 @@ const AttributionSplitSvg = ({
               fill={fillCol}
             />
             <text
-              x={isPos ? (zeroX + barW + 8).toFixed(1) : (zeroX - barW - 8).toFixed(1)}
+              x={r.isPos ? (zeroX + barW + 8).toFixed(1) : (zeroX - barW - 8).toFixed(1)}
               y={y + 19}
-              textAnchor={isPos ? 'start' : 'end'}
-              fill={isPos ? '#059669' : '#dc2626'}
+              textAnchor={r.isPos ? 'start' : 'end'}
+              fill={r.isPos ? '#059669' : '#dc2626'}
               fontSize="10.5"
               fontWeight="800"
             >
-              {valTxt}
+              {r.valTxt}
             </text>
           </g>
         );

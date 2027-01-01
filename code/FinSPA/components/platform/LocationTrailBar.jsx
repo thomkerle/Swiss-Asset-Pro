@@ -852,26 +852,15 @@ const LocationTrailBar = ({
                           <Icon name="ChevronRight" size={12} />
                         </button>
                         {setModalObj && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => { setIsTreePopoverOpen(false); setModalObj({ type: 'addAsset', parentId: bank.id }); }}
-                              className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
-                              title={safeT('btnNewAssetShort', 'Neues Asset')}
-                            >
-                              <Icon name="Plus" size={11} className="text-white" />
-                              <span>{safeT('btnNewAssetShort', 'Asset')}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => { setIsTreePopoverOpen(false); setModalObj({ type: 'addCategory', parentId: bank.id }); }}
-                              className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-amber-400 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
-                              title={safeT('btnNewCategoryShort', 'Neue Kategorie')}
-                            >
-                              <Icon name="FolderPlus" size={11} className="text-amber-500" />
-                              <span>{safeT('category', 'Kategorie')}</span>
-                            </button>
-                          </>
+                          <button
+                            type="button"
+                            onClick={() => { setIsTreePopoverOpen(false); setModalObj({ type: 'addAsset', parentId: bank.id }); }}
+                            className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                            title={safeT('btnNewAssetShort', 'Neues Asset')}
+                          >
+                            <Icon name="Plus" size={11} className="text-white" />
+                            <span>{safeT('btnNewAssetShort', 'Asset')}</span>
+                          </button>
                         )}
                         {updateTreeData && (
                           <button

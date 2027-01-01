@@ -289,17 +289,20 @@ const calcSplitAwareRawValueAtDate = (asset, dateStr) => {
     return typeof getAssetRawValueAtDate === 'function' ? getAssetRawValueAtDate(asset, dateStr) : 0;
 };
 
-const calcSplitAwareBaseValueAtDate = (asset, dateStr, allAssetsList) => {
+const calcSplitAwareBaseValueAtDate = (asset, dateStr, allAssetsList, baseCurrency = 'CHF') => {
     const isSec = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(asset?.assetClass);
     if (isSec && hasSplitBookings(asset)) {
         const raw = calcSplitAwareRawValueAtDate(asset, dateStr);
+        if (!asset?.currency || String(asset.currency).toUpperCase() === String(baseCurrency).toUpperCase()) {
+            return Number(raw.toFixed(2));
+        }
         const sorted = [...(asset.bookings || [])]
             .filter(b => !b._isAutoValuation && b.date <= dateStr && Number(b.bookingExchangeRate) > 0 && b.type !== 'Split')
             .sort((a, b) => new Date(b.date) - new Date(a.date));
         const rate = sorted.length > 0 ? parseRate(sorted[0].bookingExchangeRate) : (parseRate(asset.exchangeRate) || 1);
         return Number((raw * rate).toFixed(2));
     }
-    return typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(asset, dateStr, allAssetsList) : 0;
+    return typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(asset, dateStr, allAssetsList, baseCurrency) : 0;
 };
 
 
@@ -622,11 +625,34 @@ const Sparkline = loadEditorSub('components/editor/Sparkline.jsx', './editor/Spa
 const GlobalSearchModal = loadEditorSub('components/editor/GlobalSearchModal.jsx', './editor/GlobalSearchModal.jsx') || (() => null);
 const QuickAgentBar = loadEditorSub('components/editor/QuickAgentBar.jsx', './editor/QuickAgentBar.jsx') || (() => null);
 
-// Memoisierte Plugin-Iframe-Komponente (RC16 Hotfix): verhindert leere Plugins beim allerersten Klick nach App-Start
-const IsolatedPluginFrame = React.memo(({ pluginId, pluginCode, pluginTitle, data, activeLang }) => {
+const getEditorHostPlatformSnapshot = (isExpanded = false) => {
+  const p = (typeof window !== 'undefined' && window.__finbundleActivePlatform) || {};
+  const w = typeof window !== 'undefined' ? (window.innerWidth || 1280) : 1280;
+  const h = typeof window !== 'undefined' ? (window.innerHeight || 800) : 800;
+  const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+  const os = p.os || (/android/i.test(ua) ? 'android' : (/mac/i.test(ua) ? 'macos' : (/win/i.test(ua) ? 'windows' : (/linux/i.test(ua) ? 'linux' : 'web'))));
+  const isAndroid = Boolean(p.isAndroid || os === 'android');
+  const isTouch = Boolean(p.isTouch || isAndroid || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
+  const formFactor = w < 640 ? 'phone' : (w < 1024 && isTouch ? 'tablet' : (p.formFactor || (w < 1024 ? 'tablet' : 'desktop')));
+  return {
+    os,
+    formFactor,
+    isTouch,
+    isAndroid,
+    useMobileShell: Boolean(p.useMobileShell || isAndroid || w < 768),
+    isExpanded: Boolean(isExpanded),
+    viewportWidth: w,
+    viewportHeight: h
+  };
+};
+
+// Memoisierte Plugin-Iframe-Komponente (RC17): plattformadaptiv inkl. Vollbild & Live-Resize-Sync
+const IsolatedPluginFrame = React.memo(({ pluginId, pluginCode, pluginTitle, data, activeLang, isExpanded = false, reloadTick = 0 }) => {
+  const iframeRef = useRef(null);
   const initialDarkRef = useRef(
     typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
   );
+  const initialExpandedRef = useRef(Boolean(isExpanded));
   const [apiRetryTick, setApiRetryTick] = useState(0);
 
   const dataFingerprint = useMemo(() => {
@@ -641,6 +667,26 @@ const IsolatedPluginFrame = React.memo(({ pluginId, pluginCode, pluginTitle, dat
     const timer = setTimeout(() => setApiRetryTick(c => c + 1), 150);
     return () => clearTimeout(timer);
   }, [apiFnAvailable, apiRetryTick]);
+
+  useEffect(() => {
+    const postPlat = () => {
+      try {
+        iframeRef.current?.contentWindow?.postMessage(
+          { type: 'FINSPA_SET_PLATFORM', platform: getEditorHostPlatformSnapshot(isExpanded) },
+          '*'
+        );
+      } catch (e) {}
+    };
+    postPlat();
+    const t1 = setTimeout(postPlat, 180);
+    window.addEventListener('resize', postPlat);
+    window.addEventListener('orientationchange', postPlat);
+    return () => {
+      clearTimeout(t1);
+      window.removeEventListener('resize', postPlat);
+      window.removeEventListener('orientationchange', postPlat);
+    };
+  }, [isExpanded, reloadTick]);
 
   const srcDocHtml = useMemo(() => {
     const cleanHtml = (ProjectSecurityGuard && typeof ProjectSecurityGuard.sanitizeAiHtml === 'function')
@@ -659,12 +705,18 @@ const IsolatedPluginFrame = React.memo(({ pluginId, pluginCode, pluginTitle, dat
     const offlineTailwindBlock = (ProjectSecurityGuard && typeof ProjectSecurityGuard.buildOfflineTailwindStyleBlock === 'function')
       ? ProjectSecurityGuard.buildOfflineTailwindStyleBlock()
       : '';
+    const hostPlat = getEditorHostPlatformSnapshot(initialExpandedRef.current);
     const apiScriptFn = resolveGetFinSpaApiScript();
     const apiScriptBlock = typeof apiScriptFn === 'function'
-      ? apiScriptFn(activeLang, safeWidgetData, isDarkNow)
+      ? apiScriptFn(activeLang, safeWidgetData, isDarkNow, hostPlat)
       : '';
 
+    const docLow = cleanHtml.toLowerCase();
+    const hasViewportMeta = docLow.includes('name="viewport"') || docLow.includes("name='viewport'");
+    const viewportMetaTag = hasViewportMeta ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1.0">';
+
     const injectedScripts = `
+    ${viewportMetaTag}
     ${securityPreamble}
     ${offlineTailwindBlock}
     <style>
@@ -672,10 +724,12 @@ const IsolatedPluginFrame = React.memo(({ pluginId, pluginCode, pluginTitle, dat
             margin: 0;
             padding: 12px;
             box-sizing: border-box;
+            max-width: 100vw;
+            overflow-x: hidden;
             font-family: system-ui, -apple-system, sans-serif;
         }
         * { box-sizing: inherit; }
-        canvas { max-width: 100% !important; }
+        canvas { max-width: 100% !important; height: auto !important; }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"><\/script>
     <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"><\/script>
@@ -718,15 +772,17 @@ const IsolatedPluginFrame = React.memo(({ pluginId, pluginCode, pluginTitle, dat
     }
     if (/<\/head>/i.test(finalDoc)) return finalDoc.replace(/<\/head>/i, (m) => injectedScripts + '\n' + m);
     return injectedScripts + finalDoc;
-  }, [pluginId, pluginCode, dataFingerprint, activeLang, apiFnAvailable, apiRetryTick]);
+  }, [pluginId, pluginCode, dataFingerprint, activeLang, apiFnAvailable, apiRetryTick, reloadTick]);
 
   return (
     <iframe
-      key={`${pluginId}_${activeLang}_${apiFnAvailable ? 'ready' : 'wait'}`}
+      ref={iframeRef}
+      data-finbundle-plugin-frame="true"
+      key={`${pluginId}_${activeLang}_${apiFnAvailable ? 'ready' : 'wait'}_${reloadTick}`}
       id="active-plugin-iframe"
       srcDoc={srcDocHtml}
       sandbox="allow-scripts"
-      className="w-full h-full min-h-[500px] border-none bg-white dark:bg-slate-950"
+      className={isExpanded ? 'absolute inset-0 w-full h-full border-none bg-white dark:bg-slate-950 block' : 'w-full h-full min-h-[420px] sm:min-h-[520px] border-none bg-white dark:bg-slate-950 block'}
       title={pluginTitle || 'Plugin'}
     />
   );
@@ -819,6 +875,24 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
   const [pluginSearch, setPluginSearch] = useState('');
   const [pluginCategoryFilter, setPluginCategoryFilter] = useState('ALL');
   const pluginFileInputRef = useRef(null);
+  const [isPluginFullscreen, setIsPluginFullscreen] = useState(false);
+  const [pluginReloadTick, setPluginReloadTick] = useState(0);
+
+  useEffect(() => {
+    setIsPluginFullscreen(false);
+  }, [viewMode, activeReport]);
+
+  useEffect(() => {
+    if (!isPluginFullscreen || typeof window === 'undefined') return;
+    const onKey = (e) => { if (e.key === 'Escape') setIsPluginFullscreen(false); };
+    const onBack = (ev) => { ev.preventDefault(); setIsPluginFullscreen(false); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('finbundle-android-back', onBack);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('finbundle-android-back', onBack);
+    };
+  }, [isPluginFullscreen]);
 
   // States für das Fly-In (Rechte Seitenleiste) & Globale Suche
   const [isFlyInOpen, setIsFlyInOpen] = useState(false);
@@ -1047,10 +1121,11 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
       if (typeof MutationObserver !== 'undefined' && document.documentElement) {
         themeObs = new MutationObserver(() => {
           const darkNow = document.documentElement.classList.contains('dark');
-          const plgFrame = document.getElementById('active-plugin-iframe');
-          if (plgFrame && plgFrame.contentWindow) {
-            plgFrame.contentWindow.postMessage({ type: 'FINSPA_SET_THEME', isDark: darkNow }, '*');
-          }
+          document.querySelectorAll('#active-plugin-iframe, iframe[data-finbundle-plugin-frame="true"]').forEach(plgFrame => {
+            if (plgFrame && plgFrame.contentWindow) {
+              plgFrame.contentWindow.postMessage({ type: 'FINSPA_SET_THEME', isDark: darkNow }, '*');
+            }
+          });
         });
         themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
       }
@@ -1537,7 +1612,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                           <div className="space-y-1">
                             {searchResults.assets.map(asset => {
                               const todayStr = new Date().toISOString().split('T')[0];
-                              const val = getAssetValueAtDate(asset, todayStr, allAssets);
+                              const val = getAssetValueAtDate(asset, todayStr, allAssets, baseCurrency);
                               return (
                                 <div
                                   key={asset.id}
@@ -1837,7 +1912,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                           <div className="space-y-1">
                             {recentAssets.map(asset => {
                               const todayStr = new Date().toISOString().split('T')[0];
-                              const val = getAssetValueAtDate(asset, todayStr, allAssets);
+                              const val = getAssetValueAtDate(asset, todayStr, allAssets, baseCurrency);
                               const isSelected = selectedNode?.id === asset.id;
                               return (
                                 <div
@@ -1867,7 +1942,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                         {asset.name}
                                       </div>
                                       <div className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">
-                                        {asset.assetClass || 'Asset'} • {asset.currency || 'CHF'}
+                                        {asset.assetClass || 'Asset'} • {asset.currency || baseCurrency}
                                       </div>
                                     </div>
                                   </div>
@@ -2341,7 +2416,24 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               setIsTreeVisible={setIsTreeVisible}
               t={t}
           >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPluginReloadTick(c => c + 1)}
+                    className="p-1.5 rounded-xl text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 transition-colors cursor-pointer shadow-xs"
+                    title={safeT(t, 'aiWidgetReload', 'Widget neu laden')}
+                  >
+                      <Icon name="RefreshCw" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsPluginFullscreen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer shadow-xs"
+                    title={safeT(t, 'aiExpandWidget', 'Vollbild')}
+                  >
+                      <Icon name="Maximize2" size={13} />
+                      <span className="hidden sm:inline">{safeT(t, 'aiExpandWidget', 'Vollbild')}</span>
+                  </button>
                   <button 
                     onClick={() => togglePinPlugin(activePlugin.id)} 
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer shadow-xs ${
@@ -2351,12 +2443,12 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                     }`}
                   >
                       <Icon name="Bookmark" size={13} /> 
-                      <span>{activePlugin.isPinned ? safeT(t, 'pluginInQuickAccess', 'Im Schnellzugriff') : safeT(t, 'pluginPinAction', 'Anheften')}</span>
+                      <span className="hidden sm:inline">{activePlugin.isPinned ? safeT(t, 'pluginInQuickAccess', 'Im Schnellzugriff') : safeT(t, 'pluginPinAction', 'Anheften')}</span>
                   </button>
               </div>
           </ReportHeader>
 
-          <div className="flex-1 w-full bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-800 shadow-xs overflow-hidden min-h-[500px] relative">
+          <div className="flex-1 w-full bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-800 shadow-xs overflow-hidden min-h-[420px] sm:min-h-[520px] relative">
               {(() => {
                 const liveScan = (activePlugin._securityStatus !== 'unlocked' && ProjectSecurityGuard?.scanAiHtml)
                   ? ProjectSecurityGuard.scanAiHtml(activePlugin.code || '')
@@ -2425,6 +2517,117 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                   );
                 }
 
+                if (isPluginFullscreen) {
+                  const hostPlat = getEditorHostPlatformSnapshot(true);
+                  const isPhoneFs = hostPlat.viewportWidth < 640;
+                  const isTabletFs = hostPlat.isAndroid && !isPhoneFs;
+                  const fsShellCls = isPhoneFs
+                    ? 'fixed inset-0 z-[240] flex flex-col bg-white dark:bg-slate-950 overflow-hidden'
+                    : (isTabletFs
+                        ? 'fixed inset-2 z-[240] flex flex-col rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl'
+                        : 'fixed inset-3 lg:inset-5 z-[240] flex flex-col rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl');
+
+                  const triggerPluginPdf = () => {
+                    try {
+                      const plgFrame = document.getElementById('active-plugin-iframe');
+                      if (plgFrame && plgFrame.contentWindow) {
+                        plgFrame.contentWindow.postMessage({ type: 'TRIGGER_PLUGIN_PDF' }, '*');
+                      }
+                    } catch (e) {}
+                  };
+
+                  const fsOverlay = (
+                    <div className="fixed inset-0 z-[235]">
+                      {!isPhoneFs && (
+                        <div
+                          className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs animate-fade-in"
+                          onClick={() => setIsPluginFullscreen(false)}
+                        />
+                      )}
+                      <div data-android-sheet={hostPlat.isAndroid ? 'true' : undefined} className={fsShellCls}>
+                        <div className={`bg-gray-50/95 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 shrink-0 ${isPhoneFs ? 'fb-top-bar-safe' : ''}`}>
+                          <div className="px-3 sm:px-4 py-2 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Icon name="Sparkles" size={15} className="text-indigo-500 shrink-0" />
+                              <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white truncate">{activePlugin.title}</span>
+                              <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
+                                <Icon name={isPhoneFs ? 'Smartphone' : (isTabletFs ? 'Tablet' : 'Monitor')} size={10} />
+                                <span>{hostPlat.os.toUpperCase()} · {hostPlat.formFactor}</span>
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={triggerPluginPdf}
+                                className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
+                                title={safeT(t, 'btnExportPdf', 'Als PDF exportieren')}
+                              >
+                                <Icon name="FilePdf" size={14} />
+                                <span className="hidden sm:inline">PDF</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPluginReloadTick(c => c + 1)}
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+                                title={safeT(t, 'aiWidgetReload', 'Widget neu laden')}
+                              >
+                                <Icon name="RefreshCw" size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setIsPluginFullscreen(false)}
+                                className="px-2.5 py-1.5 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-white hover:bg-rose-600 hover:text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                                title={safeT(t, 'aiCollapseWidget', 'Vollbild schliessen')}
+                              >
+                                <Icon name="Minimize2" size={14} />
+                                <span className="hidden sm:inline">{safeT(t, 'btnClose', 'Schliessen')}</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="relative flex-1 min-h-0 w-full bg-white dark:bg-slate-950 fb-bottom-nav-safe">
+                          <IsolatedPluginFrame
+                            pluginId={activePlugin.id}
+                            pluginCode={activePlugin.code}
+                            pluginTitle={activePlugin.title}
+                            data={data}
+                            activeLang={activeLang}
+                            isExpanded={true}
+                            reloadTick={pluginReloadTick}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+
+                  let portalNode = fsOverlay;
+                  try {
+                    const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+                    if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+                      portalNode = rDom.createPortal(fsOverlay, document.body);
+                    }
+                  } catch (e) {}
+
+                  return (
+                    <>
+                      <div className="p-6 flex items-center justify-between gap-3">
+                        <span className="text-xs font-bold text-blue-600 dark:text-blue-400 flex items-center gap-2">
+                          <Icon name="Maximize2" size={14} />
+                          <span>{activePlugin.title} — {safeT(t, 'aiExpandWidget', 'Vollbild')}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setIsPluginFullscreen(false)}
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          {safeT(t, 'aiCollapseWidget', 'Vollbild schliessen')}
+                        </button>
+                      </div>
+                      {portalNode}
+                    </>
+                  );
+                }
+
                 return (
                   <IsolatedPluginFrame
                     pluginId={activePlugin.id}
@@ -2432,6 +2635,8 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                     pluginTitle={activePlugin.title}
                     data={data}
                     activeLang={activeLang}
+                    isExpanded={false}
+                    reloadTick={pluginReloadTick}
                   />
                 );
               })()}
@@ -2835,7 +3040,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           if (node.type === 'asset') {
             if ((node.isArchived && !showArchived) || node.isWatchlist) return [];
             const origVal = calcSplitAwareRawValueAtDate(node, todayStr);
-            const baseVal = calcSplitAwareBaseValueAtDate(node, todayStr, allAssets);
+            const baseVal = calcSplitAwareBaseValueAtDate(node, todayStr, allAssets, baseCurrency);
             const subCatKey = node.assetClass || 'cash';
             const baseSubName = acTranslationMap[subCatKey] ? safeT(t, acTranslationMap[subCatKey], subCatKey.toUpperCase()) : subCatKey.toUpperCase();
             const homeCtry = data?.settings?.homeCountry || 'CH';
@@ -2961,7 +3166,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         }
 
         const calcNodeHist = (n, d) => {
-            if (n.type === 'asset') return (n.isArchived && !showArchived) ? 0 : calcSplitAwareBaseValueAtDate(n, d, allAssets);
+            if (n.type === 'asset') return (n.isArchived && !showArchived) ? 0 : calcSplitAwareBaseValueAtDate(n, d, allAssets, baseCurrency);
             let sum = 0;
             if (n.children) n.children.forEach(c => sum += calcNodeHist(c, d));
             return sum;
@@ -3031,16 +3236,6 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                     >
                       <Icon name="Plus" size={12} className="text-white" />
                       <span>{safeT(t, 'btnNewAssetShort', 'Neues Asset')}</span>
-                    </button>
-                  )}
-                  {isBank && setModalObj && (
-                    <button
-                      type="button"
-                      onClick={() => setModalObj({ type: 'addCategory', parentId: selectedNode.id })}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                    >
-                      <Icon name="FolderPlus" size={12} className="text-amber-500" />
-                      <span>{safeT(t, 'btnNewCategoryShort', 'Neue Kategorie')}</span>
                     </button>
                   )}
                   {updateTreeData && (

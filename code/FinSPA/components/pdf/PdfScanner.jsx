@@ -974,52 +974,125 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
         } catch (err) {
             console.error('Kamera-Verarbeitungsfehler:', err);
             setError(`${safeT('pdfImageLoadErr', 'Fehler beim Laden der Bilddatei(en)')}: ${err?.message || err}`);
+            notify(`${safeT('pdfImageLoadErr', 'Fehler beim Laden der Bilddatei(en)')}: ${err?.message || err}`, 'error');
         } finally {
             setIsLoading(false);
             setProcessingStatus('');
         }
     }, [pageImages]);
 
-    // System-Kamera starten: nutzt @capacitor/camera falls installiert, sonst <input accept="image/*" capture="environment">
+    const hasNativeCapCamera = Boolean(
+        typeof window !== 'undefined' &&
+        window.Capacitor?.Plugins?.Camera &&
+        typeof window.Capacitor.Plugins.Camera.getPhoto === 'function'
+    );
+
+    const triggerHtmlCameraFallback = () => {
+        if (nativeCameraInputRef.current) {
+            nativeCameraInputRef.current.value = '';
+            nativeCameraInputRef.current.click();
+            return true;
+        }
+        if (fallbackPhotoInputRef.current) {
+            fallbackPhotoInputRef.current.value = '';
+            fallbackPhotoInputRef.current.click();
+            return true;
+        }
+        return false;
+    };
+
+    // System-Kamera starten: nutzt @capacitor/camera mit Timeout & sauberem Rückfall auf <input capture="environment">
     const handleOpenNativeCamera = async (append = false) => {
         setError('');
         nativeCameraAppendRef.current = Boolean(append);
 
-        // Tier 1: Natives Capacitor Camera Plugin (falls in der Android-APK installiert)
+        // Tier 1: Natives Capacitor Camera Plugin (mit 15s Timeout, damit kein Hänger entsteht)
         try {
             const capCam = typeof window !== 'undefined' && window.Capacitor?.Plugins?.Camera;
             if (capCam && typeof capCam.getPhoto === 'function') {
-                const photo = await capCam.getPhoto({
-                    quality: 92,
-                    allowEditing: false,
-                    resultType: 'dataUrl',
-                    source: 'CAMERA',
-                    correctOrientation: true
-                });
-                if (photo && photo.dataUrl) {
+                setIsLoading(true);
+                setProcessingStatus(safeT('pdfCamStarting', 'Kamera wird aktiviert...'));
+
+                let photo = null;
+                let timerId = null;
+                try {
+                    const photoPromise = capCam.getPhoto({
+                        quality: 85,
+                        width: 1600,
+                        height: 1600,
+                        allowEditing: false,
+                        resultType: 'uri',
+                        source: 'CAMERA',
+                        correctOrientation: true,
+                        saveToGallery: false
+                    });
+                    const timeoutPromise = new Promise((_, reject) => {
+                        timerId = setTimeout(() => {
+                            const tErr = new Error('System-Kamera Timeout (15s)');
+                            tErr.name = 'TimeoutError';
+                            reject(tErr);
+                        }, 15000);
+                    });
+                    photo = await Promise.race([photoPromise, timeoutPromise]);
+                } finally {
+                    if (timerId) clearTimeout(timerId);
+                    setIsLoading(false);
+                    setProcessingStatus('');
+                }
+
+                if (!photo) return;
+                const fmt = photo?.format ? (photo.format === 'jpg' ? 'jpeg' : photo.format) : 'jpeg';
+                const pageTitle = `${safeT('pdfCamPagePrefix', 'Kamera-Scan')} ${append ? pageImages.length + 1 : 1}.${fmt === 'jpeg' ? 'jpg' : fmt}`;
+
+                if (photo?.webPath) {
+                    const resp = await fetch(photo.webPath);
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status} beim Laden des Kamerabilds`);
+                    const blob = await resp.blob();
+                    const file = new File([blob], pageTitle, { type: blob.type || `image/${fmt}` });
+                    await handleIncomingFiles([file], Boolean(append));
+                    return;
+                }
+
+                if (photo?.base64String) {
+                    const dataUrl = `data:image/${fmt};base64,${photo.base64String}`;
+                    await handleCapturedDataUrls([{
+                        dataUrl,
+                        mimeType: `image/${fmt}`,
+                        sourceName: pageTitle
+                    }], Boolean(append));
+                    return;
+                }
+
+                if (photo?.dataUrl) {
                     await handleCapturedDataUrls([{
                         dataUrl: photo.dataUrl,
-                        mimeType: photo.format ? `image/${photo.format === 'jpg' ? 'jpeg' : photo.format}` : 'image/jpeg',
-                        sourceName: `${safeT('pdfCamPagePrefix', 'Kamera-Scan')} ${append ? pageImages.length + 1 : 1}`
+                        mimeType: `image/${fmt}`,
+                        sourceName: pageTitle
                     }], Boolean(append));
+                    return;
                 }
+
+                // Falls getPhoto ein leeres Objekt ohne Bild geliefert hat -> Fallback auf HTML-Capture-Input
+                triggerHtmlCameraFallback();
                 return;
             }
         } catch (capErr) {
+            setIsLoading(false);
+            setProcessingStatus('');
             const msg = String(capErr?.message || '').toLowerCase();
             // Benutzerabbruch nicht als Fehler melden
-            if (msg.includes('cancel') || msg.includes('aborted')) return;
-            console.warn('[PdfScanner] Capacitor Camera Fallback -> HTML capture input:', capErr);
+            if (msg.includes('cancel') || msg.includes('aborted') || msg.includes('no image')) return;
+            console.warn('[PdfScanner] Capacitor Camera Fehler -> Fallback auf HTML Camera Input:', capErr);
+            if (!triggerHtmlCameraFallback()) {
+                setError(`${safeT('pdfCamStartError', 'Kamera-Rückgabe fehlgeschlagen')}: ${capErr?.message || capErr}`);
+                notify(`${safeT('pdfCamStartError', 'Kamera-Hinweis')}: ${capErr?.message || capErr}`, 'warning');
+            }
+            return;
         }
 
-        // Tier 3: Standard Android/Mobile Camera Intent
-        // Auf Android-Tablets blockieren manche ROMs das strenge capture="environment";
-        // dort öffnet ein regulärer image/*-Picker sauber die System-Auswahl (Kamera + Galerie).
-        const isTabletWidth = typeof window !== 'undefined' && Number(window.innerWidth || 0) >= 720;
-        const targetInput = (isTabletWidth && fallbackPhotoInputRef.current) ? fallbackPhotoInputRef.current : nativeCameraInputRef.current;
-        if (targetInput) {
-            targetInput.value = '';
-            targetInput.click();
+        // Tier 3: Direktes Android System-Kamera-Intent via capture="environment"
+        if (!triggerHtmlCameraFallback()) {
+            setError(safeT('pdfCamNoMediaDevices', 'Auf diesem Gerät steht keine Kamera zur Verfügung.'));
         }
     };
 
@@ -2406,20 +2479,24 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                         </div>
                     )}
 
-                    {/* Versteckte Kamera-/Foto-Inputs (Phone capture="environment" + Tablet System-Chooser image/*) */}
+                    {/* Versteckte Kamera-/Foto-Inputs (mit festem 1x1px-Layout statt sr-only für zuverlässigen Android-WebView-Klick) */}
                     <input
                         ref={nativeCameraInputRef}
                         type="file"
                         accept="image/*"
                         capture="environment"
-                        className="sr-only"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        style={{ position: 'fixed', top: '-9999px', left: '-9999px', width: '1px', height: '1px', opacity: 0 }}
                         onChange={(e) => handleFileUpload(e, nativeCameraAppendRef.current)}
                     />
                     <input
                         ref={fallbackPhotoInputRef}
                         type="file"
                         accept="image/*"
-                        className="sr-only"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        style={{ position: 'fixed', top: '-9999px', left: '-9999px', width: '1px', height: '1px', opacity: 0 }}
                         onChange={(e) => handleFileUpload(e, nativeCameraAppendRef.current)}
                     />
 
@@ -2431,46 +2508,93 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                         <div className="w-full my-auto flex flex-col items-center py-1 gap-3">
                             {/* DIREKTER KAMERA-ZUGRIFF FÜR ANDROID, TABLET & WEBCAM */}
                             <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setCameraAppendMode(false);
-                                        setIsCameraOpen(true);
-                                    }}
-                                    className="fb-touch-btn p-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-sm flex items-center gap-3 text-left transition-all cursor-pointer"
-                                >
-                                    <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                                        <Icon name="Camera" size={22} className="text-white" />
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                        <div className="font-extrabold text-sm leading-tight truncate">
-                                            {safeT('pdfCamLiveScanBtn', 'Dokument fotografieren')}
-                                        </div>
-                                        <div className="text-[11px] text-blue-100 mt-0.5 truncate">
-                                            {safeT('pdfCamLiveScanSub', 'Live-Scanner • mehrere Seiten & Kontrast')}
-                                        </div>
-                                    </div>
-                                    <Icon name="ChevronRight" size={16} className="text-white/80 shrink-0" />
-                                </button>
+                                {hasNativeCapCamera ? (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleOpenNativeCamera(false)}
+                                            className="fb-touch-btn p-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-sm flex items-center gap-3 text-left transition-all cursor-pointer"
+                                        >
+                                            <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                                                <Icon name="Camera" size={22} className="text-white" />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="font-extrabold text-sm leading-tight truncate">
+                                                    {safeT('pdfCamLiveScanBtn', 'Dokument fotografieren')}
+                                                </div>
+                                                <div className="text-[11px] text-blue-100 mt-0.5 truncate">
+                                                    {safeT('pdfCamSystemSub', 'Original-Kamera-App mit Autofokus & HDR')}
+                                                </div>
+                                            </div>
+                                            <Icon name="ChevronRight" size={16} className="text-white/80 shrink-0" />
+                                        </button>
 
-                                <button
-                                    type="button"
-                                    onClick={() => handleOpenNativeCamera(false)}
-                                    className="fb-touch-btn p-4 rounded-2xl bg-white dark:bg-slate-800/90 hover:border-blue-400 active:scale-[0.99] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 shadow-xs flex items-center gap-3 text-left transition-all cursor-pointer"
-                                >
-                                    <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                                        <Icon name="Scan" size={21} />
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                        <div className="font-extrabold text-sm leading-tight truncate">
-                                            {safeT('pdfCamSystemBtn', 'Android System-Kamera')}
-                                        </div>
-                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                                            {safeT('pdfCamSystemSub', 'Original-Kamera-App mit Autofokus & HDR')}
-                                        </div>
-                                    </div>
-                                    <Icon name="ChevronRight" size={16} className="text-slate-400 shrink-0" />
-                                </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setCameraAppendMode(false);
+                                                setIsCameraOpen(true);
+                                            }}
+                                            className="fb-touch-btn p-4 rounded-2xl bg-white dark:bg-slate-800/90 hover:border-blue-400 active:scale-[0.99] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 shadow-xs flex items-center gap-3 text-left transition-all cursor-pointer"
+                                        >
+                                            <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                                <Icon name="Scan" size={21} />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="font-extrabold text-sm leading-tight truncate">
+                                                    {safeT('pdfCamTitle', 'Live-Dokumentenscanner')}
+                                                </div>
+                                                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                                                    {safeT('pdfCamLiveScanSub', 'Live-Scanner • mehrere Seiten & Kontrast')}
+                                                </div>
+                                            </div>
+                                            <Icon name="ChevronRight" size={16} className="text-slate-400 shrink-0" />
+                                        </button>
+                                    </>
+                                ) : (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setCameraAppendMode(false);
+                                                setIsCameraOpen(true);
+                                            }}
+                                            className="fb-touch-btn p-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-sm flex items-center gap-3 text-left transition-all cursor-pointer"
+                                        >
+                                            <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                                                <Icon name="Camera" size={22} className="text-white" />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="font-extrabold text-sm leading-tight truncate">
+                                                    {safeT('pdfCamLiveScanBtn', 'Dokument fotografieren')}
+                                                </div>
+                                                <div className="text-[11px] text-blue-100 mt-0.5 truncate">
+                                                    {safeT('pdfCamLiveScanSub', 'Live-Scanner • mehrere Seiten & Kontrast')}
+                                                </div>
+                                            </div>
+                                            <Icon name="ChevronRight" size={16} className="text-white/80 shrink-0" />
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => handleOpenNativeCamera(false)}
+                                            className="fb-touch-btn p-4 rounded-2xl bg-white dark:bg-slate-800/90 hover:border-blue-400 active:scale-[0.99] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 shadow-xs flex items-center gap-3 text-left transition-all cursor-pointer"
+                                        >
+                                            <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                                <Icon name="Scan" size={21} />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="font-extrabold text-sm leading-tight truncate">
+                                                    {safeT('pdfCamSystemBtn', 'Android System-Kamera')}
+                                                </div>
+                                                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                                                    {safeT('pdfCamSystemSub', 'Original-Kamera-App mit Autofokus & HDR')}
+                                                </div>
+                                            </div>
+                                            <Icon name="ChevronRight" size={16} className="text-slate-400 shrink-0" />
+                                        </button>
+                                    </>
+                                )}
                             </div>
                             <label
                                 onDragEnter={handleDragEnter}
@@ -2596,8 +2720,12 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                             <button
                                                 type="button"
                                                 onClick={() => {
-                                                    setCameraAppendMode(true);
-                                                    setIsCameraOpen(true);
+                                                    if (hasNativeCapCamera) {
+                                                        handleOpenNativeCamera(true);
+                                                    } else {
+                                                        setCameraAppendMode(true);
+                                                        setIsCameraOpen(true);
+                                                    }
                                                 }}
                                                 className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
                                             >
@@ -3740,7 +3868,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                                 type="button"
                                                                 onClick={() => handleConvertPendingAmountsByFx('divide')}
                                                                 className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
-                                                                title={safeT('pdfFxBackConvertTooltip', 'Teilt alle offenen Beträge durch den FX-Kurs (z.B. CHF → USD).')}
+                                                                title={`${safeT('pdfFxBackConvertTooltip', 'Teilt alle offenen Beträge durch den FX-Kurs')} (${baseCurrency} → ${foreignCurLabel}).`}
                                                             >
                                                                 {baseCurrency} → {foreignCurLabel} (÷ {activeFxHint})
                                                             </button>
@@ -3748,7 +3876,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                                 type="button"
                                                                 onClick={() => handleConvertPendingAmountsByFx('multiply')}
                                                                 className="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
-                                                                title={safeT('pdfFxForwardConvertTooltip', 'Multipliziert alle offenen Beträge mit dem FX-Kurs (z.B. USD → CHF).')}
+                                                                title={`${safeT('pdfFxForwardConvertTooltip', 'Multipliziert alle offenen Beträge mit dem FX-Kurs')} (${foreignCurLabel} → ${baseCurrency}).`}
                                                             >
                                                                 {foreignCurLabel} → {baseCurrency} (× {activeFxHint})
                                                             </button>

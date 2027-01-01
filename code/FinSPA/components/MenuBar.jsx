@@ -27,7 +27,7 @@ const MenuBarLogo = ({ className = "w-full h-full" }) => (
 
 const FX_CURRENCIES = ['CHF', 'EUR', 'USD', 'GBP', 'JPY', 'CAD', 'AUD', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'SGD', 'HKD'];
 
-const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValue, offlineBadge = false, compact = false, t }) => {
+const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValue, offlineBadge = false, compact = false, large = false, t }) => {
   const [hoverIdx, setHoverIdx] = React.useState(null);
 
   if (!history || history.length === 0 || history.every(v => v === 0)) return null;
@@ -42,8 +42,8 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
   const max = Math.max(...history);
   const range = (max - min) || 0.0001; 
 
-  const width = compact ? 32 : 38;
-  const height = compact ? 18 : 20;
+  const width = large ? 62 : (compact ? 42 : 48);
+  const height = large ? 24 : (compact ? 20 : 22);
 
   const ptsObj = history.map((val, i) => {
       const x = history.length > 1 ? (i / (history.length - 1)) * width : width;
@@ -204,9 +204,9 @@ const BankSparklines = ({ data, isPrivacyMode = false, hideFx = false, t, varian
   const wealthHistory = React.useMemo(() => {
     if (!allAssets.length) return [];
     return dates.map(date => 
-      allAssets.reduce((sum, asset) => sum + (getAssetValueAtDate ? getAssetValueAtDate(asset, date, allAssets) : 0), 0)
+      allAssets.reduce((sum, asset) => sum + (getAssetValueAtDate ? getAssetValueAtDate(asset, date, allAssets, baseCurrency) : 0), 0)
     );
-  }, [dates, allAssets, tick]);
+  }, [dates, allAssets, baseCurrency, tick]);
 
   React.useEffect(() => {
      if (!allAssets.length) {
@@ -329,21 +329,22 @@ const BankSparklines = ({ data, isPrivacyMode = false, hideFx = false, t, varian
     <div
       ref={pickerRef}
       className={isMobileVariant
-        ? "flex items-center gap-1.5 px-2 py-0.5 bg-slate-950/75 border border-slate-800 rounded-full shadow-inner relative z-30 shrink-0"
-        : "hidden md:flex items-center gap-1.5 px-1.5 xl:px-2 py-0.5 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-0.5 xl:mr-1 relative z-30 shrink-0"}
+        ? "flex items-center gap-2.5 px-3 py-0.5 bg-slate-950/75 border border-slate-800 rounded-full shadow-inner relative z-30 shrink-0"
+        : "hidden md:flex items-center gap-2 px-2 xl:px-2.5 py-0.5 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-0.5 xl:mr-1 relative z-30 shrink-0"}
       style={{ WebkitAppRegion: 'no-drag' }}
     >
       {hasWealth && (
         <>
-          <MiniSparkline id={`total-wealth-${variant}`} label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={formatWealthCompact} compact={true} t={t} />
-          {!hideFx && <div className={`${isMobileVariant ? 'block' : 'hidden lg:block'} w-px h-4 bg-slate-800 shrink-0`}></div>}
+          <MiniSparkline id={`total-wealth-${variant}`} label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={formatWealthCompact} compact={!isMobileVariant} large={isMobileVariant} t={t} />
+          {!hideFx && <div className={`${isMobileVariant ? 'block' : 'hidden lg:block'} w-px h-5 bg-slate-800 shrink-0`}></div>}
         </>
       )}
       {!hideFx && (
-      <div className={isMobileVariant ? "flex items-center gap-1 relative" : "hidden lg:flex items-center gap-0.5 xl:gap-1 relative"}>
+      <div className={isMobileVariant ? "flex items-center gap-1.5 relative" : "hidden lg:flex items-center gap-1 relative"}>
         <MiniSparkline
           id={`fx-rate-${variant}-${fxFrom}-${fxTo}`}
-          compact={isMobileVariant}
+          compact={false}
+          large={isMobileVariant}
           label={`${fxFrom}/${fxTo}`}
           labelNode={
             <button
@@ -424,7 +425,8 @@ const BankSparklines = ({ data, isPrivacyMode = false, hideFx = false, t, varian
                   value={fxFrom}
                   onChange={e => {
                     const nextFrom = e.target.value;
-                    const nextTo = nextFrom === fxTo ? (nextFrom === 'CHF' ? 'EUR' : 'CHF') : fxTo;
+                    const altPeer = baseCurrency === 'EUR' ? 'USD' : 'EUR';
+                    const nextTo = nextFrom === fxTo ? (nextFrom === baseCurrency ? altPeer : baseCurrency) : fxTo;
                     saveCustomPair({ from: nextFrom, to: nextTo });
                   }}
                   className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white outline-none focus:border-blue-500 cursor-pointer"
@@ -445,7 +447,8 @@ const BankSparklines = ({ data, isPrivacyMode = false, hideFx = false, t, varian
                   value={fxTo}
                   onChange={e => {
                     const nextTo = e.target.value;
-                    const nextFrom = nextTo === fxFrom ? (nextTo === 'CHF' ? 'USD' : 'CHF') : fxFrom;
+                    const altPeer = baseCurrency === 'USD' ? 'EUR' : 'USD';
+                    const nextFrom = nextTo === fxFrom ? (nextTo === baseCurrency ? altPeer : baseCurrency) : fxFrom;
                     saveCustomPair({ from: nextFrom, to: nextTo });
                   }}
                   className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white outline-none focus:border-blue-500 cursor-pointer"

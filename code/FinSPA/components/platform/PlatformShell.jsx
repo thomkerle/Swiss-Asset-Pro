@@ -1051,7 +1051,7 @@ const MobileBottomNav = ({
     : 'px-3.5 py-0.5 rounded-full text-slate-500 dark:text-slate-400 transition-colors';
 
   return (
-    <div className="print-hide fb-bottom-nav-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 flex justify-around items-center min-h-14 px-1.5 shrink-0 z-50 select-none shadow-[0_-2px_10px_rgba(15,23,42,0.05)]">
+    <div className="print-hide fb-bottom-nav-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 flex justify-around items-center px-1.5 shrink-0 z-50 select-none shadow-[0_-2px_10px_rgba(15,23,42,0.05)]">
       <button
         type="button"
         onClick={() => {
@@ -1061,20 +1061,20 @@ const MobileBottomNav = ({
           setIsTreeVisible(false);
           setIsMobileReportsOpen(false);
         }}
-        className="flex flex-col items-center justify-center flex-1 h-14 gap-1 cursor-pointer"
+        className="flex flex-col items-center justify-center flex-1 h-12 gap-0.5 cursor-pointer"
       >
-        <span className={pillCls(isAccountsTab)}><Icon name={isTileHub ? 'LayoutGrid' : 'Wallet'} size={16} /></span>
-        <span className={`text-[10px] tracking-tight leading-none ${isAccountsTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('tileHubTabAccounts', 'Konten')}</span>
+        <span className={pillCls(isAccountsTab)}><Icon name={isTileHub ? 'LayoutGrid' : 'Wallet'} size={15} /></span>
+        <span className={`text-[9.5px] tracking-tight leading-none ${isAccountsTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('tileHubTabAccounts', 'Konten')}</span>
       </button>
 
       {!isTileHub ? (
         <button
           type="button"
           onClick={() => setIsTreeVisible(!isTreeVisible)}
-          className="flex flex-col items-center justify-center flex-1 h-14 gap-1 cursor-pointer"
+          className="flex flex-col items-center justify-center flex-1 h-12 gap-0.5 cursor-pointer"
         >
-          <span className={pillCls(isTreeTab)}><Icon name="FolderOpen" size={16} /></span>
-          <span className={`text-[10px] tracking-tight leading-none ${isTreeTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('tree', 'Strukturbaum')}</span>
+          <span className={pillCls(isTreeTab)}><Icon name="FolderOpen" size={15} /></span>
+          <span className={`text-[9.5px] tracking-tight leading-none ${isTreeTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('tree', 'Strukturbaum')}</span>
         </button>
       ) : (hasProfileFeature('tradingAgent') || hasProfileFeature('liveEditor')) && (
         <button
@@ -1086,10 +1086,10 @@ const MobileBottomNav = ({
             setIsTreeVisible(false);
             setIsMobileReportsOpen(false);
           }}
-          className="flex flex-col items-center justify-center flex-1 h-14 gap-1 cursor-pointer"
+          className="flex flex-col items-center justify-center flex-1 h-12 gap-0.5 cursor-pointer"
         >
-          <span className={pillCls(isMarketsTab)}><Icon name="TrendingUp" size={16} /></span>
-          <span className={`text-[10px] tracking-tight leading-none ${isMarketsTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('navTabMarkets', 'Märkte')}</span>
+          <span className={pillCls(isMarketsTab)}><Icon name="TrendingUp" size={15} /></span>
+          <span className={`text-[9.5px] tracking-tight leading-none ${isMarketsTab ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>{safeT('navTabMarkets', 'Märkte')}</span>
         </button>
       )}
 

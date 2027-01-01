@@ -64,7 +64,8 @@ class ActivityNotificationEngine {
     if (!item) return;
     try {
       const key = 'finbundle_activity_history';
-      const existing = JSON.parse(localStorage.getItem(key) || '[]');
+      const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+      const existing = Array.isArray(parsed) ? parsed : [];
       
       const id = item.id || context.activeReport || context.viewMode || 'home';
       const filtered = existing.filter(h => h.id !== id);
@@ -91,7 +92,8 @@ class ActivityNotificationEngine {
 
   static getHistoryItems() {
     try {
-      return JSON.parse(localStorage.getItem('finbundle_activity_history') || '[]');
+      const parsed = JSON.parse(localStorage.getItem('finbundle_activity_history') || '[]');
+      return Array.isArray(parsed) ? parsed : [];
     } catch (e) {
       return [];
     }
@@ -274,7 +276,9 @@ class ActivityNotificationEngine {
         const json = await res.json();
         const currentRate = json.rates?.[baseCur];
         const assetWithCur = portfolioAssets.find(a => a.currency === cur && Number(a.exchangeRate) > 0 && Number(a.exchangeRate) !== 1);
-        const savedRate = this.data.settings?.exchangeRates?.[cur] || (assetWithCur ? Number(assetWithCur.exchangeRate) : (cur === 'USD' ? 0.89 : (cur === 'EUR' ? 0.95 : (cur === 'GBP' ? 1.13 : null))));
+        const usdPivot = { USD: 1, EUR: 0.92, CHF: 0.88, GBP: 0.79, JPY: 150, CAD: 1.38, AUD: 1.52 };
+        const fallbackCross = (usdPivot[cur] && usdPivot[baseCur]) ? (usdPivot[baseCur] / usdPivot[cur]) : null;
+        const savedRate = this.data.settings?.exchangeRates?.[cur] || (assetWithCur ? Number(assetWithCur.exchangeRate) : fallbackCross);
 
         if (currentRate && savedRate) {
           const diffPct = ((currentRate - savedRate) / savedRate) * 100;

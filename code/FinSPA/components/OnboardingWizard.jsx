@@ -38,7 +38,51 @@ const DEFAULT_INDICES_PRESET = [
   { id: 'idx_btc', label: 'Bitcoin', ticker: 'BTC-USD.CC', region: 'CRYPTO' }
 ];
 
-const CURRENCY_OPTIONS = ['CHF', 'EUR', 'USD', 'GBP', 'CAD', 'AUD', 'JPY', 'SEK', 'NOK'];
+const CURRENCY_OPTIONS = ['CHF', 'EUR', 'USD', 'GBP', 'CAD', 'AUD', 'JPY', 'SEK', 'NOK', 'DKK'];
+
+const COUNTRY_DEFAULT_CURRENCY_MAP = {
+  CH: 'CHF',
+  DE: 'EUR',
+  AT: 'EUR',
+  FR: 'EUR',
+  IT: 'EUR',
+  ES: 'EUR',
+  UK: 'GBP',
+  US: 'USD'
+};
+
+const detectInitialCountryFromLocale = () => {
+  try {
+    const raw = (typeof Intl !== 'undefined' && Intl.DateTimeFormat && Intl.DateTimeFormat().resolvedOptions().locale)
+      || (typeof navigator !== 'undefined' && navigator.language)
+      || '';
+    const norm = String(raw || '').trim().replace('_', '-');
+    const parts = norm.split('-');
+    const langPart = (parts[0] || '').toLowerCase();
+    const regionPart = (parts[1] || '').toUpperCase();
+    if (regionPart === 'CH') return 'CH';
+    if (regionPart === 'DE') return 'DE';
+    if (regionPart === 'AT') return 'AT';
+    if (regionPart === 'FR') return 'FR';
+    if (regionPart === 'IT') return 'IT';
+    if (regionPart === 'ES') return 'ES';
+    if (regionPart === 'GB' || regionPart === 'UK') return 'UK';
+    if (regionPart === 'US') return 'US';
+    if (langPart === 'fr') return 'FR';
+    if (langPart === 'it') return 'IT';
+    if (langPart === 'es') return 'ES';
+    if (langPart === 'en') return 'US';
+  } catch (e) {}
+  return 'CH';
+};
+
+const getDefaultIndexTickersForCountry = (countryCode) => {
+  const code = String(countryCode || 'CH').toUpperCase();
+  if (code === 'DE' || code === 'AT') return ['GDAXI.INDX', 'STOXX50E.INDX', 'GSPC.INDX', 'NDX.INDX', 'XAUUSD.FOREX', 'BTC-USD.CC'];
+  if (code === 'FR' || code === 'IT' || code === 'ES') return ['STOXX50E.INDX', 'GDAXI.INDX', 'GSPC.INDX', 'NDX.INDX', 'XAUUSD.FOREX', 'BTC-USD.CC'];
+  if (code === 'US' || code === 'UK') return ['GSPC.INDX', 'NDX.INDX', 'STOXX50E.INDX', 'XAUUSD.FOREX', 'BTC-USD.CC'];
+  return DEFAULT_INDICES_PRESET.map(i => i.ticker);
+};
 
 const OnboardingWizard = ({
   data,
@@ -63,9 +107,17 @@ const OnboardingWizard = ({
   const [stepId, setStepId] = useState(isManualReopen ? 'profile' : 'welcome');
   const [selectedProfile, setSelectedProfile] = useState(() => existingSettings.appProfile || 'pro_investor');
 
+  const isFreshWizard = !isManualReopen && !hasExistingData && !existingSettings.onboardingCompleted;
+  const initialDetectedCountry = isFreshWizard
+    ? detectInitialCountryFromLocale()
+    : (existingSettings.homeCountry || 'CH');
+  const initialDetectedCurrency = isFreshWizard
+    ? (COUNTRY_DEFAULT_CURRENCY_MAP[initialDetectedCountry] || 'CHF')
+    : (existingSettings.baseCurrency || COUNTRY_DEFAULT_CURRENCY_MAP[initialDetectedCountry] || 'CHF');
+
   // Step 3: Region, Privacy & Storage
-  const [homeCountry, setHomeCountry] = useState(existingSettings.homeCountry || 'CH');
-  const [baseCurrency, setBaseCurrency] = useState(existingSettings.baseCurrency || 'CHF');
+  const [homeCountry, setHomeCountry] = useState(initialDetectedCountry);
+  const [baseCurrency, setBaseCurrency] = useState(initialDetectedCurrency);
   const [userName, setUserName] = useState(existingSettings.userName || '');
   const [address, setAddress] = useState(existingSettings.address || '');
   const [zip, setZip] = useState(existingSettings.zip || '');
@@ -97,9 +149,10 @@ const OnboardingWizard = ({
   const [selectedIndexTickers, setSelectedIndexTickers] = useState(() => {
     const cur = Array.isArray(existingSettings.marketIndices) && existingSettings.marketIndices.length > 0
       ? existingSettings.marketIndices.map(i => String(i.ticker || '').toUpperCase())
-      : DEFAULT_INDICES_PRESET.map(i => i.ticker);
+      : getDefaultIndexTickersForCountry(initialDetectedCountry);
     return cur;
   });
+  const [indicesTouched, setIndicesTouched] = useState(false);
   const [investorProfile, setInvestorProfile] = useState(() => ({
     riskProfile: existingSettings.investorProfile?.riskProfile || existingSettings.tradingAgentDefaults?.riskProfile || 'balanced',
     strategyFocus: existingSettings.investorProfile?.strategyFocus || 'balanced',
@@ -112,7 +165,9 @@ const OnboardingWizard = ({
   }));
   const [enableTradingAgent, setEnableTradingAgent] = useState(existingSettings.tradingAgentEnabled !== false);
   const [tradingMandate, setTradingMandate] = useState(existingSettings.tradingAgentDefaults?.mandate || 'optimize');
-  const [estvGuard, setEstvGuard] = useState(existingSettings.tradingAgentDefaults?.estvGuard !== false);
+  const [estvGuard, setEstvGuard] = useState(
+    isFreshWizard ? (initialDetectedCountry === 'CH') : (existingSettings.tradingAgentDefaults?.estvGuard !== false)
+  );
 
   // Step 6: Starter Accounts (only when project has no existing banks)
   const [createStarters, setCreateStarters] = useState(!hasExistingData);
@@ -195,7 +250,13 @@ const OnboardingWizard = ({
     const match = countries.find(c => c.code === code);
     if (match && match.defaultCurrency) {
       setBaseCurrency(match.defaultCurrency);
+    } else if (COUNTRY_DEFAULT_CURRENCY_MAP[code]) {
+      setBaseCurrency(COUNTRY_DEFAULT_CURRENCY_MAP[code]);
     }
+    if (!indicesTouched) {
+      setSelectedIndexTickers(getDefaultIndexTickersForCountry(code));
+    }
+    setEstvGuard(code === 'CH');
   };
 
   const handlePickBaseDir = async () => {
@@ -227,6 +288,7 @@ const OnboardingWizard = ({
   };
 
   const toggleIndexTicker = (ticker) => {
+    setIndicesTouched(true);
     setSelectedIndexTickers(prev => {
       if (prev.includes(ticker)) {
         return prev.length > 1 ? prev.filter(x => x !== ticker) : prev;
@@ -252,12 +314,20 @@ const OnboardingWizard = ({
       ? ProfileRegistry.buildProfileSettingsPatch(existingSettings, selectedProfile)
       : { ...existingSettings, appProfile: selectedProfile, profileOverrides: {} };
 
+    const activePackObj = JurisdictionRegistry?.getJurisdictionPack ? JurisdictionRegistry.getJurisdictionPack(homeCountry) : null;
+    const validEmpOpts = activePackObj?.pension?.employmentOptions || [];
+    const defaultEmpStatus = homeCountry === 'CH'
+      ? (existingSettings.employmentStatus || 'employed')
+      : (validEmpOpts.some(o => o.id === existingSettings.employmentStatus) ? existingSettings.employmentStatus : (validEmpOpts[0]?.id || 'single'));
+
     const marketIndices = DEFAULT_INDICES_PRESET.filter(item => selectedIndexTickers.includes(item.ticker));
     const finalSettings = {
       ...baseSettings,
       language: lang,
       homeCountry,
       baseCurrency,
+      employmentStatus: defaultEmpStatus,
+      fxSparklinePair: null,
       userName: userName.trim(),
       address: address.trim(),
       zip: zip.trim(),
@@ -297,10 +367,22 @@ const OnboardingWizard = ({
     if (!hasExistingData && createStarters) {
       const uid = (p) => `${p}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const cashChildren = [];
+      const starterCheckingLabel = (homeCountry === 'DE' || homeCountry === 'AT')
+        ? safeT('onbStarterCheckingDE', 'Girokonto')
+        : safeT('onbStarterChecking', 'Privatkonto');
+      const starterSavingsLabel = (homeCountry === 'DE' || homeCountry === 'AT')
+        ? safeT('onbStarterSavingsDE', 'Tagesgeld / Sparkonto')
+        : safeT('onbStarterSavings', 'Sparkonto');
+      const starterPensionLabel = homeCountry === 'CH'
+        ? safeT('onbStarter3aCH', 'Säule 3a Konto')
+        : (JurisdictionRegistry?.getAssetClassLabel
+            ? JurisdictionRegistry.getAssetClassLabel(homeCountry, 'pension_3a_cash', lang, safeT('onbStarterPensionGen', 'Vorsorgekonto'))
+            : safeT('onbStarterPensionGen', 'Vorsorgekonto'));
+
       if (starterAccounts.checking) {
         cashChildren.push({
           id: uid('asset'),
-          name: safeT('onbStarterChecking', 'Privatkonto'),
+          name: starterCheckingLabel,
           type: 'asset',
           assetClass: 'cash',
           currency: baseCurrency,
@@ -314,7 +396,7 @@ const OnboardingWizard = ({
       if (starterAccounts.savings) {
         cashChildren.push({
           id: uid('asset'),
-          name: safeT('onbStarterSavings', 'Sparkonto'),
+          name: starterSavingsLabel,
           type: 'asset',
           assetClass: 'cash',
           currency: baseCurrency,
@@ -360,7 +442,7 @@ const OnboardingWizard = ({
           isArchived: false,
           children: [{
             id: uid('asset'),
-            name: homeCountry === 'CH' ? safeT('onbStarter3aCH', 'Säule 3a Konto') : safeT('onbStarterPensionGen', 'Vorsorgekonto'),
+            name: starterPensionLabel,
             type: 'asset',
             assetClass: 'pension_3a_cash',
             currency: baseCurrency,
@@ -748,7 +830,7 @@ const OnboardingWizard = ({
                     onChange={e => setBaseCurrency(e.target.value)}
                     className="w-full p-2.5 text-sm font-mono font-bold rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                   >
-                    {CURRENCY_OPTIONS.map(cur => (
+                    {[baseCurrency, ...CURRENCY_OPTIONS.filter(c => c !== baseCurrency)].map(cur => (
                       <option key={cur} value={cur}>{cur}</option>
                     ))}
                   </select>
@@ -1203,10 +1285,10 @@ const OnboardingWizard = ({
 
                       <div className="flex flex-wrap gap-2">
                         {[
-                          { key: 'checking', label: safeT('onbStarterChecking', 'Privatkonto'), show: true },
-                          { key: 'savings', label: safeT('onbStarterSavings', 'Sparkonto'), show: true },
+                          { key: 'checking', label: (homeCountry === 'DE' || homeCountry === 'AT') ? safeT('onbStarterCheckingDE', 'Girokonto') : safeT('onbStarterChecking', 'Privatkonto'), show: true },
+                          { key: 'savings', label: (homeCountry === 'DE' || homeCountry === 'AT') ? safeT('onbStarterSavingsDE', 'Tagesgeld / Sparkonto') : safeT('onbStarterSavings', 'Sparkonto'), show: true },
                           { key: 'creditCard', label: safeT('onbStarterCreditCard', 'Kreditkarte'), show: true },
-                          { key: 'pillar3a', label: homeCountry === 'CH' ? safeT('onbStarter3aCH', 'Säule 3a Konto') : safeT('onbStarterPensionGen', 'Vorsorgekonto'), show: selectedProfile !== 'bookkeeper' },
+                          { key: 'pillar3a', label: homeCountry === 'CH' ? safeT('onbStarter3aCH', 'Säule 3a Konto') : (JurisdictionRegistry?.getAssetClassLabel ? JurisdictionRegistry.getAssetClassLabel(homeCountry, 'pension_3a_cash', lang, safeT('onbStarterPensionGen', 'Vorsorgekonto')) : safeT('onbStarterPensionGen', 'Vorsorgekonto')), show: selectedProfile !== 'bookkeeper' },
                           { key: 'depot', label: safeT('onbStarterCatDepot', 'Wertschriftendepot'), show: selectedProfile === 'pro_investor' }
                         ].filter(x => x.show).map(item => (
                           <label

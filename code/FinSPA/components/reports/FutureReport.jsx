@@ -64,7 +64,7 @@ const FutureReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeV
   const { histDates, currentWealth, computedMonthlySavings } = useMemo(() => {
       const dates = generateMonthEnds(safeFromDate, reportEndDate);
       const safeDates = dates.length >= 2 ? dates : [safeFromDate, reportEndDate];
-      const cWealth = getTotalWealthAtDate(safeAssets, reportEndDate);
+      const cWealth = getTotalWealthAtDate(safeAssets, reportEndDate, baseCurrency);
 
       let netDeposits = 0;
       const monthsCount = Math.max(1, safeDates.length - 1);

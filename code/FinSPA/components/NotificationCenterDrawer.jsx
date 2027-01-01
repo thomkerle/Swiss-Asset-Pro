@@ -45,7 +45,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
   const [radarSearch, setRadarSearch] = useState('');
   const [centerData, setCenterData] = useState({ movers: [], fxAlerts: [], recentBookings: [], history: [], actionCount: 0, totalUnread: 0 });
   const [isLoading, setIsLoading] = useState(false);
-  const safeT = (key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
+  const safeT = (key, fallback) => (typeof t === 'function' && t(key) && t(key) !== key ? t(key) : fallback);
 
   // Fallbacks auf Window-Ebene, falls Props in Zwischen-Hierarchien fehlen
   const doSetSelectedNode = setSelectedNode || (typeof window !== 'undefined' && window.__finspaSetSelectedNode);
@@ -59,7 +59,14 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
       if (typeof EngineClass === 'function') {
         const engine = new EngineClass(data, updateTreeData);
         const compiled = await engine.compileCenterData();
-        setCenterData(compiled);
+        setCenterData({
+          movers: Array.isArray(compiled?.movers) ? compiled.movers : [],
+          fxAlerts: Array.isArray(compiled?.fxAlerts) ? compiled.fxAlerts : [],
+          recentBookings: Array.isArray(compiled?.recentBookings) ? compiled.recentBookings : [],
+          history: Array.isArray(compiled?.history) ? compiled.history : [],
+          actionCount: Number(compiled?.actionCount) || 0,
+          totalUnread: Number(compiled?.totalUnread) || 0
+        });
       }
     } catch (e) {
       console.warn('[NotificationCenter] Fehler beim Laden:', e);
@@ -73,6 +80,13 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
       loadNotifications();
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const onBack = (ev) => { ev.preventDefault(); onClose && onClose(); };
+    window.addEventListener('finbundle-android-back', onBack);
+    return () => window.removeEventListener('finbundle-android-back', onBack);
+  }, [isOpen, onClose]);
 
   const baseCur = data?.settings?.baseCurrency || 'CHF';
 
@@ -269,13 +283,6 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
   });
 
 
-
-  useEffect(() => {
-    if (!isOpen || typeof window === 'undefined') return;
-    const onBack = (ev) => { ev.preventDefault(); onClose && onClose(); };
-    window.addEventListener('finbundle-android-back', onBack);
-    return () => window.removeEventListener('finbundle-android-back', onBack);
-  }, [isOpen, onClose]);
 
   const isMobileSheet = Boolean(
     typeof window !== 'undefined' &&

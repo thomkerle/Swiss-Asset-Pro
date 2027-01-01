@@ -79,9 +79,10 @@ const ScenariosReport = ({ data, updateTreeData, activeAssets, dateRange, isTree
 
   const [scenarioModal, setScenarioModal] = useState(null);
 
+  const baseCurrency = data?.settings?.baseCurrency || 'CHF';
   const locale = getActiveLocale(data);
   const reportDate = dateRange?.to || getLocalTodayStr();
-  const currentWealth = getTotalWealthAtDate(activeAssets, reportDate);
+  const currentWealth = getTotalWealthAtDate(activeAssets, reportDate, baseCurrency);
   const fireTarget = data?.goals?.fire?.target || 0;
   const targetYear = data?.goals?.fire?.year || '-';
   const fireMonthlySwr4 = fireTarget > 0 ? (fireTarget * 0.04) / 12 : 0;

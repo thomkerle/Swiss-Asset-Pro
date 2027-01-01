@@ -48,6 +48,15 @@ const findCategoryByIdRecursive = (nodes, catId) => {
 };
 
 const WatchlistTargetModal = ({ watchlistPicker, setWatchlistPicker, banks, onConfirm, L }) => {
+  const isPickerOpen = Boolean(watchlistPicker);
+
+  React.useEffect(() => {
+    if (!isPickerOpen || typeof window === 'undefined') return;
+    const onBack = (ev) => { ev.preventDefault(); setWatchlistPicker && setWatchlistPicker(null); };
+    window.addEventListener('finbundle-android-back', onBack);
+    return () => window.removeEventListener('finbundle-android-back', onBack);
+  }, [isPickerOpen, setWatchlistPicker]);
+
   if (!watchlistPicker) return null;
 
   const activeBanks = (banks || []).filter(b => b && !b.isArchived);
@@ -59,13 +68,6 @@ const WatchlistTargetModal = ({ watchlistPicker, setWatchlistPicker, banks, onCo
     typeof window !== 'undefined' &&
     (window.__finbundleActivePlatform?.useMobileShell || window.__finbundleActivePlatform?.isAndroid || window.innerWidth < 768)
   );
-
-  React.useEffect(() => {
-    if (!watchlistPicker || typeof window === 'undefined') return;
-    const onBack = (ev) => { ev.preventDefault(); setWatchlistPicker(null); };
-    window.addEventListener('finbundle-android-back', onBack);
-    return () => window.removeEventListener('finbundle-android-back', onBack);
-  }, [Boolean(watchlistPicker), setWatchlistPicker]);
 
   const pickerNode = (
     <div

@@ -38,11 +38,11 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
     const maxTime = timestamps.length > 0 ? timestamps[timestamps.length - 1] : 0;
     const timeRange = maxTime - minTime || 1; 
     
-    const paddingX = 5;
-    const paddingY = 6;
-    const bottomPadding = 14; 
-    const width = 144;   
-    const height = 54; 
+    const paddingX = 7;
+    const paddingY = 7;
+    const bottomPadding = 16; 
+    const width = 216;   
+    const height = 74; 
 
     const chartHeight = height - bottomPadding;
 
@@ -86,7 +86,7 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
     const handleMouseMove = (e) => {
         const rect = e.currentTarget.getBoundingClientRect();
         const clientX = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
-        const mouseX = clientX - rect.left;
+        const mouseX = rect.width > 0 ? ((clientX - rect.left) / rect.width) * width : 0;
         
         let closestIdx = 0;
         let minDiff = Infinity;
@@ -102,7 +102,8 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
         
         setHoveredIdx(closestIdx);
         const coords = getCoords(plotData[closestIdx], closestIdx);
-        const clampedLocalX = Math.min(Math.max(coords.x, 36), width - 36);
+        const cssX = rect.width > 0 ? (coords.x / width) * rect.width : coords.x;
+        const clampedLocalX = Math.min(Math.max(cssX, 36), Math.max(36, (rect.width || width) - 36));
         const placeBelow = rect.top < 75;
         setTooltipPos({
             x: coords.x,
@@ -115,11 +116,10 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
 
     return (
         <div className="flex flex-col items-center justify-center shrink-0 group relative" title={title}>
-            <div className="bg-gray-50/80 dark:bg-slate-800/40 border border-gray-200 dark:border-slate-700/60 rounded-xl p-1.5 pb-0.5 shadow-xs transition-all duration-300 group-hover:shadow-md group-hover:border-gray-300 dark:group-hover:border-slate-600 relative">
+            <div className="bg-gray-50/80 dark:bg-slate-800/40 border border-gray-200 dark:border-slate-700/60 rounded-xl px-2 pt-2 pb-1 shadow-xs transition-all duration-300 group-hover:shadow-md group-hover:border-gray-300 dark:group-hover:border-slate-600 relative">
                 <svg 
-                    width={width} 
-                    height={height} 
-                    className="overflow-visible cursor-crosshair"
+                    viewBox={`0 0 ${width} ${height}`}
+                    className="w-[156px] h-[56px] sm:w-[216px] sm:h-[74px] overflow-visible cursor-crosshair"
                     onMouseMove={handleMouseMove}
                     onTouchStart={handleMouseMove}
                     onTouchMove={handleMouseMove}
@@ -157,7 +157,7 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
                         let lastX = -50;
                         ticks.forEach(t => {
                             const x = getCoords(plotData[t.i], t.i).x;
-                            if (x - lastX > 16) { 
+                            if (x - lastX > 22) { 
                                 renderTicks.push({ ...t, x });
                                 lastX = x;
                             }
@@ -173,7 +173,7 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
                             return (
                                 <g key={idx}>
                                     <line x1={t.x} y1={chartHeight} x2={t.x} y2={chartHeight + 2.5} stroke="#cbd5e1" className="dark:stroke-slate-600" strokeWidth="1" />
-                                    <text x={t.x} y={chartHeight + 10} fontSize={showYear ? "8.5" : "7.5"} fontWeight={showYear ? "bold" : "normal"} fill="#94a3b8" className="dark:fill-slate-500" textAnchor="middle">
+                                    <text x={t.x} y={chartHeight + 12} fontSize={showYear ? "9.5" : "8.5"} fontWeight={showYear ? "bold" : "normal"} fill="#94a3b8" className="dark:fill-slate-500" textAnchor="middle">
                                         {label}
                                     </text>
                                 </g>
@@ -182,10 +182,10 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
                     })()}
 
                     <path d={areaPath} fill={`url(#${gradientId})`} />
-                    <path d={`M ${points}`} fill="none" stroke={strokeColor} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d={`M ${points}`} fill="none" stroke={strokeColor} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
 
                     {secPoints && (
-                        <path d={`M ${secPoints}`} fill="none" stroke="#6366f1" strokeWidth="1.4" strokeDasharray="3,2" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
+                        <path d={`M ${secPoints}`} fill="none" stroke="#6366f1" strokeWidth="1.6" strokeDasharray="3,2" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
                     )}
                     
                     {plotData.map((d, i) => {
@@ -197,7 +197,7 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
                                 key={i} 
                                 cx={x} 
                                 cy={y} 
-                                r={isCurrentHovered ? "3.5" : (isLast ? "2" : "1.2")} 
+                                r={isCurrentHovered ? "4" : (isLast ? "2.5" : "1.4")} 
                                 className="fill-white dark:fill-slate-900 transition-all pointer-events-none" 
                                 stroke={strokeColor} 
                                 strokeWidth={isCurrentHovered ? "2" : (isLast ? "1.5" : "1")} 
@@ -240,10 +240,10 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
                     </div>
                 )}
             </div>
-            <div className="flex items-center justify-center gap-1.5 mt-1">
-                <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">{title}</span>
+            <div className="flex items-center justify-center gap-1.5 mt-1.5">
+                <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{title}</span>
                 {computedPct !== null && isFinite(computedPct) && (
-                    <span className={`text-[9px] font-mono font-black px-1.5 py-0.2 rounded ${isPositive ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400'}`}>
+                    <span className={`text-[10px] font-mono font-black px-1.5 py-0.5 rounded ${isPositive ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400'}`}>
                         {computedPct >= 0 ? '+' : ''}{computedPct.toFixed(1)}%
                     </span>
                 )}
