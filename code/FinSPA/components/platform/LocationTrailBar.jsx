@@ -279,8 +279,13 @@ const LocationTrailBar = ({
   useEffect(() => {
     if (!isTreePopoverOpen) return;
     const onKey = (e) => { if (e.key === 'Escape') setIsTreePopoverOpen(false); };
+    const onBack = (e) => { e.preventDefault(); setIsTreePopoverOpen(false); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('finbundle-android-back', onBack);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('finbundle-android-back', onBack);
+    };
   }, [isTreePopoverOpen]);
 
   if (!visible) return null;
@@ -552,39 +557,34 @@ const LocationTrailBar = ({
   };
 
   const drawerOverlayNode = isTreePopoverOpen ? (
-    <div className={`fixed inset-0 z-[200] flex ${useMobileShell ? 'items-end justify-center' : 'justify-end'}`}>
+    <div className={`fixed inset-0 z-[200] flex ${useMobileShell ? 'items-center justify-center p-2 sm:p-4' : 'justify-end'}`}>
       <div
-        className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs"
+        className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
         onClick={() => setIsTreePopoverOpen(false)}
       />
       <div
+        data-android-sheet={useMobileShell ? 'true' : undefined}
         className={`relative z-10 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden ${
           useMobileShell
-            ? 'w-full max-w-2xl max-h-[88vh] rounded-t-3xl border-t border-slate-700/60'
+            ? 'w-full max-w-[96vw] lg:max-w-4xl max-h-[88vh] rounded-2xl border border-slate-200 dark:border-slate-700/90'
             : 'w-full max-w-md h-full border-l border-slate-200 dark:border-slate-700'
         }`}
       >
-        {/* Einheitlicher dunkler Android Material-3 Header */}
-        <div className="bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0">
-          {useMobileShell && (
-            <div className="flex justify-center mb-2">
-              <span className="w-10 h-1 rounded-full bg-slate-600/80" />
-            </div>
-          )}
+        <div className="bg-gray-50/95 dark:bg-slate-900 px-4 py-3 border-b border-gray-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
-                <Icon name="GitMerge" size={16} className="text-white" />
+              <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <Icon name="GitMerge" size={17} />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-extrabold text-white leading-tight truncate">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-tight truncate">
                   {safeT('trailModalTitle', 'Standort- & Struktur-Übersicht')}
                 </h3>
-                <div className="flex items-center gap-1 text-[10.5px] text-sky-300/95 font-medium truncate mt-0.5">
+                <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
                   {crumbs.map((c, idx) => (
                     <React.Fragment key={`hdr_c_${c.id}_${idx}`}>
-                      {idx > 0 && <span className="text-slate-500">›</span>}
-                      <span className={c.active ? 'font-bold text-white' : 'opacity-80'}>{c.label}</span>
+                      {idx > 0 && <span className="text-slate-400">›</span>}
+                      <span className={c.active ? 'font-bold text-blue-600 dark:text-blue-400' : ''}>{c.label}</span>
                     </React.Fragment>
                   ))}
                 </div>
@@ -593,7 +593,7 @@ const LocationTrailBar = ({
             <button
               type="button"
               onClick={() => setIsTreePopoverOpen(false)}
-              className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+              className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
               title={safeT('btnClose', 'Schliessen')}
             >
               <Icon name="X" size={15} />

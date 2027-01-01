@@ -289,6 +289,23 @@ const AndroidAccountTileHub = ({
     return () => window.removeEventListener('finbundle-tilehub-navigate', onNavEvent);
   }, []);
 
+  // Reagiert auf Android '<' Zurück-Button: Kategorie -> Bank -> Root-Übersicht
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onTileHubBack = (ev) => {
+      if (selectedBankCategory && selectedBankCategory !== 'ALL') {
+        ev.preventDefault();
+        setSelectedBankCategory('ALL');
+      } else if (selectedBankName) {
+        ev.preventDefault();
+        setSelectedBankName(null);
+        setSelectedBankCategory('ALL');
+      }
+    };
+    window.addEventListener('finbundle-tilehub-back', onTileHubBack);
+    return () => window.removeEventListener('finbundle-tilehub-back', onTileHubBack);
+  }, [selectedBankName, selectedBankCategory]);
+
   const hasSearch = searchQuery.trim().length > 0;
 
   const filteredItems = useMemo(() => {

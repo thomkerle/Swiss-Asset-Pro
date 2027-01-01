@@ -1,6 +1,6 @@
 /**
  * @file HelpViewer.jsx
- * @description Interaktives FinBundle Pro Benutzerhandbuch (1.0.0 RC16 / 2027-ready):
+ * @description Interaktives FinBundle Pro Benutzerhandbuch (1.0.0 RC17 / 2027-ready):
  * - 13 lokalisierte Vektor-SVG-Diagramme (DE/EN/FR/IT) mit 100% expliziten Hex-Farben (Light & Dark Mode)
  * - Volltextsuche mit Suchfeld, Such-/Reset-Button und Treffer-Highlighting
  * - Badges, Tabellen, Info-/Warnboxen, Inline-Code, Vor-/Zurück-Navigation & Escape-Taste
@@ -30,6 +30,8 @@ const getModule = (name, fallback) => {
 
 const rawIcon = getModule('Icons.jsx', () => safeRequire('./Icons.jsx') || safeRequire('../Icons.jsx'));
 const Icon = (typeof rawIcon === 'function' ? rawIcon : rawIcon?.default) || (({ name, className, size }) => <span className={className} style={{ fontSize: size }}>[{name}]</span>);
+const rawFinLogo = getModule('FinBundleLogo.jsx', () => safeRequire('./FinBundleLogo.jsx') || safeRequire('../FinBundleLogo.jsx'));
+const FinBundleLogo = (typeof rawFinLogo === 'function' ? rawFinLogo : rawFinLogo?.default) || null;
 
 const useIsDarkMode = () => {
     const readDark = () => {
@@ -355,23 +357,13 @@ const HelpDiagram = ({ diagram, lang, caption, isDark }) => {
             case 'layout_3col':
                 return (
                     <svg {...makeSvgProps(230)}>
-                        <defs>
-                            <linearGradient id="hvBlueGrad" x1="0" y1="0" x2="1" y2="1">
-                                <stop offset="0%" stopColor="#2563eb" />
-                                <stop offset="100%" stopColor="#4f46e5" />
-                            </linearGradient>
-                            <linearGradient id="hvGreenGrad" x1="0" y1="0" x2="1" y2="0">
-                                <stop offset="0%" stopColor="#10b981" />
-                                <stop offset="100%" stopColor="#14b8a6" />
-                            </linearGradient>
-                        </defs>
                         <rect x="4" y="4" width="672" height="222" rx="14" fill={C.canvasBg} stroke={C.canvasBorder} strokeWidth="1.5" />
-                        <rect x="4" y="4" width="672" height="28" rx="14" fill="url(#hvBlueGrad)" />
-                        <rect x="4" y="18" width="672" height="14" fill="url(#hvBlueGrad)" />
+                        <rect x="4" y="4" width="672" height="28" rx="14" fill="#2563eb" />
+                        <rect x="4" y="18" width="672" height="14" fill="#2563eb" />
                         <circle cx="22" cy="18" r="4" fill="#fca5a5" />
                         <circle cx="36" cy="18" r="4" fill="#fde047" />
                         <circle cx="50" cy="18" r="4" fill="#86efac" />
-                        <text x="68" y="22" fill="#ffffff" fontSize="10" fontWeight="700">FinBundle Pro 1.0.0 RC16</text>
+                        <text x="68" y="22" fill="#ffffff" fontSize="10" fontWeight="700">FinBundle Pro 1.0.0 RC17</text>
                         <rect x="520" y="10" width="142" height="16" rx="8" fill="#ffffff" fillOpacity="0.22" />
                         <text x="591" y="21" textAnchor="middle" fill="#ffffff" fontSize="8.5" fontWeight="700">{L.flyin}</text>
 
@@ -396,7 +388,7 @@ const HelpDiagram = ({ diagram, lang, caption, isDark }) => {
                         <path d="M 400 94 L 420 88 L 440 84 L 460 77 L 476 74" fill="none" stroke="#6366f1" strokeWidth="2" strokeDasharray="3 2" />
                         <text x="335" y="118" textAnchor="middle" fill={C.textMuted} fontSize="8.5" fontWeight="700">{L.kpis}</text>
                         <rect x="186" y="126" width="298" height="78" rx="8" fill={C.subBg} stroke={C.cardBorder} strokeWidth="1" />
-                        <path d="M 198 184 Q 245 142 295 162 T 395 148 T 472 136" fill="none" stroke="url(#hvGreenGrad)" strokeWidth="2.5" strokeLinecap="round" />
+                        <path d="M 198 184 Q 245 142 295 162 T 395 148 T 472 136" fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" />
                         <text x="335" y="196" textAnchor="middle" fill={C.textMuted} fontSize="8.5" fontWeight="600">{L.journal}</text>
 
                         <rect x="506" y="42" width="160" height="174" rx="10" fill={C.cardBg} stroke={C.cardBorder} strokeWidth="1" />
@@ -1090,54 +1082,40 @@ const HelpViewer = ({ setModalObj, lang = 'de', t }) => {
     );
 
     const helpNode = (
-        <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[205] ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-2 sm:p-4'}`} onClick={() => setModalObj(null)}>
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[205] p-2 sm:p-4" onClick={() => setModalObj(null)}>
             <div
                 data-android-sheet={isAndroidSheet ? 'true' : undefined}
                 onClick={e => e.stopPropagation()}
-                className={`bg-white dark:bg-slate-900 shadow-2xl w-full overflow-hidden flex flex-col ${
-                    isAndroidSheet
-                        ? 'max-w-3xl rounded-t-3xl border-t border-slate-700/60 h-[93vh] max-h-[93vh]'
-                        : 'max-w-6xl rounded-2xl border border-gray-200 dark:border-slate-700 h-[90vh] sm:h-[86vh]'
-                }`}
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] xl:max-w-6xl h-[90vh] max-h-[92vh] border border-slate-200 dark:border-slate-700/90 overflow-hidden flex flex-col"
             >
-                <div className={isAndroidSheet
-                    ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0 space-y-2.5'
-                    : 'flex flex-wrap justify-between items-center gap-3 px-4 sm:px-5 py-3.5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-800/40 shrink-0'
-                }>
-                    {isAndroidSheet && (
-                        <div className="flex justify-center">
-                            <span className="w-10 h-1 rounded-full bg-slate-600/80" />
-                        </div>
-                    )}
-                    <div className={`flex items-center justify-between gap-2.5 ${isAndroidSheet ? 'w-full' : ''}`}>
+                <div className="flex flex-wrap justify-between items-center gap-2.5 px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 shrink-0">
+                    <div className="flex items-center justify-between gap-2.5 w-full sm:w-auto min-w-0">
                         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                            <div className={`bg-blue-600 rounded-xl text-white shadow-xs flex items-center justify-center shrink-0 ${isAndroidSheet ? 'w-8 h-8' : 'p-2'}`}>
-                                <Icon name="BookOpen" size={isAndroidSheet ? 16 : 18} className="text-white" />
+                            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 flex items-center justify-center p-1.5 shrink-0">
+                                {FinBundleLogo ? <FinBundleLogo className="w-full h-full" /> : <Icon name="BookOpen" size={18} className="text-blue-600 dark:text-blue-400" />}
                             </div>
                             <div className="min-w-0">
-                                <h3 className={`font-extrabold tracking-tight flex items-center gap-1.5 truncate ${isAndroidSheet ? 'text-sm text-white' : 'text-base sm:text-lg text-slate-900 dark:text-white'}`}>
+                                <h3 className="font-extrabold text-sm sm:text-lg tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
                                     <span className="truncate">{helpData.title}</span>
-                                    <span className={`font-bold shrink-0 ${isAndroidSheet ? 'text-sky-400' : 'text-blue-600 dark:text-blue-400'}`}>FinBundle Pro</span>
+                                    <span className="text-blue-600 dark:text-blue-400 font-bold shrink-0">FinBundle Pro</span>
                                 </h3>
-                                <span className={`text-[10px] font-bold uppercase tracking-wider block truncate ${isAndroidSheet ? 'text-sky-300/85' : 'text-slate-400'}`}>
-                                    {helpData.version || '1.0.0 RC16'} • {sections.length} {safeT(t, 'helpChaptersCount', ui.chapters)}
+                                <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 block truncate">
+                                    {helpData.version || '1.0.0 RC17'} • {sections.length} {safeT(t, 'helpChaptersCount', ui.chapters)}
                                 </span>
                             </div>
                         </div>
 
-                        {isAndroidSheet && (
-                            <button
-                                type="button"
-                                onClick={() => setModalObj(null)}
-                                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                                title={safeT(t, 'helpCloseEsc', ui.close)}
-                            >
-                                <Icon name="X" size={15} />
-                            </button>
-                        )}
+                        <button
+                            type="button"
+                            onClick={() => setModalObj(null)}
+                            className="sm:hidden w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            title={safeT(t, 'helpCloseEsc', ui.close)}
+                        >
+                            <Icon name="X" size={15} />
+                        </button>
                     </div>
 
-                    <div className={`flex items-center gap-2 ${isAndroidSheet ? 'w-full' : 'flex-1 sm:flex-initial justify-end'}`}>
+                    <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-initial justify-end">
                         <div className="relative flex items-center flex-1 sm:w-80">
                             <Icon name="Search" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                             <input
@@ -1168,16 +1146,14 @@ const HelpViewer = ({ setModalObj, lang = 'de', t }) => {
                                 <span className="hidden sm:inline">{safeT(t, 'btnSearchShort', ui.searchBtn)}</span>
                             </button>
                         </div>
-                        {!isAndroidSheet && (
-                            <button
-                                type="button"
-                                onClick={() => setModalObj(null)}
-                                className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-all cursor-pointer"
-                                title={safeT(t, 'helpCloseEsc', ui.close)}
-                            >
-                                <Icon name="X" size={20} />
-                            </button>
-                        )}
+                        <button
+                            type="button"
+                            onClick={() => setModalObj(null)}
+                            className="hidden sm:flex w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 items-center justify-center transition-colors cursor-pointer shrink-0"
+                            title={safeT(t, 'helpCloseEsc', ui.close)}
+                        >
+                            <Icon name="X" size={15} />
+                        </button>
                     </div>
                 </div>
 

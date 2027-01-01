@@ -256,50 +256,33 @@ const SecurityHealthModal = ({ data, setModalObj, onSelectNode, t }) => {
   );
 
   const healthNode = (
-    <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[205] ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-3 sm:p-4'}`} onClick={() => setModalObj(null)}>
+    <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[205] p-2 sm:p-4" onClick={() => setModalObj(null)}>
       <div
         data-android-sheet={isAndroidSheet ? 'true' : undefined}
         onClick={e => e.stopPropagation()}
-        className={`bg-white dark:bg-slate-900 shadow-2xl w-full flex flex-col overflow-hidden ${
-          isAndroidSheet
-            ? 'max-w-2xl rounded-t-3xl border-t border-slate-700/60 max-h-[90vh]'
-            : 'max-w-3xl rounded-2xl border border-gray-200 dark:border-slate-700 max-h-[88vh]'
-        }`}
+        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] lg:max-w-4xl max-h-[90vh] border border-slate-200 dark:border-slate-700/90 flex flex-col overflow-hidden"
       >
-        <div className={isAndroidSheet
-          ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0'
-          : 'px-5 py-4 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex items-center justify-between gap-3 shrink-0'
-        }>
-          {isAndroidSheet && (
-            <div className="flex justify-center mb-2">
-              <span className="w-10 h-1 rounded-full bg-slate-600/80" />
+        <div className="px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 flex items-center justify-between gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Icon name="ShieldCheck" size={18} />
             </div>
-          )}
-          <div className="flex items-center justify-between gap-2.5 w-full">
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-              <div className={`rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs ${isAndroidSheet ? 'w-8 h-8' : 'w-9 h-9'}`}>
-                <Icon name="ShieldCheck" size={isAndroidSheet ? 16 : 19} className="text-white" />
-              </div>
-              <div className="min-w-0">
-                <h3 className={`font-extrabold truncate leading-tight ${isAndroidSheet ? 'text-sm text-white' : 'text-base text-slate-900 dark:text-white'}`}>
-                  {safeT('auditModalTitle', 'Sicherheits- & Datenhygiene-Monitor')}
-                </h3>
-                <p className={`text-[10.5px] truncate mt-0.5 ${isAndroidSheet ? 'text-sky-300/90' : 'text-slate-500 dark:text-slate-400'}`}>
-                  {safeT('auditModalSubtitle', '100 % lokale Prüfung von Sandbox, Datenschutz, Quarantäne & Portfolio-Datenqualität')}
-                </p>
-              </div>
+            <div className="min-w-0">
+              <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate leading-tight">
+                {safeT('auditModalTitle', 'Sicherheits- & Datenhygiene-Monitor')}
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                {safeT('auditModalSubtitle', '100 % lokale Prüfung von Sandbox, Datenschutz, Quarantäne & Portfolio-Datenqualität')}
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setModalObj(null)}
-              className={isAndroidSheet
-                ? 'w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors'
-                : 'p-1.5 rounded-lg text-gray-400 hover:text-slate-800 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-slate-700 cursor-pointer shrink-0'
-              }
-            >
-              <Icon name="X" size={isAndroidSheet ? 15 : 17} />
-            </button>
           </div>
+          <button
+            type="button"
+            onClick={() => setModalObj(null)}
+            className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+          >
+            <Icon name="X" size={15} />
+          </button>
         </div>
 
         {/* Score Overview Strip */}

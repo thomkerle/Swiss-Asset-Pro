@@ -1579,7 +1579,13 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
     const isCurrentModelGemini = isGemini(selectedModel);
     const currentSupportsTemp = supportsTemperature(selectedModel);
 
-    // --- PROMPTS & KI-EINSTELLUNGEN: MATERIAL-3 BOTTOM SHEET AUF MOBILE / RECHTER DRAWER AUF DESKTOP (PORTALED z-[200]) ---
+    useEffect(() => {
+        if (!showSidebar || typeof window === 'undefined') return;
+        const onBack = (ev) => { ev.preventDefault(); setShowSidebar(false); };
+        window.addEventListener('finbundle-android-back', onBack);
+        return () => window.removeEventListener('finbundle-android-back', onBack);
+    }, [showSidebar]);
+
     const renderSidebar = () => {
         if (!showSidebar) return null;
         const isMobileSheet = Boolean(
@@ -1587,36 +1593,33 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
             (window.__finbundleActivePlatform?.useMobileShell || window.innerWidth < 768)
         );
         const sheetNode = (
-            <div className={`fixed inset-0 z-[200] flex ${isMobileSheet ? 'items-end justify-center' : 'justify-end'} overflow-hidden`}>
+            <div className={`fixed inset-0 z-[205] flex ${isMobileSheet ? 'items-center justify-center p-2 sm:p-4' : 'justify-end'} overflow-hidden`}>
                 <div
-                    className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs transition-opacity"
+                    className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity"
                     onClick={() => setShowSidebar(false)}
                 />
-                <div className={`relative z-10 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden ${
-                    isMobileSheet
-                        ? 'w-full max-w-2xl max-h-[88vh] rounded-t-3xl border-t border-slate-700/60'
-                        : 'w-96 max-w-full h-full border-l border-gray-200 dark:border-slate-800'
-                }`}>
-                    {/* Einheitlicher dunkler Material-3 Header (analog Hauptmenü, Struktur & Reports) */}
-                    <div className="bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0">
-                        {isMobileSheet && (
-                            <div className="flex justify-center mb-2">
-                                <span className="w-10 h-1 rounded-full bg-slate-600/80" />
-                            </div>
-                        )}
+                <div
+                    data-android-sheet={isMobileSheet ? 'true' : undefined}
+                    className={`relative z-10 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden ${
+                        isMobileSheet
+                            ? 'w-full max-w-[96vw] sm:max-w-3xl max-h-[88vh] rounded-2xl border border-slate-200 dark:border-slate-700/90'
+                            : 'w-96 max-w-full h-full border-l border-gray-200 dark:border-slate-800'
+                    }`}
+                >
+                    <div className="bg-gray-50/95 dark:bg-slate-900 px-4 py-3 border-b border-gray-200 dark:border-slate-800 shrink-0">
                         <div className="flex justify-between items-center gap-2.5">
                             <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
-                                    <Icon name={sidebarTab === 'prompts' ? 'Bookmark' : 'Settings'} className="text-white" size={16} />
+                                <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                                    <Icon name={sidebarTab === 'prompts' ? 'Bookmark' : 'Settings'} size={17} />
                                 </div>
-                                <h2 className="font-extrabold text-sm sm:text-base text-white truncate">
+                                <h2 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate">
                                     {sidebarTab === 'prompts' ? safeT(t, 'aiPromptLibrary', 'Prompt Bibliothek') : safeT(t, 'aiAdvancedSettings', 'Erweiterte KI Settings')}
                                 </h2>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setShowSidebar(false)}
-                                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                                 title={safeT(t, 'btnClose', 'Schliessen')}
                             >
                                 <Icon name="X" size={15} />

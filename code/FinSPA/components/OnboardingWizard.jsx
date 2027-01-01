@@ -8,7 +8,7 @@
  */
 
 const React = require('react');
-const { useState, useMemo, useEffect } = React;
+const { useState, useMemo, useEffect, useRef } = React;
 
 const getModule = (name, fallback) => {
   if (typeof window !== 'undefined' && window.__FinSPAModules) {
@@ -459,7 +459,12 @@ const OnboardingWizard = ({
     }
   };
 
-  const canUseOpenPicker = typeof window !== 'undefined' && typeof window.showOpenFilePicker === 'function' && !(ProjectStorageEngine && !ProjectStorageEngine.supportsOpenFilePicker());
+  const importFileInputRef = useRef(null);
+  const isAndroidRuntime = Boolean(
+    typeof window !== 'undefined' &&
+    (window.__finbundleActivePlatform?.isAndroid || /android/i.test(navigator.userAgent || '') || (window.Capacitor?.getPlatform?.() === 'android'))
+  );
+  const canUseOpenPicker = !isAndroidRuntime && typeof window !== 'undefined' && typeof window.showOpenFilePicker === 'function' && !(ProjectStorageEngine && !ProjectStorageEngine.supportsOpenFilePicker());
 
   const isAndroidSheet = Boolean(
     typeof window !== 'undefined' &&
@@ -467,23 +472,12 @@ const OnboardingWizard = ({
   );
 
   return (
-    <div className={`fixed inset-0 z-[210] bg-slate-950/80 backdrop-blur-sm flex overflow-hidden ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-2 sm:p-4'}`}>
+    <div className="fixed inset-0 z-[210] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-hidden">
       <div
         data-android-sheet={isAndroidSheet ? 'true' : undefined}
-        className={`bg-white dark:bg-slate-900 shadow-2xl w-full flex flex-col overflow-hidden ${
-          isAndroidSheet
-            ? 'max-w-3xl rounded-t-3xl border-t border-slate-700/60 max-h-[95vh]'
-            : 'max-w-4xl rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-slate-700 max-h-[94vh]'
-        }`}
+        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] lg:max-w-4xl max-h-[92vh] border border-slate-200 dark:border-slate-700/90 flex flex-col overflow-hidden"
       >
-
-        {/* Header */}
-        <div className={`bg-slate-950 text-white border-b border-slate-800 shrink-0 ${isAndroidSheet ? 'px-4 pt-2.5 pb-3' : 'px-4 sm:px-6 py-3.5'}`}>
-          {isAndroidSheet && (
-            <div className="flex justify-center mb-2">
-              <span className="w-10 h-1 rounded-full bg-slate-600/80" />
-            </div>
-          )}
+        <div className="bg-slate-950 text-white border-b border-slate-800 shrink-0 px-4 sm:px-6 py-3.5">
           <div className="flex items-center justify-between gap-3 w-full">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center p-1 shadow-sm shrink-0">
@@ -493,7 +487,7 @@ const OnboardingWizard = ({
               <div className="flex items-center gap-2">
                 <span className="font-black text-sm sm:text-base tracking-tight">FinBundle <span className="text-sky-400">PRO</span></span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-500/20 text-sky-300 border border-blue-400/30">
-                  RC16
+                  RC17
                 </span>
               </div>
               <div className="text-[11px] text-slate-400 truncate">
@@ -611,12 +605,19 @@ const OnboardingWizard = ({
                   </div>
                 </button>
 
-                {/* Option B: Bestehendes Projekt öffnen (überspringt Assistent) */}
-                {canUseOpenPicker ? (
+                {/* Option B: Bestehendes Projekt öffnen (überspringt Assistent — Android- & Desktop-zuverlässig) */}
+                <div className="relative flex flex-col">
                   <button
                     type="button"
-                    onClick={() => onImportProject && onImportProject()}
-                    className="text-left p-5 rounded-2xl border-2 border-gray-200 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800/50 hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 transition-all cursor-pointer flex flex-col gap-3"
+                    onClick={() => {
+                      if (canUseOpenPicker) {
+                        if (onImportProject) onImportProject();
+                      } else if (importFileInputRef.current) {
+                        importFileInputRef.current.value = '';
+                        importFileInputRef.current.click();
+                      }
+                    }}
+                    className="h-full text-left p-5 rounded-2xl border-2 border-gray-200 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800/50 hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 transition-all cursor-pointer flex flex-col gap-3"
                   >
                     <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
                       <Icon name="FolderOpen" size={22} />
@@ -634,31 +635,16 @@ const OnboardingWizard = ({
                       <Icon name="ArrowRight" size={14} />
                     </div>
                   </button>
-                ) : (
-                  <label className="text-left p-5 rounded-2xl border-2 border-gray-200 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800/50 hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 transition-all cursor-pointer flex flex-col gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
-                      <Icon name="FolderOpen" size={22} />
-                    </div>
-                    <div>
-                      <div className="font-black text-base text-slate-900 dark:text-white">
-                        {safeT('onbChoiceImportTitle', 'Bestehendes Projekt öffnen')}
-                      </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                        {safeT('onbChoiceImportDesc', 'Importiere deine bestehende .json- oder verschlüsselte .zip-Projektdatei und überspringe alle Einrichtungsschritte.')}
-                      </p>
-                    </div>
-                    <div className="mt-auto pt-2 text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                      <span>{safeT('onbBtnOpenExisting', 'Projektdatei wählen (.json / .zip)')}</span>
-                      <Icon name="ArrowRight" size={14} />
-                    </div>
-                    <input
-                      type="file"
-                      accept=".json,.zip"
-                      className="hidden"
-                      onChange={(e) => onImportProject && onImportProject(e)}
-                    />
-                  </label>
-                )}
+                  <input
+                    ref={importFileInputRef}
+                    type="file"
+                    accept={isAndroidRuntime ? "*/*" : ".json,.zip,application/json,application/zip,application/x-zip-compressed"}
+                    className="sr-only"
+                    onChange={(e) => {
+                      if (onImportProject) onImportProject(e);
+                    }}
+                  />
+                </div>
               </div>
             </div>
           )}

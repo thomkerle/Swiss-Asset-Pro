@@ -42,8 +42,8 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
   const max = Math.max(...history);
   const range = (max - min) || 0.0001; 
 
-  const width = compact ? 36 : 42;
-  const height = compact ? 18 : 22;
+  const width = compact ? 32 : 38;
+  const height = compact ? 18 : 20;
 
   const ptsObj = history.map((val, i) => {
       const x = history.length > 1 ? (i / (history.length - 1)) * width : width;
@@ -74,7 +74,7 @@ const MiniSparkline = ({ id, label, labelNode = null, history, dates, formatValu
 
   return (
     <div className="flex items-center gap-1 opacity-95 hover:opacity-100 transition-opacity relative group" onMouseLeave={() => setHoverIdx(null)}>
-      {labelNode ? labelNode : <span className="text-[9.5px] font-black text-slate-400 uppercase tracking-wider">{label}</span>}
+      {labelNode ? labelNode : <span className="hidden 2xl:inline text-[9.5px] font-black text-slate-400 uppercase tracking-wider">{label}</span>}
       <svg width={width} height={height} className="overflow-visible cursor-crosshair shrink-0" onMouseMove={handleMouseMove} onTouchStart={handleTouchMove} onTouchMove={handleTouchMove} onTouchEnd={() => setHoverIdx(null)}>
         <defs>
           <linearGradient id={`grad-${id}`} x1="0" y1="0" x2="0" y2="1">
@@ -330,17 +330,17 @@ const BankSparklines = ({ data, isPrivacyMode = false, hideFx = false, t, varian
       ref={pickerRef}
       className={isMobileVariant
         ? "flex items-center gap-1.5 px-2 py-0.5 bg-slate-950/75 border border-slate-800 rounded-full shadow-inner relative z-30 shrink-0"
-        : "hidden xl:flex items-center gap-1.5 px-2 py-0.5 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-1 relative z-30 shrink-0"}
+        : "hidden md:flex items-center gap-1.5 px-1.5 xl:px-2 py-0.5 bg-slate-950/60 border border-slate-800 rounded-full shadow-inner mr-0.5 xl:mr-1 relative z-30 shrink-0"}
       style={{ WebkitAppRegion: 'no-drag' }}
     >
       {hasWealth && (
         <>
-          <MiniSparkline id={`total-wealth-${variant}`} label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={formatWealthCompact} compact={isMobileVariant} t={t} />
-          {!hideFx && <div className={`${isMobileVariant ? 'block' : 'hidden 2xl:block'} w-px h-4 bg-slate-800 shrink-0`}></div>}
+          <MiniSparkline id={`total-wealth-${variant}`} label={safeT(t, 'sparklineTotal', 'GESAMT')} history={wealthHistory} dates={dates} formatValue={formatWealthCompact} compact={true} t={t} />
+          {!hideFx && <div className={`${isMobileVariant ? 'block' : 'hidden lg:block'} w-px h-4 bg-slate-800 shrink-0`}></div>}
         </>
       )}
       {!hideFx && (
-      <div className={isMobileVariant ? "flex items-center gap-1 relative" : "hidden 2xl:flex items-center gap-1 relative"}>
+      <div className={isMobileVariant ? "flex items-center gap-1 relative" : "hidden lg:flex items-center gap-0.5 xl:gap-1 relative"}>
         <MiniSparkline
           id={`fx-rate-${variant}-${fxFrom}-${fxTo}`}
           compact={isMobileVariant}
@@ -542,11 +542,14 @@ const MarketIndicesButton = ({ data, setModalObj, t, variant = 'desktop' }) => {
       if (popRef.current && !popRef.current.contains(e.target)) setIsOpen(false);
     };
     const onKey = (e) => { if (e.key === 'Escape') setIsOpen(false); };
+    const onBack = (ev) => { ev.preventDefault(); setIsOpen(false); };
     document.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('finbundle-android-back', onBack);
     return () => {
       document.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('finbundle-android-back', onBack);
     };
   }, [isOpen]);
 
@@ -777,11 +780,14 @@ const UndoHistoryPopover = ({ undoEntries = [], redoEntries = [], onUndoTo, onRe
       if (popRef.current && !popRef.current.contains(e.target)) setIsOpen(false);
     };
     const onKey = (e) => { if (e.key === 'Escape') setIsOpen(false); };
+    const onBack = (ev) => { ev.preventDefault(); setIsOpen(false); };
     document.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('finbundle-android-back', onBack);
     return () => {
       document.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('finbundle-android-back', onBack);
     };
   }, [isOpen]);
 

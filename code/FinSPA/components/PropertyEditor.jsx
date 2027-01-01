@@ -209,7 +209,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
   );
 
   const containerClass = isMobile
-      ? "print-hide w-full bg-gray-50/70 dark:bg-slate-950/60 p-4 flex flex-col gap-3 overflow-y-auto finspa-scrollbar h-full"
+      ? "print-hide w-full flex-1 min-h-0 bg-gray-50/60 dark:bg-slate-950/60 flex flex-col overflow-hidden"
       : "print-hide w-80 border-l border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/50 p-3 pr-7 flex flex-col gap-2.5 overflow-y-auto custom-tree-scrollbar shrink-0 shadow-inner h-full";
 
   if (activeReport || !selectedNode) {
@@ -1965,27 +1965,17 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                  )}
               </div>
           </div>
-        ) : selectedNode.selectedBooking && (
-          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/60 shrink-0">
-            <span className="text-xs font-bold text-blue-700 dark:text-blue-300 truncate">
-              {selectedNode.selectedBooking._isBal ? safeT('editBalance', 'Saldo bearbeiten') : safeT('editBooking', 'Buchung bearbeiten')}
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelectedNode({ ...selectedNode, selectedBooking: null })}
-              className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 text-[11px] font-bold text-blue-700 dark:text-blue-300 cursor-pointer shrink-0"
-            >
-              {safeT('propEditorTitle', 'Eigenschaften')}
-            </button>
-          </div>
-        )}
+        ) : null}
         
-        <div className="space-y-3 pb-6">
+        <div
+          className={isMobile ? "flex-1 min-h-0 overflow-y-auto overscroll-contain finspa-scrollbar p-4 space-y-3 pb-8" : "space-y-3 pb-6"}
+          style={isMobile ? { WebkitOverflowScrolling: 'touch' } : undefined}
+        >
           {renderContent()}
         </div>
 
         {isMobile && typeof onClose === 'function' && (
-          <div className="fb-sheet-footer sticky bottom-0 -mx-4 -mb-4 px-4 py-3 bg-white dark:bg-slate-900 border-t border-gray-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="px-4 py-3 bg-gray-50/95 dark:bg-slate-900 border-t border-gray-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
             <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
               <Icon name="Check" size={14} />
               <span>{safeT('labelAutoSave', 'Auto-Save')}</span>

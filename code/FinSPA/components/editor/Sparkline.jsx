@@ -114,7 +114,7 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
     };
 
     return (
-        <div className="flex flex-col items-end justify-center shrink-0 group relative" title={title}>
+        <div className="flex flex-col items-center justify-center shrink-0 group relative" title={title}>
             <div className="bg-gray-50/80 dark:bg-slate-800/40 border border-gray-200 dark:border-slate-700/60 rounded-xl p-1.5 pb-0.5 shadow-xs transition-all duration-300 group-hover:shadow-md group-hover:border-gray-300 dark:group-hover:border-slate-600 relative">
                 <svg 
                     width={width} 
@@ -240,7 +240,7 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
                     </div>
                 )}
             </div>
-            <div className="flex items-center gap-1.5 mt-1 mr-1">
+            <div className="flex items-center justify-center gap-1.5 mt-1">
                 <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">{title}</span>
                 {computedPct !== null && isFinite(computedPct) && (
                     <span className={`text-[9px] font-mono font-black px-1.5 py-0.2 rounded ${isPositive ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400'}`}>

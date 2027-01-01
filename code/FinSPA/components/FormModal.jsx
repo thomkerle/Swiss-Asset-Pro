@@ -569,7 +569,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
 
                     if (typeof window !== 'undefined' && window.ExcelJS) {
                         const wb = new window.ExcelJS.Workbook();
-                        wb.creator = 'FinBundle PRO RC16';
+                        wb.creator = 'FinBundle PRO RC17';
                         wb.created = new Date();
                         const ws = wb.addWorksheet(String(targetAssetNode.name || 'Journal').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Journal');
 
@@ -1177,54 +1177,34 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         };
 
         return renderModalPortaled(
-            <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[205] ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-4'}`} onClick={() => setModalObj(null)}>
+            <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[205] p-2 sm:p-4" onClick={() => setModalObj(null)}>
                 <div
                     data-android-sheet={isAndroidSheet ? 'true' : undefined}
                     onClick={e => e.stopPropagation()}
-                    className={`bg-white dark:bg-slate-900 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col ${
-                        isAndroidSheet
-                            ? 'rounded-t-3xl border-t border-slate-700/60 max-h-[92vh]'
-                            : 'rounded-2xl border border-gray-200 dark:border-slate-700 max-h-[90vh] animate-fade-in'
-                    }`}
+                    className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] sm:max-w-3xl border border-slate-200 dark:border-slate-700/90 overflow-hidden flex flex-col max-h-[90vh]"
                 >
-                    <div className={isAndroidSheet
-                        ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0'
-                        : 'flex justify-between items-center p-4 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/80 shrink-0'
-                    }>
-                        {isAndroidSheet && (
-                            <div className="flex justify-center mb-2">
-                                <span className="w-10 h-1 rounded-full bg-slate-600/80" />
+                    <div className="flex justify-between items-center gap-2.5 px-4 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 shrink-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                <Icon name="RefreshCw" size={17} />
                             </div>
-                        )}
-                        <div className="flex justify-between items-center gap-2.5 w-full">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                                <div className={isAndroidSheet
-                                    ? 'w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0'
-                                    : 'p-2 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 shrink-0'
-                                }>
-                                    <Icon name="RefreshCw" size={16} className={isAndroidSheet ? 'text-white' : ''} />
-                                </div>
-                                <div className="min-w-0">
-                                    <h3 className={`font-extrabold truncate leading-tight ${isAndroidSheet ? 'text-sm text-white' : 'text-base sm:text-lg text-slate-900 dark:text-white'}`}>
-                                        {safeT(t, 'menuRecurringBookings', 'Automatische Buchungen')}
-                                        {filteredAsset ? ` – ${filteredAsset.name}` : ''}
-                                    </h3>
-                                    <p className={`text-[10.5px] truncate mt-0.5 ${isAndroidSheet ? 'text-sky-300/90' : 'text-gray-500 dark:text-gray-400'}`}>
-                                        {safeT(t, 'descRecurringSubtitle', 'Daueraufträge & Sparpläne werden am Stichtag automatisch gebucht')} (<span className="font-mono font-bold">{fmtDateFM(todayIso, data?.settings)}</span>)
-                                    </p>
-                                </div>
+                            <div className="min-w-0">
+                                <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate leading-tight">
+                                    {safeT(t, 'menuRecurringBookings', 'Automatische Buchungen')}
+                                    {filteredAsset ? ` – ${filteredAsset.name}` : ''}
+                                </h3>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                    {safeT(t, 'descRecurringSubtitle', 'Daueraufträge & Sparpläne werden am Stichtag automatisch gebucht')} (<span className="font-mono font-bold">{fmtDateFM(todayIso, data?.settings)}</span>)
+                                </p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setModalObj(null)}
-                                className={isAndroidSheet
-                                    ? 'w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors'
-                                    : 'text-gray-400 hover:text-gray-700 dark:hover:text-white p-1 rounded-lg cursor-pointer shrink-0'
-                                }
-                            >
-                                <Icon name="X" size={isAndroidSheet ? 15 : 20} />
-                            </button>
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => setModalObj(null)}
+                            className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                        >
+                            <Icon name="X" size={15} />
+                        </button>
                     </div>
 
                     <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3 finspa-scrollbar">
@@ -1426,57 +1406,37 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
         : (isSecurities ? 'TrendingUp' : (isCreditCardAsset ? 'CreditCard' : 'Wallet'));
 
     return renderModalPortaled(
-      <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[205] ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-3 sm:p-4'}`} onClick={() => setModalObj(null)}>
+      <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[205] p-2 sm:p-4" onClick={() => setModalObj(null)}>
         <div
           data-android-sheet={isAndroidSheet ? 'true' : undefined}
           onClick={e => e.stopPropagation()}
-          className={`bg-white dark:bg-slate-900 shadow-2xl w-full ${isAndroidSheet ? 'max-w-2xl rounded-t-3xl border-t border-slate-700/60 max-h-[93vh]' : `${modalWidthClass} rounded-2xl border border-gray-200 dark:border-slate-700 max-h-[92vh] animate-fade-in`} overflow-hidden flex flex-col`}
+          className={`bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] ${isBookingModal ? 'sm:max-w-2xl' : 'sm:max-w-lg'} border border-slate-200 dark:border-slate-700/90 max-h-[90vh] overflow-hidden flex flex-col`}
         >
-          
-          <div className={isAndroidSheet
-              ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0'
-              : 'flex justify-between items-center px-5 py-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/80 shrink-0'
-          }>
-            {isAndroidSheet && (
-                <div className="flex justify-center mb-2">
-                    <span className="w-10 h-1 rounded-full bg-slate-600/80" />
-                </div>
-            )}
-            <div className="flex justify-between items-center gap-2.5 w-full">
-                <div className="flex items-center gap-2.5 min-w-0">
-                    {isAndroidSheet ? (
-                        <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                            <Icon name={androidHeaderIcon} size={16} className="text-white" />
-                        </div>
+          <div className="flex justify-between items-center gap-2.5 px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    {AssetLogo && targetAssetNode && (isBookingModal || modalObj.type.includes('Balance')) ? (
+                        <AssetLogo node={targetAssetNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={22} fallbackIcon={androidHeaderIcon} fallbackColor="text-blue-600" />
                     ) : (
-                        <>
-                            {modalObj.type === 'bulkAction' && <Icon name="Layers" className="text-indigo-500 shrink-0" />}
-                            {(modalObj.type === 'addAsset' && form.assetClass === 'credit_card') && <Icon name="CreditCard" className="text-indigo-500 shrink-0" />}
-                            {AssetLogo && targetAssetNode && (isBookingModal || modalObj.type.includes('Balance')) && (
-                                <AssetLogo node={targetAssetNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={24} fallbackIcon="Wallet" fallbackColor="text-blue-500" />
-                            )}
-                        </>
+                        <Icon name={androidHeaderIcon} size={17} />
                     )}
-                    <div className="min-w-0">
-                        <h3 className={`font-extrabold truncate leading-tight ${isAndroidSheet ? 'text-sm text-white' : 'text-base sm:text-lg text-slate-900 dark:text-white'}`}>{modalTitle}</h3>
-                        {targetAssetNode && (isBookingModal || modalObj.type.includes('Balance')) && (
-                            <div className={`text-[10.5px] truncate mt-0.5 ${isAndroidSheet ? 'text-sky-300/90' : 'text-gray-500 dark:text-gray-400'}`}>
-                                {targetAssetNode.bankName ? `${targetAssetNode.bankName} · ` : ''}{targetAssetNode.name} • <span className="font-mono font-bold">{assetCurLabel}</span>
-                            </div>
-                        )}
-                    </div>
                 </div>
-                <button
-                    type="button"
-                    onClick={() => setModalObj(null)}
-                    className={isAndroidSheet
-                        ? 'w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0'
-                        : 'text-gray-400 hover:text-gray-600 dark:hover:text-white transition-colors p-1 rounded-lg hover:bg-gray-200 dark:hover:bg-slate-700 cursor-pointer shrink-0'
-                    }
-                >
-                    <Icon name="X" size={isAndroidSheet ? 15 : 20}/>
-                </button>
+                <div className="min-w-0">
+                    <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate leading-tight">{modalTitle}</h3>
+                    {targetAssetNode && (isBookingModal || modalObj.type.includes('Balance')) && (
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {targetAssetNode.bankName ? `${targetAssetNode.bankName} · ` : ''}{targetAssetNode.name} • <span className="font-mono font-bold">{assetCurLabel}</span>
+                        </div>
+                    )}
+                </div>
             </div>
+            <button
+                type="button"
+                onClick={() => setModalObj(null)}
+                className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+                <Icon name="X" size={15}/>
+            </button>
           </div>
           
           <div className="p-4 sm:p-5 space-y-4 text-sm text-gray-700 dark:text-gray-300 overflow-y-auto finspa-scrollbar flex-1">

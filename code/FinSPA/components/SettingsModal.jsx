@@ -523,62 +523,44 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
 
     const modalNode = (
         <div
-            className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[205] ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-3 sm:p-4 animate-fade-in'}`}
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[205] p-2 sm:p-4 animate-fade-in"
             onClick={() => setModalObj(null)}
         >
             <div
                 data-android-sheet={isAndroidSheet ? 'true' : undefined}
-                className={`bg-white dark:bg-slate-900 shadow-2xl w-full overflow-hidden flex flex-col ${
-                    isAndroidSheet
-                        ? 'max-w-2xl rounded-t-3xl border-t border-slate-700/60 h-[92vh] max-h-[92vh]'
-                        : 'max-w-4xl rounded-2xl border border-gray-200 dark:border-slate-700 h-[700px] max-h-[90vh]'
-                }`}
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] lg:max-w-5xl border border-slate-200 dark:border-slate-700/90 overflow-hidden flex flex-col h-[90vh] max-h-[92vh]"
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className={isAndroidSheet
-                    ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0'
-                    : 'flex justify-between items-center px-5 py-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 shrink-0'
-                }>
-                    {isAndroidSheet && (
-                        <div className="flex justify-center mb-2">
-                            <span className="w-10 h-1 rounded-full bg-slate-600/80" />
+                <div className="flex justify-between items-center px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 shrink-0 gap-2.5">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                            <Icon name="Settings" size={18} />
                         </div>
-                    )}
-                    <div className="flex justify-between items-center gap-2.5 w-full">
-                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                            <div className={`rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0 ${isAndroidSheet ? 'w-8 h-8' : 'w-9 h-9'}`}>
-                                <Icon name="Settings" size={isAndroidSheet ? 16 : 18} className="text-white" />
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <h3 className="font-extrabold text-sm sm:text-lg tracking-tight text-slate-900 dark:text-white leading-none truncate">
+                                    {safeT('fileSettings', 'Einstellungen')}
+                                </h3>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 shrink-0">
+                                    RC17
+                                </span>
                             </div>
-                            <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                    <h3 className={`font-extrabold tracking-tight leading-none truncate ${isAndroidSheet ? 'text-sm text-white' : 'text-base sm:text-lg text-slate-900 dark:text-white'}`}>
-                                        {safeT('fileSettings', 'Einstellungen')}
-                                    </h3>
-                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border shrink-0 ${isAndroidSheet ? 'bg-blue-500/20 text-sky-300 border-blue-400/30' : 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'}`}>
-                                        RC16
-                                    </span>
-                                </div>
-                                <p className={`text-[10.5px] mt-0.5 truncate ${isAndroidSheet ? 'text-sky-300/90' : 'text-gray-500 dark:text-gray-400'}`}>
-                                    FinBundle PRO • {navTabs.find(nt => nt.id === activeTab)?.label}
-                                </p>
-                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                                FinBundle PRO • {navTabs.find(nt => nt.id === activeTab)?.label}
+                            </p>
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => setModalObj(null)}
-                            className={isAndroidSheet
-                                ? 'w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0'
-                                : 'p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0'
-                            }
-                            title={safeT('btnClose', 'Schliessen')}
-                        >
-                            <Icon name="X" size={isAndroidSheet ? 15 : 18} />
-                        </button>
                     </div>
+                    <button
+                        type="button"
+                        onClick={() => setModalObj(null)}
+                        className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                        title={safeT('btnClose', 'Schliessen')}
+                    >
+                        <Icon name="X" size={15} />
+                    </button>
                 </div>
 
-                {/* Mobile Horizontal Tabs (< md) */}
-                <div className="flex md:hidden border-b border-gray-200 dark:border-slate-800 px-3 py-2 gap-1.5 bg-gray-50 dark:bg-slate-800/50 shrink-0 overflow-x-auto no-scrollbar">
+                <div className={`${isAndroidSheet ? 'flex' : 'flex lg:hidden'} border-b border-gray-200 dark:border-slate-800 px-3 py-2 gap-1.5 bg-gray-50/70 dark:bg-slate-800/50 shrink-0 overflow-x-auto no-scrollbar`}>
                     {navTabs.map(nt => (
                         <button
                             key={nt.id}
@@ -598,7 +580,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
 
                 {/* Hauptbereich: Linke Icon-Sidebar (Desktop) + Scrollbarer Inhalt */}
                 <div className="flex flex-1 min-h-0 overflow-hidden">
-                    <aside className="hidden md:flex flex-col w-56 shrink-0 border-r border-gray-200 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-950/40 p-3 space-y-1">
+                    <aside className={`${isAndroidSheet ? 'hidden' : 'hidden lg:flex'} flex-col w-56 shrink-0 border-r border-gray-200 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-950/40 p-3 space-y-1`}>
                         {navTabs.map(nt => {
                             const isAct = activeTab === nt.id;
                             return (
@@ -2401,7 +2383,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                 </div>
                 
                 <div className="fb-sheet-footer px-4 sm:px-5 py-3 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 flex items-center justify-between gap-2.5 shrink-0">
-                    <span className="text-[11px] font-mono text-gray-400 hidden sm:inline">FinBundle PRO v1.0.0 RC16 • Esc</span>
+                    <span className="text-[11px] font-mono text-gray-400 hidden sm:inline">FinBundle PRO v1.0.0 RC17 • Esc</span>
                     <div className={`flex items-center gap-2 ${isAndroidSheet ? 'w-full' : 'ml-auto'}`}>
                         <button type="button" onClick={() => setModalObj(null)} className="px-4 py-2 text-slate-700 dark:text-slate-200 font-bold bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 rounded-xl text-xs sm:text-sm transition-colors cursor-pointer">{safeT('btnCancel', 'Abbrechen')}</button>
                         <button type="button" onClick={handleSaveSettings} className={`px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs sm:text-sm shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${isAndroidSheet ? 'flex-1' : ''}`}><Icon name="Check" size={14} className="text-white" /><span>{safeT('btnSaveSettings', 'Einstellungen speichern')}</span></button>

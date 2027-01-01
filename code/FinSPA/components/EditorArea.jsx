@@ -822,6 +822,23 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
   // States für das Fly-In (Rechte Seitenleiste) & Globale Suche
   const [isFlyInOpen, setIsFlyInOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOpen = () => setIsFlyInOpen(true);
+    window.addEventListener('finbundle-open-flyin', onOpen);
+    return () => window.removeEventListener('finbundle-open-flyin', onOpen);
+  }, []);
+
+  useEffect(() => {
+    if (!isFlyInOpen || typeof window === 'undefined') return;
+    const onBack = (ev) => {
+      ev.preventDefault();
+      setIsFlyInOpen(false);
+    };
+    window.addEventListener('finbundle-android-back', onBack);
+    return () => window.removeEventListener('finbundle-android-back', onBack);
+  }, [isFlyInOpen]);
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState(() => typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode));
 
@@ -1391,8 +1408,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
   // RECHTER FLY-IN DRAWER (SCHLANKER TRIGGER + VOLLSTÄNDIGE SUCHE)
   // =========================================================================
   const renderFlyInDrawer = () => {
-    // Im Kachel-Modus übernimmt die LocationTrailBar + Favoriten + Schnellaktions-Dock den Schnellzugriff (kein überlappender Seiten-Reiter am rechten Rand!)
-    if (effPlatform?.preferTileHub) return null;
+    const isAndroidFlyIn = Boolean(effPlatform?.useMobileShell || effPlatform?.isAndroid || (typeof window !== 'undefined' && window.innerWidth < 768));
     const allPlugins = data?.plugins || [];
     const pinnedPlugins = allPlugins.filter(p => p.isPinned);
     const displayPlugins = pinnedPlugins.length > 0 ? pinnedPlugins : allPlugins.slice(0, 4);
@@ -1443,46 +1459,31 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
     const hasSearchResults = query && (searchResults.assets.length > 0 || searchResults.bookings.length > 0 || searchResults.plugins.length > 0 || searchResults.reports.length > 0);
 
-    return (
-      <>
-        <div 
-          onClick={() => setIsFlyInOpen(true)}
-          className="print-hide fixed right-0 top-1/2 -translate-y-1/2 z-40 group cursor-pointer transition-all duration-300"
-          title={safeT(t, 'flyInOpenTooltip', 'Schnellzugriff & Command-Center öffnen')}
-        >
-          <div className="bg-slate-900/85 hover:bg-blue-600 text-white backdrop-blur-md py-2.5 px-1.5 rounded-l-xl shadow-lg flex flex-col items-center gap-1.5 border-y border-l border-slate-700/80 hover:border-blue-400/80 transition-all hover:pr-2.5">
-            <div className="relative">
-              <Icon name="Zap" size={13} className="text-amber-400 group-hover:scale-110 transition-transform duration-300" />
-              {pinnedPlugins.length > 0 && (
-                <span className="absolute -top-1.5 -left-1.5 bg-blue-500 text-white text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center ring-1 ring-slate-900">
-                  {pinnedPlugins.length}
-                </span>
-              )}
-            </div>
-            <span className="text-[9px] font-black uppercase tracking-widest [writing-mode:vertical-lr] rotate-180 py-1 opacity-85 group-hover:opacity-100">
-              {safeT(t, 'flyInTitleTab', 'Schnell-Zugriff')}
-            </span>
-            <Icon name="ChevronLeft" size={10} className="text-slate-400 group-hover:text-white transition-colors" />
-          </div>
-        </div>
-
-        {isFlyInOpen && (
-          <div className="fixed inset-0 z-50 overflow-hidden">
+    const flyInModalNode = isFlyInOpen ? (
+          <div className={`fixed inset-0 z-[205] overflow-hidden ${isAndroidFlyIn ? 'flex items-center justify-center p-2 sm:p-4' : ''}`}>
             <div 
-              className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity duration-300 animate-fade-in"
+              className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity duration-200 animate-fade-in"
               onClick={() => setIsFlyInOpen(false)}
             />
 
-            <div className="fixed inset-y-0 right-0 max-w-full flex pl-8">
-              <div className="w-screen max-w-lg bg-white dark:bg-slate-950 shadow-2xl border-l border-gray-200 dark:border-slate-800 flex flex-col animate-slide-left">
-                
-                <div className="p-3.5 px-5 border-b border-gray-200 dark:border-slate-800 bg-gray-50/90 dark:bg-slate-900/90 backdrop-blur-md flex justify-between items-center shrink-0">
+            <div className={isAndroidFlyIn
+              ? 'relative z-10 w-full max-w-[96vw] sm:max-w-3xl max-h-[88vh] flex'
+              : 'fixed inset-y-0 right-0 max-w-full flex pl-8'
+            }>
+              <div
+                data-android-sheet={isAndroidFlyIn ? 'true' : undefined}
+                className={isAndroidFlyIn
+                  ? 'w-full bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700/90 flex flex-col overflow-hidden max-h-[88vh]'
+                  : 'w-screen max-w-lg bg-white dark:bg-slate-950 shadow-2xl border-l border-gray-200 dark:border-slate-800 flex flex-col animate-slide-left'
+                }
+              >
+                <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 flex justify-between items-center shrink-0">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-2 bg-blue-600 text-white rounded-xl shadow-sm">
-                      <Icon name="Zap" size={16} className="text-amber-300" />
+                    <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                      <Icon name="Zap" size={17} />
                     </div>
                     <div>
-                      <h3 className="font-black text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                      <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
                         {safeT(t, 'flyInHeaderTitle', 'FinBundle Schnellzugriff')}
                       </h3>
                       <p className="text-[11px] text-gray-500 dark:text-gray-400">{safeT(t, 'flyInHeaderSubtitle', 'Aktionen, Favoriten & benutzerdefinierte Plugins')}</p>
@@ -1950,7 +1951,44 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               </div>
             </div>
           </div>
+    ) : null;
+
+    const renderPortaledFlyIn = () => {
+      if (!flyInModalNode) return null;
+      try {
+        const rDom = (typeof window !== 'undefined' && window.ReactDOM) || require('react-dom');
+        if (rDom && typeof rDom.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+          return rDom.createPortal(flyInModalNode, document.body);
+        }
+      } catch (e) {}
+      return flyInModalNode;
+    };
+
+    return (
+      <>
+        {!effPlatform?.preferTileHub && (
+          <div 
+            onClick={() => setIsFlyInOpen(true)}
+            className="print-hide fixed right-0 top-1/2 -translate-y-1/2 z-40 group cursor-pointer transition-all duration-300"
+            title={safeT(t, 'flyInOpenTooltip', 'Schnellzugriff & Command-Center öffnen')}
+          >
+            <div className="bg-slate-900/85 hover:bg-blue-600 text-white backdrop-blur-md py-2.5 px-1.5 rounded-l-xl shadow-lg flex flex-col items-center gap-1.5 border-y border-l border-slate-700/80 hover:border-blue-400/80 transition-all hover:pr-2.5">
+              <div className="relative">
+                <Icon name="Zap" size={13} className="text-amber-400 group-hover:scale-110 transition-transform duration-300" />
+                {pinnedPlugins.length > 0 && (
+                  <span className="absolute -top-1.5 -left-1.5 bg-blue-500 text-white text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center ring-1 ring-slate-900">
+                    {pinnedPlugins.length}
+                  </span>
+                )}
+              </div>
+              <span className="text-[9px] font-black uppercase tracking-widest [writing-mode:vertical-lr] rotate-180 py-1 opacity-85 group-hover:opacity-100">
+                {safeT(t, 'flyInTitleTab', 'Schnell-Zugriff')}
+              </span>
+              <Icon name="ChevronLeft" size={10} className="text-slate-400 group-hover:text-white transition-colors" />
+            </div>
+          </div>
         )}
+        {renderPortaledFlyIn()}
       </>
     );
   };
@@ -2986,7 +3024,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                 <p className="text-gray-500 text-xs mt-0.5">{headerSubtitle}</p>
               </div>
               
-              <div className="flex items-end gap-4 sm:gap-6">
+              <div className="flex flex-wrap items-center justify-center sm:justify-end gap-4 sm:gap-6 w-full sm:w-auto">
                   {historyData && historyData.length > 1 && (
                       <Sparkline 
                           dataSeries={historyData} 
@@ -2995,7 +3033,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                       />
                   )}
                   
-                  <div className="text-left sm:text-right flex flex-col justify-center items-start sm:items-end shrink-0">
+                  <div className="text-center sm:text-right flex flex-col justify-center items-center sm:items-end shrink-0">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-0.5 block">{safeT(t, 'totalValue', 'Gesamtwert')}</span>
                     <span className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-900 px-3 py-1.5 rounded-xl block shadow-xs whitespace-nowrap">
                       {fCur ? fCur(totalBankValue, baseCurrency) : totalBankValue}
@@ -3697,9 +3735,9 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
               {isAssetHeaderExpanded && (
               <>
-              {/* Zeile 2: Pills & Wertschriften-Kennzahlen links, Sparklines rechts */}
-              <div className="flex flex-wrap justify-between items-center gap-3">
-                <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+              {/* Zeile 2: Pills & Wertschriften-Kennzahlen links, Sparklines rechts (auf Android Phone & Tablet zentriert) */}
+              <div className={`flex flex-wrap items-center gap-3 ${(effPlatform?.isAndroid || effPlatform?.useMobileShell) ? 'justify-center' : 'justify-center lg:justify-between'}`}>
+                <div className="hidden sm:flex flex-col gap-1.5 min-w-0 flex-1">
                   <div className="hidden sm:flex flex-wrap gap-1.5 text-xs items-center">
                     <span className="bg-gray-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full font-semibold text-slate-700 dark:text-slate-200">
                       {localizedClassLabel}
@@ -3757,9 +3795,9 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                   )}
                 </div>
 
-                {/* Sparklines */}
-                <div className="flex flex-col items-end gap-1 ml-auto max-w-full">
-                  <div className="flex flex-wrap items-end gap-3 sm:gap-4 overflow-visible max-w-full pb-0.5">
+                {/* Sparklines (auf Android Phone & Tablet sowie schmalen Screens zentriert) */}
+                <div className={`flex flex-col gap-1 max-w-full ${(effPlatform?.isAndroid || effPlatform?.useMobileShell) ? 'w-full items-center' : 'w-full lg:w-auto items-center lg:items-end lg:ml-auto'}`}>
+                  <div className={`flex flex-wrap items-center gap-3 sm:gap-4 overflow-visible max-w-full pb-0.5 ${(effPlatform?.isAndroid || effPlatform?.useMobileShell) ? 'justify-center' : 'justify-center lg:justify-end'}`}>
                     <Sparkline
                       dataSeries={activeSparkSeriesBase}
                       secondarySeries={secondarySparkBase}

@@ -905,14 +905,14 @@ const extractPdfDocument = async (uint8Bytes, options = {}) => {
 // IMAGE / SCREENSHOT INGESTION (PNG, JPG, WebP, BMP, Clipboard)
 // ============================================================================
 
-const ACCEPTED_IMAGE_MIME = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/bmp'];
-const ACCEPTED_IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.bmp'];
+const ACCEPTED_IMAGE_MIME = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/bmp', 'image/heic', 'image/heif'];
+const ACCEPTED_IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.heic', '.heif'];
 
 const isSupportedImageFile = (file) => {
     if (!file) return false;
     const type = String(file.type || '').toLowerCase();
     const name = String(file.name || '').toLowerCase();
-    return ACCEPTED_IMAGE_MIME.includes(type) || ACCEPTED_IMAGE_EXT.some((ext) => name.endsWith(ext));
+    return type.startsWith('image/') || ACCEPTED_IMAGE_MIME.includes(type) || ACCEPTED_IMAGE_EXT.some((ext) => name.endsWith(ext));
 };
 
 const isSupportedPdfFile = (file) => {
@@ -988,6 +988,107 @@ const readImageFilesAsPages = async (files, startPageNum = 1) => {
             width: norm.width,
             height: norm.height,
             sourceName: f.name || `Screenshot ${startPageNum + i}`
+        });
+    }
+    return pages;
+};
+
+// 90°-Drehung im Uhrzeigersinn (100% lokal via Offscreen-Canvas für gedrehte Handyfotos)
+const rotateImageDataUrl90 = (dataUrl) => new Promise((resolve) => {
+    if (!dataUrl) { resolve({ dataUrl, mimeType: 'image/png', width: 0, height: 0 }); return; }
+    const img = new Image();
+    img.onload = () => {
+        const srcW = img.naturalWidth || img.width || 1;
+        const srcH = img.naturalHeight || img.height || 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = srcH;
+        canvas.height = srcW;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate(Math.PI / 2);
+        ctx.drawImage(img, -srcW / 2, -srcH / 2);
+        const outUrl = canvas.toDataURL('image/png');
+        const outW = canvas.width;
+        const outH = canvas.height;
+        canvas.width = 0;
+        canvas.height = 0;
+        resolve({ dataUrl: outUrl, mimeType: 'image/png', width: outW, height: outH });
+    };
+    img.onerror = () => resolve({ dataUrl, mimeType: 'image/png', width: 0, height: 0 });
+    img.src = dataUrl;
+});
+
+// Lokale Dokument-Kontrast-Optimierung für Smartphone-Kamerafotos (Kassenzettel, Rechnungen, PK-Ausweise)
+const enhanceDocumentImageDataUrl = (dataUrl) => new Promise((resolve) => {
+    if (!dataUrl) { resolve(dataUrl); return; }
+    const img = new Image();
+    img.onload = () => {
+        try {
+            const maxDim = 2200;
+            let w = img.naturalWidth || img.width || 1;
+            let h = img.naturalHeight || img.height || 1;
+            if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+
+            const imageData = ctx.getImageData(0, 0, w, h);
+            const d = imageData.data;
+            // Moderater Dokument-Kontrast-Boost + helles Papier leicht aufhellen (schont dunkle Schrift & Zahlen)
+            const contrast = 1.24;
+            const brightness = 10;
+            for (let i = 0; i < d.length; i += 4) {
+                let r = (d[i] - 128) * contrast + 128 + brightness;
+                let g = (d[i + 1] - 128) * contrast + 128 + brightness;
+                let b = (d[i + 2] - 128) * contrast + 128 + brightness;
+                // Sehr helle Grautöne (Papierhintergrund) sauber Richtung Weiss ziehen
+                if (r > 218 && g > 218 && b > 218) {
+                    r = Math.min(255, r + 18);
+                    g = Math.min(255, g + 18);
+                    b = Math.min(255, b + 18);
+                }
+                d[i] = r < 0 ? 0 : (r > 255 ? 255 : r);
+                d[i + 1] = g < 0 ? 0 : (g > 255 ? 255 : g);
+                d[i + 2] = b < 0 ? 0 : (b > 255 ? 255 : b);
+            }
+            ctx.putImageData(imageData, 0, 0);
+            const outUrl = canvas.toDataURL('image/jpeg', 0.92);
+            canvas.width = 0;
+            canvas.height = 0;
+            resolve(outUrl);
+        } catch (err) {
+            resolve(dataUrl);
+        }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+});
+
+const convertDataUrlsToPages = async (items, startPageNum = 1) => {
+    const pages = [];
+    const list = Array.isArray(items) ? items.filter(Boolean) : [];
+    for (let i = 0; i < list.length; i++) {
+        const item = typeof list[i] === 'string' ? { dataUrl: list[i] } : list[i];
+        if (!item?.dataUrl) continue;
+        const mime = item.mimeType || (String(item.dataUrl).startsWith('data:image/jpeg') ? 'image/jpeg' : 'image/png');
+        const norm = await normalizeImageToPngIfNeeded(item.dataUrl, mime);
+        pages.push({
+            pageNum: startPageNum + pages.length,
+            dataUrl: norm.dataUrl,
+            mimeType: norm.mimeType,
+            width: norm.width,
+            height: norm.height,
+            sourceName: item.sourceName || `Kamera-Scan ${startPageNum + pages.length}`
         });
     }
     return pages;
@@ -1140,5 +1241,8 @@ module.exports = {
     isSupportedImageFile,
     isSupportedPdfFile,
     readImageFilesAsPages,
+    rotateImageDataUrl90,
+    enhanceDocumentImageDataUrl,
+    convertDataUrlsToPages,
     runLocalTesseractOcr
 };

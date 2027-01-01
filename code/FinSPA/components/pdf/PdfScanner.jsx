@@ -1,5 +1,5 @@
 const React = require('react');
-const { useState, useMemo, useEffect, useCallback } = React;
+const { useState, useMemo, useEffect, useCallback, useRef } = React;
 
 const getRequire = () => { try { return require; } catch (e) { return () => ({}); } };
 const safeRequire = getRequire();
@@ -24,6 +24,8 @@ const {
     isSupportedImageFile,
     isSupportedPdfFile,
     readImageFilesAsPages,
+    rotateImageDataUrl90,
+    convertDataUrlsToPages,
     runLocalTesseractOcr
 } = require('./pdfExtractionUtils.js');
 
@@ -38,6 +40,7 @@ const {
 } = require('./pdfLlmService.js');
 
 const VisualBlackoutCanvas = require('./VisualBlackoutCanvas.jsx');
+const CameraDocumentCapture = require('./CameraDocumentCapture.jsx');
 
 const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelectedNode, fCur, showToast, t }) => {
     const safeT = (key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
@@ -59,6 +62,12 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
     const [preferVisualMode, setPreferVisualMode] = useState(false);
     const [processingStatus, setProcessingStatus] = useState('');
     const [error, setError] = useState('');
+
+    // Live Camera & Native Android Camera states
+    const [isCameraOpen, setIsCameraOpen] = useState(false);
+    const [cameraAppendMode, setCameraAppendMode] = useState(false);
+    const nativeCameraInputRef = useRef(null);
+    const nativeCameraAppendRef = useRef(false);
 
     // Drag & Drop + Protected PDF Password states
     const [isDragActive, setIsDragActive] = useState(false);
@@ -919,6 +928,105 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
         if (rawPdfBytes) {
             await processPdfBytes(rawPdfBytes, rawPdfName, pdfPasswordInput, true);
         }
+    };
+
+    // Kamera-Aufnahmen (Live-Scanner oder @capacitor/camera) direkt in die visuelle Pipeline einspeisen
+    const handleCapturedDataUrls = useCallback(async (capturedItems, append = false) => {
+        if (!Array.isArray(capturedItems) || capturedItems.length === 0) return;
+        setIsLoading(true);
+        setError('');
+        setProcessingStatus(safeT('pdfLoadingImages', 'Lade Seitenbilder lokal...'));
+
+        try {
+            const startNum = (append && pageImages.length > 0) ? (pageImages.length + 1) : 1;
+            const newPages = await convertDataUrlsToPages(capturedItems, startNum);
+            if (newPages.length === 0) return;
+
+            if (append && pageImages.length > 0) {
+                const combined = [...pageImages, ...newPages];
+                setPageImages(combined);
+                setDocDiagnostics((prev) => ({
+                    ...(prev || { sourceType: 'image', charCount: 0, formFieldCount: 0, corruptedCount: 0, qualityLabel: 'image_only', hasUsableText: false }),
+                    numPages: combined.length,
+                    renderedImageCount: combined.length
+                }));
+                notify(`${newPages.length} ${safeT('pdfImagesAdded', 'weitere Seite(n) hinzugefügt.')}`, 'success');
+            } else {
+                resetScanner();
+                setPageImages(newPages);
+                setPreferVisualMode(true);
+                setDocDiagnostics({
+                    sourceType: 'image',
+                    numPages: newPages.length,
+                    charCount: 0,
+                    formFieldCount: 0,
+                    corruptedCount: 0,
+                    corruptedRatio: 0,
+                    qualityLabel: 'image_only',
+                    isTooShort: false,
+                    isCmapCorrupted: false,
+                    renderedImageCount: newPages.length,
+                    hasUsableText: false
+                });
+                notify(`${newPages.length} ${safeT('pdfCamCapturedToast', 'Dokumentseite(n) mit Kamera erfasst.')}`, 'success');
+            }
+        } catch (err) {
+            console.error('Kamera-Verarbeitungsfehler:', err);
+            setError(`${safeT('pdfImageLoadErr', 'Fehler beim Laden der Bilddatei(en)')}: ${err?.message || err}`);
+        } finally {
+            setIsLoading(false);
+            setProcessingStatus('');
+        }
+    }, [pageImages]);
+
+    // System-Kamera starten: nutzt @capacitor/camera falls installiert, sonst <input accept="image/*" capture="environment">
+    const handleOpenNativeCamera = async (append = false) => {
+        setError('');
+        nativeCameraAppendRef.current = Boolean(append);
+
+        // Tier 1: Natives Capacitor Camera Plugin (falls in der Android-APK installiert)
+        try {
+            const capCam = typeof window !== 'undefined' && window.Capacitor?.Plugins?.Camera;
+            if (capCam && typeof capCam.getPhoto === 'function') {
+                const photo = await capCam.getPhoto({
+                    quality: 92,
+                    allowEditing: false,
+                    resultType: 'dataUrl',
+                    source: 'CAMERA',
+                    correctOrientation: true
+                });
+                if (photo && photo.dataUrl) {
+                    await handleCapturedDataUrls([{
+                        dataUrl: photo.dataUrl,
+                        mimeType: photo.format ? `image/${photo.format === 'jpg' ? 'jpeg' : photo.format}` : 'image/jpeg',
+                        sourceName: `${safeT('pdfCamPagePrefix', 'Kamera-Scan')} ${append ? pageImages.length + 1 : 1}`
+                    }], Boolean(append));
+                }
+                return;
+            }
+        } catch (capErr) {
+            const msg = String(capErr?.message || '').toLowerCase();
+            // Benutzerabbruch nicht als Fehler melden
+            if (msg.includes('cancel') || msg.includes('aborted')) return;
+            console.warn('[PdfScanner] Capacitor Camera Fallback -> HTML capture input:', capErr);
+        }
+
+        // Tier 3: Standard Android/Mobile Camera Intent via <input type="file" accept="image/*" capture="environment">
+        if (nativeCameraInputRef.current) {
+            nativeCameraInputRef.current.value = '';
+            nativeCameraInputRef.current.click();
+        }
+    };
+
+    const handleRotatePageImage = async (idxToRotate) => {
+        const target = pageImages[idxToRotate];
+        if (!target || !target.dataUrl) return;
+        const rotated = await rotateImageDataUrl90(target.dataUrl);
+        setPageImages((prev) => prev.map((p, i) => (
+            i === idxToRotate
+                ? { ...p, dataUrl: rotated.dataUrl, mimeType: rotated.mimeType, width: rotated.width || p.height, height: rotated.height || p.width }
+                : p
+        )));
     };
 
     const handleRemovePageImage = (idxToRemove) => {
@@ -1994,37 +2102,23 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
     );
 
     const scannerNode = (
-        <div className={`fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex z-[205] transition-all duration-200 ${isAndroidSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-2 sm:p-6'}`} onClick={() => setModalObj(null)}>
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[205] p-2 sm:p-4 transition-all duration-200" onClick={() => setModalObj(null)}>
             <div
                 data-android-sheet={isAndroidSheet ? 'true' : undefined}
                 onClick={e => e.stopPropagation()}
-                className={`bg-white dark:bg-slate-900 shadow-2xl w-full overflow-hidden flex flex-col ${
-                    isAndroidSheet
-                        ? 'max-w-3xl rounded-t-3xl border-t border-slate-700/60 h-[94vh] max-h-[94vh]'
-                        : 'max-w-7xl rounded-3xl border border-slate-200/60 dark:border-slate-700/60 h-[92vh] sm:h-[90vh]'
-                }`}
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] xl:max-w-7xl border border-slate-200 dark:border-slate-700/90 overflow-hidden flex flex-col h-[92vh] max-h-[92vh]"
             >
-
-                {/* Header */}
-                <div className={isAndroidSheet
-                    ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0 space-y-2.5'
-                    : 'flex flex-wrap justify-between items-center gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 shrink-0'
-                }>
-                    {isAndroidSheet && (
-                        <div className="flex justify-center">
-                            <span className="w-10 h-1 rounded-full bg-slate-600/80" />
-                        </div>
-                    )}
+                <div className={`px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 shrink-0 ${isAndroidSheet ? 'space-y-2.5' : 'flex flex-wrap justify-between items-center gap-3'}`}>
                     <div className={`flex items-center justify-between gap-2.5 ${isAndroidSheet ? 'w-full' : ''}`}>
                         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                            <div className={`bg-blue-600 rounded-xl text-white shadow-xs flex items-center justify-center shrink-0 ${isAndroidSheet ? 'w-8 h-8' : 'p-2'}`}>
-                                <Icon name="FileText" size={isAndroidSheet ? 16 : 20} className="text-white" />
+                            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                                <Icon name="FileText" size={18} />
                             </div>
                             <div className="min-w-0">
-                                <h3 className={`font-extrabold tracking-tight leading-tight truncate ${isAndroidSheet ? 'text-sm text-white' : 'text-base sm:text-lg text-slate-900 dark:text-white'}`}>
+                                <h3 className="font-extrabold text-sm sm:text-lg text-slate-900 dark:text-white tracking-tight leading-tight truncate">
                                     {safeT('pdfScannerTitle', 'KI Beleg- & Vorsorge-Extraktion')}
                                 </h3>
-                                <p className={`text-[10.5px] truncate mt-0.5 ${isAndroidSheet ? 'text-sky-300/90' : 'text-slate-500 dark:text-slate-400 hidden sm:block'}`}>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 hidden sm:block">
                                     {safeT('pdfScannerSubtitleExtended', 'PDF, Scans & Screenshots • PK-Ausweise (2. Säule), 3a/3b, Konto & Wertschriften mit Datenschutz-Filter')}
                                 </p>
                             </div>
@@ -2037,8 +2131,8 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                     onClick={() => setShowMobilePdfOpts(v => !v)}
                                     className={`px-2.5 h-8 rounded-xl border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
                                         showMobilePdfOpts
-                                            ? 'bg-blue-600 border-blue-500 text-white'
-                                            : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                                            ? 'bg-blue-600 border-blue-600 text-white'
+                                            : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                                     }`}
                                 >
                                     <Icon name="Sliders" size={12} className="text-current" />
@@ -2048,7 +2142,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 <button
                                     type="button"
                                     onClick={() => setModalObj(null)}
-                                    className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                                    className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer transition-colors"
                                 >
                                     <Icon name="X" size={15} />
                                 </button>
@@ -2056,7 +2150,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                         )}
                     </div>
 
-                    <div className={`${isAndroidSheet ? (showMobilePdfOpts ? 'flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800 text-slate-800 dark:text-slate-100' : 'hidden') : 'flex flex-wrap items-center gap-2 min-w-0'}`}>
+                    <div className={`${isAndroidSheet ? (showMobilePdfOpts ? 'flex flex-wrap items-center gap-2 pt-2 border-t border-gray-200 dark:border-slate-800' : 'hidden') : 'flex flex-wrap items-center gap-2 min-w-0'}`}>
                         <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 max-w-full">
                             <Icon name="Layers" size={13} className="text-indigo-500 shrink-0" />
                             <select
@@ -2293,11 +2387,64 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                         </div>
                     )}
 
+                    {/* Verstecktes Native-Camera-Input für Android/iOS System-Kamera (capture="environment") */}
+                    <input
+                        ref={nativeCameraInputRef}
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        className="sr-only"
+                        onChange={(e) => handleFileUpload(e, nativeCameraAppendRef.current)}
+                    />
+
                     {/* ============================================================
-                        2. UPLOAD STATE (DRAG & DROP + MULTI-FILE + CLIPBOARD PASTE)
+                        2. UPLOAD STATE (KAMERA-SCAN + DRAG & DROP + MULTI-FILE + CLIPBOARD)
                        ============================================================ */}
                     {showUploadView && (
-                        <div className="flex-1 flex flex-col items-center justify-center min-h-[340px] py-2 gap-5">
+                        <div className="flex-1 flex flex-col items-center justify-center min-h-[340px] py-2 gap-4">
+                            {/* DIREKTER KAMERA-ZUGRIFF FÜR ANDROID, TABLET & WEBCAM */}
+                            <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setCameraAppendMode(false);
+                                        setIsCameraOpen(true);
+                                    }}
+                                    className="fb-touch-btn p-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-sm flex items-center gap-3 text-left transition-all cursor-pointer"
+                                >
+                                    <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                                        <Icon name="Camera" size={22} className="text-white" />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="font-extrabold text-sm leading-tight truncate">
+                                            {safeT('pdfCamLiveScanBtn', 'Dokument fotografieren')}
+                                        </div>
+                                        <div className="text-[11px] text-blue-100 mt-0.5 truncate">
+                                            {safeT('pdfCamLiveScanSub', 'Live-Scanner • mehrere Seiten & Kontrast')}
+                                        </div>
+                                    </div>
+                                    <Icon name="ChevronRight" size={16} className="text-white/80 shrink-0" />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => handleOpenNativeCamera(false)}
+                                    className="fb-touch-btn p-4 rounded-2xl bg-white dark:bg-slate-800/90 hover:border-blue-400 active:scale-[0.99] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 shadow-xs flex items-center gap-3 text-left transition-all cursor-pointer"
+                                >
+                                    <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                        <Icon name="Scan" size={21} />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="font-extrabold text-sm leading-tight truncate">
+                                            {safeT('pdfCamSystemBtn', 'Android System-Kamera')}
+                                        </div>
+                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                                            {safeT('pdfCamSystemSub', 'Original-Kamera-App mit Autofokus & HDR')}
+                                        </div>
+                                    </div>
+                                    <Icon name="ChevronRight" size={16} className="text-slate-400 shrink-0" />
+                                </button>
+                            </div>
                             <label
                                 onDragEnter={handleDragEnter}
                                 onDragOver={handleDragOver}
@@ -2340,7 +2487,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 <input
                                     type="file"
                                     multiple
-                                    accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp"
+                                    accept={isAndroidSheet ? ".pdf,application/pdf,image/*" : ".pdf,application/pdf,.png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp"}
                                     className="hidden"
                                     onChange={(e) => handleFileUpload(e, false)}
                                 />
@@ -2418,20 +2565,33 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                     </div>
 
                                     {docDiagnostics?.sourceType === 'image' && (
-                                        <label className="px-3.5 py-2 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer flex items-center gap-1.5">
-                                            <Icon name="Plus" size={14} /> {safeT('pdfAddMoreImages', 'Weitere Seite(n) / Ctrl+V')}
-                                            <input
-                                                type="file"
-                                                multiple
-                                                accept=".png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp"
-                                                className="hidden"
-                                                onChange={(e) => handleFileUpload(e, true)}
-                                            />
-                                        </label>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setCameraAppendMode(true);
+                                                    setIsCameraOpen(true);
+                                                }}
+                                                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
+                                            >
+                                                <Icon name="Camera" size={14} className="text-white" />
+                                                <span>{safeT('pdfCamAddPageBtn', '+ Seite fotografieren')}</span>
+                                            </button>
+                                            <label className="px-3.5 py-2 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer flex items-center gap-1.5">
+                                                <Icon name="Plus" size={14} /> {safeT('pdfAddMoreImages', 'Weitere Seite(n) / Ctrl+V')}
+                                                <input
+                                                    type="file"
+                                                    multiple
+                                                    accept="image/*"
+                                                    className="hidden"
+                                                    onChange={(e) => handleFileUpload(e, true)}
+                                                />
+                                            </label>
+                                        </div>
                                     )}
                                 </div>
 
-                                {/* Page Image Thumbnails */}
+                                {/* Page Image Thumbnails (mit 90°-Drehen & Touch-sichtbarem Entfernen) */}
                                 <div className="flex gap-3 overflow-x-auto pb-2 custom-scrollbar">
                                     {pageImages.map((img, idx) => (
                                         <div key={idx} className="relative shrink-0 w-32 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden group">
@@ -2443,16 +2603,26 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                             <div className="px-2 py-1 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300 truncate bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700">
                                                 S. {idx + 1} • {img.width}×{img.height}
                                             </div>
-                                            {pageImages.length > 1 && (
+                                            <div className="absolute top-1 right-1 flex items-center gap-1">
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleRemovePageImage(idx)}
-                                                    className="absolute top-1 right-1 p-1 rounded-full bg-slate-900/75 text-white opacity-0 group-hover:opacity-100 hover:bg-rose-600 transition-opacity cursor-pointer"
-                                                    title={safeT('btnDelete', 'Entfernen')}
+                                                    onClick={() => handleRotatePageImage(idx)}
+                                                    className="p-1.5 rounded-full bg-slate-900/75 text-white hover:bg-blue-600 transition-colors cursor-pointer"
+                                                    title={safeT('pdfCamRotate90', '90° drehen')}
                                                 >
-                                                    <Icon name="X" size={12} />
+                                                    <Icon name="RotateCw" size={11} />
                                                 </button>
-                                            )}
+                                                {pageImages.length > 1 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemovePageImage(idx)}
+                                                        className="p-1.5 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 transition-colors cursor-pointer"
+                                                        title={safeT('btnDelete', 'Entfernen')}
+                                                    >
+                                                        <Icon name="X" size={11} />
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
                                     ))}
                                 </div>
@@ -3780,6 +3950,22 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                     </button>
                 </div>
             </div>
+
+            {isCameraOpen && CameraDocumentCapture && (
+                <CameraDocumentCapture
+                    initialPageOffset={cameraAppendMode ? pageImages.length : 0}
+                    onCancel={() => setIsCameraOpen(false)}
+                    onComplete={(captured) => {
+                        setIsCameraOpen(false);
+                        handleCapturedDataUrls(captured, cameraAppendMode);
+                    }}
+                    onFallbackNativeCamera={() => {
+                        setIsCameraOpen(false);
+                        setTimeout(() => handleOpenNativeCamera(cameraAppendMode), 60);
+                    }}
+                    safeT={safeT}
+                />
+            )}
 
             <style dangerouslySetInnerHTML={{__html: `
                 @keyframes progress-indeterminate {

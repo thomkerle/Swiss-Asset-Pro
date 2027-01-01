@@ -71,7 +71,8 @@ const MobileTopBar = ({
   const MobileUndoHistory = MenuBar && MenuBar.UndoHistoryPopover ? MenuBar.UndoHistoryPopover : null;
 
   return (
-    <div className="print-hide flex items-center justify-between gap-2 bg-slate-900 text-white px-2.5 h-11 border-b border-slate-800 shrink-0 z-50 select-none">
+    <div className="print-hide fb-top-bar-safe bg-slate-900 text-white border-b border-slate-800 shrink-0 z-50 select-none">
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 px-2.5 h-11 w-full">
       <div className="order-1 flex items-center gap-1.5 shrink-0">
         <button
           type="button"
@@ -79,10 +80,10 @@ const MobileTopBar = ({
             setMobileMenuSection('main');
             setIsMobileMenuOpen(true);
           }}
-          className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-800/90 active:bg-blue-600 text-slate-200 transition-colors cursor-pointer"
+          className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-800/90 active:bg-blue-600 text-slate-100 transition-colors cursor-pointer"
           title={safeT('menuTitle', 'Menü')}
         >
-          <Icon name="Menu" size={16} />
+          <Icon name="Menu" size={17} />
         </button>
 
         {activePlatform?.preferTileHub ? null : (
@@ -123,8 +124,8 @@ const MobileTopBar = ({
         </span>
       </div>
 
-      {/* Vermögensverlauf & FX-Sparkline: auf Tablets (>= md) inline rechts, auf schmalen Phones ausgeblendet (spart 44px Höhe!) */}
-      <div className="hidden md:flex order-3 items-center justify-end">
+      {/* Vermögensverlauf & FX-Sparkline: auf Tablets (>= md) sauber zentriert, auf schmalen Phones ausgeblendet */}
+      <div className="hidden md:flex order-3 flex-1 items-center justify-center min-w-0">
         {MobileBankSparklines ? (
           <MobileBankSparklines data={data} isPrivacyMode={isPrivacyMode} hideFx={!hasProfileFeature('fxSparkline')} t={t} variant="mobile" />
         ) : (
@@ -176,6 +177,19 @@ const MobileTopBar = ({
             )}
           </div>
         )}
+
+        <button
+          type="button"
+          onClick={() => {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new Event('finbundle-open-flyin'));
+            }
+          }}
+          className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/90 hover:bg-blue-600/30 hover:border-blue-500/50 text-amber-400 active:bg-slate-700 transition-colors cursor-pointer"
+          title={safeT('flyInOpenTooltip', 'Schnellzugriff & Command-Center öffnen')}
+        >
+          <Icon name="Zap" size={13} />
+        </button>
 
         {MobileMarketIndices && hasProfileFeature('marketPulse') && (
           <MobileMarketIndices data={data} setModalObj={setModalObj} t={t} variant="mobile" />
@@ -229,6 +243,7 @@ const MobileTopBar = ({
         >
           <Icon name={theme === 'light' ? "Moon" : "Sun"} size={14} />
         </button>
+      </div>
       </div>
     </div>
   );
@@ -288,7 +303,7 @@ const MobileMenuDrawer = ({
       />
       <div className="relative w-[82vw] max-w-xs bg-white dark:bg-slate-900 h-full shadow-2xl border-r border-gray-200 dark:border-slate-800 flex flex-col z-10 overflow-hidden">
 
-        <div className="p-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
+        <div className="fb-top-bar-safe bg-slate-900 text-white border-b border-slate-800 shrink-0"><div className="p-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center p-1 shadow-sm shrink-0">
               <FinBundleLogo className="w-full h-full" inverted={true} />
@@ -301,11 +316,11 @@ const MobileMenuDrawer = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-800 text-slate-300 cursor-pointer"
+            className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-800 text-slate-300 cursor-pointer"
           >
             <Icon name="X" size={15} />
           </button>
-        </div>
+        </div></div>
 
         <div className="flex border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 p-1 gap-1 shrink-0">
           {[
@@ -559,10 +574,10 @@ const MobileMenuDrawer = ({
                 <span>{safeT('fileNew', 'Neu (Leeres Projekt)')}</span>
               </button>
 
-              <label className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer">
+              <label className="w-full flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer relative">
                 <Icon name="FolderOpen" size={15} className="text-amber-500" />
                 <span>{safeT('fileOpen', 'Projekt öffnen (.json / .zip)')}</span>
-                <input type="file" accept=".json,.zip" className="hidden" onChange={(e) => { onClose(); handleOpenProject(e); }} />
+                <input type="file" accept={activePlatform?.isAndroid ? "*/*" : ".json,.zip,application/json,application/zip,application/x-zip-compressed"} className="sr-only" onChange={(e) => { handleOpenProject(e); onClose(); }} />
               </label>
 
               <button
@@ -773,7 +788,7 @@ const MobileMenuDrawer = ({
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
             {safeT('labelAutoSave', 'Auto-Save')}: {lastModTime}
           </span>
-          <span>v1.0.0 RC16</span>
+          <span>v1.0.0 RC17</span>
         </div>
       </div>
     </div>
@@ -850,40 +865,37 @@ const MobileReportsSheet = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-[150] flex flex-col justify-end">
+    <div className="fixed inset-0 z-[205] flex items-center justify-center p-2 sm:p-4">
       <div
-        className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs"
+        className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
         onClick={onClose}
       />
-      <div className="relative bg-white dark:bg-slate-900 rounded-t-3xl max-h-[86vh] flex flex-col z-10 shadow-2xl border-t border-slate-700/60 overflow-hidden w-full max-w-4xl mx-auto">
-        {/* Einheitlicher dunkler Slate-Header mit Android Drag-Handle (wie Hauptmenü) */}
-        <div className="bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0">
-          <div className="flex justify-center mb-2">
-            <span className="w-10 h-1 rounded-full bg-slate-600/80" />
-          </div>
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
-                <Icon name="PieChart" size={16} className="text-white" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="font-extrabold text-sm text-white leading-tight truncate">
-                  {safeT('menuReports', 'Reports & Analysen')}
-                </h3>
-                <div className="text-[10.5px] text-sky-300/90 font-medium mt-0.5">
-                  {totalReportsCount} {safeT('menuReports', 'Reports')}
-                </div>
+      <div
+        data-android-sheet="true"
+        className="relative bg-white dark:bg-slate-900 rounded-2xl max-h-[88vh] flex flex-col z-10 shadow-2xl border border-slate-200 dark:border-slate-700/90 overflow-hidden w-full max-w-[96vw] lg:max-w-5xl mx-auto"
+      >
+        <div className="px-4 py-3 bg-gray-50/95 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Icon name="PieChart" size={17} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white leading-tight truncate">
+                {safeT('menuReports', 'Reports & Analysen')}
+              </h3>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                {totalReportsCount} {safeT('menuReports', 'Reports')}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer shrink-0 transition-colors"
-              title={safeT('btnClose', 'Schliessen')}
-            >
-              <Icon name="X" size={15} />
-            </button>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 flex items-center justify-center rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0 transition-colors"
+            title={safeT('btnClose', 'Schliessen')}
+          >
+            <Icon name="X" size={15} />
+          </button>
         </div>
 
         {/* Segmentierte Kategorie-Tabs + Schnellsuche */}
