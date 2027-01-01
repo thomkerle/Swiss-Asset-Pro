@@ -651,6 +651,171 @@ const App = () => {
     }
   }, [activePlatform?.preferTileHub, viewMode, activeReport]);
 
+  // =========================================================================
+  // ANDROID & MOBILE ZURÜCK-NAVIGATION (Welle 16):
+  // Verhindert versehentliches Schliessen der App bei Android '<' / Wischgeste:
+  // 1) Schliesst offene Dialoge/Overlays  2) Schritt zurück im Verlauf  3) Doppel-Tippen zum Beenden
+  // =========================================================================
+  const navHistoryRef = useRef([]);
+  const prevNavSnapRef = useRef(null);
+  const isRestoringNavRef = useRef(false);
+  const lastBackExitPressRef = useRef(0);
+
+  useEffect(() => {
+    const snap = {
+      viewMode,
+      activeReport: activeReport || null,
+      selectedNodeId: selectedNode?.id || null,
+      selectedBudgetType: selectedNode?.budgetType || null
+    };
+    const prev = prevNavSnapRef.current;
+    if (prev && !isRestoringNavRef.current) {
+      const changed =
+        prev.viewMode !== snap.viewMode ||
+        prev.activeReport !== snap.activeReport ||
+        prev.selectedNodeId !== snap.selectedNodeId ||
+        prev.selectedBudgetType !== snap.selectedBudgetType;
+      if (changed) {
+        navHistoryRef.current = [...navHistoryRef.current.slice(-39), prev];
+      }
+    }
+    isRestoringNavRef.current = false;
+    prevNavSnapRef.current = snap;
+  }, [viewMode, activeReport, selectedNode?.id, selectedNode?.budgetType]);
+
+  const androidBackHandlerRef = useRef(null);
+  androidBackHandlerRef.current = () => {
+    // 1) Selbstverwaltete Overlays / Modals (Struktur, Mitteilungen, Suche, Fly-In, MarketPulse, KI-Sidebar, Watchlist)
+    if (typeof window !== 'undefined') {
+      const ev = new CustomEvent('finbundle-android-back', { cancelable: true });
+      window.dispatchEvent(ev);
+      if (ev.defaultPrevented) return true;
+    }
+
+    // 2) App-Level-Dialoge & Sheets schliessen
+    if (modalObj) { setModalObj(null); return true; }
+    if (isMobilePropsOpen) { setIsMobilePropsOpen(false); return true; }
+    if (isMobileReportsOpen) { setIsMobileReportsOpen(false); return true; }
+    if (isMobileMenuOpen) { setIsMobileMenuOpen(false); return true; }
+    if (isTreeVisible && useMobileShell) { setIsTreeVisible(false); return true; }
+    if (isOnboardingOpen) { setIsOnboardingOpen(false); return true; }
+
+    // 3) Geöffnete Einzelbuchung im Asset-Kontext schliessen
+    if (selectedNode?.selectedBooking) {
+      setSelectedNode(prev => (prev ? { ...prev, selectedBooking: null } : null));
+      return true;
+    }
+
+    // 4) Bank-/Kategorie-Drilldown im Kachel-Hub eine Ebene zurück
+    if (viewMode === 'vermoegen' && activeReport === 'accountsHub' && !selectedNode && typeof window !== 'undefined') {
+      const hubEv = new CustomEvent('finbundle-tilehub-back', { cancelable: true });
+      window.dispatchEvent(hubEv);
+      if (hubEv.defaultPrevented) return true;
+    }
+
+    // 5) Vorherigen Screen aus dem In-App-Verlauf wiederherstellen
+    if (navHistoryRef.current.length > 0) {
+      const prevSnap = navHistoryRef.current.pop();
+      isRestoringNavRef.current = true;
+      setViewMode(prevSnap.viewMode || 'vermoegen');
+      setActiveReport(prevSnap.activeReport || null);
+      if (prevSnap.selectedNodeId) {
+        if (prevSnap.selectedBudgetType) {
+          const bList = data?.budget?.[prevSnap.selectedBudgetType] || [];
+          const bItem = bList.find(it => it.id === prevSnap.selectedNodeId);
+          setSelectedNode(bItem ? { ...bItem, budgetType: prevSnap.selectedBudgetType } : null);
+        } else {
+          const allA = typeof getAllAssets === 'function' ? getAllAssets(data?.banks || []) : [];
+          const foundAsset = allA.find(a => a.id === prevSnap.selectedNodeId);
+          const foundBank = !foundAsset ? (data?.banks || []).find(b => b.id === prevSnap.selectedNodeId) : null;
+          setSelectedNode(foundAsset || foundBank || null);
+        }
+      } else {
+        setSelectedNode(null);
+      }
+      return true;
+    }
+
+    // 6) Falls nicht auf dem Startscreen: sauber auf Startscreen (Konten) zurückkehren
+    const isAtHome = viewMode === 'vermoegen' && !selectedNode && (activeReport === defaultHomeReport || activeReport === 'accountsHub');
+    if (!isAtHome) {
+      isRestoringNavRef.current = true;
+      setViewMode('vermoegen');
+      setSelectedNode(null);
+      setActiveReport(defaultHomeReport);
+      return true;
+    }
+
+    // 7) Auf Startscreen: Doppel-Zurück-Schutz (verhindert versehentliches Schliessen der Android-App!)
+    const now = Date.now();
+    if (now - lastBackExitPressRef.current < 2500) {
+      try {
+        const capApp = window?.Capacitor?.Plugins?.App;
+        if (capApp && typeof capApp.exitApp === 'function') {
+          capApp.exitApp();
+        }
+      } catch (e) {}
+      return false;
+    }
+    lastBackExitPressRef.current = now;
+    showToast(safeT('msgPressBackAgainToExit', 'Erneut Zurück drücken zum Beenden'), 'info');
+    return true;
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let capHandle = null;
+    let removed = false;
+
+    const attachCapBack = async () => {
+      try {
+        let capApp = window?.Capacitor?.Plugins?.App || null;
+        if (!capApp) {
+          try {
+            const mod = require('@capacitor/app');
+            capApp = mod?.App || mod?.default || null;
+          } catch (e) {}
+        }
+        if (capApp && typeof capApp.addListener === 'function') {
+          const handle = await capApp.addListener('backButton', () => {
+            if (androidBackHandlerRef.current) androidBackHandlerRef.current();
+          });
+          if (removed && handle?.remove) handle.remove();
+          else capHandle = handle;
+        }
+      } catch (e) {}
+    };
+    attachCapBack();
+
+    const isAndroidOrTouch = Boolean(activePlatform?.isAndroid || activePlatform?.useMobileShell || /android/i.test(navigator.userAgent || ''));
+    const onPopState = () => {
+      if (androidBackHandlerRef.current) {
+        const handled = androidBackHandlerRef.current();
+        if (handled) {
+          try { window.history.pushState({ finbundleBackGuard: true }, ''); } catch (e) {}
+        }
+      }
+    };
+    if (isAndroidOrTouch) {
+      try {
+        if (!window.history.state?.finbundleBackGuard) {
+          window.history.pushState({ finbundleBackGuard: true }, '');
+        }
+      } catch (e) {}
+      window.addEventListener('popstate', onPopState);
+    }
+
+    return () => {
+      removed = true;
+      if (capHandle && typeof capHandle.remove === 'function') {
+        try { capHandle.remove(); } catch (e) {}
+      }
+      if (isAndroidOrTouch) {
+        window.removeEventListener('popstate', onPopState);
+      }
+    };
+  }, [activePlatform?.isAndroid, activePlatform?.useMobileShell]);
+
   // Reagiert live auf Wechsel des Darstellungsmodus (Automatisch / Touch-Kacheln / Desktop) aus Einstellungen oder Mobile-Drawer
   const prevUiModeRef = useRef(data?.settings?.platformUiMode || 'auto');
   useEffect(() => {
@@ -1256,7 +1421,7 @@ const App = () => {
           sessionAutosaveBackupDoneRef.current = false;
           if (ProjectStorageEngine?.clearLastFileHandle) ProjectStorageEngine.clearLastFileHandle().catch(() => {});
           const freshProject = {
-              version: "Version 1.0.0 RC16", lastModified: new Date().toISOString(), settings: data.settings, 
+              version: "Version 1.0.0 RC17", lastModified: new Date().toISOString(), settings: data.settings, 
               banks: [], recurringBookings: [], budget: { incomeSources: [], expenses: [], subscriptions: [] },
               goals: { fire: { target: 0, year: new Date().getFullYear() + 15 } }, scenarios: [],
               alerts: [], logoCache: {}, plugins: [], tradingAgentLog: [], tradingAgentHistory: [],
@@ -1286,6 +1451,95 @@ const App = () => {
     } catch (e) {}
   };
 
+  const applyLoadedProject = (imported, fileName, handle = null) => {
+    if (!imported || (!imported.version && !Array.isArray(imported.banks))) {
+      throw new Error(t('msgInvalidVersion') || "Ungültige FinBundle Projektdatei.");
+    }
+    imported.budget = {
+      incomeSources: imported.budget?.incomeSources || [],
+      expenses: imported.budget?.expenses || [],
+      subscriptions: imported.budget?.subscriptions || []
+    };
+    imported.settings = {
+      ...(imported.settings || {}),
+      onboardingCompleted: true
+    };
+    resetProjectRuntimeCaches();
+    sessionAutosaveBackupDoneRef.current = false;
+    setFileHandle(handle);
+    if (fileName) setActiveProjectFileName(fileName);
+    if (handle && ProjectStorageEngine?.saveLastFileHandle) {
+      ProjectStorageEngine.saveLastFileHandle(handle).catch(() => {});
+    } else if (fileName && ProjectStorageEngine?.setRememberedFileName) {
+      ProjectStorageEngine.setRememberedFileName(fileName);
+    }
+    const mig = migrateProjectData(imported);
+    mig.settings = { ...(mig.settings || {}), onboardingCompleted: true };
+    setData(mig);
+    syncUndoBaseline(mig);
+    setDateRange(computeDefaultDateRange(mig?.settings));
+    runApiHealthCheck(mig?.settings, true);
+    if (mig.settings?.language) setLang(mig.settings.language);
+    // Erststart-Assistent sofort sauber schliessen und auf passende Startansicht springen
+    setIsOnboardingOpen(false);
+    setOnboardingManualReopen(false);
+    setViewMode('vermoegen');
+    setSelectedNode(null);
+    const resolvedPlatAfter = PlatformRegistry?.resolveEffectivePlatform ? PlatformRegistry.resolveEffectivePlatform(mig?.settings || {}) : activePlatform;
+    const resolvedProfAfter = ProfileRegistry?.resolveEffectiveProfile ? ProfileRegistry.resolveEffectiveProfile(mig?.settings || {}) : activeProfile;
+    const nextRep = PlatformRegistry?.resolveDefaultReport
+      ? PlatformRegistry.resolveDefaultReport(resolvedPlatAfter, resolvedProfAfter)
+      : (resolvedPlatAfter?.preferTileHub ? 'accountsHub' : (resolvedProfAfter?.defaultReport || 'allocation'));
+    setActiveReport(nextRep);
+    showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
+    notifyProjectSecurityAudit();
+  };
+
+  const openProjectFromArrayBuffer = async (arrayBuffer, fileName, handle = null) => {
+    const headerBytes = new Uint8Array(arrayBuffer.slice(0, 4));
+    const hasZipMagic = headerBytes.length >= 2 && headerBytes[0] === 0x50 && headerBytes[1] === 0x4B;
+    const isZip = hasZipMagic || String(fileName || '').toLowerCase().endsWith('.zip');
+
+    if (isZip) {
+      setModalObj({
+        type: 'pinPrompt',
+        action: 'open',
+        onConfirm: async (pin) => {
+          try {
+            if (typeof window.CryptoJS === 'undefined') throw new Error(t('msgCryptoNotLoaded') || "CryptoJS ist nicht geladen.");
+            if (typeof window.JSZip === 'undefined') throw new Error(t('msgZipNotLoaded') || "JSZip ist nicht geladen.");
+
+            const zip = await window.JSZip.loadAsync(arrayBuffer);
+            const encEntry = zip.file("project.data.enc") || Object.values(zip.files || {}).find(f => !f.dir && f.name.endsWith('.enc'));
+            const jsonEntry = !encEntry ? Object.values(zip.files || {}).find(f => !f.dir && f.name.toLowerCase().endsWith('.json')) : null;
+
+            let content = '';
+            if (encEntry) {
+              const encryptedData = await encEntry.async("string");
+              const bytes = window.CryptoJS.AES.decrypt(encryptedData, pin);
+              content = bytes.toString(window.CryptoJS.enc.Utf8);
+              if (!content) throw new Error(t('msgWrongPin') || "Falscher PIN oder beschädigte Datei.");
+            } else if (jsonEntry) {
+              content = await jsonEntry.async("string");
+            } else {
+              throw new Error(t('msgInvalidVersion') || "Keine gültige Projektdatei im ZIP gefunden.");
+            }
+
+            const imported = JSON.parse(content);
+            applyLoadedProject(imported, fileName, handle);
+          } catch (err) {
+            showToast((t('msgOpenError') || "Fehler beim Öffnen: ") + err.message, "error");
+          }
+        }
+      });
+      return;
+    }
+
+    const rawText = new TextDecoder('utf-8').decode(arrayBuffer).replace(/^﻿/, '').trim();
+    const imported = JSON.parse(rawText);
+    applyLoadedProject(imported, fileName, handle);
+  };
+
   const handleOpenProject = async (e) => {
     if (typeof window.showOpenFilePicker === 'function' && !Env.isAndroid() && (!e || !e.target || !e.target.files)) {
       try {
@@ -1302,161 +1556,33 @@ const App = () => {
         }
         const [handle] = await window.showOpenFilePicker(openOpts);
         const file = await handle.getFile();
-        const isZip = file.name.endsWith('.zip');
-
-        if (isZip) {
-            const buffer = await file.arrayBuffer();
-            setModalObj({
-                type: 'pinPrompt',
-                action: 'open',
-                onConfirm: async (pin) => {
-                    try {
-                        if (typeof window.CryptoJS === 'undefined') throw new Error(t('msgCryptoNotLoaded') || "CryptoJS ist nicht geladen.");
-                        if (typeof window.JSZip === 'undefined') throw new Error(t('msgZipNotLoaded') || "JSZip ist nicht geladen.");
-
-                        const zip = await window.JSZip.loadAsync(buffer);
-                        const encryptedData = await zip.file("project.data.enc").async("string");
-                        const bytes = window.CryptoJS.AES.decrypt(encryptedData, pin);
-                        const content = bytes.toString(window.CryptoJS.enc.Utf8);
-                        
-                        if (!content) throw new Error(t('msgWrongPin') || "Falscher PIN oder beschädigte Datei.");
-                        
-                        const imported = JSON.parse(content);
-                        if (imported && imported.version) {
-                            const safeBudget = {
-                                incomeSources: imported.budget?.incomeSources || [],
-                                expenses: imported.budget?.expenses || [],
-                                subscriptions: imported.budget?.subscriptions || []
-                            };
-                            imported.budget = safeBudget;
-                            resetProjectRuntimeCaches();
-                            sessionAutosaveBackupDoneRef.current = false;
-                            setFileHandle(handle);
-                            setActiveProjectFileName(file.name);
-                            if (ProjectStorageEngine?.saveLastFileHandle) ProjectStorageEngine.saveLastFileHandle(handle).catch(() => {});
-                            const mig = migrateProjectData(imported); setData(mig); syncUndoBaseline(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
-                            if (imported.settings?.language) setLang(imported.settings.language);
-                            showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
-                            notifyProjectSecurityAudit();
-                        }
-                    } catch (err) {
-                        showToast((t('msgOpenError') || "Fehler beim Öffnen: ") + err.message, "error");
-                    }
-                }
-            });
-            return;
-        } else {
-            const content = await file.text();
-            const imported = JSON.parse(content);
-            if (imported && imported.version) {
-              const safeBudget = {
-                  incomeSources: imported.budget?.incomeSources || [],
-                  expenses: imported.budget?.expenses || [],
-                  subscriptions: imported.budget?.subscriptions || []
-              };
-              imported.budget = safeBudget;
-              resetProjectRuntimeCaches();
-              sessionAutosaveBackupDoneRef.current = false;
-              setFileHandle(handle);
-              setActiveProjectFileName(file.name);
-              if (ProjectStorageEngine?.saveLastFileHandle) ProjectStorageEngine.saveLastFileHandle(handle).catch(() => {});
-              const mig = migrateProjectData(imported); setData(mig); syncUndoBaseline(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
-              if (imported.settings?.language) setLang(imported.settings.language);
-              showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
-              notifyProjectSecurityAudit();
-            }
-        }
+        const buffer = await file.arrayBuffer();
+        await openProjectFromArrayBuffer(buffer, file.name, handle);
       } catch (err) {
-        if (err.name !== 'AbortError') showToast((t('msgOpenError') || "Fehler beim Öffnen: ") + err.message, "error");
+        if (err && err.name !== 'AbortError') showToast((t('msgOpenError') || "Fehler beim Öffnen: ") + err.message, "error");
       }
       return;
     }
 
     const file = e?.target?.files?.[0];
     if (!file) return;
-    
-    const isZip = file.name.endsWith('.zip');
-    const reader = new FileReader();
-    
-    reader.onload = async (event) => {
-      try {
-        if (isZip) {
-            setModalObj({
-                type: 'pinPrompt',
-                action: 'open',
-                onConfirm: async (pin) => {
-                    try {
-                        if (typeof window.CryptoJS === 'undefined') throw new Error(t('msgCryptoNotLoaded') || "CryptoJS ist nicht geladen.");
-                        if (typeof window.JSZip === 'undefined') throw new Error(t('msgZipNotLoaded') || "JSZip ist nicht geladen.");
-
-                        const zip = await window.JSZip.loadAsync(event.target.result);
-                        const encryptedData = await zip.file("project.data.enc").async("string");
-                        const bytes = window.CryptoJS.AES.decrypt(encryptedData, pin);
-                        const content = bytes.toString(window.CryptoJS.enc.Utf8);
-                        
-                        if (!content) throw new Error(t('msgWrongPin') || "Falscher PIN o. beschädigte Datei.");
-                        
-                        const imported = JSON.parse(content);
-                        if (imported.version) {
-                            const safeBudget = {
-                                incomeSources: imported.budget?.incomeSources || [],
-                                expenses: imported.budget?.expenses || [],
-                                subscriptions: imported.budget?.subscriptions || []
-                            };
-                            imported.budget = safeBudget;
-                            resetProjectRuntimeCaches();
-                            sessionAutosaveBackupDoneRef.current = false;
-                            setFileHandle(null);
-                            setActiveProjectFileName(file.name);
-                            if (ProjectStorageEngine?.setRememberedFileName) ProjectStorageEngine.setRememberedFileName(file.name);
-                            const mig = migrateProjectData(imported); setData(mig); syncUndoBaseline(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
-                            if (imported.settings?.language) setLang(imported.settings.language);
-                            showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
-                            notifyProjectSecurityAudit();
-                        } else {
-                            throw new Error(t('msgInvalidVersion') || "Ungültige Version.");
-                        }
-                    } catch (err) {
-                        showToast((t('msgOpenError') || "Fehler beim Öffnen: ") + err.message, "error");
-                    }
-                }
-            });
-            return;
-        } else {
-            const content = event.target.result;
-            const imported = JSON.parse(content);
-            if (imported.version) {
-              const safeBudget = {
-                  incomeSources: imported.budget?.incomeSources || [],
-                  expenses: imported.budget?.expenses || [],
-                  subscriptions: imported.budget?.subscriptions || []
-              };
-              imported.budget = safeBudget;
-              resetProjectRuntimeCaches();
-              sessionAutosaveBackupDoneRef.current = false;
-              setFileHandle(null);
-              setActiveProjectFileName(file.name);
-              if (ProjectStorageEngine?.setRememberedFileName) ProjectStorageEngine.setRememberedFileName(file.name);
-              const mig = migrateProjectData(imported); setData(mig); syncUndoBaseline(mig); setDateRange(computeDefaultDateRange(mig?.settings)); runApiHealthCheck(mig?.settings, true);
-              if (imported.settings?.language) setLang(imported.settings.language);
-              showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
-              notifyProjectSecurityAudit();
-            } else {
-                throw new Error(t('msgInvalidVersion') || "Ungültige Version.");
-            }
-        }
-      } catch (err) { 
-        showToast((t('msgError') || "Fehler: ") + err.message, "error"); 
-      }
-    };
-    
-    if (isZip) {
-        reader.readAsArrayBuffer(file);
-    } else {
-        reader.readAsText(file); 
+    if (e?.target) {
+      try { e.target.value = ''; } catch (clrErr) {}
     }
-    
-    if (e?.target) e.target.value = null; 
+
+    try {
+      const buffer = typeof file.arrayBuffer === 'function'
+        ? await file.arrayBuffer()
+        : await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (ev) => resolve(ev.target.result);
+            reader.onerror = () => reject(new Error(t('msgOpenError') || 'Datei konnte nicht gelesen werden.'));
+            reader.readAsArrayBuffer(file);
+          });
+      await openProjectFromArrayBuffer(buffer, file.name || 'FinBundle_Projekt.json', null);
+    } catch (err) {
+      showToast((t('msgError') || "Fehler: ") + err.message, "error");
+    }
   };
 
   const handleSaveProject = async (saveAs = false) => {
@@ -1866,33 +1992,24 @@ const App = () => {
 
       if (modalObj.type === 'pinPrompt') {
           return (
-              <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[210] ${useMobileShell ? 'items-end justify-center p-0' : 'items-center justify-center p-4'}`} onClick={() => setModalObj(null)}>
+              <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[250] p-3 sm:p-4" onClick={() => setModalObj(null)}>
                   <div
                       data-android-sheet={useMobileShell ? 'true' : undefined}
                       onClick={e => e.stopPropagation()}
-                      className={`bg-white dark:bg-slate-900 shadow-2xl w-full overflow-hidden ${useMobileShell ? 'max-w-lg rounded-t-3xl border-t border-slate-700/60' : 'max-w-sm rounded-2xl border border-gray-200 dark:border-slate-700'}`}
+                      className="bg-white dark:bg-slate-900 shadow-2xl w-full max-w-[96vw] sm:max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/90 overflow-hidden"
                   >
-                      <div className={useMobileShell ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800' : 'p-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex items-center justify-between gap-2'}>
-                          {useMobileShell && (
-                              <div className="flex justify-center mb-2">
-                                  <span className="w-10 h-1 rounded-full bg-slate-600/80" />
+                      <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                                  <Icon name="Lock" size={16} />
                               </div>
-                          )}
-                          <div className="flex items-center justify-between gap-2.5 w-full">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className={useMobileShell ? 'w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0' : 'shrink-0'}>
-                                      <Icon name="Lock" size={16} className={useMobileShell ? 'text-white' : 'text-blue-500'} />
-                                  </div>
-                                  <h3 className={`font-extrabold truncate ${useMobileShell ? 'text-sm text-white' : 'text-base text-slate-900 dark:text-white'}`}>
-                                      {modalObj.action === 'save' ? (t('titleZipEncrypt') || 'Projekt verschlüsseln') : (t('titleZipDecrypt') || 'Projekt entschlüsseln')}
-                                  </h3>
-                              </div>
-                              {useMobileShell && (
-                                  <button type="button" onClick={() => setModalObj(null)} className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0">
-                                      <Icon name="X" size={15} />
-                                  </button>
-                              )}
+                              <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate">
+                                  {modalObj.action === 'save' ? (t('titleZipEncrypt') || 'Projekt verschlüsseln') : (t('titleZipDecrypt') || 'Projekt entschlüsseln')}
+                              </h3>
                           </div>
+                          <button type="button" onClick={() => setModalObj(null)} className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0">
+                              <Icon name="X" size={14} />
+                          </button>
                       </div>
                       <div className="p-5">
                           <p className="text-xs text-gray-700 dark:text-gray-300 mb-2.5">{t('labelEnterPin') || 'Bitte PIN eingeben:'}</p>
@@ -1972,31 +2089,22 @@ const App = () => {
       if (modalObj.type === 'deleteNode') {
           const node = modalObj.node;
           return (
-              <div className={`fixed inset-0 bg-slate-950/65 backdrop-blur-xs flex z-[210] ${useMobileShell ? 'items-end justify-center p-0' : 'items-center justify-center p-4'}`} onClick={() => setModalObj(null)}>
+              <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[210] p-3 sm:p-4" onClick={() => setModalObj(null)}>
                   <div
                       data-android-sheet={useMobileShell ? 'true' : undefined}
                       onClick={e => e.stopPropagation()}
-                      className={`bg-white dark:bg-slate-900 shadow-2xl w-full overflow-hidden ${useMobileShell ? 'max-w-lg rounded-t-3xl border-t border-slate-700/60' : 'max-w-sm rounded-2xl border border-gray-200 dark:border-slate-700'}`}
+                      className="bg-white dark:bg-slate-900 shadow-2xl w-full max-w-[96vw] sm:max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/90 overflow-hidden"
                   >
-                      <div className={useMobileShell ? 'bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800' : 'p-3.5 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/50 flex items-center gap-2'}>
-                          {useMobileShell && (
-                              <div className="flex justify-center mb-2">
-                                  <span className="w-10 h-1 rounded-full bg-slate-600/80" />
+                      <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200/80 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                                  <Icon name="Trash" size={16} />
                               </div>
-                          )}
-                          <div className="flex items-center justify-between gap-2.5 w-full">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className={useMobileShell ? 'w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0' : 'shrink-0'}>
-                                      <Icon name="Trash" size={16} className={useMobileShell ? 'text-white' : 'text-red-500'} />
-                                  </div>
-                                  <h3 className={`font-extrabold truncate ${useMobileShell ? 'text-sm text-white' : 'text-base text-slate-900 dark:text-white'}`}>{t('deleteNodeTitle') || 'Löschen'}</h3>
-                              </div>
-                              {useMobileShell && (
-                                  <button type="button" onClick={() => setModalObj(null)} className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0">
-                                      <Icon name="X" size={15} />
-                                  </button>
-                              )}
+                              <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate">{t('deleteNodeTitle') || 'Löschen'}</h3>
                           </div>
+                          <button type="button" onClick={() => setModalObj(null)} className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0">
+                              <Icon name="X" size={14} />
+                          </button>
                       </div>
                       <div className="p-5 text-xs sm:text-sm text-gray-700 dark:text-gray-300">
                           <p>{t('deleteNodeConfirmPrefix') || 'Möchten Sie'} <strong className="text-slate-900 dark:text-white">{node.name}</strong> {t('deleteNodeConfirmSuffix') || 'wirklich löschen?'}</p>
@@ -2482,51 +2590,46 @@ const App = () => {
           useMobileShell ? (
             <>
               {isMobilePropsOpen && (
-                <div className="fixed inset-0 z-[205] flex items-end justify-center">
+                <div className="fixed inset-0 z-[205] flex items-center justify-center p-2 sm:p-4">
                   <div
-                    className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs"
+                    className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
                     onClick={() => setIsMobilePropsOpen(false)}
                   />
                   <div
                     data-android-sheet="true"
-                    className="relative z-10 w-full max-w-2xl max-h-[90vh] bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-700/60 shadow-2xl flex flex-col overflow-hidden"
+                    className="relative z-10 w-full max-w-[96vw] sm:max-w-3xl h-[88vh] max-h-[90vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700/90 shadow-2xl flex flex-col overflow-hidden"
                   >
-                    <div className="bg-slate-900 text-white px-4 pt-2.5 pb-3 border-b border-slate-800 shrink-0">
-                      <div className="flex justify-center mb-2">
-                        <span className="w-10 h-1 rounded-full bg-slate-600/80" />
-                      </div>
-                      <div className="flex items-center justify-between gap-2.5">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                            <Icon name={selectedNode.selectedBooking ? 'Edit' : (selectedNode.type === 'bank' ? 'Building' : 'Settings')} size={16} className="text-white" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <h3 className="text-sm font-extrabold text-white leading-tight truncate">
-                                {selectedNode.selectedBooking
-                                  ? (selectedNode.selectedBooking._isBal ? safeT('editBalance', 'Saldo bearbeiten') : safeT('editBooking', 'Buchung bearbeiten'))
-                                  : (selectedNode.type === 'bank' ? safeT('propBankTitle', 'Institut & Gebühren') : (selectedNode.type === 'category' ? safeT('category', 'Kategorie') : safeT('propEditorTitle', 'Eigenschaften')))}
-                              </h3>
-                              <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold uppercase shrink-0">
-                                {safeT('labelAutoSave', 'Auto-Save')}
-                              </span>
-                            </div>
-                            <p className="text-[10.5px] text-sky-300/90 truncate mt-0.5">
-                              {selectedNode.bankName ? `${selectedNode.bankName} · ` : ''}{selectedNode.name}
-                            </p>
-                          </div>
+                    <div className="px-4 py-3 bg-gray-50/95 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                          <Icon name={selectedNode.selectedBooking ? 'Edit' : (selectedNode.type === 'bank' ? 'Building' : 'Settings')} size={17} />
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsMobilePropsOpen(false)}
-                          className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-                          title={safeT('btnClose', 'Schliessen')}
-                        >
-                          <Icon name="X" size={15} />
-                        </button>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-tight truncate">
+                              {selectedNode.selectedBooking
+                                ? (selectedNode.selectedBooking._isBal ? safeT('editBalance', 'Saldo bearbeiten') : safeT('editBooking', 'Buchung bearbeiten'))
+                                : (selectedNode.type === 'bank' ? safeT('propBankTitle', 'Institut & Gebühren') : (selectedNode.type === 'category' ? safeT('category', 'Kategorie') : safeT('propEditorTitle', 'Eigenschaften')))}
+                            </h3>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 text-[9.5px] font-bold uppercase shrink-0">
+                              {safeT('labelAutoSave', 'Auto-Save')}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {selectedNode.bankName ? `${selectedNode.bankName} · ` : ''}{selectedNode.name}
+                          </p>
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsMobilePropsOpen(false)}
+                        className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                        title={safeT('btnClose', 'Schliessen')}
+                      >
+                        <Icon name="X" size={15} />
+                      </button>
                     </div>
-                    <div className="flex-1 min-h-0 flex w-full overflow-hidden">
+                    <div className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
                       <PropertyEditor 
                         key={`pem_${projectSessionKey}`}
                         data={data} 
@@ -2750,7 +2853,7 @@ const App = () => {
                         </strong>
                     </span>
                 )}
-                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC16</span>
+                <span className="opacity-70">{t('version') || 'Version'}: 1.0.0 RC17</span>
             </div>
         </div>
       )}
@@ -2763,8 +2866,6 @@ const App = () => {
           t={t} 
       />
       
-      {ModalHandler()}
-
       {isOnboardingOpen && OnboardingWizard && (
         <OnboardingWizard
           data={data}
@@ -2813,8 +2914,10 @@ const App = () => {
           t={t}
         />
       )}
+
+      {ModalHandler()}
       
-      <div className={`fixed ${useMobileShell ? 'bottom-14' : 'bottom-4'} right-4 z-[200] space-y-1.5 pointer-events-none`}>
+      <div className={`fixed ${useMobileShell ? 'bottom-16' : 'bottom-4'} right-4 z-[260] space-y-1.5 pointer-events-none`}>
           {toasts.map(toast => (
               <div key={toast.id} className="px-3.5 py-2 rounded-lg shadow-xl border bg-slate-800 text-white border-slate-700 text-xs font-medium">
                   {toast.message}

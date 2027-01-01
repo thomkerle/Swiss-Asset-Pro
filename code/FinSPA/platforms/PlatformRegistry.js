@@ -531,7 +531,61 @@ const applyPlatformDesignToDocument = (resolvedPlatform) => {
     styleEl.textContent = cssText;
   }
 
-  if (typeof window !== 'undefined') {
+  // Android Edge-to-Edge Safe-Area Schutz (API 35+ / Emulator / Pixel Punch-Hole):
+  // Stellt sicher, dass viewport-fit=cover gesetzt ist und berechnet einen sicheren Fallback,
+  // falls Android WebView env(safe-area-inset-top) trotz überlagerter Statusleiste als 0px meldet.
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    try {
+      const capPlatform = window.Capacitor && typeof window.Capacitor.getPlatform === 'function'
+        ? window.Capacitor.getPlatform()
+        : null;
+      const isNativeAndroid = capPlatform === 'android' || (Boolean(window.Capacitor?.isNativePlatform?.()) && /android/i.test(navigator.userAgent || ''));
+      const isRealAndroidUa = /android/i.test(navigator.userAgent || '') && !resolvedPlatform?.urlOverride;
+
+      if (resolvedPlatform.isAndroid || isNativeAndroid || isRealAndroidUa) {
+        let vpMeta = document.querySelector('meta[name="viewport"]');
+        if (vpMeta) {
+          const vpContent = vpMeta.getAttribute('content') || '';
+          if (!/viewport-fit\s*=\s*cover/i.test(vpContent)) {
+            vpMeta.setAttribute('content', vpContent ? `${vpContent}, viewport-fit=cover` : 'width=device-width, initial-scale=1.0, viewport-fit=cover');
+          }
+        }
+
+        // Capacitor StatusBar lesbar (heller Text auf dunklem #0f172a TopBar-Hintergrund)
+        try {
+          const sb = window.Capacitor?.Plugins?.StatusBar;
+          if (sb) {
+            if (typeof sb.setStyle === 'function') sb.setStyle({ style: 'DARK' }).catch(() => {});
+            if (typeof sb.setBackgroundColor === 'function') sb.setBackgroundColor({ color: '#0f172a' }).catch(() => {});
+          }
+        } catch (sbErr) {}
+
+        // Messe reales env(safe-area-inset-top) & env(safe-area-inset-bottom)
+        let envTopPx = 0;
+        let envBottomPx = 0;
+        if (document.body) {
+          const probe = document.createElement('div');
+          probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top, 0px);padding-bottom:env(safe-area-inset-bottom, 0px);';
+          document.body.appendChild(probe);
+          const cs = window.getComputedStyle(probe);
+          envTopPx = parseFloat(cs.paddingTop) || 0;
+          envBottomPx = parseFloat(cs.paddingBottom) || 0;
+          document.body.removeChild(probe);
+        }
+
+        const isPhoneWidth = Number(window.innerWidth || 400) < 720;
+        // Auf nativem Capacitor-Android (API 35+ Edge-to-Edge) garantiert >= 42px auf Phones (cleart Uhr & Kamera-Punch-Hole) bzw. >= 28px auf Tablets
+        const fallbackTop = isNativeAndroid ? (isPhoneWidth ? 42 : 28) : 0;
+        const fallbackBottom = isNativeAndroid ? 14 : 0;
+
+        htmlEl.style.setProperty('--fb-safe-top', envTopPx >= 20 ? `${Math.ceil(envTopPx)}px` : `max(env(safe-area-inset-top, 0px), ${fallbackTop}px)`);
+        htmlEl.style.setProperty('--fb-safe-bottom', envBottomPx >= 8 ? `${Math.ceil(envBottomPx)}px` : `max(env(safe-area-inset-bottom, 0px), ${fallbackBottom}px)`);
+      } else {
+        htmlEl.style.setProperty('--fb-safe-top', '0px');
+        htmlEl.style.setProperty('--fb-safe-bottom', '0px');
+      }
+    } catch (saErr) {}
+
     window.__finbundleActivePlatform = resolvedPlatform;
     try {
       window.dispatchEvent(new CustomEvent('finbundle-platform-changed', { detail: resolvedPlatform }));

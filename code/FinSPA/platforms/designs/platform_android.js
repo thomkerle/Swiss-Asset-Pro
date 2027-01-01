@@ -95,19 +95,26 @@ const platformAndroid = {
     html[data-nav-mode="tile_hub"] .fb-touch-btn {
       min-height: 40px;
     }
-    html[data-os="android"] .fb-bottom-nav-safe {
-      padding-bottom: env(safe-area-inset-bottom, 0px);
+    .fb-top-bar-safe {
+      padding-top: var(--fb-safe-top, env(safe-area-inset-top, 0px));
+    }
+    .fb-modal-top-safe {
+      padding-top: calc(var(--fb-safe-top, env(safe-area-inset-top, 0px)) + 0.75rem);
+    }
+    html[data-os="android"] .fb-bottom-nav-safe,
+    .fb-bottom-nav-safe {
+      padding-bottom: var(--fb-safe-bottom, env(safe-area-inset-bottom, 0px));
     }
     html[data-os="android"] .fb-fab-safe {
-      bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+      bottom: calc(4.25rem + var(--fb-safe-bottom, env(safe-area-inset-bottom, 0px)));
     }
-    /* Material-3 Android Bottom Sheets: weiche Slide-Up-Animation & Touch-Formulare (>= 44px, kein Zoom) */
+    /* Android Dialoge im einheitlichen Market-Pulse-Kartenstil (4 abgerundete Ecken, Touch-Formulare >= 42px) */
     @keyframes fbAndroidSheetUp {
-      from { transform: translateY(28px); opacity: 0.72; }
-      to   { transform: translateY(0); opacity: 1; }
+      from { transform: scale(0.98) translateY(8px); opacity: 0.78; }
+      to   { transform: scale(1) translateY(0); opacity: 1; }
     }
     [data-android-sheet="true"] {
-      animation: fbAndroidSheetUp 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+      animation: fbAndroidSheetUp 0.16s cubic-bezier(0.2, 0.9, 0.3, 1);
     }
     [data-android-sheet="true"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
     [data-android-sheet="true"] select {

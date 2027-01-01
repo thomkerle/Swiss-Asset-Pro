@@ -1,6 +1,6 @@
 {
   "title": "User Manual",
-  "version": "1.0.0 RC16 (2027-ready)",
+  "version": "1.0.0 RC17 (2027-ready)",
   "sections": [
     {
       "id": "intro",
@@ -9,7 +9,7 @@
       "content": [
         {
           "type": "h4",
-          "text": "Welcome to FinBundle Pro (RC16)"
+          "text": "Welcome to FinBundle Pro (RC17)"
         },
         {
           "type": "badges",

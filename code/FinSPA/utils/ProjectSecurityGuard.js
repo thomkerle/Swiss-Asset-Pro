@@ -418,7 +418,7 @@ const createSafeWidgetData = (data) => {
   };
 
   return {
-    version: d.version || 'Version 1.0.0 RC16',
+    version: d.version || 'Version 1.0.0 RC17',
     lastModified: d.lastModified || '',
     settings: safeSettings,
     banks: Array.isArray(d.banks) ? d.banks : [],

@@ -65,7 +65,7 @@ const ensureDefaultAssetClasses = (loadedData) => {
 };
 
 const initialData = {
-  version: "Version 1.0.0 RC16", 
+  version: "Version 1.0.0 RC17", 
   lastModified: new Date().toISOString(), 
   settings: { 
       homeCountry: 'CH',

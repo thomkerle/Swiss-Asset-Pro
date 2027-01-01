@@ -45,7 +45,7 @@ const migrateProjectData = (raw) => {
   let migrated = typeof ensureDefaultAssetClasses === 'function' ? ensureDefaultAssetClasses(safeRaw) : { ...safeRaw };
   migrated = {
     ...migrated,
-    version: "Version 1.0.0 RC16",
+    version: "Version 1.0.0 RC17",
     banks: Array.isArray(migrated.banks) ? migrated.banks : [],
     scenarios: Array.isArray(migrated.scenarios) ? migrated.scenarios : [],
     alerts: Array.isArray(migrated.alerts) ? migrated.alerts : [],
@@ -182,7 +182,7 @@ const computeDefaultDateRange = (settings = {}) => {
 };
 
 const createEmptyProject = (existingSettings = {}) => migrateProjectData({
-  version: 'Version 1.0.0 RC16',
+  version: 'Version 1.0.0 RC17',
   lastModified: new Date().toISOString(),
   settings: existingSettings,
   banks: [],
