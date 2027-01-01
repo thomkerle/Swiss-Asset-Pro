@@ -61,15 +61,35 @@ const resolveSettings = (settingsArg) => {
   return _activeSettings || {};
 };
 
+const COUNTRY_LOCALE_BY_CODE = {
+  DE: 'de-DE',
+  AT: 'de-AT',
+  FR: 'fr-FR',
+  IT: 'it-IT',
+  ES: 'es-ES',
+  UK: 'en-GB',
+  GB: 'en-GB',
+  US: 'en-US'
+};
+
 const getEffectiveLocale = (settingsArg = null, fallbackLang = null) => {
   const s = resolveSettings(settingsArg);
   if (s.formatLocale && String(s.formatLocale).trim() && s.formatLocale !== 'auto') {
     return String(s.formatLocale).trim();
   }
+  const l = String(fallbackLang || s.language || _activeLang || 'de').toLowerCase().slice(0, 2);
+  const hc = String(s.homeCountry || '').trim().toUpperCase();
+  if (hc) {
+    if (hc === 'CH') {
+      return ({ de: 'de-CH', fr: 'fr-CH', it: 'it-CH', en: 'en-CH' }[l] || 'de-CH');
+    }
+    if (COUNTRY_LOCALE_BY_CODE[hc]) {
+      return COUNTRY_LOCALE_BY_CODE[hc];
+    }
+  }
   const sysLoc = getSystemLocale();
   if (sysLoc) return sysLoc;
-  const l = String(fallbackLang || s.language || _activeLang || 'de').toLowerCase().slice(0, 2);
-  return ({ de: 'de-CH', en: 'en-US', fr: 'fr-CH', it: 'it-CH', es: 'es-ES' }[l] || 'de-CH');
+  return ({ de: 'de-DE', en: 'en-US', fr: 'fr-FR', it: 'it-IT', es: 'es-ES' }[l] || 'de-CH');
 };
 
 const formatWithManualSeparators = (num, presetKey, minFrac, maxFrac) => {

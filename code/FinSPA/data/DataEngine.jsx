@@ -290,11 +290,21 @@ const getAllAssets = (nodes, curBankName = '', curBankId = '', curCatName = '', 
   return assets;
 };
 
+const compareIsoDatesFast = (a, b) => {
+    const sa = a ? String(a) : '';
+    const sb = b ? String(b) : '';
+    if (sa === sb) return 0;
+    if (sa.length === 10 && sb.length === 10 && sa.charCodeAt(4) === 45 && sb.charCodeAt(4) === 45) {
+        return sa < sb ? -1 : 1;
+    }
+    return new Date(sa || 0) - new Date(sb || 0);
+};
+
 const sortBookingsChronological = (bookings = []) => {
     return [...bookings].sort((a, b) => {
-        const dDiff = new Date(a.date || 0) - new Date(b.date || 0);
+        const dDiff = compareIsoDatesFast(a?.date, b?.date);
         if (dDiff !== 0) return dDiff;
-        return (a.customOrder || 0) - (b.customOrder || 0);
+        return (a?.customOrder || 0) - (b?.customOrder || 0);
     });
 };
 
@@ -412,7 +422,7 @@ const getAssetRawValueAtDate = (asset, targetDate) => {
         if (pr > 0) return sh * pr;
     }
 
-    let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a,b) => String(a.date).localeCompare(String(b.date)));
+    let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a, b) => compareIsoDatesFast(a.date, b.date));
     let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= dStr);
     let baseAmount = applicableBalance ? Number(applicableBalance.amount) : 0;
     let baseDate = applicableBalance ? applicableBalance.date : '1970-01-01';
@@ -443,7 +453,7 @@ const getAssetValueAtDate = (asset, targetDate, allAssets = [], baseCurrency = '
         return rawValue * parseRate(asset.exchangeRate);
     }
 
-    let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a,b) => String(a.date).localeCompare(String(b.date)));
+    let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a, b) => compareIsoDatesFast(a.date, b.date));
     let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= dStr);
     let applicableRate = applicableBalance && applicableBalance.bookingExchangeRate ? applicableBalance.bookingExchangeRate : parseRate(asset.exchangeRate);
     let baseDate = applicableBalance ? applicableBalance.date : '1970-01-01';
@@ -495,7 +505,7 @@ const getInvestedCapitalAtDate = (asset, targetDate, allAssets = [], baseCurrenc
     if (isInitialBalanceTracked) {
         const sortedBalances = [...(asset.balances || [])]
             .filter(b => b && b.date && b.date <= dStr)
-            .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+            .sort((a, b) => compareIsoDatesFast(a.date, b.date));
 
         const sortedBookings = sortBookingsChronological(
             (asset.bookings || []).filter(b => b && !b._isAutoValuation && b.date && b.date <= dStr)
@@ -536,7 +546,7 @@ const getInvestedCapitalAtDate = (asset, targetDate, allAssets = [], baseCurrenc
             }
         });
     } else {
-        let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a,b) => String(a.date).localeCompare(String(b.date)));
+        let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a, b) => compareIsoDatesFast(a.date, b.date));
         let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= dStr);
         let baseDate = '1970-01-01';
 
@@ -568,7 +578,7 @@ const getInvestedCapitalAtDate = (asset, targetDate, allAssets = [], baseCurrenc
         return investedRaw * parseRate(asset.exchangeRate);
     }
 
-    let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a,b) => String(a.date).localeCompare(String(b.date)));
+    let sortedBalances = [...(asset.balances || [])].filter(b => b && b.date).sort((a, b) => compareIsoDatesFast(a.date, b.date));
     let applicableBalance = [...sortedBalances].reverse().find(b => b.date <= targetDate);
     let applicableRate = applicableBalance && applicableBalance.bookingExchangeRate ? applicableBalance.bookingExchangeRate : parseRate(asset.exchangeRate);
     let baseDate = applicableBalance ? applicableBalance.date : '1970-01-01';
@@ -598,7 +608,7 @@ const getInvestedCapitalAtDate = (asset, targetDate, allAssets = [], baseCurrenc
     return investedRaw * parseRate(applicableRate || 1);
 };
 
-const getTotalWealthAtDate = (assets, date) => (assets || []).reduce((sum, a) => ((a?.isArchived || a?.isWatchlist) ? sum : sum + getAssetValueAtDate(a, date, assets)), 0);
+const getTotalWealthAtDate = (assets, date, baseCurrency = 'CHF') => (assets || []).reduce((sum, a) => ((a?.isArchived || a?.isWatchlist) ? sum : sum + getAssetValueAtDate(a, date, assets, baseCurrency)), 0);
 
 const generateMonthEnds = (startStr, endStr) => {
     let dates = [];
@@ -730,6 +740,469 @@ const getNormalizedBookings = (assets) => {
     return allBookings;
 };
 
+// ============================================================================
+// RC17 Performance-Engine Beschleunigung: O(log B) Timeline- & FX-Evaluator
+// Erzeugt einmal pro Report-Berechnung vorsortierte Präfix-Timelines (kein globaler
+// Cache -> 100 % konsistent bei jeder Änderung) und vermeidet O(D * A * B log B).
+// ============================================================================
+
+const binarySearchLastLE = (arr, targetStr) => {
+    let lo = 0;
+    let hi = arr.length - 1;
+    let ans = -1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (arr[mid] <= targetStr) {
+            ans = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    return ans;
+};
+
+const buildFxIndex = (allAssets = []) => {
+    const byCurrencyMap = Object.create(null);
+    const positiveByCurrencyMap = Object.create(null);
+
+    (allAssets || []).forEach(otherAsset => {
+        const cur = otherAsset?.currency;
+        if (!cur || !Array.isArray(otherAsset.bookings)) return;
+        let mapData = byCurrencyMap[cur];
+        let mapPos = positiveByCurrencyMap[cur];
+        const bks = otherAsset.bookings;
+        for (let i = 0; i < bks.length; i++) {
+            const b = bks[i];
+            if (!b || !b.date || b.date <= '1970-01-01') continue;
+            const rawRate = b.bookingExchangeRate;
+            if (rawRate && Number(rawRate) !== 1) {
+                if (!mapData) mapData = byCurrencyMap[cur] = new Map();
+                // Exakt wie DataEngine (b.date > latestDate): erster Treffer pro Datum gewinnt
+                if (!mapData.has(b.date)) mapData.set(b.date, rawRate);
+            }
+            const parsedPos = parseFloat(String(rawRate ?? '').replace(',', '.'));
+            if (isFinite(parsedPos) && parsedPos > 0 && parsedPos !== 1) {
+                if (!mapPos) mapPos = positiveByCurrencyMap[cur] = new Map();
+                if (!mapPos.has(b.date)) mapPos.set(b.date, parsedPos);
+            }
+        }
+    });
+
+    const finalize = (dict) => {
+        const out = Object.create(null);
+        Object.keys(dict).forEach(cur => {
+            const entries = Array.from(dict[cur].entries()).sort((a, b) => compareIsoDatesFast(a[0], b[0]));
+            out[cur] = {
+                dates: entries.map(e => e[0]),
+                rates: entries.map(e => e[1])
+            };
+        });
+        return out;
+    };
+
+    const dataTable = finalize(byCurrencyMap);
+    const posTable = finalize(positiveByCurrencyMap);
+
+    return {
+        lookupDataEngineRate: (currency, targetDate) => {
+            const t = dataTable[currency];
+            if (!t || t.dates.length === 0) return 0;
+            const idx = binarySearchLastLE(t.dates, targetDate);
+            return idx >= 0 ? t.rates[idx] : 0;
+        },
+        lookupPositiveRate: (currency, targetDate) => {
+            const t = posTable[currency];
+            if (!t || t.dates.length === 0) return 0;
+            const idx = binarySearchLastLE(t.dates, targetDate);
+            return idx >= 0 ? t.rates[idx] : 0;
+        }
+    };
+};
+
+const createAssetTimelineEvaluator = (asset, fxIndex, baseCurrency = 'CHF', todayRealOverride = null) => {
+    const todayReal = todayRealOverride || getTodayStr();
+    const isSec = isSecurity(asset?.assetClass);
+    const ac = (asset?.assetClass || '').toLowerCase();
+    const isForeign = Boolean(asset?.currency && asset.currency !== baseCurrency);
+    const assetFxNum = parseRate(asset?.exchangeRate);
+    const assetPriceNum = Number(asset?.price) || 0;
+    const assetSharesNum = Number(asset?.shares) || 0;
+    const isInitialBalanceTracked = [
+        'stock', 'fund', 'crypto',
+        'pension_cash', 'pension_fund',
+        'pension_3a_cash', 'pension_3a_fund', 'pension_3a_managed',
+        'managed_fund'
+    ].includes(ac);
+
+    // 1) Einmalige Vorsortierung der Salden und Buchungen
+    const rawBalances = Array.isArray(asset?.balances) ? asset.balances : [];
+    const sortedBalances = rawBalances
+        .filter(b => b && b.date)
+        .sort((a, b) => compareIsoDatesFast(a.date, b.date));
+    const balDates = sortedBalances.map(b => b.date);
+
+    const rawBookings = Array.isArray(asset?.bookings) ? asset.bookings : [];
+    const allSortedBookings = sortBookingsChronological(rawBookings);
+
+    // Non-auto Buchungen mit Datum (für Shares, Preis, Invested, Flow, Dividenden)
+    const validBookings = [];
+    let hasShareBooking = false;
+    for (let i = 0; i < allSortedBookings.length; i++) {
+        const b = allSortedBookings[i];
+        if (!b) continue;
+        if (Number(b.shares) > 0) hasShareBooking = true;
+        if (!b._isAutoValuation && b.date !== undefined && b.date !== null) {
+            validBookings.push(b);
+        }
+    }
+    const hasShares = isSec && (assetSharesNum > 0 || hasShareBooking);
+
+    // Frühestes Datum für hasHistoryOnOrBefore (O(1))
+    let earliestHistDate = null;
+    if (balDates.length > 0) earliestHistDate = balDates[0];
+    for (let i = 0; i < rawBookings.length; i++) {
+        const bd = rawBookings[i]?.date;
+        if (bd && (!earliestHistDate || bd < earliestHistDate)) earliestHistDate = bd;
+    }
+
+    // 2) Öffnungsbestand & Cutoff für isInitialBalanceTracked (konstant für alle dStr >= openingDate!)
+    let openingDate = null;
+    let openingAmount = 0;
+    let cutoffDate = '1970-01-01';
+    if (isInitialBalanceTracked && sortedBalances.length > 0) {
+        const firstBalDate = sortedBalances[0].date;
+        const firstValidBk = validBookings.find(b => b.date);
+        if (!firstValidBk || firstBalDate <= firstValidBk.date) {
+            let lastSameDay = sortedBalances[0];
+            for (let i = 1; i < sortedBalances.length && sortedBalances[i].date === firstBalDate; i++) {
+                lastSameDay = sortedBalances[i];
+            }
+            openingDate = firstBalDate;
+            openingAmount = Number(lastSameDay.amount || 0);
+            cutoffDate = firstBalDate;
+        }
+    }
+
+    // 3) Einmaliger linearer Präfix-Aufbau über alle validBookings
+    const vbDates = new Array(validBookings.length);
+    const sharesPrefix = new Array(validBookings.length);
+    const pricePrefixVal = new Array(validBookings.length);
+    const pricePrefixSplit = new Array(validBookings.length);
+    const flowPrefix = new Array(validBookings.length);
+    const invDeltaPrefix = new Array(validBookings.length);
+    const invSimplePrefix = new Array(validBookings.length);
+    const divBasePrefix = new Array(validBookings.length);
+
+    let runShares = 0;
+    let hadShareHistory = false;
+    let runPrice = 0;
+    let lastPriceDate = '';
+    let lastSplitDate = '';
+    let runFlow = 0;
+    let runInvDelta = 0;
+    let runInvSimple = 0;
+    let runDivBase = 0;
+
+    for (let i = 0; i < validBookings.length; i++) {
+        const b = validBookings[i];
+        const bDate = b.date || '';
+        vbDates[i] = bDate;
+        const bType = String(b.type || '').toLowerCase();
+        const bTypeTrim = bType.trim();
+
+        // Shares & Price
+        if (bType === 'split') {
+            const ratio = resolveSplitRatio(b);
+            if (runShares > 0) {
+                runShares = runShares * ratio;
+                hadShareHistory = true;
+            }
+            if (runPrice > 0) runPrice = runPrice / ratio;
+            lastSplitDate = bDate || lastSplitDate;
+        } else {
+            if ((bType === 'kauf' || bType === 'einzahlung') && b.shares) {
+                runShares += Number(b.shares);
+                hadShareHistory = true;
+            } else if ((bType === 'verkauf' || bType === 'auszahlung') && b.shares) {
+                runShares -= Number(b.shares);
+                hadShareHistory = true;
+            }
+
+            if ((bType === 'kauf' || bType === 'verkauf' || bType === 'wertanpassung') && Number(b.price) > 0) {
+                runPrice = Number(b.price);
+                lastPriceDate = bDate || lastPriceDate;
+            }
+
+            // Net booking flow (non-split)
+            const flow = getBookingFlow(b);
+            if (flow.isPositive) runFlow += flow.amount;
+            else runFlow -= flow.amount;
+
+            // Invested Capital (isInitialBalanceTracked)
+            if (isInitialBalanceTracked && bDate && bDate > cutoffDate) {
+                if (bTypeTrim !== 'wertanpassung' && bTypeTrim !== 'gebühr' && bTypeTrim !== 'gebuehr') {
+                    const sub = String(b.subCategory || b.category || '').toLowerCase().trim();
+                    const isYield =
+                        bTypeTrim === 'dividende' ||
+                        bTypeTrim === 'ausschüttung' ||
+                        bTypeTrim === 'zinszahlung' ||
+                        (bTypeTrim === 'einzahlung' && (sub.includes('zins') || sub.includes('dividende') || sub.includes('ausschüttung')));
+                    if (!isYield) {
+                        if (bTypeTrim === 'kauf' || bTypeTrim === 'einzahlung') {
+                            runInvDelta += Math.abs(Number(b.amount || 0));
+                        } else if (bTypeTrim === 'verkauf' || bTypeTrim === 'auszahlung') {
+                            runInvDelta -= Math.abs(Number(b.amount || 0));
+                        } else if (bTypeTrim === 'umbuchung' || bTypeTrim === 'transfer') {
+                            if (flow.isPositive) runInvDelta += flow.amount;
+                            else runInvDelta -= flow.amount;
+                        }
+                    }
+                }
+            }
+
+            // Invested Capital (non-tracked fallback)
+            if (!isInitialBalanceTracked) {
+                const rawBT = String(b.type || '');
+                const rawSub = String(b.subCategory || '');
+                if (rawBT === 'Kauf' || (rawBT === 'Einzahlung' && rawSub !== 'Zinsen')) {
+                    runInvSimple += Number(b.amount || 0);
+                } else if (rawBT === 'Verkauf' || rawBT === 'Auszahlung') {
+                    runInvSimple -= Number(b.amount || 0);
+                } else if (rawBT === 'Umbuchung') {
+                    if (flow.isPositive) runInvSimple += flow.amount;
+                    else runInvSimple -= flow.amount;
+                }
+            }
+
+            // Kumulierte Dividenden in Basiswährung (exakt wie SecuritiesPerformanceReport)
+            if (bDate) {
+                const catStr = String(b.subCategory || b.category || '').toLowerCase();
+                if (bType === 'dividende' || bType === 'ausschüttung' || catStr.includes('dividende')) {
+                    const bkRate = parseFloat(String(b.bookingExchangeRate || '0').replace(',', '.'));
+                    const rate = isForeign ? ((bkRate && bkRate !== 1) ? bkRate : (assetFxNum || 1)) : 1;
+                    runDivBase += Number(b.amount || 0) * rate;
+                }
+            }
+        }
+
+        const shClean = Math.abs(runShares) < 1e-8 ? 0 : runShares;
+        sharesPrefix[i] = hadShareHistory ? (shClean > 0 ? Number(shClean.toFixed(6)) : 0) : assetSharesNum;
+        pricePrefixVal[i] = runPrice;
+        pricePrefixSplit[i] = Boolean(lastSplitDate && lastSplitDate >= lastPriceDate && runPrice > 0);
+        flowPrefix[i] = runFlow;
+        invDeltaPrefix[i] = runInvDelta;
+        invSimplePrefix[i] = runInvSimple;
+        divBasePrefix[i] = runDivBase;
+    }
+
+    // 4) Vorsortierte Asset-FX-Buchungen (einmalig)
+    const assetFxDates = [];
+    const assetFxRates = [];
+    const perfFxDates = [];
+    const perfFxRates = [];
+    if (isForeign) {
+        for (let i = 0; i < allSortedBookings.length; i++) {
+            const bk = allSortedBookings[i];
+            if (!bk || !bk.date) continue;
+            const bType = String(bk.type || '').toLowerCase();
+            if (bType !== 'split' && bk.bookingExchangeRate && Number(bk.bookingExchangeRate) !== 1) {
+                assetFxDates.push(bk.date);
+                assetFxRates.push(bk.bookingExchangeRate);
+            }
+            if (!bk._isAutoValuation) {
+                const pr = parseFloat(String(bk.bookingExchangeRate ?? '').replace(',', '.'));
+                if (isFinite(pr) && pr > 0 && pr !== 1) {
+                    perfFxDates.push(bk.date);
+                    perfFxRates.push(pr);
+                }
+            }
+        }
+    }
+
+    const getSharesAt = (targetDate) => {
+        if (!asset || !isSec) return 0;
+        const dStr = targetDate || todayReal;
+        const idx = binarySearchLastLE(vbDates, dStr);
+        return idx >= 0 ? sharesPrefix[idx] : assetSharesNum;
+    };
+
+    const getPriceAt = (targetDate) => {
+        if (!asset || !isSec) return 1;
+        const dStr = targetDate || todayReal;
+        const idx = binarySearchLastLE(vbDates, dStr);
+        if (idx >= 0 && pricePrefixSplit[idx]) {
+            return Number(pricePrefixVal[idx].toFixed(4));
+        }
+        if (dStr >= todayReal && assetPriceNum > 0) {
+            return assetPriceNum;
+        }
+        return (idx >= 0 && pricePrefixVal[idx] > 0) ? Number(pricePrefixVal[idx].toFixed(4)) : assetPriceNum;
+    };
+
+    const getRawValueAt = (targetDate) => {
+        if (!asset) return 0;
+        const dStr = targetDate || todayReal;
+        if (hasShares) {
+            const sh = getSharesAt(dStr);
+            if (sh <= 0) return 0;
+            const pr = getPriceAt(dStr);
+            if (pr > 0) return sh * pr;
+        }
+        const bIdx = binarySearchLastLE(balDates, dStr);
+        const baseAmount = bIdx >= 0 ? Number(sortedBalances[bIdx].amount) : 0;
+        const baseDate = bIdx >= 0 ? balDates[bIdx] : '1970-01-01';
+        const endFlowIdx = binarySearchLastLE(vbDates, dStr);
+        const startFlowIdx = binarySearchLastLE(vbDates, baseDate);
+        const endFlow = endFlowIdx >= 0 ? flowPrefix[endFlowIdx] : 0;
+        const startFlow = startFlowIdx >= 0 ? flowPrefix[startFlowIdx] : 0;
+        return baseAmount + (endFlow - startFlow);
+    };
+
+    const getFxAt = (targetDate) => {
+        if (!isForeign) return 1;
+        const dStr = targetDate || todayReal;
+        if (dStr >= todayReal && asset.exchangeRate) {
+            return assetFxNum;
+        }
+        const bIdx = binarySearchLastLE(balDates, dStr);
+        const appBal = bIdx >= 0 ? sortedBalances[bIdx] : null;
+        let applicableRate = (appBal && appBal.bookingExchangeRate) ? appBal.bookingExchangeRate : assetFxNum;
+        const baseDate = appBal ? appBal.date : '1970-01-01';
+
+        const fxIdx = binarySearchLastLE(assetFxDates, dStr);
+        if (fxIdx >= 0 && assetFxDates[fxIdx] > baseDate) {
+            applicableRate = assetFxRates[fxIdx];
+        }
+
+        if ((!applicableRate || Number(applicableRate) === 1) && fxIndex) {
+            const fallback = fxIndex.lookupDataEngineRate(asset.currency, dStr);
+            if (fallback) applicableRate = fallback;
+        }
+        return parseRate(applicableRate || 1);
+    };
+
+    const getPerfFxAt = (targetDate) => {
+        if (!isForeign) return 1;
+        const dStr = targetDate || todayReal;
+        const idx = binarySearchLastLE(perfFxDates, dStr);
+        if (idx >= 0) return perfFxRates[idx];
+        if (fxIndex) {
+            const globalR = fxIndex.lookupPositiveRate(asset.currency, dStr);
+            if (globalR > 0) return globalR;
+        }
+        const own = parseFloat(String(asset.exchangeRate ?? '').replace(',', '.'));
+        return (isFinite(own) && own > 0) ? own : 1;
+    };
+
+    const getValueAt = (targetDate) => {
+        if (!asset) return 0;
+        const dStr = targetDate || todayReal;
+        const rawValue = getRawValueAt(dStr);
+        if (!isForeign) return rawValue;
+        return rawValue * getFxAt(dStr);
+    };
+
+    const getInvestedAt = (targetDate) => {
+        if (!asset) return 0;
+        const dStr = targetDate || todayReal;
+        let investedRaw = 0;
+        if (isInitialBalanceTracked) {
+            if (openingDate && dStr >= openingDate) {
+                investedRaw = openingAmount;
+            }
+            const idx = binarySearchLastLE(vbDates, dStr);
+            if (idx >= 0) investedRaw += invDeltaPrefix[idx];
+        } else {
+            const bIdx = binarySearchLastLE(balDates, dStr);
+            const appBal = bIdx >= 0 ? sortedBalances[bIdx] : null;
+            const baseDate = appBal ? appBal.date : '1970-01-01';
+            investedRaw = appBal ? Number(appBal.amount || 0) : 0;
+            const endIdx = binarySearchLastLE(vbDates, dStr);
+            const startIdx = binarySearchLastLE(vbDates, baseDate);
+            investedRaw += (endIdx >= 0 ? invSimplePrefix[endIdx] : 0) - (startIdx >= 0 ? invSimplePrefix[startIdx] : 0);
+        }
+        if (!isForeign) return investedRaw;
+        return investedRaw * getFxAt(dStr);
+    };
+
+    const getDividendsBaseAt = (targetDate) => {
+        const dStr = targetDate || todayReal;
+        const idx = binarySearchLastLE(vbDates, dStr);
+        return idx >= 0 ? divBasePrefix[idx] : 0;
+    };
+
+    const hasHistoryOnOrBefore = (targetDate) => {
+        return Boolean(earliestHistDate && earliestHistDate <= targetDate);
+    };
+
+    return {
+        asset,
+        sortedBalances,
+        validBookings,
+        getSharesAt,
+        getPriceAt,
+        getRawValueAt,
+        getFxAt,
+        getPerfFxAt,
+        getValueAt,
+        getInvestedAt,
+        getDividendsBaseAt,
+        hasHistoryOnOrBefore
+    };
+};
+
+const createPortfolioEvaluator = (assets = [], allAssets = [], baseCurrency = 'CHF') => {
+    const todayReal = getTodayStr();
+    const fxIndex = buildFxIndex((allAssets && allAssets.length > 0) ? allAssets : assets);
+    const byId = new Map();
+    const list = [];
+
+    (assets || []).forEach(a => {
+        if (!a) return;
+        const ev = createAssetTimelineEvaluator(a, fxIndex, baseCurrency, todayReal);
+        if (a.id !== undefined && a.id !== null) byId.set(a.id, ev);
+        list.push(ev);
+    });
+
+    const getEvaluator = (asset) => {
+        if (!asset) return null;
+        if (asset.id !== undefined && asset.id !== null && byId.has(asset.id)) {
+            return byId.get(asset.id);
+        }
+        const ev = createAssetTimelineEvaluator(asset, fxIndex, baseCurrency, todayReal);
+        if (asset.id !== undefined && asset.id !== null) byId.set(asset.id, ev);
+        return ev;
+    };
+
+    return {
+        fxIndex,
+        list,
+        byId,
+        todayReal,
+        getEvaluator,
+        getValueAt: (asset, dStr) => {
+            const ev = getEvaluator(asset);
+            return ev ? ev.getValueAt(dStr) : 0;
+        },
+        getRawValueAt: (asset, dStr) => {
+            const ev = getEvaluator(asset);
+            return ev ? ev.getRawValueAt(dStr) : 0;
+        },
+        getInvestedAt: (asset, dStr) => {
+            const ev = getEvaluator(asset);
+            return ev ? ev.getInvestedAt(dStr) : 0;
+        },
+        getPortfolioValueAt: (dStr) => {
+            let sum = 0;
+            for (let i = 0; i < list.length; i++) {
+                sum += list[i].getValueAt(dStr);
+            }
+            return sum;
+        }
+    };
+};
+
 module.exports = { 
     generateId, 
     initialData, 
@@ -748,5 +1221,8 @@ module.exports = {
     getNormalizedBookings,
     getBookingFlow,
     getAssetPerformanceSeries,
-    ensureDefaultAssetClasses 
+    ensureDefaultAssetClasses,
+    buildFxIndex,
+    createAssetTimelineEvaluator,
+    createPortfolioEvaluator
 };

@@ -767,10 +767,33 @@ const App = () => {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let capHandle = null;
+    let popGuardActive = false;
     let removed = false;
     const isNativeCap = Boolean(Env.isCapacitor && Env.isCapacitor());
+    const isAndroidOrMobile = Boolean(isNativeCap || activePlatform?.isAndroid || activePlatform?.useMobileShell || /android/i.test(navigator.userAgent || ''));
 
-    const attachCapBack = async () => {
+    const onPopState = () => {
+      if (androidBackHandlerRef.current) {
+        const handled = androidBackHandlerRef.current();
+        if (handled) {
+          try { window.history.pushState({ finbundleBackGuard: true }, ''); } catch (e) {}
+        }
+      }
+    };
+
+    const enablePopGuardFallback = () => {
+      if (removed || popGuardActive || !isAndroidOrMobile) return;
+      popGuardActive = true;
+      try {
+        if (!window.history.state?.finbundleBackGuard) {
+          window.history.pushState({ finbundleBackGuard: true }, '');
+        }
+      } catch (e) {}
+      window.addEventListener('popstate', onPopState);
+    };
+
+    const attachBackNavigation = async () => {
+      let nativeAttached = false;
       try {
         let capApp = window?.Capacitor?.Plugins?.App || null;
         if (!capApp && isNativeCap) {
@@ -783,39 +806,29 @@ const App = () => {
           const handle = await capApp.addListener('backButton', () => {
             if (androidBackHandlerRef.current) androidBackHandlerRef.current();
           });
-          if (removed && handle?.remove) handle.remove();
-          else capHandle = handle;
+          if (removed) {
+            if (handle?.remove) handle.remove();
+            return;
+          }
+          capHandle = handle;
+          nativeAttached = true;
         }
       } catch (e) {}
-    };
-    attachCapBack();
 
-    // WICHTIG: Browser-History-Sentinel (pushState/popstate) NUR im mobilen Webbrowser registrieren —
-    // NIEMALS in nativem Capacitor, da sonst WebView.goBack() + backButton kollidieren und '<' blockieren!
-    const useBrowserPopGuard = !isNativeCap && Boolean(activePlatform?.isAndroid || activePlatform?.useMobileShell || /android/i.test(navigator.userAgent || ''));
-    const onPopState = () => {
-      if (androidBackHandlerRef.current) {
-        const handled = androidBackHandlerRef.current();
-        if (handled) {
-          try { window.history.pushState({ finbundleBackGuard: true }, ''); } catch (e) {}
-        }
+      // Falls @capacitor/app NICHT installiert ist (oder im mobilen Browser), sauber auf WebView/History popstate-Fallback umschalten!
+      // Dadurch funktioniert '<' in JEDER Android-APK (mit oder ohne @capacitor/app) und kollidiert niemals doppelt.
+      if (!nativeAttached) {
+        enablePopGuardFallback();
       }
     };
-    if (useBrowserPopGuard) {
-      try {
-        if (!window.history.state?.finbundleBackGuard) {
-          window.history.pushState({ finbundleBackGuard: true }, '');
-        }
-      } catch (e) {}
-      window.addEventListener('popstate', onPopState);
-    }
+    attachBackNavigation();
 
     return () => {
       removed = true;
       if (capHandle && typeof capHandle.remove === 'function') {
         try { capHandle.remove(); } catch (e) {}
       }
-      if (useBrowserPopGuard) {
+      if (popGuardActive) {
         window.removeEventListener('popstate', onPopState);
       }
     };
@@ -2155,7 +2168,7 @@ const App = () => {
   const todayStr = new Date().toISOString().split('T')[0];
   const totalWealth = flatAssets.reduce((sum, asset) => {
       if (asset.isArchived || asset.isWatchlist) return sum; 
-      const val = typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(asset, todayStr, flatAssets) : 0;
+      const val = typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(asset, todayStr, flatAssets, baseCur) : 0;
       return sum + (Number(val) || 0);
   }, 0);
 

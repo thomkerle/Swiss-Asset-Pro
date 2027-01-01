@@ -573,15 +573,30 @@ const applyPlatformDesignToDocument = (resolvedPlatform) => {
           document.body.removeChild(probe);
         }
 
-        const isPhoneWidth = Number(window.innerWidth || 400) < 720;
-        // Auf nativem Capacitor-Android (API 35+ Edge-to-Edge):
-        // Oben >= 42px (Phone) bzw. 28px (Tablet) für Statusleiste & Punch-Hole.
-        // Unten >= 48px, falls das OS env(safe-area-inset-bottom) als <20px meldet — schützt die Android 3-Button-Steuerung (< ○ □) vor Überlappung durch die App-Bottom-Nav!
-        const fallbackTop = isNativeAndroid ? (isPhoneWidth ? 42 : 28) : 0;
-        const fallbackBottom = isNativeAndroid ? 48 : 0;
+        // Android-OS-Version & echte Edge-to-Edge-Erkennung:
+        // Auf Android 13/14 (z.B. Teclast Tablet) setzt das System die WebView bereits sauber ZWISCHEN Status- und Navigationsleiste!
+        // Ein pauschaler Fallback-Abstand erzeugt dort ungenutzte Lücken oben & unten.
+        // Nur wenn Android >= 15 (API 35+ Edge-to-Edge) aktiv ist UND die WebView tatsächlich 100% der Bildschirmhöhe überlagert (osInsetDelta < 16px),
+        // wird ein schlanker Fallback-Abstand angewandt.
+        const uaStr = String(navigator.userAgent || '');
+        const androidVerMatch = uaStr.match(/Android\s+(\d+)/i);
+        const androidMajor = androidVerMatch ? parseInt(androidVerMatch[1], 10) : 0;
+        const innerW = Number(window.innerWidth || 400);
+        const innerH = Number(window.innerHeight || 800);
+        const scrW = Number(window.screen?.width || 0);
+        const scrH = Number(window.screen?.height || 0);
+        const expectedAxisH = (scrW > 0 && scrH > 0)
+          ? (innerW >= innerH ? Math.min(scrW, scrH) : Math.max(scrW, scrH))
+          : 0;
+        const osInsetDelta = expectedAxisH > 0 ? Math.max(0, expectedAxisH - innerH) : 99;
+        const isEdgeToEdgeForced = isNativeAndroid && androidMajor >= 15 && osInsetDelta < 16;
 
-        htmlEl.style.setProperty('--fb-safe-top', envTopPx >= 20 ? `${Math.ceil(envTopPx)}px` : `max(env(safe-area-inset-top, 0px), ${fallbackTop}px)`);
-        htmlEl.style.setProperty('--fb-safe-bottom', envBottomPx >= 20 ? `${Math.ceil(envBottomPx)}px` : `max(env(safe-area-inset-bottom, 0px), ${fallbackBottom}px)`);
+        const isPhoneWidth = innerW < 720;
+        const fallbackTop = isEdgeToEdgeForced ? (isPhoneWidth ? 38 : 24) : 0;
+        const fallbackBottom = isEdgeToEdgeForced ? 16 : 0;
+
+        htmlEl.style.setProperty('--fb-safe-top', envTopPx >= 12 ? `${Math.ceil(envTopPx)}px` : `${fallbackTop}px`);
+        htmlEl.style.setProperty('--fb-safe-bottom', envBottomPx >= 12 ? `${Math.ceil(envBottomPx)}px` : `${fallbackBottom}px`);
       } else {
         htmlEl.style.setProperty('--fb-safe-top', '0px');
         htmlEl.style.setProperty('--fb-safe-bottom', '0px');

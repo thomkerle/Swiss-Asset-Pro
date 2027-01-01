@@ -74,25 +74,28 @@ const computeXIRR = (cashflows) => {
     return sum;
   };
 
-  const dNpv = (rate) => {
+  const npvAndDeriv = (rate) => {
     const base = 1 + rate;
-    if (base <= 1e-9) return NaN;
-    let sum = 0;
+    if (base <= 1e-9) return { f: NaN, df: NaN };
+    const invBase = 1 / base;
+    let f = 0;
+    let df = 0;
     for (let i = 0; i < pts.length; i++) {
-      if (pts[i].t === 0) continue;
-      sum -= (pts[i].t * pts[i].cf) / Math.pow(base, pts[i].t + 1);
+      const t = pts[i].t;
+      const pv = t === 0 ? pts[i].cf : pts[i].cf / Math.pow(base, t);
+      f += pv;
+      if (t !== 0) df -= t * pv * invBase;
     }
-    return sum;
+    return { f, df };
   };
 
-  // 1. Newton-Raphson mit mehreren Startwerten
+  // 1. Newton-Raphson mit mehreren Startwerten (einzelner Math.pow-Durchlauf je Iteration)
   const seeds = [0.08, 0.0, 0.25, -0.2, 0.6];
   for (const seed of seeds) {
     let r = seed;
     let ok = true;
     for (let iter = 0; iter < 60; iter++) {
-      const f = npv(r);
-      const df = dNpv(r);
+      const { f, df } = npvAndDeriv(r);
       if (!isFinite(f) || !isFinite(df) || Math.abs(df) < 1e-12) { ok = false; break; }
       const next = r - f / df;
       if (!isFinite(next) || next <= -0.9999 || next > 50) { ok = false; break; }
@@ -126,8 +129,12 @@ const computeXIRR = (cashflows) => {
 /**
  * Ermittelt den effektiven Wechselkurs eines Assets an einem Stichtag (konsistent zu DataEngine).
  */
-const resolveAssetFxAtDate = (asset, targetDate, allAssets, baseCurrency) => {
+const resolveAssetFxAtDate = (asset, targetDate, allAssets, baseCurrency, portfolioEval = null) => {
   if (!asset || !asset.currency || asset.currency === baseCurrency) return 1;
+  if (portfolioEval && typeof portfolioEval.getEvaluator === 'function') {
+    const ev = portfolioEval.getEvaluator(asset);
+    if (ev && typeof ev.getPerfFxAt === 'function') return ev.getPerfFxAt(targetDate);
+  }
   let rate = 0;
   const bks = (asset.bookings || [])
     .filter(b => b && !b._isAutoValuation && b.date && b.date <= targetDate && parseRateSafe(b.bookingExchangeRate) > 0 && parseRateSafe(b.bookingExchangeRate) !== 1)
@@ -159,12 +166,16 @@ const resolveAssetFxAtDate = (asset, targetDate, allAssets, baseCurrency) => {
  * - Verkauf / Auszahlung -> investor cashflow > 0 (Mittelabfluss aus Portfolio)
  * - Dividende / Zinszahlung -> bei XIRR positiver Rückfluss (sofern nicht im Endwert enthalten; bei managed_fund bereits im Saldo -> nicht doppelt zählen)
  */
-const extractAssetCashflows = (asset, allAssets, startDate, endDate, baseCurrency, DataEngine) => {
+const extractAssetCashflows = (asset, allAssets, startDate, endDate, baseCurrency, DataEngine, portfolioEval = null) => {
   const { getAssetValueAtDate = () => 0 } = DataEngine || {};
+  const assetEval = portfolioEval && typeof portfolioEval.getEvaluator === 'function' ? portfolioEval.getEvaluator(asset) : null;
+  const valAt = (d) => assetEval ? assetEval.getValueAt(d) : Number(getAssetValueAtDate(asset, d, allAssets, baseCurrency) || 0);
+  const fxAt = (d) => assetEval ? assetEval.getPerfFxAt(d) : resolveAssetFxAtDate(asset, d, allAssets, baseCurrency, portfolioEval);
+
   const xirrFlows = [];
   const externalFlowByDate = {}; // Für TWR: Netto-Einzahlung am Tag d (>0 = Einzahlung ins Depot, <0 = Entnahme)
   const isManaged = asset.assetClass === 'managed_fund' || asset.assetClass === 'pension_3a_managed';
-  const curFxDefault = resolveAssetFxAtDate(asset, endDate, allAssets, baseCurrency);
+  const curFxDefault = fxAt(endDate);
 
   // Anfangsbestand am Tag vor startDate (bei periodischer Betrachtung)
   let startVal = 0;
@@ -173,45 +184,53 @@ const extractAssetCashflows = (asset, allAssets, startDate, endDate, baseCurrenc
     if (sdObj) {
       const prevDay = new Date(sdObj.getFullYear(), sdObj.getMonth(), sdObj.getDate() - 1);
       const prevStr = `${prevDay.getFullYear()}-${String(prevDay.getMonth() + 1).padStart(2, '0')}-${String(prevDay.getDate()).padStart(2, '0')}`;
-      startVal = Number(getAssetValueAtDate(asset, prevStr, allAssets, baseCurrency) || 0);
+      startVal = Number(valAt(prevStr) || 0);
       if (startVal > 0.01) {
         xirrFlows.push({ date: startDate, amount: -startVal });
       }
     }
   }
 
-  const bookings = [...(asset.bookings || [])]
-    .filter(b => b && !b._isAutoValuation && b.date && (!startDate || b.date >= startDate) && b.date <= endDate)
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const baseBookings = assetEval
+    ? assetEval.validBookings.filter(b => b.date && (!startDate || b.date >= startDate) && b.date <= endDate)
+    : [...(asset.bookings || [])]
+        .filter(b => b && !b._isAutoValuation && b.date && (!startDate || b.date >= startDate) && b.date <= endDate)
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  const sortedBalsAll = assetEval
+    ? assetEval.sortedBalances.filter(b => b.date <= endDate)
+    : (Array.isArray(asset.balances) && asset.balances.length > 0
+        ? [...asset.balances].filter(b => b && b.date && b.date <= endDate).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+        : []);
 
   // Falls kein Startbestand vor startDate und nur Balances ohne Buchungen existieren: ersten Saldo als Start-Cashflow nutzen
-  if (startVal <= 0.01 && bookings.length === 0 && Array.isArray(asset.balances) && asset.balances.length > 0) {
-    const sortedBals = [...asset.balances].filter(b => b && b.date && b.date <= endDate).sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    const firstBal = sortedBals.find(b => !startDate || b.date >= startDate) || sortedBals[0];
+  if (startVal <= 0.01 && baseBookings.length === 0 && sortedBalsAll.length > 0) {
+    const firstBal = sortedBalsAll.find(b => !startDate || b.date >= startDate) || sortedBalsAll[0];
     if (firstBal && Number(firstBal.amount) > 0) {
-      const balFx = resolveAssetFxAtDate(asset, firstBal.date, allAssets, baseCurrency);
+      const balFx = fxAt(firstBal.date);
       const vBase = Number(firstBal.amount) * balFx;
       xirrFlows.push({ date: firstBal.date, amount: -vBase });
     }
-  } else if (startVal <= 0.01 && Array.isArray(asset.balances) && asset.balances.length > 0) {
-    const sortedBals = [...asset.balances].filter(b => b && b.date && b.date <= endDate).sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    const firstBal = sortedBals[0];
-    if (firstBal && (!bookings[0] || firstBal.date <= bookings[0].date) && Number(firstBal.amount) > 0) {
-      const balFx = resolveAssetFxAtDate(asset, firstBal.date, allAssets, baseCurrency);
+  } else if (startVal <= 0.01 && sortedBalsAll.length > 0) {
+    const firstBal = sortedBalsAll[0];
+    if (firstBal && (!baseBookings[0] || firstBal.date <= baseBookings[0].date) && Number(firstBal.amount) > 0) {
+      const balFx = fxAt(firstBal.date);
       const vBase = Number(firstBal.amount) * balFx;
       xirrFlows.push({ date: firstBal.date, amount: -vBase });
     }
   }
 
-  bookings.forEach(bk => {
+  const isForeign = Boolean(asset.currency && asset.currency !== baseCurrency);
+  for (let i = 0; i < baseBookings.length; i++) {
+    const bk = baseBookings[i];
     const bType = String(bk.type || '').toLowerCase().trim();
-    if (bType === 'split' || bType === 'wertanpassung') return;
+    if (bType === 'split' || bType === 'wertanpassung') continue;
     const sub = String(bk.subCategory || '').toLowerCase().trim();
     const rawAmt = Math.abs(Number(bk.amount || 0));
-    if (rawAmt <= 0) return;
+    if (rawAmt <= 0) continue;
 
-    const bkFx = (asset.currency && asset.currency !== baseCurrency)
-      ? (parseRateSafe(bk.bookingExchangeRate) || resolveAssetFxAtDate(asset, bk.date, allAssets, baseCurrency) || curFxDefault)
+    const bkFx = isForeign
+      ? (parseRateSafe(bk.bookingExchangeRate) || fxAt(bk.date) || curFxDefault)
       : 1;
     const amtBase = rawAmt * bkFx;
 
@@ -219,19 +238,17 @@ const extractAssetCashflows = (asset, allAssets, startDate, endDate, baseCurrenc
       (bType === 'einzahlung' && (sub.includes('dividende') || sub.includes('ausschüttung') || sub.includes('zins')));
 
     if (isDivOrInt) {
-      // Ausgeschüttete Dividende ist ein positiver Rückfluss an den Investor (ausser bei managed_fund, wo sie im Depotwert bleibt)
       if (!isManaged) {
         xirrFlows.push({ date: bk.date, amount: amtBase });
       }
-      return;
+      continue;
     }
 
     if (bType === 'gebühr' || bType === 'gebuehr') {
-      // Verknüpfte Gebühren/Quellensteuern reduzieren die reale Anlegerrendite als Abfluss
       if (!isManaged) {
         xirrFlows.push({ date: bk.date, amount: -amtBase });
       }
-      return;
+      continue;
     }
 
     if (bType === 'kauf' || bType === 'einzahlung') {
@@ -241,9 +258,9 @@ const extractAssetCashflows = (asset, allAssets, startDate, endDate, baseCurrenc
       xirrFlows.push({ date: bk.date, amount: amtBase });
       externalFlowByDate[bk.date] = (externalFlowByDate[bk.date] || 0) - amtBase;
     }
-  });
+  }
 
-  const endVal = Number(getAssetValueAtDate(asset, endDate, allAssets, baseCurrency) || 0);
+  const endVal = Number(valAt(endDate) || 0);
   if (endVal > 0.01) {
     xirrFlows.push({ date: endDate, amount: endVal });
   }
@@ -255,11 +272,15 @@ const extractAssetCashflows = (asset, allAssets, startDate, endDate, baseCurrenc
  * Berechnet die bankübliche Zeitgewichtete Rendite (TWR, kumuliert & p.a.)
  * über Sub-Perioden-Verkettung an Cashflow- & Monatsend-Stichtagen.
  */
-const computePortfolioTWR = (assets, allAssets, startDate, endDate, baseCurrency, DataEngine) => {
+const computePortfolioTWR = (assets, allAssets, startDate, endDate, baseCurrency, DataEngine, portfolioEval = null, precomputedFlowsByAsset = null) => {
   const { getAssetValueAtDate = () => 0, generateMonthEnds = () => [] } = DataEngine || {};
   if (!Array.isArray(assets) || assets.length === 0 || !startDate || !endDate || startDate >= endDate) {
     return { twrCumPct: null, twrAnnPct: null, periodsCount: 0 };
   }
+
+  const activeEval = portfolioEval || (DataEngine && typeof DataEngine.createPortfolioEvaluator === 'function'
+    ? DataEngine.createPortfolioEvaluator(assets, allAssets, baseCurrency)
+    : null);
 
   const aggFlows = {};
   const dividendsByDate = {};
@@ -268,42 +289,58 @@ const computePortfolioTWR = (assets, allAssets, startDate, endDate, baseCurrency
   const monthEnds = typeof generateMonthEnds === 'function' ? generateMonthEnds(startDate, endDate) : [];
   monthEnds.forEach(d => { if (d >= startDate && d <= endDate) datesSet.add(d); });
 
-  assets.forEach(asset => {
+  for (let ai = 0; ai < assets.length; ai++) {
+    const asset = assets[ai];
     const isManaged = asset.assetClass === 'managed_fund' || asset.assetClass === 'pension_3a_managed';
-    const { externalFlowByDate } = extractAssetCashflows(asset, allAssets, startDate, endDate, baseCurrency, DataEngine);
-    Object.entries(externalFlowByDate).forEach(([d, flow]) => {
-      aggFlows[d] = (aggFlows[d] || 0) + flow;
+    const isForeign = Boolean(asset.currency && asset.currency !== baseCurrency);
+    const assetEval = activeEval ? activeEval.getEvaluator(asset) : null;
+
+    const extFlows = (precomputedFlowsByAsset && precomputedFlowsByAsset.has(asset))
+      ? precomputedFlowsByAsset.get(asset)
+      : extractAssetCashflows(asset, allAssets, startDate, endDate, baseCurrency, DataEngine, activeEval).externalFlowByDate;
+
+    const flowKeys = Object.keys(extFlows);
+    for (let k = 0; k < flowKeys.length; k++) {
+      const d = flowKeys[k];
+      if (d < startDate || d > endDate) continue;
+      aggFlows[d] = (aggFlows[d] || 0) + extFlows[d];
       datesSet.add(d);
-    });
+    }
+
     // Dividenden als interner Ertrag der Sub-Periode erfassen (bei nicht-managed Wertpapieren)
     if (!isManaged) {
-      (asset.bookings || []).forEach(bk => {
-        if (!bk || bk._isAutoValuation || !bk.date || bk.date < startDate || bk.date > endDate) return;
+      const bks = assetEval ? assetEval.validBookings : (asset.bookings || []);
+      for (let bi = 0; bi < bks.length; bi++) {
+        const bk = bks[bi];
+        if (!bk || bk._isAutoValuation || !bk.date || bk.date < startDate || bk.date > endDate) continue;
         const bt = String(bk.type || '').toLowerCase().trim();
         if (bt === 'dividende' || bt === 'ausschüttung' || bt === 'zinszahlung') {
-          const fx = (asset.currency && asset.currency !== baseCurrency)
-            ? (parseRateSafe(bk.bookingExchangeRate) || resolveAssetFxAtDate(asset, bk.date, allAssets, baseCurrency) || 1)
+          const fx = isForeign
+            ? (parseRateSafe(bk.bookingExchangeRate) || (assetEval ? assetEval.getPerfFxAt(bk.date) : resolveAssetFxAtDate(asset, bk.date, allAssets, baseCurrency, activeEval)) || 1)
             : 1;
           dividendsByDate[bk.date] = (dividendsByDate[bk.date] || 0) + Math.abs(Number(bk.amount || 0)) * fx;
           datesSet.add(bk.date);
         }
-      });
+      }
     }
-  });
+  }
 
   const sortedDates = Array.from(datesSet).sort();
   if (sortedDates.length < 2) return { twrCumPct: null, twrAnnPct: null, periodsCount: 0 };
 
-  const portValAt = (dStr) => assets.reduce((sum, a) => sum + Number(getAssetValueAtDate(a, dStr, allAssets, baseCurrency) || 0), 0);
+  const portValAt = activeEval
+    ? (dStr) => activeEval.getPortfolioValueAt(dStr)
+    : (dStr) => assets.reduce((sum, a) => sum + Number(getAssetValueAtDate(a, dStr, allAssets, baseCurrency) || 0), 0);
 
   let twrFactor = 1.0;
   let validPeriods = 0;
   let firstActiveDate = null;
 
+  // Jeder Stichtag wird genau EINMAL ausgewertet (vStart = vEnd des Vorschritts -> halbiert alle Bewertungen!)
+  let vStart = portValAt(sortedDates[0]);
   for (let i = 1; i < sortedDates.length; i++) {
     const prevDate = sortedDates[i - 1];
     const currDate = sortedDates[i];
-    const vStart = portValAt(prevDate);
     const vEnd = portValAt(currDate);
     const cf = aggFlows[currDate] || 0; // positiver CF = Einzahlung ins Depot
     const divInc = dividendsByDate[currDate] || 0;
@@ -324,6 +361,7 @@ const computePortfolioTWR = (assets, allAssets, startDate, endDate, baseCurrency
         validPeriods++;
       }
     }
+    vStart = vEnd;
   }
 
   if (validPeriods === 0) return { twrCumPct: null, twrAnnPct: null, periodsCount: 0 };
@@ -351,12 +389,14 @@ const computePortfolioTWR = (assets, allAssets, startDate, endDate, baseCurrency
  * - fxEffectBase = basePriceProfit - priceEffectBase (reiner Währungseffekt auf das eingesetzte Kapital!)
  * Identität: priceEffectBase + fxEffectBase === basePriceProfit (100 % konsistent!)
  */
-const computeFxPriceAttribution = (asset, allAssets, targetDate, baseCurrency, DataEngine, overrideInvestedBase = null, overrideDividendsBase = null) => {
+const computeFxPriceAttribution = (asset, allAssets, targetDate, baseCurrency, DataEngine, overrideInvestedBase = null, overrideDividendsBase = null, portfolioEval = null) => {
   const { getAssetRawValueAtDate = () => 0, getAssetValueAtDate = () => 0 } = DataEngine || {};
+  const assetEval = portfolioEval && typeof portfolioEval.getEvaluator === 'function' ? portfolioEval.getEvaluator(asset) : null;
   const isForeign = Boolean(asset?.currency && asset.currency !== baseCurrency);
-  const currentRaw = Number(getAssetRawValueAtDate(asset, targetDate) || 0);
-  const currentBase = Number(getAssetValueAtDate(asset, targetDate, allAssets, baseCurrency) || 0);
-  const currentFx = isForeign ? (currentRaw > 0.01 ? (currentBase / currentRaw) : resolveAssetFxAtDate(asset, targetDate, allAssets, baseCurrency)) : 1;
+  const currentRaw = assetEval ? Number(assetEval.getRawValueAt(targetDate) || 0) : Number(getAssetRawValueAtDate(asset, targetDate) || 0);
+  const currentBase = assetEval ? Number(assetEval.getValueAt(targetDate) || 0) : Number(getAssetValueAtDate(asset, targetDate, allAssets, baseCurrency) || 0);
+  const fxLookup = (d) => assetEval ? assetEval.getPerfFxAt(d) : resolveAssetFxAtDate(asset, d, allAssets, baseCurrency, portfolioEval);
+  const currentFx = isForeign ? (currentRaw > 0.01 ? (currentBase / currentRaw) : fxLookup(targetDate)) : 1;
 
   // Berechne investiertes Kapital in Originalwährung & Basiswährung (exakt wie DataEngine)
   let investedRaw = 0;
@@ -364,15 +404,21 @@ const computeFxPriceAttribution = (asset, allAssets, targetDate, baseCurrency, D
   let dividendsBase = 0;
   let dividendsRaw = 0;
 
-  const sortedBalances = [...(asset.balances || [])].filter(b => b && b.date && b.date <= targetDate).sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  const sortedBookings = [...(asset.bookings || [])].filter(b => b && !b._isAutoValuation && b.date && b.date <= targetDate).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const sortedBalances = assetEval
+    ? assetEval.sortedBalances.filter(b => b.date <= targetDate)
+    : [...(asset.balances || [])].filter(b => b && b.date && b.date <= targetDate).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const sortedBookings = assetEval
+    ? assetEval.validBookings.filter(b => b.date && b.date <= targetDate)
+    : [...(asset.bookings || [])].filter(b => b && !b._isAutoValuation && b.date && b.date <= targetDate).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   let cutoffDate = '1970-01-01';
   if (sortedBalances.length > 0 && (!sortedBookings[0] || sortedBalances[0].date <= sortedBookings[0].date)) {
     const firstDate = sortedBalances[0].date;
-    const sameDay = sortedBalances.filter(b => b.date === firstDate);
-    const openBal = sameDay[sameDay.length - 1];
-    const openFx = isForeign ? resolveAssetFxAtDate(asset, firstDate, allAssets, baseCurrency) : 1;
+    let openBal = sortedBalances[0];
+    for (let i = 1; i < sortedBalances.length && sortedBalances[i].date === firstDate; i++) {
+      openBal = sortedBalances[i];
+    }
+    const openFx = isForeign ? fxLookup(firstDate) : 1;
     investedRaw = Number(openBal.amount || 0);
     investedBase = investedRaw * openFx;
     cutoffDate = firstDate;
@@ -383,7 +429,7 @@ const computeFxPriceAttribution = (asset, allAssets, targetDate, baseCurrency, D
     if (bType === 'split' || bType === 'wertanpassung' || bType === 'gebühr' || bType === 'gebuehr') return;
     const sub = String(bk.subCategory || '').toLowerCase().trim();
     const amtRaw = Math.abs(Number(bk.amount || 0));
-    const bkFx = isForeign ? (parseRateSafe(bk.bookingExchangeRate) || resolveAssetFxAtDate(asset, bk.date, allAssets, baseCurrency) || currentFx) : 1;
+    const bkFx = isForeign ? (parseRateSafe(bk.bookingExchangeRate) || fxLookup(bk.date) || currentFx) : 1;
     const isYield = bType === 'dividende' || bType === 'ausschüttung' || bType === 'zinszahlung' ||
       (bType === 'einzahlung' && (sub.includes('dividende') || sub.includes('ausschüttung') || sub.includes('zins')));
 
@@ -436,9 +482,14 @@ const computeFxPriceAttribution = (asset, allAssets, targetDate, baseCurrency, D
 /**
  * Komplette Portfolio- & Einzelpositions-Kennzahlen (XIRR, TWR & Kurs- vs. FX-Split).
  */
-const computePortfolioPerformanceMetrics = ({ assets = [], allAssets = [], startDate = null, endDate, baseCurrency = 'CHF', DataEngine }) => {
+const computePortfolioPerformanceMetrics = ({ assets = [], allAssets = [], startDate = null, endDate, baseCurrency = 'CHF', DataEngine, portfolioEval = null }) => {
   const safeAssets = (assets || []).filter(a => a && !a.isArchived && !a.isWatchlist);
   const safeAll = (allAssets && allAssets.length > 0) ? allAssets : safeAssets;
+
+  // Einmaliger O(log B)-Evaluator für alle Assets & Devisen (wird zwischen Cashflows, Attribution & TWR geteilt!)
+  const activeEval = portfolioEval || (DataEngine && typeof DataEngine.createPortfolioEvaluator === 'function'
+    ? DataEngine.createPortfolioEvaluator(safeAssets, safeAll, baseCurrency)
+    : null);
 
   // Frühestes Buchungsdatum ermitteln falls startDate fehlt
   let effStart = startDate;
@@ -452,6 +503,7 @@ const computePortfolioPerformanceMetrics = ({ assets = [], allAssets = [], start
   }
 
   const portfolioXirrFlows = [];
+  const externalFlowsByAsset = new Map();
   const byAssetId = {};
   let totalPriceEffectBase = 0;
   let totalFxEffectBase = 0;
@@ -459,11 +511,12 @@ const computePortfolioPerformanceMetrics = ({ assets = [], allAssets = [], start
   let foreignAssetsCount = 0;
 
   safeAssets.forEach(asset => {
-    const { xirrFlows } = extractAssetCashflows(asset, safeAll, startDate, endDate, baseCurrency, DataEngine);
-    xirrFlows.forEach(cf => portfolioXirrFlows.push(cf));
+    const { xirrFlows, externalFlowByDate } = extractAssetCashflows(asset, safeAll, startDate, endDate, baseCurrency, DataEngine, activeEval);
+    externalFlowsByAsset.set(asset, externalFlowByDate);
+    for (let i = 0; i < xirrFlows.length; i++) portfolioXirrFlows.push(xirrFlows[i]);
 
     const assetXirrDec = computeXIRR(xirrFlows);
-    const attr = computeFxPriceAttribution(asset, safeAll, endDate, baseCurrency, DataEngine);
+    const attr = computeFxPriceAttribution(asset, safeAll, endDate, baseCurrency, DataEngine, null, null, activeEval);
 
     if (attr.isForeignCurrency) foreignAssetsCount++;
     totalPriceEffectBase += attr.priceEffectBase;
@@ -477,7 +530,7 @@ const computePortfolioPerformanceMetrics = ({ assets = [], allAssets = [], start
   });
 
   const portXirrDec = computeXIRR(portfolioXirrFlows);
-  const twrRes = computePortfolioTWR(safeAssets, safeAll, effStart, endDate, baseCurrency, DataEngine);
+  const twrRes = computePortfolioTWR(safeAssets, safeAll, effStart, endDate, baseCurrency, DataEngine, activeEval, externalFlowsByAsset);
 
   return {
     xirrPct: portXirrDec !== null && isFinite(portXirrDec) ? Number((portXirrDec * 100).toFixed(2)) : null,
