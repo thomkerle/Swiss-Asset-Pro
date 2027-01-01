@@ -3354,5 +3354,18 @@
   "pdfCamTakePhoto": "Capture page",
   "pdfCamUsePhotos": "Use photos",
   "pdfCamPagePrefix": "Camera Scan",
-  "pdfCamCapturedToast": "document page(s) captured with camera."
+  "pdfCamCapturedToast": "document page(s) captured with camera.",
+  "btnNewBankShort": "New Bank",
+  "btnNewAssetShort": "New Asset",
+  "btnNewCategoryShort": "New Category",
+  "btnAddFirstAsset": "Add First Account / Asset",
+  "tileHubEmptyBankTitle": "This bank has no accounts or securities yet",
+  "labelArchiveShort": "Archive",
+  "btnUnarchive": "Restore",
+  "msgUnarchived": "Restored from archive",
+  "toggleShowArchived": "Show / hide archived banks & assets",
+  "labelTargetBank": "Bank / Institution",
+  "labelTargetBankOrCategory": "Bank / Category (Target Folder)",
+  "msgCreateBankFirst": "Please create a bank / institution first.",
+  "pdfCamChoosePhoto": "Choose Photo / Camera"
 }

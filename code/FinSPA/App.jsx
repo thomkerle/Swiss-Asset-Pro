@@ -746,12 +746,14 @@ const App = () => {
       return true;
     }
 
-    // 7) Auf Startscreen: Doppel-Zurück-Schutz (verhindert versehentliches Schliessen der Android-App!)
+    // 7) Auf Startscreen: Doppel-Zurück-Schutz (legt App in Hintergrund via minimizeApp, sonst exitApp)
     const now = Date.now();
     if (now - lastBackExitPressRef.current < 2500) {
       try {
         const capApp = window?.Capacitor?.Plugins?.App;
-        if (capApp && typeof capApp.exitApp === 'function') {
+        if (capApp && typeof capApp.minimizeApp === 'function') {
+          capApp.minimizeApp();
+        } else if (capApp && typeof capApp.exitApp === 'function') {
           capApp.exitApp();
         }
       } catch (e) {}
@@ -766,11 +768,12 @@ const App = () => {
     if (typeof window === 'undefined') return;
     let capHandle = null;
     let removed = false;
+    const isNativeCap = Boolean(Env.isCapacitor && Env.isCapacitor());
 
     const attachCapBack = async () => {
       try {
         let capApp = window?.Capacitor?.Plugins?.App || null;
-        if (!capApp) {
+        if (!capApp && isNativeCap) {
           try {
             const mod = require('@capacitor/app');
             capApp = mod?.App || mod?.default || null;
@@ -787,7 +790,9 @@ const App = () => {
     };
     attachCapBack();
 
-    const isAndroidOrTouch = Boolean(activePlatform?.isAndroid || activePlatform?.useMobileShell || /android/i.test(navigator.userAgent || ''));
+    // WICHTIG: Browser-History-Sentinel (pushState/popstate) NUR im mobilen Webbrowser registrieren —
+    // NIEMALS in nativem Capacitor, da sonst WebView.goBack() + backButton kollidieren und '<' blockieren!
+    const useBrowserPopGuard = !isNativeCap && Boolean(activePlatform?.isAndroid || activePlatform?.useMobileShell || /android/i.test(navigator.userAgent || ''));
     const onPopState = () => {
       if (androidBackHandlerRef.current) {
         const handled = androidBackHandlerRef.current();
@@ -796,7 +801,7 @@ const App = () => {
         }
       }
     };
-    if (isAndroidOrTouch) {
+    if (useBrowserPopGuard) {
       try {
         if (!window.history.state?.finbundleBackGuard) {
           window.history.pushState({ finbundleBackGuard: true }, '');
@@ -810,7 +815,7 @@ const App = () => {
       if (capHandle && typeof capHandle.remove === 'function') {
         try { capHandle.remove(); } catch (e) {}
       }
-      if (isAndroidOrTouch) {
+      if (useBrowserPopGuard) {
         window.removeEventListener('popstate', onPopState);
       }
     };
@@ -2496,6 +2501,11 @@ const App = () => {
           handleSelectNode={handleSelectNode}
           handleSelectReport={handleSelectReport}
           hasProfileFeature={hasProfileFeature}
+          showArchived={showArchived}
+          setShowArchived={setShowArchived}
+          setModalObj={setModalObj}
+          updateTreeData={updateTreeData}
+          deleteNode={requestDeleteNode}
           fCur={fCur}
           t={t}
         />
@@ -2572,6 +2582,8 @@ const App = () => {
             isTreeVisible={isTreeVisible} 
             setIsTreeVisible={setIsTreeVisible} 
             showArchived={showArchived} 
+            setShowArchived={setShowArchived}
+            deleteNode={requestDeleteNode}
             dateRange={dateRange} 
             setDateRange={setDateRange} 
             setModalObj={setModalObj} 
@@ -2928,4 +2940,68 @@ const App = () => {
   );
 };
 
-module.exports = App;
+class FinBundleErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMsg: '', stack: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      errorMsg: error && error.message ? String(error.message) : String(error || 'Unbekannter Laufzeitfehler'),
+      stack: error && error.stack ? String(error.stack) : ''
+    };
+  }
+  componentDidCatch(error, info) {
+    try {
+      console.error('[FinBundle ErrorBoundary]', error, info);
+    } catch (e) {}
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen w-full bg-slate-950 text-slate-100 flex items-center justify-center p-4 fb-top-bar-safe fb-bottom-nav-safe">
+          <div className="max-w-lg w-full bg-slate-900 border border-rose-500/40 rounded-2xl shadow-2xl p-5 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-400 flex items-center justify-center font-black text-lg shrink-0">
+                !
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-extrabold text-white">FinBundle PRO — Laufzeitfehler</h2>
+                <p className="text-xs text-slate-400">Die Ansicht konnte nicht gerendert werden (deine gespeicherten Daten sind sicher).</p>
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs text-rose-300 overflow-auto max-h-40 whitespace-pre-wrap break-words">
+              {this.state.errorMsg}
+            </div>
+            <div className="flex flex-wrap gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, errorMsg: '', stack: '' })}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Erneut versuchen
+              </button>
+              <button
+                type="button"
+                onClick={() => { if (typeof window !== 'undefined' && window.location) window.location.reload(); }}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+              >
+                App neu laden
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const SafeApp = (props) => (
+  <FinBundleErrorBoundary>
+    <App {...props} />
+  </FinBundleErrorBoundary>
+);
+
+module.exports = SafeApp;

@@ -3354,5 +3354,18 @@
   "pdfCamTakePhoto": "Scatta pagina",
   "pdfCamUsePhotos": "Usa foto",
   "pdfCamPagePrefix": "Scansione fotocamera",
-  "pdfCamCapturedToast": "pagina/e acquisita/e con la fotocamera."
+  "pdfCamCapturedToast": "pagina/e acquisita/e con la fotocamera.",
+  "btnNewBankShort": "Nuova banca",
+  "btnNewAssetShort": "Nuovo asset",
+  "btnNewCategoryShort": "Nuova categoria",
+  "btnAddFirstAsset": "Aggiungi primo conto / asset",
+  "tileHubEmptyBankTitle": "Questa banca non contiene ancora conti o titoli",
+  "labelArchiveShort": "Archivio",
+  "btnUnarchive": "Ripristina",
+  "msgUnarchived": "Ripristinato dall'archivio",
+  "toggleShowArchived": "Mostra / nascondi banche e asset archiviati",
+  "labelTargetBank": "Banca / Istituto",
+  "labelTargetBankOrCategory": "Banca / Categoria (cartella di destinazione)",
+  "msgCreateBankFirst": "Crea prima una banca / un istituto.",
+  "pdfCamChoosePhoto": "Scegli foto / fotocamera"
 }

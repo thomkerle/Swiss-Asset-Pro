@@ -132,7 +132,7 @@ const platformAndroid = {
       height: 1.125rem;
     }
     [data-android-sheet="true"] .fb-sheet-footer {
-      padding-bottom: max(0.85rem, env(safe-area-inset-bottom, 0px));
+      padding-bottom: max(0.85rem, var(--fb-safe-bottom, env(safe-area-inset-bottom, 0px)));
     }
     [data-android-sheet="true"] .fb-sheet-footer button {
       min-height: 42px;

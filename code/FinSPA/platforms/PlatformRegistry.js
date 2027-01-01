@@ -574,12 +574,14 @@ const applyPlatformDesignToDocument = (resolvedPlatform) => {
         }
 
         const isPhoneWidth = Number(window.innerWidth || 400) < 720;
-        // Auf nativem Capacitor-Android (API 35+ Edge-to-Edge) garantiert >= 42px auf Phones (cleart Uhr & Kamera-Punch-Hole) bzw. >= 28px auf Tablets
+        // Auf nativem Capacitor-Android (API 35+ Edge-to-Edge):
+        // Oben >= 42px (Phone) bzw. 28px (Tablet) für Statusleiste & Punch-Hole.
+        // Unten >= 48px, falls das OS env(safe-area-inset-bottom) als <20px meldet — schützt die Android 3-Button-Steuerung (< ○ □) vor Überlappung durch die App-Bottom-Nav!
         const fallbackTop = isNativeAndroid ? (isPhoneWidth ? 42 : 28) : 0;
-        const fallbackBottom = isNativeAndroid ? 14 : 0;
+        const fallbackBottom = isNativeAndroid ? 48 : 0;
 
         htmlEl.style.setProperty('--fb-safe-top', envTopPx >= 20 ? `${Math.ceil(envTopPx)}px` : `max(env(safe-area-inset-top, 0px), ${fallbackTop}px)`);
-        htmlEl.style.setProperty('--fb-safe-bottom', envBottomPx >= 8 ? `${Math.ceil(envBottomPx)}px` : `max(env(safe-area-inset-bottom, 0px), ${fallbackBottom}px)`);
+        htmlEl.style.setProperty('--fb-safe-bottom', envBottomPx >= 20 ? `${Math.ceil(envBottomPx)}px` : `max(env(safe-area-inset-bottom, 0px), ${fallbackBottom}px)`);
       } else {
         htmlEl.style.setProperty('--fb-safe-top', '0px');
         htmlEl.style.setProperty('--fb-safe-bottom', '0px');
