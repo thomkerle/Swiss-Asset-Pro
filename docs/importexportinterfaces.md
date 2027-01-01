@@ -1,18 +1,32 @@
-FinBundle PRO garantiert vollständige Datenportabilität und Interoperabilität durch die konsequente Nutzung offener Datenstandards. Das System ermöglicht einen reibungslosen Umzug aus bestehenden Tools und bietet umfangreiche Reporting-Exporte für externe Parteien (wie z. B. Steuerämter).
+# Import- & Export-Schnittstellen (v1.0.0)
 
-### 📥 Datenimport (Migration & Erfassung)
+FinBundle PRO vermeidet jeden Vendor Lock-in: Sämtliche Daten lassen sich in offenen Standardformaten importieren, lokal sichern und für Steuerberater, Treuhänder oder die eigene Archivierung in druckfertiger Qualität exportieren.
 
-Das System bietet verschiedene Wege, um historische oder laufende Transaktionen effizient zu erfassen:
+![Multimodaler 2-Pass Beleg-Scanner und Import-Pipeline](./wiki-images/arch-2pass-scanner-blackout.svg)
 
-*   **Parqet CSV Import:** Ein spezialisierter Migrations-Assistent, der Wertpapierkäufe, Dividenden und Bankknoten automatisiert aus Parqet-CSV-Exporten einliest. Dieser Import ist direkt über das Hauptmenü unter `Datei ➔ Importieren ➔ Parqet Daten importieren` zugänglich.
-*   **Standard CSV Assistent:** Für den Import allgemeiner Buchungsdaten steht ein geführter CSV-Wizard zur Verfügung, der sich flexibel an verschiedene Spaltenformate anpassen lässt.
-*   **KI-gestützter PDF-Scanner (PII-Gate):** Bankbelege und Rechnungen können als PDF eingelesen werden. Um die Privatsphäre zu wahren, durchlaufen die Dokumente ein clientseitiges PII-Gate (Personally Identifiable Information). Dieser lokale Regex-Filter anonymisiert sensible Daten wie Namen, IBANs und Adressen, bevor die Zahlenwerte an eine KI zur automatischen Buchungserkennung übergeben werden.
+## 1. Datenimport (Migration & laufende Erfassung)
 
-### 📤 Datenexport & Reporting
+| Schnittstelle | Modul | Typischer Einsatzzweck | Datenschutz-Stufe |
+|---|---|---|---|
+| **Standard CSV-Wizard** | `CsvImportWizard.jsx` | Kontoauszüge & Broker-Exporte beliebiger Banken inkl. Spalten-Mapping, Datums-/Zahlenformat-Erkennung, Multiset-Duplikatprüfung & Broker-Presets (`BrokerCsvPresets.js`) | **100 % Lokal (Offline)** |
+| **CAMT.053 / ISO-20022 XML** | `CsvImportWizard.jsx` | Strukturierte elektronische Bankauszüge (CH/DE/AT/EU-Banken) inkl. Sammelbuchungs-Aufschlüsselung | **100 % Lokal (Offline)** |
+| **Parqet CSV-Import** | `ParqetCsvImport.jsx` | Schnelle Depot-Migration aus Parqet (Käufe, Verkäufe, Dividenden, Gebühren, Steuern & Bankzuordnung) | **100 % Lokal (Offline)** |
+| **2-Pass Beleg-Scanner (PDF/Bild/Kamera)** | `PdfScanner.jsx` | Dividendenabrechnungen, Börsenbelege, Kreditkartenrechnungen & PK-Ausweise (Weg A: 100 % lokales Tesseract-OCR + Ollama; Weg B: Vision-KI mit Visual Blackout Canvas) | **Lokal oder PII-geschwärzt** |
+| **Projekt-Import (`.json` / `.zip`)** | `ProjectStorageEngine.js` | Wiederherstellung verschlüsselter AES-256-ZIP-Vaults oder Klartext-JSON-Projekte inkl. automatischer Schema-Migration & `ProjectSecurityGuard`-Prüfung | **100 % Lokal** |
 
-Für die Weitergabe von Finanzdaten, Backups oder die Steuererklärung stehen leistungsstarke Export-Engines zur Verfügung:
+## 2. Datenexport & Reporting
 
-*   **ExcelJS Export (.xlsx):** Die integrierte Excel-Engine generiert lokal ein professionelles, mehrteiliges Workbook. Es umfasst ein aggregiertes Dashboard-Sheet sowie dedizierte Detailblätter für jede angelegte Bank. Das Exportmodul übernimmt dabei Formatierungen, Währungssymbole, Formeln und bedingte Color-Codings nativ in die Excel-Datei.
-*   **Native Vektor-PDFs (PdfToolkit):** Im Gegensatz zu einfachen Screenshots nutzt FinBundle PRO eine native Engine, die PDFs clientseitig als scharfe Vektordokumente zeichnet. Nutzer können einzelne Reports oder einen konsolidierten Gesamtreport exportieren. Die PDFs beinhalten formatierte KPIs, hochauflösende Charts und saubere, paginierte Datentabellen mit Kopf- und Fußzeilen.
-*   **CSV Buchungsjournal:** Die komplette Transaktionshistorie kann als tabellarische CSV-Datei für die freie Weiterverarbeitung exportiert werden.
-*   **JSON Raw Backup:** Für die revisionssichere Kaltarchivierung oder tiefgreifende Analysen erlaubt das System den direkten Export des unverschlüsselten, rohen JSON-State-Objekts.
+| Export-Format | Modul | Funktionsumfang |
+|---|---|---|
+| **AES-256 ZIP Vault (`.zip`)** | `ProjectStorageEngine.js` | Vollständiges, komprimiertes und mit PBKDF2 + AES-256 verschlüsseltes Projekt-Backup inkl. Plugins, Szenarien und Logo-Cache |
+| **Offenes Projekt-JSON (`.json`)** | `ProjectStorageEngine.js` | Menschenlesbare, vollständige Projektdatei (ideal für Versionskontrolle oder eigene Skripte) |
+| **PDF-Einzelreport & Gesamtreport** | `PdfToolkit.jsx`, `PdfExportEngine.jsx`, `FullPdfOrchestrator.jsx` | Druckfertiges A4-Reporting mit Deckblatt, KPI-Kopfzeilen, 2× HiDPI gerasterten SVG-/ECharts-Grafiken, Tabellen und automatischen Seitenumbrüchen — auch direkt aus KI-Widgets (`FinSPA_API.exportPdfReport`) |
+| **Formatierte Excel-Arbeitsmappe (`.xlsx`)** | `ExcelExportEngine.jsx` | Mehrblättrige ExcelJS-Arbeitsmappe mit Vermögensübersicht, Buchungsjournal, Dividenden-Auswertung, Wertschriften-Performance und Steuer-Zusammenfassung |
+| **Kontojournal CSV / PDF** | `FormModal.jsx` | Zeitraum-gefilterter Export einzelner Konten inkl. Summenzeilen (Ein, Aus, Netto) |
+| **Plugin-Export (`.html`)** | `EditorArea.jsx` | Export selbst generierter KI-Widgets als eigenständige, wiederverwendbare Plugin-Dateien |
+
+## 3. Empfohlene Backup-Strategie (3-2-1-Regel)
+
+1. **Basisverzeichnis aktivieren:** Verbinde unter *Einstellungen → Allgemein* einen lokalen Ordner (oder ein verschlüsselt synchronisiertes NAS-Verzeichnis) und belasse **Auto-Backup beim Speichern (max. 10 Versionen)** aktiv.
+2. **AES-256-Vault für Cloud/USB:** Nutze als Speichermethode **ZIP (AES-256)**, wenn die Projektdatei auf einem USB-Stick, einem NAS oder einem privaten Sync-Ordner abgelegt wird.
+3. **Jahresabschluss archivieren:** Exportiere nach jeder Steuererklärung einmal den **PDF-Gesamtreport** und die **Excel-Arbeitsmappe** als unveränderlichen Jahresbeleg.

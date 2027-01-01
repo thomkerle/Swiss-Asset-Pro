@@ -1,37 +1,42 @@
-FinBundle PRO bietet die Möglichkeit, Börsenkurse, Devisen und Fundamentaldaten automatisiert abzurufen. Der **API LiveEditor** (`ApiLiveEditorDashboard.jsx`) dient hierfür als zentrale Schaltstelle. Da FinBundle PRO eine autarke Offline-Anwendung ist, greift sie für Marktdaten direkt von Ihrem Rechner auf externe Schnittstellen zu.
+# API Integration, LiveEditor & Externe Marktdaten (v1.0.0)
 
-### Unterstützte Datenprovider
+FinBundle PRO kann Börsenkurse, historische Schlusskurse (EOD), Intraday-Verläufe, Dividendenhistorien, Wechselkurse und Firmenlogos automatisiert abrufen — rein optional, direkt vom Endgerät und ohne Weitergabe von Stückzahlen oder Kontoständen.
 
-Das System ist primär für die Nutzung mit **EODHD** (End of Day Historical Data) und **Alpha Vantage** optimiert. Beide Provider bieten eine kostenlose Basis-Ebene an (Stand Ende 2026).
+![Dual-FX Synchronisation und Live-Marktdaten](./wiki-images/mockup-fx-sync.svg)
 
-#### EODHD (Primäre Empfehlung)
-EODHD ist tief in FinBundle PRO integriert und liefert die stabilsten und umfangreichsten Daten.
-*   **Funktionen:** Historische End-of-Day (EOD) Kurse, Intraday-Daten, Live-Realtime-Metriken und umfangreiche Fundamentaldaten (Dividendenrendite, KGV, EPS).
-*   **Kostenlos (Basis):** Die kostenfreie API erlaubt in der Regel eine begrenzte Anzahl an Aufrufen pro Tag, was für kleine Portfolios mit wenigen Aktien/ETFs ausreichend ist.
-*   **Kostenpflichtig (Erweitert):** Wenn Sie viele Aktien tracken, historische Daten über Jahrzehnte laden oder Intraday-Charts rendern möchten, ist ein kostenpflichtiges Abo zwingend erforderlich. EODHD bietet verschiedene Pakete an (ca. 20 bis 50 USD pro Monat, abhängig vom Datenumfang).
-*   **Integration:** Das System ist intensiv auf EODHD getestet. Die ISIN-Auflösung zu Ticker-Symbolen funktioniert beispielsweise primär über diese API.
+## 1. Unterstützte Datenprovider im Überblick
 
-#### Alpha Vantage (Sekundäres Fallback)
-Alpha Vantage dient in FinBundle PRO hauptsächlich als Fallback für aktuelle Kurse und Basis-Fundamentaldaten.
-*   **Kostenlos (Basis):** Bietet ebenfalls eine kostenlose Einstiegsebene mit strengen Limits (z. B. 25 Aufrufe pro Tag).
-*   **Funktionen:** Liefert verlässliche Schlusskurse für amerikanische Werte, ist bei europäischen oder Schweizer Titeln (SIX) jedoch oft lückenhaft.
+| Provider | Einsatzgebiet | API-Key nötig? | Datenumfang & Besonderheiten |
+|---|---|---|---|
+| **EODHD** (Primär) | Aktien, ETFs, Fonds, Krypto, Indizes | Ja (Free / All-World) | Weltweite Börsen (`.SW`, `.XETRA`, `.DE`, `.US`, `.LSE`, `.PA`, `.MI`, `.VI`, `.CC`), Realtime + EOD + Intraday-Historie + Splits/Dividenden |
+| **Alpha Vantage** | Sekundäres Fallback | Ja (Free Key) | Globale Quotes & US-Aktien als Reserve bei EODHD-Ausfall |
+| **Frankfurter API (EZB)** | Wechselkurse (Live & Historisch) | **Nein (kostenlos)** | Stichtagsgenaue EZB-Referenzkurse (`api.frankfurter.dev` mit Fallback `api.frankfurter.app`) für alle Währungspaare |
+| **Logo.dev** | Bank-, Broker- & Aktienlogos | Optional | Lädt crisp-skalierende Logos und speichert sie offline im lokalen `logoCache` des Projekts |
 
-### Basisbedienkonzepte im LiveEditor
+## 2. Ticker-Konventionen nach Land & Börsenplatz
 
-Um Live-Marktdaten abzurufen, müssen Sie folgende Schritte durchführen:
+Die korrekte Börsenendung im Feld **Ticker (API)** ist entscheidend für den Live-Abruf:
 
-1.  **API Keys hinterlegen:** Ohne API Key funktioniert der Abruf nicht. Navigieren Sie zu `Datei ➔ Einstellungen` und tragen Sie Ihren persönlichen EODHD oder Alpha Vantage API Key im Bereich `finApiKeys` ein.
-2.  **Ticker eintragen:** Damit das System weiß, welches Wertpapier abgefragt werden soll, muss das Asset einen gültigen Ticker besitzen. Im LiveEditor können Sie diesen direkt im Daten-Grid in der Spalte "Ticker (API)" eintragen (z. B. `AAPL.US` oder `NOVN.SW`).
-3.  **Live-Metriken abrufen:** Markieren Sie die gewünschten Assets über die Checkboxen und klicken Sie auf **Marktdaten (Live) laden**. Das System ruft nun die aktuelle prozentuale und absolute Tagesveränderung ab. *Achtung: Dies verbraucht API-Aufrufe!*
-4.  **Bulk-Sync (Kurse fixieren):** Mit dem Button **Markierte aktualisieren** wird der letzte verfügbare Schlusskurs in das Buchungsjournal der jeweiligen Assets geschrieben (als "API Kurs-Sync" Buchung). Dies aktualisiert Ihren Gesamtsaldo.
-5.  **Charts & Analysen:** Im Tab *Chart Vergleiche* können Sie historische Verläufe, Intraday-Daten und technische Indikatoren (z. B. SMA 50, Bollinger Bands) rendern. *Wichtig: Historische und Intraday-Charts laden massiv viele Datenpunkte herunter. Dies erfordert bei mehr als 1-2 Aktien fast immer eine kostenpflichtige EODHD-Subscription!* Ohne Subscription bleibt der Chart oft leer oder das API-Limit ist sofort erschöpft.
+| Land / Markt | Börsen-Suffix | Beispiele |
+|---|---|---|
+| Schweiz (SIX) | `.SW` | `NESN.SW` (Nestlé), `NOVN.SW` (Novartis), `ALC.SW` (Alcon), `SGSN.SW` |
+| Deutschland (Xetra / Frankfurt) | `.XETRA` oder `.F` | `SAP.XETRA`, `ALV.XETRA`, `VWCE.XETRA` (FTSE All-World) |
+| Österreich (Wien) | `.VI` | `EBS.VI` (Erste Group), `OMV.VI` |
+| Frankreich (Paris) / Italien / Spanien | `.PA` / `.MI` / `.MC` | `MC.PA` (LVMH), `ENEL.MI`, `SAN.MC` |
+| Grossbritannien (London) | `.LSE` | `SHEL.LSE`, `VWRL.LSE` |
+| USA (NYSE / NASDAQ) | `.US` | `O.US` (Realty Income), `MAIN.US`, `AAPL.US`, `MSFT.US` |
+| Kryptowährungen | `-USD.CC` / `-EUR.CC` / `-CHF.CC` | `BTC-USD.CC`, `ETH-EUR.CC` |
+| Leitindizes (MarketPulse) | `.INDX` | `GDAXI.INDX` (DAX), `SSMI.INDX` (SMI), `GSPC.INDX` (S&P 500), `NDX.INDX` |
 
-### ⚠️ Troubleshooting: API & Marktdaten
+## 3. Arbeiten mit dem API LiveEditor (`ApiLiveEditorDashboard.jsx`)
 
-| Symptom | Ursache & Lösung |
-| :--- | :--- |
-| **"Keine API Konfiguration / Live-Kurs Button deaktiviert"** | **Ursache:** Es wurde kein API Key in den Einstellungen hinterlegt.<br>**Lösung:** Registrieren Sie sich bei EODHD oder Alpha Vantage, kopieren Sie den API Key und fügen Sie ihn unter `Datei ➔ Einstellungen` ein. |
-| **"Kursabruf fehlgeschlagen / API-Limit erreicht"** | **Ursache:** Sie haben das Limit Ihres kostenlosen API-Plans erreicht oder der Ticker ist ungültig.<br>**Lösung:** Warten Sie bis zum nächsten Tag oder führen Sie ein Upgrade auf einen bezahlten Plan durch. Prüfen Sie zudem, ob der Ticker korrekt ist (z. B. Endung `.SW` für Schweizer Aktien vergessen?). |
-| **"Historien-Chart oder Intraday-Chart bleibt leer"** | **Ursache:** Historische und Intraday-Daten erfordern meist eine aktive, kostenpflichtige Subscription bei EODHD. Mit kostenlosen Keys liefert die API hier oft keine oder nur stark verzögerte Daten zurück.<br>**Lösung:** Prüfen Sie Ihr EODHD Abo-Modell. |
-| **"Fundamentaldaten (Dividende, KGV) werden nicht angezeigt"** | **Ursache:** Der Ticker fehlt oder die API liefert für diesen spezifischen Markt/Titel keine Fundamentaldaten.<br>**Lösung:** Tragen Sie den Ticker nach. Bei Nischen-ETFs sind oft keine EPS oder KGV-Daten verfügbar. |
-| **"Die Spalte 'Lokaler Kurs' weicht vom Chart ab"** | **Ursache:** Der 'Lokale Kurs' ist der zuletzt manuell oder per Bulk-Sync in Ihrem Buchungsjournal gespeicherte Kurs. Der Chart zeigt hingegen die frischen Livedaten der API.<br>**Lösung:** Führen Sie einen Sync durch (`Markierte aktualisieren`), um das Journal auf den neuesten Stand zu bringen. |
+1. **Batch-Kursabgleich:** Aktualisiert alle aktiven Wertpapiere mit Ticker in einem Durchgang, erkennt Kursänderungen seit der letzten Buchung und erzeugt auf Wunsch automatische Bewertungs-Updates (`_isAutoValuation`).
+2. **Intraday- & Historien-Charts:** Visualisiert Kursverläufe inklusive technischer Indikatoren (SMA, EMA, Bollinger-Bänder, RSI) direkt im Offline-UI.
+3. **10-Minuten-Cache & Wochenend-Fallback:** `ActivityNotificationEngine.js` und `ApiSyncEngine.jsx` cachen Realtime-Kurse für 10 Minuten lokal und fallen an Wochenenden/Feiertagen automatisch auf den letzten gültigen EOD-Schlusskurs zurück.
+4. **Offline-Resilienz:** Ist das Gerät offline (`navigator.onLine === false`), bricht kein Dialog ab — alle Reports rechnen nahtlos mit den zuletzt gespeicherten Kursen und universellen Cross-Rate-Richtwerten weiter.
+
+## 4. Troubleshooting: API & Marktdaten
+
+* **HTTP 402 / Limit erreicht (EODHD):** Im kostenlosen EODHD-Tarif ist das tägliche Request-Kontingent begrenzt. Stelle unter *Einstellungen → API* deinen Tarif (`eodhdPlan`) korrekt ein und nutze den integrierten 10-Minuten-Cache.
+* **Ticker liefert keinen Kurs:** Prüfe das Börsen-Suffix (z. B. `SAP.XETRA` statt nur `SAP`) und teste den Ticker direkt im **API LiveEditor**.
+* **Fremdwährungs-Devisenkurs fehlt offline:** Trage den Stichtagskurs manuell im Buchungsdialog ein oder nutze den 1-Klick-Button `↻`, sobald wieder Internet besteht.

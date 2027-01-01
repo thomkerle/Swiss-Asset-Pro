@@ -59,6 +59,9 @@ Falls die Daten nicht wie gewünscht in der Tabelle erscheinen, prüfen Sie folg
 
 ### 4. Multimodaler 2-Pass Beleg-Scanner (PDF, Bilder & Kamera, v1.0.0)
 
+![2-Pass Beleg-Scanner mit Visual Blackout Canvas](./wiki-images/arch-2pass-scanner-blackout.svg)
+
+
 Neben CSV/CAMT/Parqet bietet FinBundle PRO einen vollständig lokal vorverarbeitenden Beleg-Scanner (`PdfScanner.jsx`):
 
 * **Eingabequellen:** Mehrseitige PDFs (inkl. AcroForm-Felder & Passwortschutz), Screenshots/Bilder (`Ctrl+V` / Drag & Drop) sowie direkte Smartphone-/Tablet-Kameraaufnahme (`@capacitor/camera`).

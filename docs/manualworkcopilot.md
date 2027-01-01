@@ -1,6 +1,9 @@
 Der AI Copilot generiert über natürliche Sprache neue, interaktive Dashboards und Analysen.
 
 ### Architektur & Datenfluss (Zero Data Leakage)
+
+![Gehärtete Opaque-Origin-Sandbox & Plattform-API](./wiki-images/arch-opaque-sandbox-platform.svg)
+
 Die KI generiert ausschließlich Code, echte Daten werden erst lokal in das Widget injiziert.
 
     +------------------+       (1) Prompt + SystemPrompt      +-----------------------+

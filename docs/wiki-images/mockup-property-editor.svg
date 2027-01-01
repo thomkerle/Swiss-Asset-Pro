@@ -1,28 +1,67 @@
-<svg viewBox="0 0 600 320" width="100%" xmlns="http://www.w3.org/2000/svg">
-  <rect width="600" height="320" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="2"/>
-  
-  <rect x="0" y="0" width="600" height="40" rx="8" fill="#1e293b"/>
-  <text x="20" y="25" font-family="sans-serif" font-size="12" font-weight="bold" fill="#94a3b8">EIGENSCHAFTEN (ZONE 4)</text>
-  
-  <rect x="480" y="10" width="100" height="20" rx="10" fill="#064e3b"/>
-  <text x="500" y="23" font-family="sans-serif" font-size="10" font-weight="bold" fill="#34d399">✓ AUTO-SAVE</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" width="100%">
+  <rect width="720" height="340" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="0" y="0" width="720" height="36" rx="14" fill="#0f172a"/>
+  <rect x="0" y="20" width="720" height="16" fill="#0f172a"/>
+  <text x="20" y="23" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="800" fill="#ffffff">PropertyEditor (Zone 4) — Vergleich: Heimatwährung (1 : 1) vs. Fremdwährung (Live-FX)</text>
 
-  <text x="20" y="70" font-family="sans-serif" font-size="11" font-weight="bold" fill="#94a3b8">NAME</text>
-  <rect x="20" y="80" width="560" height="36" rx="6" fill="#1e293b" stroke="#334155"/>
-  <text x="30" y="103" font-family="sans-serif" font-size="13" fill="#f8fafc">VIAC Global 100</text>
+  <!-- Left Card: Home Currency Asset (DE EUR) -->
+  <rect x="20" y="52" width="330" height="270" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="36" y="74" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="800" fill="#047857">A) Heimatwährungs-Konto (DE · EUR)</text>
+  <line x1="36" y1="84" x2="334" y2="84" stroke="#e2e8f0"/>
 
-  <text x="20" y="140" font-family="sans-serif" font-size="11" font-weight="bold" fill="#94a3b8">ANLAGEKLASSE</text>
-  <rect x="20" y="150" width="380" height="36" rx="6" fill="#1e293b" stroke="#334155"/>
-  <text x="30" y="173" font-family="sans-serif" font-size="13" fill="#cbd5e1">3a Fonds (pension_3a_fund)</text>
+  <text x="36" y="102" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#64748b">NAME</text>
+  <rect x="36" y="107" width="298" height="28" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="46" y="125" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">ING Girokonto</text>
 
-  <text x="420" y="140" font-family="sans-serif" font-size="11" font-weight="bold" fill="#94a3b8">WÄHRUNG</text>
-  <rect x="420" y="150" width="160" height="36" rx="6" fill="#1e293b" stroke="#334155"/>
-  <text x="430" y="173" font-family="sans-serif" font-size="13" fill="#cbd5e1">CHF</text>
+  <text x="36" y="152" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#64748b">WÄHRUNG</text>
+  <rect x="36" y="157" width="142" height="28" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="46" y="175" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10.5" font-weight="800" fill="#0f172a">EUR (Basis)</text>
 
-  <rect x="20" y="210" width="560" height="46" rx="6" fill="#1e293b" stroke="#334155"/>
-  <rect x="35" y="225" width="16" height="16" rx="4" fill="#0f172a" stroke="#475569"/>
-  <text x="65" y="238" font-family="sans-serif" font-size="13" fill="#f8fafc">Liquides Mittel</text>
-  
-  <rect x="200" y="222" width="360" height="22" rx="4" fill="#7f1d1d" opacity="0.3"/>
-  <text x="210" y="237" font-family="sans-serif" font-size="11" fill="#fca5a5">Inaktiv: Säule 3a ist gesetzlich gebunden.</text>
+  <text x="190" y="152" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#64748b">BASISWÄHRUNG</text>
+  <rect x="190" y="157" width="144" height="28" rx="6" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="202" y="175" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10.5" font-weight="800" fill="#047857">1 : 1 (EUR) ✓</text>
+
+  <rect x="36" y="200" width="142" height="28" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="48" y="218" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#1d4ed8">☑ Liquides Mittel</text>
+  <rect x="190" y="200" width="144" height="28" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="202" y="218" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="600" fill="#475569">☐ Archiviert</text>
+
+  <rect x="36" y="242" width="298" height="64" rx="8" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="48" y="261" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#065f46">Kein unnötiger FX-Ballast!</text>
+  <text x="48" y="277" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">Stimmt Asset-Währung = Basiswährung, zeigt</text>
+  <text x="48" y="291" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">FinBundle weder Kursfeld noch Auto-Umrechnung.</text>
+
+  <!-- Right Card: Foreign Currency Security (USD in EUR portfolio) -->
+  <rect x="370" y="52" width="330" height="270" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="386" y="74" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="800" fill="#1d4ed8">B) Fremdwährungs-Aktie (USD im EUR-Depot)</text>
+  <line x1="386" y1="84" x2="684" y2="84" stroke="#e2e8f0"/>
+
+  <text x="386" y="102" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#64748b">NAME &amp; TICKER</text>
+  <rect x="386" y="107" width="194" height="28" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="396" y="125" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">Realty Income Corp.</text>
+  <rect x="588" y="107" width="96" height="28" rx="6" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="636" y="125" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10.5" font-weight="800" fill="#1d4ed8">O.US</text>
+
+  <text x="386" y="152" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#64748b">WÄHRUNG</text>
+  <rect x="386" y="157" width="110" height="28" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="398" y="175" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10.5" font-weight="800" fill="#b45309">USD</text>
+
+  <text x="506" y="152" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#64748b">KURS (USD → EUR)</text>
+  <rect x="506" y="157" width="178" height="28" rx="6" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+  <text x="518" y="175" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10.5" font-weight="800" fill="#0f172a">0.9185</text>
+  <rect x="654" y="161" width="24" height="20" rx="4" fill="#eff6ff"/>
+  <text x="666" y="175" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="800" fill="#2563eb">↻</text>
+
+  <!-- Price Alerts -->
+  <rect x="386" y="198" width="298" height="58" rx="8" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="398" y="215" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#92400e">KURS-ALARME (USD) · MITTEILUNGSZENTRALE</text>
+  <rect x="398" y="222" width="130" height="24" rx="5" fill="#ffffff" stroke="#fcd34d"/>
+  <text x="408" y="238" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" fill="#0f172a">Unter: 52.00</text>
+  <rect x="542" y="222" width="130" height="24" rx="5" fill="#ffffff" stroke="#fcd34d"/>
+  <text x="552" y="238" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" fill="#0f172a">Über: 68.00</text>
+
+  <!-- Status Footer -->
+  <rect x="386" y="266" width="298" height="40" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="398" y="283" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#334155">Stückzahl: 120.0000  |  Kurs: 58.40 USD</text>
+  <text x="398" y="298" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#64748b">Live-Abruf via Frankfurter API + Offline Cross-Rates</text>
 </svg>

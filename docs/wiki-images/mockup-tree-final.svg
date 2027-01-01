@@ -1,67 +1,89 @@
-<svg viewBox="0 0 600 360" width="100%" xmlns="http://www.w3.org/2000/svg">
-  <rect width="600" height="360" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="2"/>
-  <rect x="0" y="0" width="600" height="40" rx="8" fill="#1e293b"/>
-  <text x="20" y="25" font-family="sans-serif" font-size="12" font-weight="bold" fill="#94a3b8">STRUKTURBAUM (ZONE 2)</text>
-  
-  <!-- Bank 1: UBS -->
-  <g transform="translate(20, 60)">
-    <circle cx="10" cy="10" r="10" fill="#ef4444"/>
-    <text x="30" y="14" font-family="sans-serif" font-size="14" font-weight="bold" fill="#f8fafc">UBS Switzerland</text>
-    <text x="480" y="14" font-family="monospace" font-size="12" font-weight="bold" fill="#94a3b8">212'000 CHF</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" width="100%">
+  <rect width="720" height="380" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="0" y="0" width="720" height="38" rx="14" fill="#0f172a"/>
+  <rect x="0" y="22" width="720" height="16" fill="#0f172a"/>
+  <text x="20" y="24" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="800" fill="#ffffff">Strukturbaum (TreeView) — Vollständiges Portfolio mit Zeitmaschine &amp; Favoriten</text>
 
-  <!-- UBS Folders -->
-  <g transform="translate(40, 90)">
-    <path d="M 0 0 L 10 0" stroke="#475569" stroke-width="2"/>
-    <rect x="15" y="-2" width="16" height="12" rx="2" fill="#f59e0b"/>
-    <text x="40" y="8" font-family="sans-serif" font-size="13" font-weight="bold" fill="#cbd5e1">Giro- &amp; Sparkonten</text>
-    
-    <g transform="translate(20, 30)">
-      <path d="M 0 0 L 10 0" stroke="#475569" stroke-width="2"/>
-      <circle cx="15" cy="0" r="4" fill="#10b981"/>
-      <text x="28" y="4" font-family="sans-serif" font-size="13" fill="#cbd5e1">Privatkonto CHF</text>
-      <text x="420" y="4" font-family="monospace" font-size="12" fill="#10b981">24'100 CHF</text>
-    </g>
-  </g>
+  <!-- Left: Full TreeView -->
+  <rect x="18" y="52" width="340" height="312" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <!-- Time Machine Bar -->
+  <rect x="30" y="64" width="316" height="32" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="42" y="84" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#1d4ed8">Zeitmaschine:</text>
+  <rect x="128" y="70" width="96" height="20" rx="5" fill="#ffffff" stroke="#93c5fd"/>
+  <text x="176" y="83.5" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#0f172a">31.12.2026</text>
+  <rect x="234" y="70" width="102" height="20" rx="5" fill="#2563eb"/>
+  <text x="285" y="83.5" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#ffffff">Heute (Live)</text>
 
-  <g transform="translate(40, 150)">
-    <path d="M 0 0 L 10 0" stroke="#475569" stroke-width="2"/>
-    <rect x="15" y="-2" width="16" height="12" rx="2" fill="#f59e0b"/>
-    <text x="40" y="8" font-family="sans-serif" font-size="13" font-weight="bold" fill="#cbd5e1">Wertschriften</text>
-    
-    <g transform="translate(20, 30)">
-      <path d="M 0 0 L 10 0" stroke="#475569" stroke-width="2"/>
-      <circle cx="15" cy="0" r="4" fill="#38bdf8"/>
-      <text x="28" y="4" font-family="sans-serif" font-size="13" fill="#cbd5e1">Apple Inc. (AAPL)</text>
-      <text x="420" y="4" font-family="monospace" font-size="12" fill="#38bdf8">187'900 CHF</text>
-    </g>
-  </g>
+  <!-- Pinned Quick Access -->
+  <text x="32" y="114" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#64748b">★ ANGEHEFTETE FAVORITEN</text>
+  <rect x="30" y="120" width="152" height="24" rx="6" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="40" y="135.5" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#92400e">★ Girokonto EUR</text>
+  <rect x="188" y="120" width="158" height="24" rx="6" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="198" y="135.5" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#92400e">★ World ETF (VWCE)</text>
 
-  <!-- Bank 2: VIAC -->
-  <g transform="translate(20, 230)">
-    <circle cx="10" cy="10" r="10" fill="#3b82f6"/>
-    <text x="30" y="14" font-family="sans-serif" font-size="14" font-weight="bold" fill="#f8fafc">VIAC / finpension</text>
-    <text x="488" y="14" font-family="monospace" font-size="12" font-weight="bold" fill="#94a3b8">48'500 CHF</text>
-  </g>
+  <!-- Bank 1 -->
+  <rect x="30" y="156" width="316" height="28" rx="6" fill="#f1f5f9"/>
+  <circle cx="44" cy="170" r="7" fill="#2563eb"/>
+  <text x="44" y="173.5" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" font-weight="800" fill="#fff">B</text>
+  <text x="58" y="174" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="800" fill="#0f172a">Hausbank &amp; Depot</text>
+  <text x="336" y="174" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10.5" font-weight="800" fill="#0f172a">142'850.00</text>
 
-  <g transform="translate(40, 260)">
-    <path d="M 0 0 L 10 0" stroke="#475569" stroke-width="2"/>
-    <rect x="15" y="-2" width="16" height="12" rx="2" fill="#f59e0b"/>
-    <text x="40" y="8" font-family="sans-serif" font-size="13" font-weight="bold" fill="#cbd5e1">Vorsorge</text>
-    
-    <g transform="translate(20, 30)">
-      <path d="M 0 0 L 10 0" stroke="#475569" stroke-width="2"/>
-      <rect x="15" y="-2" width="16" height="12" rx="2" fill="#f59e0b"/>
-      <text x="40" y="8" font-family="sans-serif" font-size="13" font-weight="bold" fill="#cbd5e1">Konten</text>
-      
-      <!-- Highlighted Active Asset -->
-      <g transform="translate(20, 30)">
-        <rect x="12" y="-12" width="500" height="24" rx="4" fill="#3b82f6" opacity="0.2"/>
-        <path d="M 0 0 L 10 0" stroke="#3b82f6" stroke-width="2"/>
-        <circle cx="15" cy="0" r="4" fill="#a855f7"/>
-        <text x="28" y="4" font-family="sans-serif" font-size="13" font-weight="bold" fill="#ffffff">VIAC Global 100</text>
-        <text x="408" y="4" font-family="monospace" font-size="12" font-weight="bold" fill="#a855f7">48'500 CHF</text>
-      </g>
-    </g>
-  </g>
+  <!-- Cat 1.1 -->
+  <text x="46" y="202" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#334155">▾ Konten &amp; Liquidität</text>
+  <text x="336" y="202" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#475569">28'450.00</text>
+  <text x="64" y="220" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" fill="#0f172a">Girokonto</text>
+  <rect x="122" y="210" width="28" height="13" rx="3" fill="#ecfdf5"/>
+  <text x="136" y="219.5" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8" font-weight="700" fill="#047857">BASIS</text>
+  <text x="336" y="220" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" fill="#0f172a">12'450.00</text>
+  <text x="64" y="238" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" fill="#0f172a">Tagesgeld / Reserve</text>
+  <text x="336" y="238" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" fill="#0f172a">16'000.00</text>
+
+  <!-- Cat 1.2 -->
+  <text x="46" y="262" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#334155">▾ Wertschriftendepot</text>
+  <text x="336" y="262" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#475569">86'200.00</text>
+  <text x="64" y="280" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" fill="#0f172a">FTSE All-World ETF</text>
+  <rect x="170" y="270" width="38" height="13" rx="3" fill="#eff6ff"/>
+  <text x="189" y="279.5" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8" font-weight="700" fill="#1d4ed8">VWCE</text>
+  <text x="336" y="280" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" fill="#047857">54'100.00</text>
+  <text x="64" y="298" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" fill="#0f172a">Realty Income (USD)</text>
+  <rect x="172" y="288" width="28" height="13" rx="3" fill="#fef3c7"/>
+  <text x="186" y="297.5" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8" font-weight="700" fill="#b45309">USD</text>
+  <text x="336" y="298" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" fill="#0f172a">32'100.00</text>
+
+  <!-- Cat 1.3 -->
+  <text x="46" y="322" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#334155">▾ Altersvorsorge</text>
+  <text x="336" y="322" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#475569">28'200.00</text>
+  <rect x="54" y="330" width="290" height="22" rx="5" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="64" y="344.5" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#1d4ed8">Säule 3a / Basisrente Fonds</text>
+  <text x="336" y="344.5" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="800" fill="#1d4ed8">28'200.00</text>
+
+  <!-- Right Panel: Live KPI Summary -->
+  <rect x="374" y="52" width="328" height="312" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="392" y="76" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="800" fill="#0f172a">Automatische Aggregation &amp; Features</text>
+
+  <rect x="392" y="92" width="142" height="62" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="392" y="150" width="142" height="4" rx="2" fill="#2563eb"/>
+  <text x="402" y="110" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" fill="#64748b">NETTOVERMÖGEN</text>
+  <text x="402" y="132" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="14" font-weight="800" fill="#0f172a">142'850</text>
+  <text x="402" y="144" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#64748b">Live in Basiswährung</text>
+
+  <rect x="544" y="92" width="142" height="62" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="544" y="150" width="142" height="4" rx="2" fill="#10b981"/>
+  <text x="554" y="110" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" fill="#64748b">LIQUIDE MITTEL</text>
+  <text x="554" y="132" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="14" font-weight="800" fill="#047857">28'450</text>
+  <text x="554" y="144" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#64748b">19.9 % Cash-Quote</text>
+
+  <rect x="392" y="168" width="294" height="58" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="404" y="186" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="800" fill="#0f172a">Drag &amp; Drop + Archiv-Filter</text>
+  <text x="404" y="202" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#475569">Konten lassen sich per Ziehen zwischen Ordnern</text>
+  <text x="404" y="216" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#475569">verschieben; aufgelöste Konten bleiben historisch intakt.</text>
+
+  <rect x="392" y="236" width="294" height="58" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="404" y="254" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="800" fill="#0f172a">Watchlist-Simulation (ausgeschlossen)</text>
+  <text x="404" y="270" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#475569">Watchlist-Titel erscheinen getrennt im Trading Agent</text>
+  <text x="404" y="284" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#475569">und verfälschen niemals dein reales Nettovermögen.</text>
+
+  <rect x="392" y="304" width="294" height="46" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="404" y="323" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#1d4ed8">Logo-Cache (Logo.dev + Offline SVG)</text>
+  <text x="404" y="339" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#1e3a8a">Bank- &amp; Aktienlogos werden lokal im Projekt gecacht.</text>
 </svg>

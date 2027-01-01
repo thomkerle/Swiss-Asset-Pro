@@ -1,33 +1,49 @@
-Der AI Copilot (implementiert in der `AiDashboard.jsx`) ermöglicht die dynamische Generierung maßgeschneiderter Finanz-Auswertungen und interaktiver Dashboards per Texteingabe (Prompting). 
+# AI Plugin Sandbox Architecture & FinSPA_API (v1.0.0)
 
-Anstatt auf starre Reports beschränkt zu sein, können Nutzer mit der KI eigene HTML/JS-Widgets generieren, die tief in die FinBundle-Architektur integriert sind.
+Der AI Copilot (`AiDashboard.jsx`) und der Plugin-Host (`EditorArea.jsx`) verwandeln natürliche Sprache in interaktive, lokale HTML/SVG/JS-Finanz-Widgets — ohne dass ein externes KI-Modell jemals deine echten Kontostände oder personenbezogenen Daten zu Gesicht bekommt.
 
-### Zero-Data-Leak & Sandbox-Sicherheit
-Das fundamentale Prinzip des Copiloten ist die strikte Trennung von Code-Generierung und Daten-Verarbeitung. 
-* **Keine Exfiltration:** Cloud-LLMs erhalten über den System-Prompt lediglich die Struktur-Definitionen (Schnittstellen) der Applikation, aber **niemals** reale Salden, IBANs oder Transaktionsdetails.
-* **Lokale Iframe-Sandbox:** Die KI liefert reinen Code zurück, der clientseitig in einem strikt isolierten `<iframe sandbox="allow-scripts">` gerendert wird.
-* **Data Injektion:** Über das Modul `FinSpaApiInject.js` werden die echten Portfolio-Daten lokal auf dem Endgerät (im RAM) direkt in das Widget injiziert. 
+![Gehärtete Opaque-Origin-Sandbox, Quarantäne & Vollbild-Portal](./wiki-images/arch-opaque-sandbox-platform.svg)
 
-### Unterstützte KI-Runtimes
-Das System unterstützt eine hybride Modell-Architektur:
-1. **Lokal & Autark (Ollama):** Maximale Privatsphäre durch lokale Ausführung von Modellen wie *Qwen 2.5 Coder* oder *Llama 3* auf der eigenen Hardware.
-2. **Cloud-APIs:** Für komplexere Code-Generierungen können API-Keys für *OpenAI (GPT-4o)*, *Google Gemini (3.5 Flash)* oder *Anthropic (Claude 3.5 Sonnet)* in den Einstellungen hinterlegt werden. Anpassbare Parameter wie Modell-Temperatur und Kontextfenster (bis zu 32K Tokens) steuern die Ausgabe.
+## 1. Zero-Data-Leakage & Opaque-Origin-Härtung
 
-### Der System-Prompt Contract
-Der `SystemPrompt.js` orchestriert die KI mit einem harten Regelwerk:
-* **Vorinstallierte Bibliotheken:** Die KI wird angewiesen, nur die im System bereits gebündelten Bibliotheken (Tailwind CSS, ECharts, Chart.js, Plotly) zu nutzen.
-* **Vielsprachigkeit:** Jedes generierte Widget muss nativ die vier Kernsprachen (Deutsch, Englisch, Französisch, Italienisch) über ein integriertes I18N-Wörterbuch unterstützen.
-* **PDF-Fähigkeit:** Um mit der nativen `PdfToolkit`-Engine zu harmonieren, wird die KI gezwungen, spezifische Vektor-KPIs und Parameter-Arrays zurückzugeben anstatt verschwommene HTML-Screenshots zu generieren.
-* **Temporäre Szenarien:** Die Sandbox erlaubt Was-wäre-wenn-Analysen durch virtuelle Buchungen oder Asset-Modifikationen, ohne den realen Portfolio-Status zu verändern.
+Die Ausführung generierter KI-Widgets folgt einer mehrstufigen Defense-in-Depth-Architektur:
 
-### Plugin-Persistenz & Sharing
-Einmal generierte und validierte Reports müssen nicht jedes Mal neu erzeugt werden.
-* **Speichern:** Sie lassen sich dauerhaft als Plugin im System verankern und im "Fly-In Cockpit" anheften.
-* **Teilen:** Über den Plugin-Manager können Nutzer ihre Add-Ins als `.finplugin.json` Dateien exportieren und sicher mit der Community teilen, da diese Dateien nur die Auswertungslogik, aber keine Nutzerdaten enthalten.
+1. **Strikte Schema-Trennung beim Prompting:** `SystemPrompt.js` überträgt nur die abstrakte Struktur (Schema, konfigurierte Anlageklassen, anonymisierte Knoten-IDs wie `[BANK_1]`) sowie die Host-Plattform-Metadaten (`OS`, `FormFactor`, `Input`, `Viewport`) — niemals Kontostände, Einzelbuchungen, IBANs oder Klarnamen.
+2. **Statischer Pre-Execution-Scanner (`ProjectSecurityGuard.js`):** Bevor generierter oder geladener HTML-Code gerendert wird, prüft `scanAiHtml()` auf Netzwerkaufrufe (`fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`), externe `<script src>`/`<img src="http...">`, Host-Ausbrüche (`window.parent`, `window.top`), Storage-Zugriffe und `eval()`/`new Function()`. Kritische Funde sperren das Widget sofort im **Quarantäne-Gate**.
+3. **Opaque-Origin-Iframe (`sandbox="allow-scripts"`):** Das Iframe erhält bewusst **kein** `allow-same-origin` und startet mit strikter Content-Security-Policy (`connect-src 'none'`). Selbst im unwahrscheinlichen Fall eines übersehenen Skripts besitzt das Widget keinen Zugriff auf den Host-DOM, keine Cookies, kein `localStorage` und keinen Netzwerk-Egress.
+4. **Eingefrorene Datenbrücke (`Object.freeze(window.FinSPA_API)`):** Erst lokal im Browser des Anwenders injiziert `FinSpaApiInject.js` eine tief eingefrorene Read-Only-API mit den echten (unredaktierten) Daten — eine Manipulation des Projektzustands aus dem Widget heraus ist technisch unmöglich.
 
-### Plattformadaptiver Code, Opaque-Origin-Härtung & Vollbild-Portal (v1.0.0)
+## 2. Offline-Tailwind & Offline-sichere Inline-SVG-Charts
 
-* **Opaque-Origin-Sandbox & `ProjectSecurityGuard.js`:** Alle generierten Widgets und gespeicherten Plugins laufen mit `sandbox="allow-scripts"` (ohne `allow-same-origin`) und strikter CSP (`connect-src 'none'`). Verdächtiger Code (Netzwerkaufrufe, Host-Zugriffe, `eval`) wird automatisch unter Quarantäne gestellt.
-* **Laufzeit-Plattform-API (`FinSPA_API.getPlatform()`):** Widgets lesen zur Laufzeit `os` (`android`, `windows`, `macos`, `linux`, `web`), `formFactor` (`phone`, `tablet`, `desktop`), `isTouch`, `isExpanded` und Viewport-Dimensionen aus und reagieren über `FinSPA_API.onPlatformChange(cb)` live auf Vollbildwechsel und Tablet-Drehungen.
-* **Optimiertes Vollbild-Portal:** Sowohl im KI-Copilot als auch in gespeicherten Plugins öffnet das vergrösserte Widget über ein `ReactDOM.createPortal` — auf Smartphones randlos innerhalb der Safe-Areas, auf Tablets als gerundetes Overlay und auf Desktop als zentriertes Theater-Fenster (schliessbar per `Escape` oder Android-Zurück-Taste) inkl. direktem PDF-Export und Code-Umschalter.
-* **Offline-Tailwind & Inline-SVG:** Tailwind CSS wird 100 % offline injiziert; Inline-SVG-Charts funktionieren auch ohne Internetverbindung und werden beim PDF-Export in 2× HiDPI gerastert.
+* **Pre-installed Offline Tailwind CSS:** `ProjectSecurityGuard.buildOfflineTailwindStyleBlock()` injiziert Tailwind-Utility-Klassen vollständig offline — Widgets laden niemals externe CSS-CDNs.
+* **Inline-SVG als primäre Chart-Engine:** Da Opaque-Origin-Iframes in Offline-, Electron- und Android-Umgebungen externe Chart-CDNs blockieren können, generiert der Copilot standardmäßig selbstenthaltene Inline-`<svg>`-Charts mit `xmlns`, `viewBox`, `preserveAspectRatio`, `data-pdf-chart="true"` und expliziten Light/Dark-Hex-Farben. Dadurch funktionieren Widgets zu 100 % offline und lassen sich in 2× HiDPI als PDF drucken.
+* **Live Dark-Mode-Sync ohne Reload:** Ein Theme-Wechsel in der Host-App sendet `{ type: 'FINSPA_SET_THEME', isDark }` per `postMessage` an alle Inline- und Vollbild-Iframes und löst `FinSPA_API.onThemeChange(cb)` aus.
+
+## 3. Plattformadaptiver Code & Vollbild-Portal (v1.0.0)
+
+Über die neue Plattform-API passen sich KI-Widgets und gespeicherte Plugins dynamisch an **Android Smartphone, Android Tablet, Windows, macOS, Linux und Web** an:
+
+```javascript
+const API = window.FinSPA_API || {};
+const plat = API.getPlatform ? API.getPlatform() : {
+  os: 'web', formFactor: 'desktop', isTouch: false,
+  isAndroid: false, isMobile: false, isExpanded: false,
+  viewportWidth: window.innerWidth, viewportHeight: window.innerHeight
+};
+
+if (API.onPlatformChange) {
+  API.onPlatformChange((nextPlat) => {
+    // Reagiert sofort auf Vollbild-Toggle, Fenster-Resize oder Tablet-Drehung
+  });
+}
+```
+
+### Optimiertes Vollbild-Portal (`ReactDOM.createPortal`)
+Sowohl im Copilot als auch bei gespeicherten Plugins rendert der Vollbildmodus über `ReactDOM.createPortal(..., document.body)` — kein Clipping mehr durch Chat-Scrollcontainer oder CSS-Transforms:
+* **Android Smartphone (`< 640 px`):** Randlose Vollbildfläche (`inset-0`) mit `fb-top-bar-safe` und `fb-bottom-nav-safe`.
+* **Android Tablet:** Gerundetes Sheet (`inset-2`) mit touch-gerechten Bedienflächen (≥ 36–40 px).
+* **Desktop (Windows/macOS/Linux/Web):** Zentriertes Theater-Overlay (`inset-3 lg:inset-5`) mit Backdrop-Klick, direktem **PDF-Export**, **Code-Ansicht-Umschalter**, **Reload** und Schliessen per **`Escape`** (bzw. Android-Zurück-Geste).
+
+## 4. Plugin-Persistenz & Wiederverwendung
+
+Jedes generierte Widget lässt sich per Klick auf **Als Plugin speichern** dauerhaft unter einer Kategorie im Projekt sichern, im Strukturbaum anheften (`★`) und über **Plugins verwalten** als eigenständige HTML-Datei exportieren oder zwischen Projekten austauschen.

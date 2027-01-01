@@ -1,51 +1,42 @@
-FinBundle PRO verzichtet auf simple tabellarische Ansichten und nutzt stattdessen ein hochgradig modulares *Enterprise Multi-Pane Layout*. Dieses Design ermöglicht eine maximale Datendichte und Effizienz, ohne den Nutzer optisch zu überladen. 
+# 5-Zonen-Layout-Architektur & Android-Oberfläche (v1.0.0)
 
-Die Benutzeroberfläche gliedert sich in fünf interaktive Kernzonen:
+FinBundle PRO verzichtet bewusst auf verschachtelte Untermenüs und überladene Buchhaltungs-Formulare. Stattdessen nutzt die Desktop-Oberfläche ein klares, ergonomisches **5-Zonen-Cockpit**, während auf **Android-Smartphones und -Tablets** automatisch eine touch-optimierte Kachel-Architektur greift.
 
-### 🌐 Zone 1: Die Top MenuBar
-Eine persistente, am oberen Bildschirmrand fixierte Navigationsleiste (`MenuBar.jsx`). 
-* **Globale Steuerung:** Beinhaltet die Dropdowns für Datei-Aktionen, den Wechsel der Hauptansichten (Vermögen, Budget, Datensicht, API LiveEditor) und das Reporting.
-* **Live-Metriken:** Integrierte `MiniSparkline`-SVG-Komponenten visualisieren hier kontinuierlich den konsolidierten Gesamtwert (Total Net Worth) über alle Assets hinweg sowie aktuelle Devisenkurse.
+![5-Zonen Desktop-Cockpit vs. Android Kachel-Hub](./wiki-images/arch-five-zones-and-android.svg)
 
-### 🌳 Zone 2: Der Hierarchiebaum (TreeView)
-Die linke Seitenleiste ersetzt flache Tabellen durch ein dreistufiges Strukturmodell mit rekursiver Salden-Vererbung.
-* **Stufe 1 (Bank / Institut):** Der rechtliche Verwahrort (z.B. UBS, Swissquote). Aggregiert alle Untersalden und bildet Risikoknoten für die Allokation.
-* **Stufe 2 (Kategorie / Ordner):** Die logische Gliederung (z.B. Girokonten, Säule 3a), beliebig tief verschachtelbar.
-* **Stufe 3 (Asset):** Das buchbare Finanzobjekt (z.B. Apple-Aktie, Sparkonto).
+## Die 5 Zonen auf Windows, macOS, Linux & Web
 
-### 🖥️ Zone 3: Die Center Stage (EditorArea)
-Das dynamische Herzstück der Applikation (`EditorArea.jsx`), das kontextsensitiv auf Auswahlen im Navigationsbaum reagiert.
-* **Bei Asset-Auswahl:** Rendert das chronologische Transaktionsjournal, Sparkline-Graphen der Wertentwicklung und Buttons zur Schnellerfassung von Buchungen.
-* **Bei Report-Auswahl:** Lädt spezialisierte Vollbild-Auswertungsmodule (z.B. den `WaterfallReport` oder `TopFlowReport`) inklusive der `UniversalChart`-Graphen.
+### Zone 1: Die Top MenuBar (`MenuBar.jsx`)
+Die fixierte dunkle Kopfzeile (`#0f172a`) verankert alle globalen Steuerfunktionen ohne Scroll-Verlust:
+* **Projekt- & Dateiaktionen:** Neues Projekt, Öffnen (`.json`/`.zip`), Speichern, Basisverzeichnis verbinden, Undo/Redo-Verlauf und Einstellungen.
+* **Live-Vermögens- & FX-Sparklines:** Zeigt den 6-Monats-Verlauf deines Gesamtvermögens in der aktiven Basiswährung sowie ein frei wählbares Währungspaar (z. B. `USD/EUR`, `EUR/CHF`) mit 1-Klick-Refresh und Offline-Anzeige.
+* **MarketPulse & Laufband:** Optionales Börsen-Laufband (`MarketRunningBar.jsx`) mit den konfigurierten Leitindizes (z. B. DAX & Euro Stoxx 50 für DE/AT, SMI für CH, S&P 500 für US) und deinen Watchlist-/Depot-Titeln.
 
-### ⚙️ Zone 4: Der PropertyEditor
-Ein reaktives Panel am rechten Rand (`PropertyEditor.jsx`), das die finanzmathematische DNA jedes Assets steuert.
-* Erlaubt Inline-Anpassungen (z.B. Ticker-Symbole, ISIN, Steuerabzüge oder Forward Yields für Dividenden), ohne den Haupt-Workspace in der Mitte zu verdecken. 
-* Alle Änderungen werden durch die Auto-Save-Funktion sofort persistiert.
+### Zone 2: Der Hierarchiebaum (`TreeView.jsx`)
+Am linken Bildschirmrand bildet der Strukturbaum dein gesamtes Finanzleben in drei klaren Ebenen ab (**Bank → Kategorie-Ordner → Asset**):
+* **Zeitmaschine (Time Machine):** Ein Stichtags-Filter im Baum erlaubt es, das gesamte Vermögen auf jedes beliebige historische Datum zurückzurechnen.
+* **Angeheftete Favoriten (`★`):** Häufig genutzte Konten, Depots oder gespeicherte KI-Plugins lassen sich ganz oben fixieren.
+* **Drag & Drop & Archivierung:** Assets können per Ziehen zwischen Ordnern umsortiert werden; geschlossene Konten werden archiviert statt gelöscht, sodass historische Jahre 100 % konsistent bleiben.
 
-### 🚀 Zone 5: Das Fly-In Cockpit (Command Palette)
-Eine verdeckte, überlagernde Ebene für Power-User, die bei Bedarf in den Viewport gleitet.
-* **Globaler Schnellzugriff:** Öffnet sich über `Strg + K` (Windows) bzw. `Cmd + K` (macOS).
-* Bietet eine globale Suche über alle Assets, Berichte und Kategorien, Schnellaktionen (Beleg-Scanner, API-Sync) sowie direkten Zugriff auf angepinnte KI-Plugins.
+![Strukturbaum mit Favoriten und Zeitmaschine](./wiki-images/mockup-tree-final.svg)
 
----
+### Zone 3: Die Center Stage (`EditorArea.jsx`)
+Der zentrale Arbeitsbereich passt sich kontextabhängig der Auswahl an:
+* **Kontojournal:** Bei Auswahl eines Assets erscheinen Sparkline (Börsenkurs vs. Total Return inkl. Dividenden), Aktionsleiste (`+ Buchung`, `★ Fixstern-Saldo`, `↻ Kurs-Sync`, Mehrfachauswahl) und die chronologische Buchungstabelle.
+* **Report-Suite:** Alle 15 Analyse-Reports rendern direkt in der Center Stage mit einheitlicher Druck- und PDF-Export-Steuerung.
+* **Spezial-Workspaces:** KI Copilot (`AiDashboard.jsx`), FinBundle Trading Agent (`TradingAgentDashboard.jsx`), API LiveEditor (`ApiLiveEditorDashboard.jsx`), Budget-Dashboard und gespeicherte Plugins.
 
-## ⌨️ Tastatur-Shortcuts (Power-User)
+### Zone 4: Der PropertyEditor (`PropertyEditor.jsx`)
+Die rechte Seitenleiste steuert die finanzmathematischen Metadaten des markierten Knotens:
+* Anlageklasse (lokalisiert nach Länder-Pack), Währung (`1 : 1`-Badge bei Basiswährung, Live-FX-Feld bei Fremdwährungen), Liquiditäts-Flag, Ticker/ISIN, Dividendenprognose, Kurs-Alarme, Kreditkarten-Limite und IBAN mit 1-Klick-Kopierbutton.
 
-Für eine schnelle und mausfreie Bedienung unterstützt FinBundle PRO folgende globale Tastenkombinationen:
+### Zone 5: QuickAgentBar & Fly-In Command Center
+* **QuickAgentBar (`QuickAgentBar.jsx`):** Dauerhaft erreichbare Eingabeleiste für Freitext-/Sprachbuchungen, lokale Slash-Befehle (`/privacy`, `/tax`, `/budget`, `/live`), globale Suche (`Ctrl+K`) und die Mitteilungszentrale.
+* **Fly-In Drawer:** Über `Ctrl+Space` oder das Cockpit-Icon gleitet ein kompakter Schnellzugriff für zuletzt besuchte Assets, Top-Reports und Schnellsuche ein.
 
-| Windows / Linux | macOS | Aktion |
-| :--- | :--- | :--- |
-| `Ctrl` + `K` / `Space` | `Cmd` + `K` / `Space` | Fly-In Schnellzugriff (Cockpit) öffnen |
-| `Ctrl` + `S` | `Cmd` + `S` | Sofortiger Festplatten-Flush (Save / Krypto-Vault schreiben) |
-| `Ctrl` + `N` | `Cmd` + `N` | Neue Buchung im aktuell aktiven Asset anlegen |
-| `Ctrl` + `Shift` + `P` | `Cmd` + `Shift` + `P` | Plugin-Verwaltung & KI-Copilot öffnen |
-| `Ctrl` + `Shift` + `R` | `Cmd` + `Shift` + `R` | Reporting-Suite aufrufen |
+## OS-adaptive Android-Oberfläche (`AndroidAccountTileHub` & `LocationTrailBar`)
 
-### OS-adaptive Oberfläche & Android-Modus (v1.0.0)
-
-Auf **Android-Smartphones und -Tablets** (sowie schmalen Viewports) schaltet `PlatformRegistry.js` automatisch in eine touch-optimierte Darstellung:
-
-* **Kachel-Hub (`AndroidAccountTileHub.jsx`):** Übersichtliche Bank- und Kontokacheln mit direktem Schnellzugriff auf Buchungen, Berichte und Beleg-Scanner.
-* **LocationTrailBar (`LocationTrailBar.jsx`):** Kompakte Navigations-Brotkrumen mit integriertem Strukturbaum-Popover und Berichtswahl.
-* **System-Zurück-Integration (`finbundle-android-back`):** Alle Overlays, Drawer, Suche, Mitteilungszentrale und Vollbild-Widgets schliessen konsistent über die Android-Zurück-Geste.
+Auf Android-Smartphones und -Tablets (sowie schmalen Browser-Fenstern) schaltet `PlatformRegistry.js` automatisch in den mobilen Modus:
+1. **AndroidAccountTileHub (`AndroidAccountTileHub.jsx`):** Gruppiert Banken und Konten als großflächige Touch-Kacheln mit direkten Kennzahlen und 1-Tap-Zugang zu Buchungen und Berichten.
+2. **LocationTrailBar (`LocationTrailBar.jsx`):** Bietet eine platzsparende Breadcrumb-Navigation mit ausklappbarem Strukturbaum-Popover und Berichts-Schnellwahl.
+3. **Safe-Areas & System-Zurück (`finbundle-android-back`):** Alle Dialoge, Sheets, Beleg-Scanner und Vollbild-KI-Widgets respektieren Statusleiste und Gesten-Balken (`fb-top-bar-safe`, `fb-bottom-nav-safe`) und schließen konsistent über die Android-Zurück-Taste.

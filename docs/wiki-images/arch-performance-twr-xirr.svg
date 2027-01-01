@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 300" width="100%">
+  <rect width="820" height="300" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="22" y="32" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#0f172a">High-Speed Performance-Engine (O(log B)): TWR, XIRR &amp; Rendite-Attribution</text>
+
+  <!-- Left: O(log B) Pipeline -->
+  <rect x="22" y="50" width="356" height="230" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="38" y="74" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="800" fill="#1d4ed8">1. Einmaliger Portfolio-Evaluator (DataEngine.jsx)</text>
+
+  <rect x="38" y="88" width="324" height="44" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="50" y="106" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9.5" font-weight="800" fill="#0f172a">createPortfolioEvaluator(assets, allAssets, baseCur)</text>
+  <text x="50" y="122" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">Baut Präfix-Summen (Shares, Splits, Invested, Dividenden) &amp; FX-Index</text>
+
+  <rect x="38" y="142" width="156" height="58" rx="8" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="50" y="160" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#1d4ed8">TWR (Zeitgewichtet)</text>
+  <text x="50" y="176" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#1e3a8a">Single-Pass (vStart=vEnd)</text>
+  <text x="50" y="190" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#1e3a8a">an Cashflow-Stichtagen</text>
+
+  <rect x="206" y="142" width="156" height="58" rx="8" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="218" y="160" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#047857">XIRR (Geldgewichtet)</text>
+  <text x="218" y="176" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#065f46">Newton-Raphson (1 Pass)</text>
+  <text x="218" y="190" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#065f46">+ Bisektions-Fallback</text>
+
+  <rect x="38" y="212" width="324" height="52" rx="8" fill="#0f172a"/>
+  <text x="50" y="232" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9.5" font-weight="800" fill="#34d399">Komplexität: O(D · A · B log B)  →  O(D · A · log B)</text>
+  <text x="50" y="250" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#cbd5e1">Bis zu 50× schneller auf Android-Tablets &amp; grossen Depots</text>
+
+  <!-- Right: Attribution Split Chart (Overlap-Free Dynamic Gutter!) -->
+  <rect x="398" y="50" width="400" height="230" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="414" y="74" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="800" fill="#0f172a">2. Exakte Rendite-Attribution (ReportSvgCharts.jsx)</text>
+  <text x="414" y="90" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#64748b">Identität: Kurseffekt + FX-Effekt + Dividenden = Total Return</text>
+
+  <!-- Zero Axis -->
+  <line x1="636" y1="104" x2="636" y2="246" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="636" y="100" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9" font-weight="700" fill="#64748b">0</text>
+
+  <!-- Row 1: Kurseffekt negative (demonstrating zero overlap!) -->
+  <text x="506" y="128" text-anchor="end" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#0f172a">Kurseffekt</text>
+  <text x="576" y="128" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9.5" font-weight="800" fill="#dc2626">-2'150 €</text>
+  <rect x="582" y="116" width="54" height="16" rx="4" fill="#ef4444"/>
+
+  <!-- Row 2: FX positive -->
+  <text x="506" y="162" text-anchor="end" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#0f172a">FX-Effekt</text>
+  <rect x="636" y="150" width="42" height="16" rx="4" fill="#0ea5e9"/>
+  <text x="684" y="162" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9.5" font-weight="800" fill="#0284c7">+1'605 €</text>
+
+  <!-- Row 3: Dividends positive -->
+  <text x="506" y="196" text-anchor="end" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#0f172a">Dividenden</text>
+  <rect x="636" y="184" width="84" height="16" rx="4" fill="#2563eb"/>
+  <text x="726" y="196" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9.5" font-weight="800" fill="#1d4ed8">+3'159 €</text>
+
+  <!-- Row 4: Total Return -->
+  <line x1="414" y1="210" x2="782" y2="210" stroke="#e2e8f0"/>
+  <text x="506" y="232" text-anchor="end" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#0f172a">Total Return</text>
+  <rect x="636" y="220" width="68" height="16" rx="4" fill="#10b981"/>
+  <text x="710" y="232" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9.5" font-weight="800" fill="#047857">+2'614 €</text>
+
+  <text x="414" y="266" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#64748b">Dynamische Gutter-Spalte garantiert 0 % Textüberschneidung auch bei grossen Verlusten.</text>
+</svg>

@@ -121,6 +121,7 @@
           <span class="text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400">17 Guides</span>
         </div>
         <nav id="toc-nav" class="space-y-1 text-xs">
+          <a href="#architecture-overview" class="toc-link block px-2.5 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition font-medium">Architektur &amp; Matrix</a>
           <a href="#whats-new" class="toc-link block px-2.5 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition font-medium">Neu in Version 1.0.0</a>
           <a href="#html-edition" class="toc-link block px-2.5 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition font-medium">Autarke HTML-Handbücher</a>
           <a href="#featured" class="toc-link block px-2.5 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition font-medium">Kern-Guides &amp; Highlights</a>
@@ -191,6 +192,190 @@
             <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">AES-256 · Opaque-Origin · PII-Gate</div>
           </div>
         </div>
+      </section>
+
+      
+      <section id="architecture-overview" class="space-y-4">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h2 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Systemarchitektur &amp; Datenfluss (Version 1.0.0)</h2>
+          <span class="text-xs font-mono text-slate-500 dark:text-slate-400">Zero-Cloud · Local-First · Opaque-Origin</span>
+        </div>
+        <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          FinBundle PRO trennt konsequent zwischen der <strong>vertrauenswürdigen lokalen Ausführungsumgebung</strong> (Browser, Electron-Desktop oder Android-Capacitor-App) und optionalen externen Schnittstellen. Sämtliche Finanzberechnungen — von der <strong>O(log B)-Performance-Engine</strong> über <strong>TWR/XIRR</strong> bis zum <strong>AES-256-Vault</strong> — laufen vollständig lokal ohne eigenen Backend-Server oder Benutzerkonto.
+        </p>
+        <figure class="my-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs">
+  <svg class="w-full h-auto rounded-xl" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" width="100%">
+  <rect width="860" height="360" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="0" y="0" width="860" height="40" rx="14" fill="#0f172a"/>
+  <rect x="0" y="24" width="860" height="16" fill="#0f172a"/>
+  <text x="22" y="25" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12" font-weight="800" fill="#ffffff">FinBundle PRO v1.0.0 — Zero-Cloud &amp; Local-First Gesamtarchitektur</text>
+  <text x="838" y="25" text-anchor="end" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" fill="#34d399">100 % DATENHOHEIT</text>
+
+  <!-- Trust Boundary Box: Local Device -->
+  <rect x="18" y="54" width="560" height="288" rx="12" fill="#ffffff" stroke="#10b981" stroke-width="1.8" stroke-dasharray="6,4"/>
+  <rect x="32" y="45" width="236" height="18" rx="4" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="150" y="57.5" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#047857">LOKALES GERÄT (TRUSTED ZONE)</text>
+
+  <!-- Platforms Row -->
+  <rect x="34" y="76" width="528" height="44" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="46" y="94" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#64748b">5 PLATTFORMEN (PlatformRegistry.js) &amp; 3 PROFILE (ProfileRegistry.js)</text>
+  <text x="46" y="110" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#0f172a">Windows (.exe) · macOS (.dmg) · Linux (.AppImage/.deb) · Android (.apk) · Web SPA</text>
+
+  <!-- Core Engines -->
+  <rect x="34" y="132" width="166" height="92" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="46" y="152" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="800" fill="#1d4ed8">Data &amp; Perf Engine</text>
+  <text x="46" y="169" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#1e3a8a">• O(log B) Evaluator</text>
+  <text x="46" y="183" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#1e3a8a">• Fixsternpunkt-Kern</text>
+  <text x="46" y="197" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#1e3a8a">• TWR / XIRR / FX-Split</text>
+  <text x="46" y="211" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#1e3a8a">• 15 Reports &amp; TaxLot</text>
+
+  <rect x="214" y="132" width="166" height="92" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="226" y="152" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="800" fill="#047857">8 Länder-Packs</text>
+  <text x="226" y="169" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#065f46">• CH, DE, AT, FR</text>
+  <text x="226" y="183" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#065f46">• IT, ES, UK, US</text>
+  <text x="226" y="197" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#065f46">• Steuern &amp; Vorsorge</text>
+  <text x="226" y="211" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#065f46">• 1:1 Währungs-Migration</text>
+
+  <rect x="394" y="132" width="168" height="92" rx="10" fill="#eef2ff" stroke="#a5b4fc"/>
+  <text x="406" y="152" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="800" fill="#4338ca">Security &amp; Sandbox</text>
+  <text x="406" y="169" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#312e81">• ProjectSecurityGuard</text>
+  <text x="406" y="183" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#312e81">• Opaque-Origin Iframe</text>
+  <text x="406" y="197" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#312e81">• PII-Scrubber &amp; Blackout</text>
+  <text x="406" y="211" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#312e81">• 100 % Offline Ollama</text>
+
+  <!-- Local Storage Row -->
+  <rect x="34" y="238" width="528" height="88" rx="10" fill="#0f172a"/>
+  <text x="48" y="260" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="800" fill="#34d399">LOKALE PERSISTENZ (KEIN CLOUD-ACCOUNT, KEIN SERVER)</text>
+  <rect x="48" y="272" width="160" height="40" rx="6" fill="#1e293b" stroke="#334155"/>
+  <text x="128" y="290" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#ffffff">AES-256 ZIP Vault</text>
+  <text x="128" y="304" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8.5" fill="#94a3b8">PBKDF2 · 100k Iter.</text>
+
+  <rect x="218" y="272" width="160" height="40" rx="6" fill="#1e293b" stroke="#334155"/>
+  <text x="298" y="290" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#ffffff">Basisverzeichnis</text>
+  <text x="298" y="304" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8.5" fill="#94a3b8">Auto-Backup (max. 10)</text>
+
+  <rect x="388" y="272" width="160" height="40" rx="6" fill="#1e293b" stroke="#334155"/>
+  <text x="468" y="290" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#ffffff">Ollama (Lokal)</text>
+  <text x="468" y="304" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8.5" fill="#94a3b8">localhost:11434 · Offline</text>
+
+  <!-- Right Zone: Optional External APIs -->
+  <path d="M582 140 L614 140" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="4,3"/>
+  <path d="M608 134 L616 140 L608 146" fill="none" stroke="#f59e0b" stroke-width="2.2"/>
+  <path d="M582 248 L614 248" stroke="#2563eb" stroke-width="2.2" stroke-dasharray="4,3"/>
+  <path d="M608 242 L616 248 L608 254" fill="none" stroke="#2563eb" stroke-width="2.2"/>
+
+  <rect x="620" y="54" width="222" height="140" rx="12" fill="#ffffff" stroke="#f59e0b" stroke-width="1.4"/>
+  <rect x="620" y="54" width="222" height="28" rx="12" fill="#fffbeb"/>
+  <rect x="620" y="70" width="222" height="12" fill="#fffbeb"/>
+  <text x="634" y="72" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#b45309">OPTIONAL: CLOUD-KI (PII-FREI)</text>
+  <text x="634" y="102" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">Gemini · OpenAI · Claude</text>
+  <text x="634" y="120" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">• Nur Schema &amp; IDs (Copilot)</text>
+  <text x="634" y="135" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">• Geschwärzte Belege (Blackout)</text>
+  <text x="634" y="150" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">• Prompt-Vorschau vor Versand</text>
+  <text x="634" y="176" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8.5" font-weight="700" fill="#b45309">Zero-Data-Leakage Garantiert</text>
+
+  <rect x="620" y="206" width="222" height="136" rx="12" fill="#ffffff" stroke="#93c5fd" stroke-width="1.4"/>
+  <rect x="620" y="206" width="222" height="28" rx="12" fill="#eff6ff"/>
+  <rect x="620" y="222" width="222" height="12" fill="#eff6ff"/>
+  <text x="634" y="224" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#1d4ed8">OPTIONAL: MARKTDATEN</text>
+  <text x="634" y="252" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">EODHD · Alpha Vantage · FX</text>
+  <text x="634" y="270" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">• Nur Ticker &amp; Währungscodes</text>
+  <text x="634" y="285" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">• Keine Stückzahlen / Salden</text>
+  <text x="634" y="300" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">• Frankfurter EZB Devisen</text>
+  <text x="634" y="324" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8.5" font-weight="700" fill="#1d4ed8">Komplett offline-fähig</text>
+</svg>
+  <figcaption class="mt-2.5 text-[11px] text-slate-500 dark:text-slate-400 text-center font-medium">Abb. 1: Vertrauensgrenze, lokale Engines (DataEngine, 8 Länder-Packs, SecurityGuard) und optionale PII-freie API-Anbindungen in FinBundle PRO v1.0.0.</figcaption>
+</figure>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
+            <h3 class="font-extrabold text-sm text-slate-900 dark:text-white">Unterstützte Plattformen &amp; Builds</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                    <th class="py-2 pr-3 font-bold">Plattform</th>
+                    <th class="py-2 pr-3 font-bold">Paket / Format</th>
+                    <th class="py-2 font-bold">UI-Anpassung</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                  <tr><td class="py-2 pr-3 font-bold">Windows 11/10</td><td class="py-2 pr-3 font-mono">NSIS .exe</td><td class="py-2">5-Zonen Cockpit, Segoe UI, Hotkeys</td></tr>
+                  <tr><td class="py-2 pr-3 font-bold">macOS (ARM/Intel)</td><td class="py-2 pr-3 font-mono">Universal .dmg</td><td class="py-2">SF Pro, ⌘-Shortcuts, Fenster-Chrome</td></tr>
+                  <tr><td class="py-2 pr-3 font-bold">Linux</td><td class="py-2 pr-3 font-mono">.AppImage / .deb</td><td class="py-2">Desktop-Shell, lokale Dateisystem-API</td></tr>
+                  <tr><td class="py-2 pr-3 font-bold">Android (13–16)</td><td class="py-2 pr-3 font-mono">Capacitor .apk</td><td class="py-2">Kachel-Hub, LocationTrail, Kamera, Back</td></tr>
+                  <tr><td class="py-2 pr-3 font-bold">Web (Browser)</td><td class="py-2 pr-3 font-mono">Autarke SPA</td><td class="py-2">Zero-Install, W3C File System API</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
+            <h3 class="font-extrabold text-sm text-slate-900 dark:text-white">Die 8 integrierten Länder-Packs</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                    <th class="py-2 pr-2 font-bold">Land</th>
+                    <th class="py-2 pr-2 font-bold">Währung</th>
+                    <th class="py-2 font-bold">Steuer- &amp; Vorsorge-Logik</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                  <tr><td class="py-1.5 pr-2 font-bold">CH</td><td class="py-1.5 pr-2 font-mono">CHF</td><td class="py-1.5">BVG/3a (2027: 7'373/36'864), Stempelsteuer, 35% VSt</td></tr>
+                  <tr><td class="py-1.5 pr-2 font-bold">DE</td><td class="py-1.5 pr-2 font-mono">EUR</td><td class="py-1.5">Rürup/bAV, 26.375% Abgeltungsst., 1'000/2'000 € FSA</td></tr>
+                  <tr><td class="py-1.5 pr-2 font-bold">AT</td><td class="py-1.5 pr-2 font-mono">EUR</td><td class="py-1.5">27.5% KESt, Zukunftsvorsorge, steuereinfache Presets</td></tr>
+                  <tr><td class="py-1.5 pr-2 font-bold">FR / IT / ES</td><td class="py-1.5 pr-2 font-mono">EUR</td><td class="py-1.5">PER/PEA/PFU 30% · Fondo/26% · Planes/IRPF 19–28%</td></tr>
+                  <tr><td class="py-1.5 pr-2 font-bold">UK / US</td><td class="py-1.5 pr-2 font-mono">GBP/USD</td><td class="py-1.5">ISA/SIPP (06.04.–05.04.) · 401(k)/IRA + 30d Wash-Sale</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <figure class="my-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 250" width="100%" class="w-full h-auto rounded-xl">
+  <rect width="820" height="250" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="22" y="30" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12" font-weight="800" fill="#0f172a">3 Dynamische Nutzerprofile (ProfileRegistry.js) — Verlustfrei umschaltbar + Modul-Overrides</text>
+
+  <rect x="22" y="48" width="246" height="182" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/>
+  <rect x="22" y="48" width="246" height="32" rx="12" fill="#f1f5f9"/>
+  <rect x="22" y="68" width="246" height="12" fill="#f1f5f9"/>
+  <text x="36" y="69" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="800" fill="#0f172a">1. Basis · Kontoführung</text>
+  <text x="36" y="98" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9" fill="#64748b">design_bookkeeper.js</text>
+  <text x="36" y="120" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ Konten, Karten &amp; Daueraufträge</text>
+  <text x="36" y="138" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ Budget (50/30/20) &amp; Cashflow</text>
+  <text x="36" y="156" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ CSV / CAMT Import &amp; PDF-Export</text>
+  <text x="36" y="174" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#94a3b8">– KI-Copilot &amp; Börse ausgeblendet</text>
+  <rect x="36" y="192" width="218" height="24" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="145" y="208" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" fill="#475569">Ideal für klare Haushaltsbuchhaltung</text>
+
+  <rect x="287" y="48" width="246" height="182" rx="12" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+  <rect x="287" y="48" width="246" height="32" rx="12" fill="#eff6ff"/>
+  <rect x="287" y="68" width="246" height="12" fill="#eff6ff"/>
+  <text x="301" y="69" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="800" fill="#1d4ed8">2. Smart KI · Analyse</text>
+  <text x="301" y="98" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9" fill="#2563eb">design_ai.js</text>
+  <text x="301" y="120" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ Alles aus Basis · Kontoführung</text>
+  <text x="301" y="138" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ 2-Pass Beleg-Scanner &amp; Blackout</text>
+  <text x="301" y="156" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ KI Copilot (Ollama / Cloud) &amp; Voice</text>
+  <text x="301" y="174" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ Eigene KI-Widgets &amp; Plugins</text>
+  <rect x="301" y="192" width="218" height="24" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="410" y="208" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" fill="#1d4ed8">Ideal für KI-gestützte Finanzanalyse</text>
+
+  <rect x="552" y="48" width="246" height="182" rx="12" fill="#ffffff" stroke="#10b981" stroke-width="1.6"/>
+  <rect x="552" y="48" width="246" height="32" rx="12" fill="#ecfdf5"/>
+  <rect x="552" y="68" width="246" height="12" fill="#ecfdf5"/>
+  <text x="566" y="69" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="800" fill="#047857">3. PRO · Investor (Voll)</text>
+  <text x="566" y="98" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9" fill="#047857">design_pro.js</text>
+  <text x="566" y="120" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ Alles aus Smart KI · Analyse</text>
+  <text x="566" y="138" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ Alle 15 Reports (TWR/XIRR/Steuer)</text>
+  <text x="566" y="156" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ API LiveEditor, EODHD &amp; Radar</text>
+  <text x="566" y="174" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#047857">✓ FinBundle Trading Agent + Watchlist</text>
+  <rect x="566" y="192" width="218" height="24" rx="6" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="675" y="208" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" fill="#047857">Volles Enterprise Wealth Cockpit</text>
+</svg>
+  <figcaption class="mt-2.5 text-[11px] text-slate-500 dark:text-slate-400 text-center font-medium">Abb. 2: Drei modulare Nutzerprofile passen Funktionsumfang, Menüs und Android-Bedienung dynamisch an — jederzeit verlustfrei umschaltbar.</figcaption>
+</figure>
       </section>
 
       <section id="whats-new" class="space-y-4">

@@ -54,6 +54,9 @@ Wenn Sie eine historische Dividende manuell im Journal nacherfassen, müssen Sie
 
 ### 4. Basiswährung vs. Fremdwährung & Kurs-Alarme (v1.0.0)
 
+![PropertyEditor: Heimatwährung 1:1 vs. Fremdwährung](./wiki-images/mockup-property-editor.svg)
+
+
 * **Basiswährungskonten (`1 : 1`):** Stimmt die Asset-Währung mit der eingestellten Basiswährung überein (z. B. `EUR`-Konto bei deutscher Basiswährung `EUR`), blendet der Eigenschafts-Editor das Wechselkursfeld aus und zeigt stattdessen das Statusfeld `1 : 1 (EUR)` an.
 * **Fremdwährungskonten:** Erst bei abweichender Währung (z. B. `USD`-Aktie im `EUR`-Depot) erscheint das Kursfeld `USD → EUR` inkl. 1-Klick-Live-Abruf (Frankfurter API + universelle Offline-Cross-Rates).
 * **Kurs-Alarme & Fälligkeiten:** Über *Alarm unter* (`alertLow`), *Alarm über* (`alertHigh`) und das Fälligkeitsdatum erscheinen automatische Hinweise direkt im Börsen-Radar der Mitteilungszentrale.

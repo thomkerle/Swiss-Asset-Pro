@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 310" width="100%">
+  <rect width="820" height="310" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="22" y="32" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#0f172a">8-Länder-Engine (JurisdictionRegistry) &amp; Interaktive Basiswährungs-Migration (v1.0.0)</text>
+
+  <!-- Step 1: Country Selection -->
+  <rect x="22" y="50" width="230" height="238" rx="12" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+  <rect x="22" y="50" width="230" height="30" rx="12" fill="#eff6ff"/>
+  <rect x="22" y="68" width="230" height="12" fill="#eff6ff"/>
+  <text x="36" y="70" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#1d4ed8">1. LAND &amp; AUTO-ERKENNUNG</text>
+  <text x="36" y="100" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#0f172a">CH · Schweiz     → CHF</text>
+  <text x="36" y="118" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#1d4ed8">DE · Deutschland → EUR</text>
+  <text x="36" y="136" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#0f172a">AT · Österreich  → EUR</text>
+  <text x="36" y="154" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#0f172a">FR · Frankreich  → EUR</text>
+  <text x="36" y="172" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#0f172a">IT · Italien     → EUR</text>
+  <text x="36" y="190" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#0f172a">ES · Spanien     → EUR</text>
+  <text x="36" y="208" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#0f172a">UK · Ver. Königr.→ GBP</text>
+  <text x="36" y="226" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="10" font-weight="700" fill="#0f172a">US · USA         → USD</text>
+  <rect x="36" y="242" width="202" height="34" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="44" y="256" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" font-weight="700" fill="#334155">Automatische Locale &amp; Indizes</text>
+  <text x="44" y="269" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#64748b">z. B. de-DE → 1.234,56 € &amp; DAX</text>
+
+  <!-- Arrow 1 -->
+  <path d="M258 168 L286 168" stroke="#2563eb" stroke-width="2.2"/>
+  <path d="M280 162 L288 168 L280 174" fill="none" stroke="#2563eb" stroke-width="2.2"/>
+
+  <!-- Step 2: 2-Way Migration Choice -->
+  <rect x="292" y="50" width="256" height="238" rx="12" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5"/>
+  <rect x="292" y="50" width="256" height="30" rx="12" fill="#fffbeb"/>
+  <rect x="292" y="68" width="256" height="12" fill="#fffbeb"/>
+  <text x="306" y="70" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#b45309">2. KONTO-MIGRATION (SETTINGS)</text>
+
+  <rect x="306" y="92" width="228" height="84" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.4"/>
+  <text x="318" y="110" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#1d4ed8">Option A: 1 : 1 umstellen (Empfohlen)</text>
+  <text x="318" y="126" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#1e3a8a">Bestehende Alt-Konten werden direkt auf</text>
+  <text x="318" y="140" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#1e3a8a">neue Basiswährung gesetzt (exchangeRate=1).</text>
+  <text x="318" y="158" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8.5" font-weight="700" fill="#047857">✓ Keine CHF ⇄ EUR Dialoge mehr!</text>
+
+  <rect x="306" y="186" width="228" height="88" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="318" y="204" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#334155">Option B: Als Fremdwährung behalten</text>
+  <text x="318" y="220" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">Ideal für Grenzgänger / Multi-Currency:</text>
+  <text x="318" y="234" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">Alt-Währung bleibt erhalten, Kurse werden</text>
+  <text x="318" y="248" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">auf Cross-Rate (Alt → Neu) umgerechnet.</text>
+  <text x="318" y="264" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8.5" font-weight="700" fill="#64748b">FX-Sparkline resettet automatisch.</text>
+
+  <!-- Arrow 2 -->
+  <path d="M554 168 L582 168" stroke="#10b981" stroke-width="2.2"/>
+  <path d="M576 162 L584 168 L576 174" fill="none" stroke="#10b981" stroke-width="2.2"/>
+
+  <!-- Step 3: Clean UX Outcome -->
+  <rect x="588" y="50" width="210" height="238" rx="12" fill="#ffffff" stroke="#10b981" stroke-width="1.5"/>
+  <rect x="588" y="50" width="210" height="30" rx="12" fill="#ecfdf5"/>
+  <rect x="588" y="68" width="210" height="12" fill="#ecfdf5"/>
+  <text x="602" y="70" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#047857">3. DURCHGÄNGIGE ENGINE</text>
+  <text x="602" y="102" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">✓ Buchungsdialoge</text>
+  <text x="602" y="117" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">Nur 1 Betragsfeld bei Heimatwährung</text>
+  <text x="602" y="142" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">✓ Alle 15 Reports &amp; Suche</text>
+  <text x="602" y="157" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">baseCurrency durchgängig übergeben</text>
+  <text x="602" y="182" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">✓ Steuer- &amp; Vorsorgelimiten</text>
+  <text x="602" y="197" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">Rürup / 3a / ISA / 401(k) automatisch</text>
+  <text x="602" y="222" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">✓ PDF-Scanner Prompts</text>
+  <text x="602" y="237" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">Dynamische Zielwährung statt CHF</text>
+  <rect x="602" y="250" width="182" height="24" rx="6" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="693" y="266" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9" font-weight="800" fill="#047857">100 % Konsistenz</text>
+</svg>

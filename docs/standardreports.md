@@ -1,34 +1,40 @@
-FinBundle PRO verfügt über eine native Reporting-Suite, die aus exakt 15 spezialisierten Auswertungsmodulen besteht. Diese sind in drei logische Hauptkategorien unterteilt, um Bestände, Cashflows und zukünftige Projektionen detailliert zu analysieren. 
+# Die 15 Standard-Reports & High-Speed Performance-Engine (v1.0.0)
 
-### 📋 1. Bestandesreports (Vermögensstatus & Stichtage)
-Diese Berichte fokussieren sich auf den statischen Wert und die Allokation des Portfolios zu einem bestimmten Zeitpunkt.
+FinBundle PRO enthält 15 spezialisierte Analyseberichte, die alle 100 % lokal aus deinem Projektbaum berechnet werden, die eingestellte `baseCurrency` respektieren und sowohl einzeln als auch gebündelt im **PDF-Gesamtreport** (`FullPdfOrchestrator.jsx`) oder als formatierte **Excel-Arbeitsmappe** (`ExcelExportEngine.jsx`) exportiert werden können.
 
-*   **Banken & Kategorien (Overview):** Zeigt die aggregierte Bestandsbilanz und listet das gesamte Nettovermögen strukturiert nach übergeordneten Bankinstituten und Unterkategorien auf. Der Report visualisiert prozentuale Anteile, nominale Salden in der Basiswährung sowie die Anzahl der enthaltenen Unterpositionen.
-*   **Allokation nach Banken:** Überwacht das Gegenparteien- und Verwahrstellenrisiko (Counterparty Risk). Ein Donut-Diagramm visualisiert die Verteilung des Vermögens auf verschiedene Banken, Broker und Wallets, um Klumpenrisiken aufzudecken.
-*   **Liquiditätsrisiko:** Stellt den sofort verfügbaren Notgroschen (liquide Mittel) den durchschnittlichen monatlichen Lebenshaltungskosten gegenüber. Der Report ermittelt die Liquiditätsreichweite in Monaten und warnt vor potenziellen finanziellen Engpässen.
-*   **Historischer Verlauf:** Zeigt die Zeitreihen-Kurve des gesamten Portfolio-Net-Worth über den gewählten Zeitraum auf. Dieser Bericht ermöglicht zudem das Einblenden von Höchstständen (All-Time-Highs) und maximalen Drawdown-Phasen.
-*   **Steuerreport (31.12.):** Dient als offizieller Nachweis für das kantonale Steueramt bzw. Finanzamt. Er fixiert die Stichtags-Salden aller Valoren, Bankkonten und Schulden per 31. Dezember des Steuerjahres und listet steuerbare Zins- und Brutto-/Nettodividendenerträge transparent auf.
-*   **Säule 3a Performance:** Eine spezifische Analyse für die Schweizer Vorsorge. Dieser Report vergleicht zinsbasierte 3a-Sparkonten mit wertschriftenbasierten Fondslösungen, isoliert die jährlichen Maximalbeiträge und berechnet die kumulierte Rendite seit der ersten Einzahlung.
-*   **Aktien & Fonds Performance:** Ein reines Wertpapier-Ranking. Der Bericht stellt Einzeltitel und ETFs in einer Matrix gegenüber: Einstandspreis (Cost Basis), aktueller Börsenwert, realisierte Kursgewinne, kumulierte Dividendenerträge und der Total Return. Die visuellen Spikes in den Zeilen stellen diesen ganzheitlichen Ertragsverlauf dar.
+![O(log B) Performance-Engine, TWR/XIRR und Rendite-Attribution](./wiki-images/arch-performance-twr-xirr.svg)
 
-### 🌊 2. Bewegungsreports (Cashflow & Attribution)
-Diese Gruppe analysiert, wie sich das Vermögen durch Transaktionen, Zuflüsse und Abflüsse verändert hat.
+## 1. Bestandesreports (Vermögensstatus & Stichtage)
 
-*   **Kategorienfluss:** Ein interaktives Sankey-Flussdiagramm. Es visualisiert bildhaft, aus welchen Einnahmequellen (wie Gehalt oder Dividenden) Liquidität zugeflossen ist und in welche Konsum- oder Sparkategorien diese weitergeleitet wurde.
-*   **Wasserfallfluss:** Die ultimative finanzmathematische Attributionsanalyse. Der Report startet beim Anfangsvermögen einer Periode und visualisiert sequenziell Ersparnisse, Entnahmen, realisierte Gewinne, synthetische Marktschwankungen und Dividenden, um beim Endvermögen zu landen.
-*   **Passives Einkommen:** Eine monatliche Balkenmatrix aller historisch gutgeschriebenen Dividenden und Festgeldzinsen im direkten Mehrjahresvergleich. Der Report weist Bruttobeträge, abgezogene Quellensteuern und finale Netto-Zahlungen transparent aus.
-*   **Top Flow Assets:** Identifiziert die aktivsten Treiber im Portfolio und zeigt, welche Assets im Berichtszeitraum die größten absoluten Mittelzuflüsse oder Abflüsse verzeichneten.
-*   **Buchungsanalyse:** Eine statistische Auswertung des gesamten Transaktionsjournals unterteilt nach Buchungstypen (Käufe, Verkäufe, Umbuchungen, Spesen). Der Bericht berechnet unter anderem durchschnittliche Transaktionsvolumina und kumulierte Bankgebühren.
+| Report | Kernfrage | Wichtige Kennzahlen & Visualisierungen |
+|---|---|---|
+| **Vermögensübersicht** (`AssetOverviewReport`) | Wie setzt sich mein gesamtes Nettovermögen per Stichtag zusammen? | Hierarchische Bank-/Kategorie-Aufstellung, Bruttovermögen minus Schulden/Hypotheken, Liquiditätsanteil |
+| **Asset-Allokation** (`AllocationReport`) | Wo bestehen Klumpenrisiken nach Klasse, Bank oder Währung? | Verteilungs-Charts nach Anlageklasse, Bank (Gegenparteienrisiko), Währungsexposure & Konzentrations-Gauge |
+| **Liquiditätsplanung** (`LiquidityReport`) | Wie viele Monate deckt mein sofort verfügbarer Notgroschen? | Liquide Mittel (`isAssetLiquid`), Notgroschen-Reichweite gegen monatliche Fixkosten, Semi-Gauge-Anzeige |
+| **Historische Entwicklung** (`HistoryReport`) | Wie hat sich mein Gesamtvermögen über Monate und Jahre entwickelt? | Monatsend-Zeitreihe (Gesamt vs. Liquide vs. Investiert), Trendlinien & Drawdown-Analyse |
+| **Steuerreport** (`TaxReport`) | Welche Zahlen gehören in die jährliche Steuererklärung? | Länderspezifisches Steuerjahr (CH/DE/AT/FR/IT/ES/US 31.12., UK 05.04.), steuerbares Vermögen, steuerfreie Vorsorge, Brutto-Dividenden, anrechenbare Quellensteuern & Zinserträge |
 
-### 🔮 3. Zukunftsreports (Projektionen & FIRE-Rechner)
-Diese Analysen blicken in die Zukunft und simulieren die zukünftige Entwicklung des Portfolios und des passiven Einkommens.
+## 2. Bewegungs-, Performance- & Ertragsreports
 
-*   **Dividenden-Kalender:** Eine zukunftsgerichtete 12-Monats-Projektion. Nutzt die in den Asset-Eigenschaften hinterlegten "Forward Yields" und "Zahlmonate" (z.B. Quartalszahler 3, 6, 9, 12), um den voraussichtlichen monatlichen Netto-Cashflow als Balkendiagramm auf den Kalender zu verteilen.
-*   **Simulation & Regression:** Ermittelt mittels linearer Regression durch die Buchungshistorie die tatsächliche monatliche Sparrate. Anschließend wird der Portfoliowert über 1 bis 5 Jahre in drei Zinseszins-Szenarien projiziert: Linear (0%), Konservativ (3% p.a.) und Optimistisches Aktienwachstum (7% p.a.).
-*   **Szenarien & FIRE (Financial Independence, Retire Early):** Berechnet das exakte Datum der finanziellen Freiheit auf Basis der Trinity-Studie und deren Safe Withdrawal Rate (typischerweise 3.5% bis 4.0%). Der Report vergleicht die laufenden Lebenshaltungskosten mit dem passiven Ertragspotenzial, simuliert das Renteneintrittsalter und deckt Deckungslücken auf.
+| Report | Kernfrage | Wichtige Kennzahlen & Visualisierungen |
+|---|---|---|
+| **Wertschriften Performance** (`SecuritiesPerformanceReport`) | Wie hoch ist meine reale Depotrendite — getrennt nach Kurs, FX und Dividenden? | **O(log B)-Evaluator**, **TWR** (kumuliert & p.a.), **XIRR p.a.**, **Rendite-Attribution** (Kurseffekt + FX-Effekt + Dividenden = Total Return), Gewinner/Verlierer-Chart, Einzelpositions-Ranking & Monatshistorie |
+| **Vorsorge Performance** (`PensionPerformanceReport`) | Wie entwickeln sich 2. Säule, Säule 3a / Rürup / ISA / 401(k) & 3b? | Multi-Ring-Fortschritt gegen länderspezifische Jahreslimiten (inkl. CH 2027-Erhöhung 7'373 / 36'864), Einzahlungs-Tracker, Nachzahlungs-Potenzial, TWR/XIRR & Renten-Hochrechnung |
+| **Dividendenkalender** (`DividendCalendarReport`) | Wann fliessen in den nächsten 12 Monaten welche Ausschüttungen? | 12-Monats-Zahltage-Kalender (Brutto & Netto nach Quellensteuer), Gruppierung nach Intervall (`monthly`, `quarterly`, `semi-annual`, `annual`) und Währung |
+| **Passives Einkommen** (`PassiveIncomeReport`) | Wie hoch ist mein realer passiver Cashflow aus Dividenden, Zinsen & Mieten? | 12-Monats-Heatmap (Saisonalität), Jahresvergleich (YoY), monatlicher Durchschnitt & Deckungsgrad der Fixkosten |
+| **Kategorie-Flow** (`CategoryFlowReport`) | Wie haben sich einzelne Ordner und Anlageklassen im Zeitraum verändert? | Startwert vs. Endwert je Kategorie, Zu-/Abflüsse und Netto-Veränderung |
+| **Wasserfall-Analyse** (`WaterfallReport`) | Was genau erklärt den Vermögenssprung von Startdatum zu Enddatum? | Vermögensbrücke: Startvermögen + Einnahmen − Ausgaben + Marktperformance/Bewertung = Endvermögen |
+| **Buchungsanalyse** (`BookingAnalysisReport`) | Wohin fliesst mein Geld nach Buchungskategorien? | Einnahmen vs. Ausgaben nach Kategorie, Sparquote und Monatsvergleich (ohne interne Umbuchungen) |
+| **Top Transaktionen** (`TopFlowReport`) | Welches waren die größten Einzelbewegungen im Zeitraum? | Ranking der größten Zu- und Abflüsse mit direktem Konto-Bezug |
 
-### Bankübliche Kennzahlen & Performance-Engine (v1.0.0)
+## 3. Zukunfts- & Planungsreports
 
-* **TWR & XIRR (Wertschriften & Vorsorge):** `PerformanceEngine.js` berechnet sowohl die zeitgewichtete Rendite (**TWR**, kumuliert und p.a., unabhängig von Ein-/Auszahlungen) als auch die geldgewichtete Jahresrendite (**XIRR p.a.** via Newton-Raphson + Bisektion).
-* **Exakte Rendite-Attribution (Kurs vs. Währung vs. Dividenden):** Fremdwährungspositionen werden konsistent in reinen Börsenkurseffekt (in Lokalwährung), reinen Wechselkurseffekt (FX) und Dividenden zerlegt und als druckfähige Vektor-SVG-Charts (`ReportSvgCharts.jsx`) visualisiert.
-* **High-Speed `O(log B)`-Evaluator:** Vorsortierte Präfix-Timelines und ein Devisen-Index in `DataEngine.jsx` sorgen dafür, dass selbst grosse Depots mit vielen monatlichen Ausschüttern auf Desktop und Android-Tablets flüssig laden.
+| Report | Kernfrage | Wichtige Kennzahlen & Visualisierungen |
+|---|---|---|
+| **Zukunftsprognose** (`FutureReport`) | Wie wächst mein Vermögen in 5, 10, 15 oder 20 Jahren? | Extrapolation aus historischer Sparrate (oder manueller Vorgabe) mit konservativer, moderater und dynamischer Renditekurve |
+| **Szenarien & FIRE** (`ScenariosReport`) | Wann erreiche ich finanzielle Unabhängigkeit trotz grosser Lebensereignisse? | FIRE-Zielbetrag & 4 %-SWR-Monatsrente, Semi-Gauge-Fortschritt und Integration geplanter Einmal-Szenarien (z. B. Immobilienkauf, PK-Einkauf, Sabbatical) |
+
+## 4. Technische Besonderheiten der Performance-Engine (v1.0.0)
+
+* **O(log B)-Beschleunigung (`createPortfolioEvaluator`):** Alle Buchungen, Splits, Salden und Devisenkurse werden pro Report-Aufruf genau einmal in vorsortierte Präfix-Arrays kompiliert. Selbst Depots mit hunderten Positionen und monatlichen Ausschüttern öffnen auf Desktop und Android-Tablets nahezu verzögerungsfrei.
+* **Überschneidungsfreie Vektor-SVG-Charts (`ReportSvgCharts.jsx`):** Attributions- und Gewinner/Verlierer-Balkendiagramme berechnen links und rechts dynamische Wert-Spaltenbreiten anhand der tatsächlichen Textlänge — negative Beträge kollidieren niemals mit den Positionsnamen und drucken gestochen scharf in 2× HiDPI PDF.

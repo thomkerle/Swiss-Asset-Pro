@@ -1,30 +1,49 @@
-<svg viewBox="0 0 600 320" width="100%" xmlns="http://www.w3.org/2000/svg">
-  <rect width="600" height="320" rx="8" fill="#020617" opacity="0.9"/>
-  <rect x="100" y="20" width="400" height="280" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="2"/>
-  
-  <rect x="100" y="20" width="400" height="40" rx="12" fill="#1e293b"/>
-  <text x="120" y="45" font-family="sans-serif" font-size="14" font-weight="bold" fill="#f8fafc">Dividende erfassen (AAPL.US)</text>
-  
-  <text x="120" y="85" font-family="sans-serif" font-size="11" font-weight="bold" fill="#94a3b8">TYP</text>
-  <rect x="120" y="95" width="170" height="36" rx="6" fill="#020617" stroke="#334155"/>
-  <text x="130" y="118" font-family="sans-serif" font-size="13" fill="#f8fafc">Dividende / Zins</text>
-  <text x="270" y="118" font-family="sans-serif" font-size="12" fill="#64748b">▼</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 270" width="100%">
+  <rect width="720" height="270" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="24" y="34" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#0f172a">Automatisierte Dividenden- &amp; Verrechnungskonto-Pipeline (Brutto → Steuer → Netto)</text>
 
-  <text x="310" y="85" font-family="sans-serif" font-size="11" font-weight="bold" fill="#94a3b8">BETRAG (USD)</text>
-  <rect x="310" y="95" width="170" height="36" rx="6" fill="#020617" stroke="#334155"/>
-  <text x="320" y="118" font-family="monospace" font-size="13" font-weight="bold" fill="#10b981">125.50</text>
+  <!-- Box 1: Security Gross Dividend -->
+  <rect x="24" y="54" width="206" height="148" rx="12" fill="#ffffff" stroke="#10b981" stroke-width="1.5"/>
+  <rect x="24" y="54" width="206" height="30" rx="12" fill="#ecfdf5"/>
+  <rect x="24" y="72" width="206" height="12" fill="#ecfdf5"/>
+  <text x="38" y="74" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#047857">1. WERTSCHRIFT (BRUTTO)</text>
+  <text x="38" y="106" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="800" fill="#0f172a">Realty Income (O.US)</text>
+  <text x="38" y="128" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="15" font-weight="900" fill="#047857">+100.00 USD</text>
+  <text x="38" y="148" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#475569">Typ: Dividende</text>
+  <text x="38" y="164" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#475569">Stückzahl / Kurs: null (korrekt)</text>
+  <text x="38" y="182" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9" fill="#047857">FX: 1 USD = 0.9185 EUR</text>
 
-  <!-- Auto-Transfer Section -->
-  <rect x="120" y="145" width="360" height="85" rx="8" fill="#1e3a8a" opacity="0.2" stroke="#1e3a8a" stroke-width="1"/>
-  <text x="130" y="165" font-family="sans-serif" font-size="11" font-weight="bold" fill="#93c5fd">ZIELKONTO FÜR GEGENBUCHUNG</text>
-  
-  <rect x="130" y="175" width="340" height="36" rx="6" fill="#020617" stroke="#3b82f6" stroke-width="1.5"/>
-  <text x="140" y="198" font-family="sans-serif" font-size="13" fill="#ffffff">UBS Privatkonto (CHF)</text>
-  <text x="450" y="198" font-family="sans-serif" font-size="12" fill="#3b82f6">▼</text>
+  <!-- Arrow 1 -->
+  <path d="M236 128 L266 128" stroke="#64748b" stroke-width="2.2"/>
+  <path d="M260 122 L268 128 L260 134" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <text x="130" y="222" font-family="sans-serif" font-size="10" fill="#60a5fa">Einzahlsatz auf dem Zielkonto wird automatisch generiert.</text>
+  <!-- Box 2: Linked Tax Deduction -->
+  <rect x="272" y="54" width="186" height="148" rx="12" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5"/>
+  <rect x="272" y="54" width="186" height="30" rx="12" fill="#fffbeb"/>
+  <rect x="272" y="72" width="186" height="12" fill="#fffbeb"/>
+  <text x="286" y="74" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#b45309">2. STEUERABZÜGE</text>
+  <text x="286" y="106" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="800" fill="#0f172a">Automatische Gebühr</text>
+  <text x="286" y="128" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="14" font-weight="900" fill="#dc2626">-15.00 USD</text>
+  <text x="286" y="148" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#475569">15 % US-Quellensteuer</text>
+  <text x="286" y="164" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#475569">(CH: +15 % R-US 164 opt.)</text>
+  <text x="286" y="182" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9" fill="#b45309">linkedBookingId verknüpft</text>
 
-  <rect x="100" y="240" width="400" height="60" rx="12" fill="#1e293b"/>
-  <rect x="360" y="252" width="120" height="36" rx="6" fill="#2563eb"/>
-  <text x="375" y="275" font-family="sans-serif" font-size="13" font-weight="bold" fill="#ffffff">Ausführen ➔</text>
+  <!-- Arrow 2 -->
+  <path d="M464 128 L494 128" stroke="#2563eb" stroke-width="2.2"/>
+  <path d="M488 122 L496 128 L488 134" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Box 3: Counterpart Settlement Cash Account -->
+  <rect x="500" y="54" width="196" height="148" rx="12" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+  <rect x="500" y="54" width="196" height="30" rx="12" fill="#eff6ff"/>
+  <rect x="500" y="72" width="196" height="12" fill="#eff6ff"/>
+  <text x="514" y="74" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#1d4ed8">3. VERRECHNUNGSKONTO</text>
+  <text x="514" y="106" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="800" fill="#0f172a">Verrechnungskonto EUR</text>
+  <text x="514" y="128" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="15" font-weight="900" fill="#2563eb">+78.07 EUR</text>
+  <text x="514" y="148" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#475569">Netto 85.00 USD × 0.9185</text>
+  <text x="514" y="164" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#475569">Typ: Einzahlung (Shift)</text>
+  <text x="514" y="182" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9" fill="#1d4ed8">Kein Doppelzähl-Fehler!</text>
+
+  <!-- Bottom Guarantee Strip -->
+  <rect x="24" y="216" width="672" height="36" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="38" y="238" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#334155">Steuerreport &amp; Cashflow-Engine rechnen Brutto, Quellensteuer und Netto-Gutschrift automatisch ohne Doppelzählung zusammen.</text>
 </svg>

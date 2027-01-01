@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 350" width="100%">
+  <rect width="860" height="350" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="22" y="30" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#0f172a">OS-adaptive Benutzeroberfläche: 5-Zonen Desktop-Cockpit vs. Android Kachel-Hub</text>
+
+  <!-- LEFT: DESKTOP 5-ZONE LAYOUT -->
+  <rect x="20" y="46" width="540" height="286" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/>
+  <!-- Zone 1: MenuBar -->
+  <rect x="20" y="46" width="540" height="32" rx="12" fill="#0f172a"/>
+  <rect x="20" y="64" width="540" height="14" fill="#0f172a"/>
+  <text x="34" y="66" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#ffffff">Zone 1: Top MenuBar</text>
+  <text x="190" y="66" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="9" fill="#34d399">Sparklines · FX · MarketPulse</text>
+  <rect x="476" y="53" width="72" height="18" rx="4" fill="#2563eb"/>
+  <text x="512" y="65.5" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" font-weight="800" fill="#fff">Zone 5: Fly-In</text>
+
+  <!-- QuickAgentBar -->
+  <rect x="28" y="84" width="524" height="22" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="40" y="98.5" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" fill="#1d4ed8">QuickAgentBar (Diktat · Freitext · /Befehle · Suche ⌘K · Mitteilungen)</text>
+
+  <!-- Zone 2: TreeView -->
+  <rect x="28" y="114" width="128" height="208" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="38" y="134" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#0f172a">Zone 2</text>
+  <text x="38" y="149" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" fill="#2563eb">TreeView</text>
+  <text x="38" y="170" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">• Banken</text>
+  <text x="38" y="185" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">• Kategorien</text>
+  <text x="38" y="200" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">• Assets &amp; Logos</text>
+  <text x="38" y="215" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">• Favoriten ★</text>
+  <text x="38" y="230" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">• Zeitmaschine</text>
+
+  <!-- Zone 3: EditorArea / Center Stage -->
+  <rect x="164" y="114" width="252" height="208" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="176" y="134" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#0f172a">Zone 3: Center Stage (EditorArea)</text>
+  <text x="176" y="150" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" fill="#475569">Dynamische Hauptansicht:</text>
+  <rect x="176" y="160" width="228" height="28" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="186" y="178" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">Kontojournal / Sparkline / Buchungen</text>
+  <rect x="176" y="194" width="228" height="28" rx="6" fill="#ecfdf5" stroke="#a7f3d0"/>
+  <text x="186" y="212" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#047857">15 Analyse-Reports (TWR, XIRR, Steuern)</text>
+  <rect x="176" y="228" width="228" height="28" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="186" y="246" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#1d4ed8">KI Copilot, Trading Agent &amp; LiveEditor</text>
+  <rect x="176" y="262" width="228" height="28" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="186" y="280" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#334155">Budget (50/30/20) &amp; Gespeicherte Plugins</text>
+
+  <!-- Zone 4: PropertyEditor -->
+  <rect x="424" y="114" width="128" height="208" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="434" y="134" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#0f172a">Zone 4</text>
+  <text x="434" y="149" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" fill="#047857">PropertyEditor</text>
+  <text x="434" y="170" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">• Klasse &amp; 1:1</text>
+  <text x="434" y="185" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">• FX &amp; Ticker</text>
+  <text x="434" y="200" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">• Dividenden</text>
+  <text x="434" y="215" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">• Kurs-Alarme</text>
+  <text x="434" y="230" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">• IBAN &amp; Limits</text>
+
+  <!-- RIGHT: ANDROID TILE HUB -->
+  <rect x="586" y="46" width="254" height="286" rx="22" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <rect x="596" y="58" width="234" height="262" rx="14" fill="#f8fafc"/>
+  <!-- Android Top Safe Bar -->
+  <rect x="596" y="58" width="234" height="28" rx="14" fill="#0f172a"/>
+  <rect x="596" y="74" width="234" height="12" fill="#0f172a"/>
+  <text x="610" y="76" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#ffffff">Android Shell (Phone/Tablet)</text>
+  <!-- LocationTrailBar -->
+  <rect x="596" y="86" width="234" height="22" fill="#ffffff"/>
+  <line x1="596" y1="108" x2="830" y2="108" stroke="#e2e8f0"/>
+  <text x="606" y="100" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" font-weight="700" fill="#2563eb">Konten › Depot › Reports ▾</text>
+
+  <!-- Tile Hub Grid -->
+  <text x="608" y="125" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#64748b">ANDROID KACHEL-HUB</text>
+  <rect x="606" y="132" width="102" height="58" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+  <rect x="606" y="186" width="102" height="4" rx="2" fill="#2563eb"/>
+  <text x="614" y="148" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#0f172a">Girokonto</text>
+  <text x="614" y="168" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="11" font-weight="800" fill="#2563eb">12'450 €</text>
+
+  <rect x="716" y="132" width="102" height="58" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+  <rect x="716" y="186" width="102" height="4" rx="2" fill="#10b981"/>
+  <text x="724" y="148" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#0f172a">ETF-Depot</text>
+  <text x="724" y="168" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="11" font-weight="800" fill="#047857">86'200 €</text>
+
+  <rect x="606" y="198" width="212" height="36" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="616" y="214" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#1d4ed8">Native Kamera &amp; Beleg-Scanner</text>
+  <text x="616" y="227" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#1e40af">@capacitor/camera + Visual Blackout</text>
+
+  <rect x="606" y="242" width="212" height="34" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="616" y="257" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#0f172a">Vollbild-Portal (KI Widgets)</text>
+  <text x="616" y="269" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#64748b">Safe-Areas &amp; Android Back-Geste</text>
+
+  <!-- Bottom Nav -->
+  <rect x="596" y="286" width="234" height="34" rx="14" fill="#ffffff"/>
+  <rect x="596" y="286" width="234" height="14" fill="#ffffff"/>
+  <line x1="596" y1="286" x2="830" y2="286" stroke="#e2e8f0"/>
+  <text x="630" y="307" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" font-weight="800" fill="#2563eb">Konten</text>
+  <text x="688" y="307" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" font-weight="700" fill="#64748b">Reports</text>
+  <text x="746" y="307" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" font-weight="700" fill="#64748b">Scan</text>
+  <text x="798" y="307" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" font-weight="700" fill="#64748b">KI</text>
+</svg>

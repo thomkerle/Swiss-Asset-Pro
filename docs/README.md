@@ -179,6 +179,11 @@ Bspw. Anweisung an KI: "Ich war schnell in der Migros und habe einen Einkauf fü
 
 ## Neuheiten in Version 1.0.0
 
+![FinBundle PRO v1.0.0 Local-First Gesamtarchitektur](./wiki-images/arch-local-first-ecosystem.svg)
+
+![8-Länder-Engine & Basiswährungs-Migration](./wiki-images/arch-multicountry-migration.svg)
+
+
 * **8 Länder-Packs & Multi-Country-Logik (`CH`, `DE`, `AT`, `FR`, `IT`, `ES`, `UK`, `US`):** Automatische Länder- und Währungserkennung beim Erststart, direkte Übernahme von Landeswährung und Erwerbsstatus bei Länderwechsel, interaktive 2-Wege-Kontenmigration (`1:1 umstellen` vs. `als Fremdwährung behalten`) sowie `1:1 (Basis)`-Darstellung ohne unnötige FX-Umrechnung bei Heimatwährungskonten.
 * **3 Dynamische Nutzerprofile & OS-adaptive Oberfläche:** `Basis · Kontoführung`, `Smart KI · Analyse` und `PRO · Investor` inkl. individueller Modul-Overrides sowie nativer Plattform-Adapter für Windows, macOS, Linux, Web und Android (Kachel-Hub, `LocationTrailBar`, native Kamera-Brücke).
 * **High-Speed Performance-Engine (`O(log B)`) & Vektor-SVG-Charts:** Deutlich beschleunigte Berechnung grosser Wertschriften-Portfolios inkl. banküblicher **TWR**, **XIRR p.a.** und exakter **Rendite-Attribution (Kurseffekt vs. Währungseffekt vs. Dividenden)**.

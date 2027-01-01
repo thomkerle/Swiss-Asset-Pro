@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 300" width="100%">
+  <rect width="840" height="300" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="22" y="32" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="800" fill="#0f172a">Multimodaler 2-Pass Beleg-Scanner mit Visual Blackout &amp; Prompt-Injection-Schutz</text>
+
+  <!-- Stage 1: Ingestion -->
+  <rect x="20" y="50" width="160" height="226" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <rect x="20" y="50" width="160" height="28" rx="10" fill="#0f172a"/>
+  <rect x="20" y="66" width="160" height="12" fill="#0f172a"/>
+  <text x="32" y="68" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#ffffff">1. LOKALE EINGABE</text>
+  <text x="32" y="102" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">• PDF (AcroForm/PW)</text>
+  <text x="32" y="122" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">• PNG / JPG / WebP</text>
+  <text x="32" y="142" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">• Zwischenablage</text>
+  <text x="32" y="162" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">• Android Kamera</text>
+  <text x="32" y="182" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8.5" fill="#2563eb">@capacitor/camera</text>
+  <rect x="30" y="200" width="140" height="62" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="40" y="218" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#334155">100 % Lokal im Browser</text>
+  <text x="40" y="233" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#64748b">PDF.js Rasterisierung</text>
+  <text x="40" y="247" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#64748b">+ 90°-Drehung</text>
+
+  <path d="M184 162 L208 162" stroke="#2563eb" stroke-width="2"/>
+  <path d="M202 157 L209 162 L202 167" fill="none" stroke="#2563eb" stroke-width="2"/>
+
+  <!-- Stage 2: Privacy Fork (Weg A / Weg B) -->
+  <rect x="212" y="50" width="214" height="106" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.4"/>
+  <text x="224" y="70" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#047857">WEG A · 100 % LOKAL (OCR)</text>
+  <text x="224" y="88" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#065f46">Tesseract.js (DEU+FRA+ITA+ENG)</text>
+  <text x="224" y="104" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#065f46">→ Clientseitiger PII-Scrubber</text>
+  <text x="224" y="120" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#065f46">(AHV, IBAN, Name, Steuer-ID)</text>
+  <text x="224" y="142" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8.5" font-weight="700" fill="#047857">Ideal für Ollama Text-Modelle</text>
+
+  <rect x="212" y="170" width="214" height="106" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.4"/>
+  <text x="224" y="190" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#1d4ed8">WEG B · VISION-KI + BLACKOUT</text>
+  <text x="224" y="208" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#1e3a8a">Visual Blackout Canvas brennt</text>
+  <text x="224" y="224" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#1e3a8a">schwarze Balken dauerhaft ins</text>
+  <text x="224" y="240" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#1e3a8a">Pixel-Bild ein (Cloud-Pflicht!).</text>
+  <text x="224" y="262" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8.5" font-weight="700" fill="#1d4ed8">Ideal für PK-Ausweise &amp; Tabellen</text>
+
+  <path d="M430 104 L456 146" stroke="#10b981" stroke-width="2"/>
+  <path d="M430 222 L456 178" stroke="#2563eb" stroke-width="2"/>
+
+  <!-- Stage 3: 2-Pass AI + Injection Guard -->
+  <rect x="460" y="50" width="188" height="226" rx="10" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5"/>
+  <rect x="460" y="50" width="188" height="28" rx="10" fill="#fffbeb"/>
+  <rect x="460" y="66" width="188" height="12" fill="#fffbeb"/>
+  <text x="472" y="68" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#b45309">3. 2-PASS + GUARD</text>
+  <rect x="472" y="88" width="164" height="50" rx="7" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="482" y="104" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#0f172a">Pass 1: Discovery</text>
+  <text x="482" y="119" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">Bank, ISIN, Dokumenttyp,</text>
+  <text x="482" y="131" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#475569">Original- &amp; Zielwährung</text>
+
+  <rect x="472" y="146" width="164" height="44" rx="7" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="482" y="162" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" fill="#b91c1c">2nd-Order Guard</text>
+  <text x="482" y="177" font-family="JetBrains Mono, ui-monospace, Consolas, monospace" font-size="8" fill="#991b1b">sanitizeTextForPromptReentry</text>
+
+  <rect x="472" y="198" width="164" height="66" rx="7" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="482" y="214" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#1d4ed8">Pass 2: Currency Lock</text>
+  <text x="482" y="229" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#1e3a8a">Exakte Buchungen in</text>
+  <text x="482" y="242" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#1e3a8a">Asset-Währung ohne</text>
+  <text x="482" y="255" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="8.5" fill="#1e3a8a">Fussnoten-Fehler!</text>
+
+  <path d="M652 162 L676 162" stroke="#10b981" stroke-width="2"/>
+  <path d="M670 157 L677 162 L670 167" fill="none" stroke="#10b981" stroke-width="2"/>
+
+  <!-- Stage 4: Review & Commit -->
+  <rect x="680" y="50" width="140" height="226" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.5"/>
+  <rect x="680" y="50" width="140" height="28" rx="10" fill="#ecfdf5"/>
+  <rect x="680" y="66" width="140" height="12" fill="#ecfdf5"/>
+  <text x="692" y="68" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" fill="#047857">4. ÜBERNAHME</text>
+  <text x="692" y="102" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">• Duplikat-Check</text>
+  <text x="692" y="122" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">• FX-Prüfung</text>
+  <text x="692" y="142" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">• Konto-Mapping</text>
+  <text x="692" y="162" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#0f172a">• PK-Paket (2. S.)</text>
+  <rect x="690" y="218" width="120" height="36" rx="8" fill="#2563eb"/>
+  <text x="750" y="240" text-anchor="middle" font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="10" font-weight="800" fill="#ffffff">Lokal verbuchen</text>
+</svg>

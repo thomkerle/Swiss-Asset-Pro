@@ -1,31 +1,42 @@
-FinBundle PRO - Version 1.0.0 - ist eine autarke, offline-first Enterprise Wealth Architecture zur Verwaltung komplexer Vermögensstrukturen. Die Applikation ist als Single-Page-Application (SPA) konzipiert und nutzt einen modernen Tech-Stack aus React, Electron, Tailwind CSS und Apache ECharts, der vollständig unter der MIT Lizenz veröffentlicht wird.
+# FinBundle PRO (Version 1.0.0) — Architektur & Dokumentations-Startseite
 
-### Core Architecture (Zero-Cloud)
+**FinBundle PRO (Version 1.0.0, 2027-ready)** ist eine autarke, offline-first Enterprise-Wealth-Management-Anwendung zur ganzheitlichen Verwaltung von Bankkonten, Kreditkarten, Wertschriftendepots (Aktien, ETFs, Fonds, Krypto), Immobilien, Hypotheken, gesetzlicher/privater Altersvorsorge sowie Haushaltsbudgets.
 
-Im Gegensatz zu herkömmlichen Multi-Tenant-Clouds verbleibt die vollständige Datenhoheit auf dem lokalen System.
+![FinBundle PRO Zero-Cloud Architektur](./wiki-images/arch-local-first-ecosystem.svg)
 
-*   **AES-256 ZIP Vault:** Der gesamte Applikationsstatus (Memory State) wird via PBKDF2 und AES-256-CBC verschlüsselt und über die W3C File Access API direkt auf der lokalen Festplatte persistiert.
-*   **Sandboxed AI-Injektor:** KI-Analysen werden über eine strikte Trennung von Code-Generierung und Daten-Execution realisiert, kompatibel mit lokalen Runtimes wie Ollama.
-*   **5-Zonen UI-Layout:** Die ergonomische Navigation gliedert sich in MenuBar, hierarchischen TreeView, kontextsensitive EditorArea, dynamischen PropertyEditor und ein überlagerndes Fly-In Cockpit.
-*   **PII-Gate:** Ein clientseitiger Regex-Filter anonymisiert Personendaten (Namen, IBANs) direkt bei der Beleg-Erfassung.
+## 1. Kernarchitektur (Zero-Cloud & Local-First)
 
-## Core Engines & Data Flow
+Im Gegensatz zu cloudbasierten Finanzportalen, die Bank-Logins per Aggregator abgreifen oder Vermögensdaten auf fremden Servern speichern, verbleibt die vollständige Datenhoheit bei FinBundle PRO jederzeit auf dem lokalen Endgerät:
 
-Die technische Geschäftslogik ist in spezialisierte Engines gekapselt, die unabhängig vom UI-Rendering operieren und maximale Berechnungsgeschwindigkeit bei der Aggregation der Hierarchiebäume garantieren.
+| Schicht | Modul | Technische Aufgabe |
+|---|---|---|
+| **Persistenz & Vault** | `ProjectStorageEngine.js` | Lokale JSON-Dateien, passwortgeschützte **AES-256-ZIP-Vaults** (PBKDF2-HMAC-SHA256, 100'000 Iterationen), W3C File System Access API & 10-fach Backup-Rotation |
+| **Rechenkern & Zeitmaschine** | `DataEngine.jsx` | Epochen-isolierter **Fixsternpunkt-Kern**, Split-bereinigte Wertschriftenbestände, `$O(\log B)$` Präfix-Timelines (`createPortfolioEvaluator`) und Devisen-Index |
+| **Performance-Engine** | `PerformanceEngine.js` | Bankübliche **TWR** (zeitgewichtet), **XIRR p.a.** (Newton-Raphson + Bisektion) und exakte Zerlegung in Kurseffekt, Währungseffekt (FX) und Dividenden |
+| **Länder-Engine (8 Packs)** | `JurisdictionRegistry.js` | Steuersysteme, Vorsorgelimiten, Transaktionskosten-Presets, Broker-Gebühren und PII-Muster für **CH, DE, AT, FR, IT, ES, UK und US** |
+| **Profil- & OS-Adapter** | `ProfileRegistry.js`, `PlatformRegistry.js` | 3 dynamische Nutzerprofile (`Basis`, `Smart KI`, `PRO`) und 5 Plattform-Layouts (**Windows, macOS, Linux, Android, Web**) |
+| **Sicherheits- & KI-Gate** | `ProjectSecurityGuard.js`, `FinSpaApiInject.js` | Gehärtete Opaque-Origin-Sandbox (`connect-src 'none'`), Quarantäne-Scanner, 8-Länder-PII-Filter, Visual Blackout Canvas & 2nd-Order-Prompt-Injection-Schutz |
 
-### Key Components
+## 2. Drei Profile für jeden Anspruch
 
-*   **Auto-Valuation v2:** Synthetisiert die Differenz zwischen historisch investiertem Kapitaleinsatz (Principal) und dem aktuellen Marktwert zur automatischen P&L-Buchungsanpassung.
-*   **Total Return Spikes:** Eine mathematische Rendering-Logik, die ausgeschüttete Dividenden nahtlos in die visuellen Performance-Graphen reintegriert.
-*   **ApiSyncEngine:** Koordiniert den Abruf historischer und Intraday-Börsenkurse (EODHD, Alpha Vantage) sowie Devisenkurse (Frankfurter API) mit aggressiven lokalen Caching-Strategien.
-*   **Reporting Suite:** 15 dedizierte Standardberichte, darunter die Wasserfall-Brückenrechnung und die Performance-Isolierung für Schweizer Vorsorgegelder (Säule 3a, PK).
-*   **PdfToolkit:** Generiert clientseitig native, hochauflösende Vektor-PDFs inklusive Paginierung und Chart-Injektion ohne externe Render-Server.
+![Die 3 modularen Nutzerprofile](./wiki-images/arch-five-zones-and-android.svg)
 
-### Key Shortcuts
-!sind in vorherigen Versionen noch nicht implementiert!
+1. **Basis · Kontoführung (`design_bookkeeper.js`):** Konzentriertes Haushalts- und Konten-Cockpit für Girokonten, Sparkonten, Kreditkarten, Daueraufträge, 50/30/20-Budget und CSV/CAMT-Import — ohne Börsen- oder KI-Überladung.
+2. **Smart KI · Analyse (`design_ai.js`):** Erweitert die Basis um den **KI-Copilot**, den **multimodalen 2-Pass Beleg-Scanner** (inkl. lokalem Tesseract-OCR & Visual Blackout Canvas) sowie eigene KI-Widgets und Plugins.
+3. **PRO · Investor (`design_pro.js`):** Aktiviert das vollständige Enterprise-Ökosystem inkl. aller **15 Standard-Reports**, **API LiveEditor** (EODHD / Alpha Vantage), **Mitteilungszentrale & Börsen-Radar**, **FinBundle Trading Agent** und Watchlist-Simulationen.
 
-### Neuerungen in Version 1.0.0
+## 3. Wichtige Tastatur-Shortcuts (Desktop)
 
-* **Multi-Country Engine (8 Länder):** Native Unterstützung für Schweiz (`CH`), Deutschland (`DE`), Österreich (`AT`), Frankreich (`FR`), Italien (`IT`), Spanien (`ES`), Grossbritannien (`UK`) und USA (`US`) inkl. länderspezifischer Steuern, Vorsorgelimiten (u. a. CH Säule 3a 2027-Erhöhung CHF 7'373 / 36'864) und automatischer Basiswährungs-Synchronisation.
-* **3 Modulare Profile & 5 Plattformen:** Dynamisches Laden von `Basis`, `Smart KI` oder `PRO Investor` auf Windows, macOS, Linux, Android (Smartphone & Tablet) und Web.
-* **Performance- & Sicherheits-Upgrade:** `O(log B)`-Timeline-Engine für TWR/XIRR, gehärtete Opaque-Origin-Sandbox (`ProjectSecurityGuard.js`) und adaptiver KI-Copilot mit Vollbild-Portal.
+| Tastenkombination | Funktion |
+|---|---|
+| `Ctrl+K` / `⌘+K` | **Globale Suche** über Banken, Konten, Ticker, ISIN, Buchungskommentare und Budgets |
+| `Ctrl+Space` / `Alt+Space` | **Fly-In Command Center** öffnen/schliessen |
+| `Ctrl+Z` / `Ctrl+Y` | **Undo / Redo** (mehrstufige Verlaufshistorie über Struktur, Buchungen & Einstellungen) |
+| `Ctrl+S` / `⌘+S` | Projekt sofort im verknüpften Basisverzeichnis oder als AES-256-ZIP speichern |
+| `Escape` | Aktiven Dialog, Suche, Mitteilungszentrale oder Vollbild-KI-Widget schliessen (auf Android: System-Zurück-Geste) |
+
+## 4. Weiterführende Handbücher
+
+* **Für neue Anwender:** [Einsteiger-Handbuch (HTML Edition)](./finbundle_pro_einsteiger_handbuch.html)
+* **Für Power-User & Entwickler:** [Vollständiges Referenzhandbuch (HTML Edition)](./FinbundlePro_Referenzhandbuch.html)
+* **Für Datenschutz & Compliance:** [KI-Sicherheits- & Datenschutzaudit](./KI-Sicherheitsaudit.html)
