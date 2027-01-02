@@ -1,419 +1,1176 @@
-<!-- Chosen Palette: Warm stone and slate with amber accents -->
-<!-- Application Structure Plan: A clean, multi-tab single page application designed to present the AssetPro documentation logically. Users can navigate between Overview (Philosophy & Demo), Features, Architecture, Roadmap, and a comprehensive Help section without being overwhelmed by a single long document. -->
-<!-- Visualization & Content Choices: Source documentation transformed into an interactive presentation. Goal: Organize and Inform. Presentation Method: Tabbed navigation, CSS Grid for structured feature cards, and a dynamic Chart.js visualization simulating the app's cashflow feature. Interaction: Tab switching and chart tooltips. Justification: Enhances readability of technical documentation. Method: Vanilla JS, Tailwind CSS, Chart.js. -->
-<!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
 <!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AssetPro - Interactive Documentation</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <style>
-        body { font-family: system-ui, -apple-system, sans-serif; background-color: #fafaf9; color: #292524; }
-        .chart-container { position: relative; width: 100%; max-width: 800px; margin-left: auto; margin-right: auto; height: 350px; max-height: 400px; }
-        .fade-in { animation: fadeIn 0.4s ease-in-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    </style>
-</head>
-<body class="min-h-screen flex flex-col">
-    <nav class="bg-stone-900 text-stone-50 sticky top-0 z-50 shadow-md">
-        <div class="max-w-7xl mx-auto px-6 py-4 flex flex-col lg:flex-row justify-between items-center gap-4">
-            <div class="text-2xl font-bold tracking-tight text-amber-500">🚀 AssetPro <span class="text-stone-300 text-lg font-normal">v1.0 Docs</span></div>
-            <div class="flex flex-wrap justify-center gap-1 bg-stone-800 p-1 rounded-lg">
-                <button data-tab="overview" class="nav-btn px-4 py-2 rounded-md text-sm transition-colors bg-stone-200 text-stone-900 font-bold">Übersicht</button>
-                <button data-tab="features" class="nav-btn px-4 py-2 rounded-md text-sm transition-colors hover:bg-stone-700 text-stone-300">Funktionen</button>
-                <button data-tab="architecture" class="nav-btn px-4 py-2 rounded-md text-sm transition-colors hover:bg-stone-700 text-stone-300">Architektur</button>
-                <button data-tab="roadmap" class="nav-btn px-4 py-2 rounded-md text-sm transition-colors hover:bg-stone-700 text-stone-300">Roadmap</button>
-                <button data-tab="help" class="nav-btn px-4 py-2 rounded-md text-sm transition-colors hover:bg-stone-700 text-stone-300">Hilfe</button>
-            </div>
-        </div>
-    </nav>
-
-    <main class="flex-grow max-w-6xl mx-auto w-full px-6 py-12">
-        
-        <div id="sec-overview" class="tab-content fade-in block">
-            <div class="text-center max-w-3xl mx-auto mb-16">
-                <h1 class="text-5xl font-extrabold text-stone-900 mb-6">Personal Financial Dashboard</h1>
-                <p class="text-xl text-stone-600 leading-relaxed mb-8">AssetPro ist ein leistungsstarkes, privatsphären-fokussiertes Dashboard zur ganzheitlichen Verwaltung von Vermögen, Budgets und Zukunfts-Szenarien. Im Gegensatz zu herkömmlichen Finanz-Tools werden bei AssetPro <strong>keine Daten in der Cloud gespeichert</strong>.</p>
-                <div class="inline-flex items-center gap-3 bg-amber-100 text-amber-900 px-6 py-3 rounded-full font-medium">
-                    <span class="text-xl">💎</span> Kernphilosophie: Privacy-First & Local Storage
-                </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
-                <div class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200">
-                    <div class="text-3xl mb-4">🚫</div>
-                    <h3 class="text-lg font-bold mb-2">Kein Account</h3>
-                    <p class="text-stone-600">Einfach die HTML-Datei öffnen und sofort starten. Keine Registrierung, keine Login-Daten.</p>
-                </div>
-                <div class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200">
-                    <div class="text-3xl mb-4">💾</div>
-                    <h3 class="text-lg font-bold mb-2">Lokale Speicherung</h3>
-                    <p class="text-stone-600">Alle Daten liegen in einer JSON-Datei sicher auf deiner eigenen Festplatte.</p>
-                </div>
-                <div class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200">
-                    <div class="text-3xl mb-4">🔌</div>
-                    <h3 class="text-lg font-bold mb-2">100% Offline</h3>
-                    <p class="text-stone-600">Die App funktioniert komplett ohne Serververbindung. Sensible Finanzdaten verlassen niemals dein Gerät.</p>
-                </div>
-            </div>
-
-            <div class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200 mb-12">
-                <h2 class="text-2xl font-bold mb-2">Live-Demo Simulation: 12-Monats-Cashflow</h2>
-                <p class="text-stone-600 mb-8">Dieses interaktive Diagramm simuliert die Analyse-Fähigkeiten von AssetPro. Es visualisiert Einnahmen, unregelmäßige Ausgaben und die akkumulierte Ersparnis über ein Jahr.</p>
-                <div class="chart-container">
-                    <canvas id="demoChart"></canvas>
-                </div>
-            </div>
-        </div>
-
-        <div id="sec-features" class="tab-content hidden fade-in">
-            <div class="mb-12">
-                <h2 class="text-4xl font-extrabold text-stone-900 mb-4">✨ Hauptfunktionen</h2>
-                <p class="text-xl text-stone-600">Entdecke die umfassenden Werkzeuge zur Verwaltung deines Vermögens und Budgets.</p>
-            </div>
-
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <div class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200 hover:border-amber-400 transition-colors">
-                    <div class="flex items-center gap-4 mb-6">
-                        <div class="w-12 h-12 bg-blue-100 flex items-center justify-center rounded-xl text-2xl">🏦</div>
-                        <h3 class="text-2xl font-bold">Intelligente Vermögensverwaltung</h3>
-                    </div>
-                    <ul class="space-y-4 text-stone-600">
-                        <li><strong>Hierarchische Struktur:</strong> Organisiere dein Vermögen nach Banken, Kategorien und einzelnen Assets.</li>
-                        <li><strong>Multi-Währungs-Unterstützung:</strong> Verwalte Konten in CHF, EUR, USD, GBP und JPY mit tagesaktuellen oder historischen Wechselkursen.</li>
-                        <li><strong>Archivierungs-System:</strong> Schließe Konten ab und verschiebe sie ins Archiv für eine saubere Historie.</li>
-                    </ul>
-                </div>
-
-                <div class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200 hover:border-amber-400 transition-colors">
-                    <div class="flex items-center gap-4 mb-6">
-                        <div class="w-12 h-12 bg-green-100 flex items-center justify-center rounded-xl text-2xl">📊</div>
-                        <h3 class="text-2xl font-bold">Reports & Analysen</h3>
-                    </div>
-                    <ul class="space-y-4 text-stone-600">
-                        <li><strong>Treiber-Analyse (Waterfall):</strong> Trennung von Marktgewinnen und eigenen Einzahlungen.</li>
-                        <li><strong>Financial Health KPIs:</strong> Überwachung von Runway, Sparquote und Schuldenquote.</li>
-                        <li><strong>Passives Einkommen:</strong> Dediziertes Dashboard für Dividenden, Zinsen und Mieteinnahmen.</li>
-                        <li><strong>Performance Tracking:</strong> Top/Flop-Report für lukrativste Investments.</li>
-                    </ul>
-                </div>
-
-                <div class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200 hover:border-amber-400 transition-colors">
-                    <div class="flex items-center gap-4 mb-6">
-                        <div class="w-12 h-12 bg-purple-100 flex items-center justify-center rounded-xl text-2xl">🔮</div>
-                        <h3 class="text-2xl font-bold">Zukunftsplanung</h3>
-                    </div>
-                    <ul class="space-y-4 text-stone-600">
-                        <li><strong>Szenario-Planer:</strong> Simuliere Ereignisse (z.B. Autokäufe) und analysiere 3-Jahres-Prognosen.</li>
-                        <li><strong>FIRE-Ziele:</strong> Definiere Sparziele und verknüpfe sie mit Asset-Kategorien.</li>
-                    </ul>
-                </div>
-
-                <div class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200 hover:border-amber-400 transition-colors">
-                    <div class="flex items-center gap-4 mb-6">
-                        <div class="w-12 h-12 bg-rose-100 flex items-center justify-center rounded-xl text-2xl">📅</div>
-                        <h3 class="text-2xl font-bold">Budgetierung</h3>
-                    </div>
-                    <ul class="space-y-4 text-stone-600">
-                        <li><strong>12-Monats-Cashflow:</strong> Plane inklusive unregelmäßiger Ausgaben.</li>
-                        <li><strong>Abo-Kontrolle:</strong> Erfasse wiederkehrende Verträge und Kündigungsfristen.</li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-
-        <div id="sec-architecture" class="tab-content hidden fade-in">
-            <div class="mb-12">
-                <h2 class="text-4xl font-extrabold text-stone-900 mb-4">🛠 Architektur & Spezifikation</h2>
-                <p class="text-xl text-stone-600">Der technische Unterbau von AssetPro v1.0, konzipiert für maximale Stabilität ohne Backend.</p>
-            </div>
-
-            <div class="bg-stone-900 text-stone-300 p-8 rounded-2xl mb-8">
-                <h3 class="text-white text-xl font-bold mb-6">Technologie-Stack</h3>
-                <div class="flex flex-wrap gap-3 mb-8">
-                    <span class="px-4 py-2 bg-stone-800 rounded-lg border border-stone-700">Single-Page App (SPA)</span>
-                    <span class="px-4 py-2 bg-stone-800 rounded-lg border border-stone-700">React 18 (esm.sh)</span>
-                    <span class="px-4 py-2 bg-stone-800 rounded-lg border border-stone-700">Tailwind CSS</span>
-                    <span class="px-4 py-2 bg-stone-800 rounded-lg border border-stone-700">Recharts</span>
-                    <span class="px-4 py-2 bg-stone-800 rounded-lg border border-stone-700">File System Access API</span>
-                </div>
-                <p class="mb-2"><strong class="text-white">Single-File Architecture:</strong> Die gesamte Anwendung ist in einer einzigen <code>index.html</code> gekapselt.</p>
-                <p class="mb-2"><strong class="text-white">Disk Autosave:</strong> Nutzt moderne Web-APIs in Chrome/Edge, um JSON-Änderungen in Echtzeit lokal zu speichern.</p>
-                <p><strong class="text-white">Performance:</strong> Asynchrone Datenverarbeitung ermöglicht flüssige Grafiken selbst bei über 30.000 Datenpunkten.</p>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <div class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200">
-                    <h3 class="text-xl font-bold mb-4">Datenmodell: Assets</h3>
-                    <p class="text-sm text-stone-600 mb-4">Rekursives Baum-Modell (<code>root -> bank/category -> asset</code>).</p>
-                    <div class="bg-stone-50 p-4 rounded-lg border border-stone-200 font-mono text-sm overflow-x-auto">
-                        <pre>
-{
-  "id": "node_123",
-  "nodeType": "asset",
-  "name": "Vanguard ETF",
-  "currency": "EUR",
-  "data": [
-    {
-      "date": "2024-01-01",
-      "value": 15000,
-      "bookingAmount": 500,
-      "exchangeRate": 0.95
-    }
-  ]
-}
-                        </pre>
-                    </div>
-                </div>
-
-                <div class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200">
-                    <h3 class="text-xl font-bold mb-4">Datenmodell: Budget</h3>
-                    <p class="text-sm text-stone-600 mb-4">Verwaltung von Einkommen, Ausgaben und Abonnements.</p>
-                    <div class="bg-stone-50 p-4 rounded-lg border border-stone-200 font-mono text-sm overflow-x-auto">
-                        <pre>
-{
-  "budget": {
-    "income": [...],
-    "expenseCategories": [...],
-    "subscriptions": [
-      {
-        "name": "Netflix",
-        "amount": 24.90,
-        "frequency": "monthly"
-      }
-    ]
-  }
-}
-                        </pre>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div id="sec-roadmap" class="tab-content hidden fade-in">
-            <div class="mb-12">
-                <h2 class="text-4xl font-extrabold text-stone-900 mb-4">🚀 Ideensammlung & Roadmap</h2>
-                <p class="text-xl text-stone-600">Konzepte aus dem Brainstorming-Dokument für zukünftige Entwicklungen auf dem Profi-Level.</p>
-            </div>
-
-            <div class="space-y-6">
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-stone-200 flex flex-col sm:flex-row gap-6 items-start">
-                    <div class="w-16 h-16 bg-blue-50 rounded-xl flex items-center justify-center text-3xl flex-shrink-0">💸</div>
-                    <div>
-                        <h3 class="text-xl font-bold mb-2">Passives Einkommen & Dividenden-Dashboard</h3>
-                        <p class="text-stone-600 mb-2">Ein dediziertes Dashboard, das zeigt, wie viel passives Einkommen (Dividenden, Zinsen, Mieteinnahmen) jeden Monat fließt (der Schneeball-Effekt!).</p>
-                        <span class="text-xs font-bold text-amber-600 uppercase tracking-wider bg-amber-50 px-2 py-1 rounded">Vorgeschlagen</span>
-                    </div>
-                </div>
-
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-stone-200 flex flex-col sm:flex-row gap-6 items-start">
-                    <div class="w-16 h-16 bg-green-50 rounded-xl flex items-center justify-center text-3xl flex-shrink-0">⚖️</div>
-                    <div>
-                        <h3 class="text-xl font-bold mb-2">Portfolio Rebalancing-Assistent</h3>
-                        <p class="text-stone-600 mb-2">Ein Tool für passives Investieren. Du definierst eine Soll-Allokation (z.B. 70% Aktien, 30% Anleihen). Die App generiert eine konkrete Handelsliste, um das Portfolio wieder ins Gleichgewicht zu bringen.</p>
-                        <span class="text-xs font-bold text-amber-600 uppercase tracking-wider bg-amber-50 px-2 py-1 rounded">Vorgeschlagen</span>
-                    </div>
-                </div>
-
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-stone-200 flex flex-col sm:flex-row gap-6 items-start">
-                    <div class="w-16 h-16 bg-rose-50 rounded-xl flex items-center justify-center text-3xl flex-shrink-0">🩺</div>
-                    <div>
-                        <h3 class="text-xl font-bold mb-2">Financial Health KPIs</h3>
-                        <p class="text-stone-600 mb-2">Schnelles Dashboard für Kennzahlen wie Runway (Notgroschen-Reichweite), Sparquote (Savings Rate) und Schuldenquote (Debt-to-Asset).</p>
-                        <span class="text-xs font-bold text-green-600 uppercase tracking-wider bg-green-50 px-2 py-1 rounded">Implementiert in v1.0</span>
-                    </div>
-                </div>
-
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-stone-200 flex flex-col sm:flex-row gap-6 items-start">
-                    <div class="w-16 h-16 bg-purple-50 rounded-xl flex items-center justify-center text-3xl flex-shrink-0">🔮</div>
-                    <div>
-                        <h3 class="text-xl font-bold mb-2">Szenario-Planer</h3>
-                        <p class="text-stone-600 mb-2">Interaktives Tool zur Lebensplanung. Simuliere zukünftige Ereignisse und sehe sofort die Auswirkungen auf die Cashflow- und Prognose-Graphen.</p>
-                        <span class="text-xs font-bold text-green-600 uppercase tracking-wider bg-green-50 px-2 py-1 rounded">Implementiert in v1.0</span>
-                    </div>
-                </div>
-
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-stone-200 flex flex-col sm:flex-row gap-6 items-start">
-                    <div class="w-16 h-16 bg-amber-50 rounded-xl flex items-center justify-center text-3xl flex-shrink-0">🔔</div>
-                    <div>
-                        <h3 class="text-xl font-bold mb-2">Abo- und Vertragsmanager</h3>
-                        <p class="text-stone-600 mb-2">Spezielle Ansicht für wiederkehrende Kosten inklusive Kündigungsfristen, um heimliche Kostenfresser zu identifizieren.</p>
-                        <span class="text-xs font-bold text-green-600 uppercase tracking-wider bg-green-50 px-2 py-1 rounded">Implementiert in v1.0</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div id="sec-help" class="tab-content hidden fade-in">
-            <div class="mb-12">
-                <h2 class="text-4xl font-extrabold text-stone-900 mb-4">📖 Hilfe & Anleitung</h2>
-                <p class="text-xl text-stone-600">Erfahre, wie du AssetPro optimal nutzt, um die volle Kontrolle über deine Finanzen zu erhalten.</p>
-            </div>
-
-            <div class="space-y-12">
-                <section>
-                    <h3 class="text-2xl font-bold text-stone-800 mb-6 border-b border-stone-200 pb-2">🏦 Vermögensverwaltung</h3>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
-                            <h4 class="font-bold mb-2">Starten & Speichern</h4>
-                            <p class="text-stone-600 text-sm">Die App startet immer leer. Nutze <strong>Datei -> Öffnen (JSON)</strong>, um deine lokale Daten-Datei zu laden. In Chrome/Edge speichert die App jede Änderung automatisch direkt in dieser Datei (Auto-Save).</p>
-                        </div>
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
-                            <h4 class="font-bold mb-2">Fremdwährungen</h4>
-                            <p class="text-stone-600 text-sm">Erfasse Assets in USD, EUR etc. Setze tagesaktuelle Kurse unter <strong>Ansicht -> Spezial -> Währungen & Kurse</strong>. Historische Kurse werden direkt beim Eintrag im Asset gespeichert.</p>
-                        </div>
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
-                            <h4 class="font-bold mb-2">Archivierung</h4>
-                            <p class="text-stone-600 text-sm">Lösche keine alten Konten! Nutze das <strong>Archivieren-Icon</strong>. So bleibt dein historischer Vermögensverlauf in den Charts korrekt, während die Seitenleiste aufgeräumt bleibt.</p>
-                        </div>
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
-                            <h4 class="font-bold mb-2">Subkategorien</h4>
-                            <p class="text-stone-600 text-sm">Erstelle beliebig tiefe Ordnerstrukturen (z.B. Bank -> Konten -> Sparkonten), indem du innerhalb einer Kategorie auf "Neue Kategorie" klickst.</p>
-                        </div>
-                    </div>
-                </section>
-
-                <section>
-                    <h3 class="text-2xl font-bold text-stone-800 mb-6 border-b border-stone-200 pb-2">📊 Auswertungen & Berichte</h3>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
-                            <h4 class="font-bold mb-2">Wasserfall-Diagramm</h4>
-                            <p class="text-stone-600 text-sm">Diese Grafik zeigt dir, wie viel deines Zuwachses durch <em>echte Marktrendite</em> (grün/rot) und wie viel durch <em>eigene Einzahlungen</em> (blau) entstanden ist.</p>
-                        </div>
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
-                            <h4 class="font-bold mb-2">Gesundheits-Check</h4>
-                            <p class="text-stone-600 text-sm">Berechnet deinen <strong>Runway</strong> (wie viele Monate du ohne Einkommen überleben würdest) basierend auf deinen liquiden Mitteln und deinem Budget.</p>
-                        </div>
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
-                            <h4 class="font-bold mb-2">Passives Einkommen</h4>
-                            <p class="text-stone-600 text-sm">Aggregiert alle Buchungen der Kategorien "Dividenden", "Zinsen" und "Mieteinnahmen" zu einem monatlichen Cashflow-Chart.</p>
-                        </div>
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
-                            <h4 class="font-bold mb-2">Zeitfilter</h4>
-                            <p class="text-stone-600 text-sm">Nutze die Datumsfelder in den Reports, um den Analysezeitraum einzugrenzen (z.B. "Nur dieses Jahr" oder "Seit 2022").</p>
-                        </div>
-                    </div>
-                </section>
-
-                <section>
-                    <h3 class="text-2xl font-bold text-stone-800 mb-6 border-b border-stone-200 pb-2">🔮 Zukunfts- & Budgetplanung</h3>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
-                            <h4 class="font-bold mb-2">Szenario-Planer</h4>
-                            <p class="text-stone-600 text-sm">Trage zukünftige Ereignisse ein (z.B. Bonus +10k oder Hauskauf -100k). Die Prognose-Grafik zeigt dir sofort eine alternative Zukunftslinie (gestrichelt) an.</p>
-                        </div>
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-stone-200">
-                            <h4 class="font-bold mb-2">Abo-Manager</h4>
-                            <p class="text-stone-600 text-sm">Behalte Fixkosten im Griff. Erfasse Kündigungsfristen, um rechtzeitig an Verträge erinnert zu werden, die du nicht mehr benötigst.</p>
-                        </div>
-                    </div>
-                </section>
-
-                <div class="bg-amber-50 border border-amber-200 p-8 rounded-2xl">
-                    <div class="flex items-center gap-3 mb-4">
-                        <span class="text-2xl">🔒</span>
-                        <h4 class="text-lg font-bold text-amber-900">Ein Wort zur Sicherheit</h4>
-                    </div>
-                    <p class="text-amber-800 leading-relaxed">AssetPro speichert <strong>keinerlei Daten</strong> auf externen Servern. Die Anwendung ist komplett in dieser einen HTML-Datei enthalten. Wenn du die Datei schließt, sind keine Daten mehr im Arbeitsspeicher des Browsers. Achte darauf, deine JSON-Datei regelmäßig zu sichern (Backup), da du der einzige Besitzer deiner Daten bist.</p>
-                </div>
-            </div>
-        </div>
-
-    </main>
-
-    <footer class="bg-stone-900 text-stone-400 py-6 text-center text-sm border-t border-stone-800">
-        <p>AssetPro Documentation &copy; 2026</p>
-        <p class="mt-1">Entwickelt für absolute Transparenz und volle Kontrolle über die eigene finanzielle Zukunft.</p>
-    </footer>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>FinBundle PRO</title>
+    <meta name="theme-color" content="#0f172a">
+    <meta name="referrer" content="no-referrer">
+    <!-- RC17 Host-Level Content Security Policy:
+         - frame-src 'self' blob: data: blockiert Self-Navigation/Exfiltration (location.href = 'https://...') aus KI-Widget-Iframes!
+         - media-src erlaubt zusätzlich mediastream: für den lokalen Live-Kamera-Dokumentenscanner auf Android & Desktop.
+         - connect-src erlaubt ausschliesslich die definierten KI-, Markt-, FX-, Logo- & OCR-Endpunkte sowie lokales Ollama.
+         - object-src 'none', base-uri 'self', form-action 'self'. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: 'unsafe-inline' 'unsafe-eval' blob: https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.plot.ly https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; font-src 'self' file: data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' file: data: blob: https://api.elbstream.com https://eodhd.com https://img.logo.dev https://icon.horse https://www.google.com https://*.gstatic.com; media-src 'self' blob: data: mediastream:; worker-src 'self' blob:; frame-src 'self' file: blob: data:; connect-src 'self' blob: data: http://localhost:11434 http://127.0.0.1:11434 https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com https://eodhd.com https://www.alphavantage.co https://api.frankfurter.dev https://api.frankfurter.app https://api.elbstream.com https://img.logo.dev https://icon.horse https://www.google.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://tessdata.projectnaptha.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Ccircle cx='50' cy='50' r='36' stroke='%23ffffff' stroke-opacity='0.92' stroke-width='5' fill='none'/%3E%3Cpath d='M31 60 L43 68 L65 43 M53 43 L65 43 L65 55' stroke='%2334d399' stroke-width='6.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='37' y='34' width='7' height='7' rx='2' fill='%2334d399'/%3E%3Crect x='51' y='26' width='7' height='7' rx='2' fill='%236ee7b7'/%3E%3C/svg%3E">
 
     <script>
-        const tabs = ['overview', 'features', 'architecture', 'roadmap', 'help'];
-        
-        function switchTab(targetTab) {
-            tabs.forEach(tab => {
-                const sec = document.getElementById('sec-' + tab);
-                const btn = document.querySelector(`button[data-tab="${tab}"]`);
-                if (tab === targetTab) {
-                    sec.classList.remove('hidden');
-                    sec.classList.add('block');
-                    btn.classList.add('bg-stone-200', 'text-stone-900', 'font-bold');
-                    btn.classList.remove('text-stone-300', 'hover:bg-stone-700');
-                } else {
-                    sec.classList.add('hidden');
-                    sec.classList.remove('block');
-                    btn.classList.remove('bg-stone-200', 'text-stone-900', 'font-bold');
-                    btn.classList.add('text-stone-300', 'hover:bg-stone-700');
+        if (typeof module === 'object') {
+            window.__electronModule = module;
+            module = undefined;
+        }
+        if (typeof exports === 'object') {
+            window.__electronExports = exports;
+            exports = undefined;
+        }
+    </script>
+
+    <script src="./libs/tailwindcss.js"></script>
+    <script>
+        window.addEventListener('DOMContentLoaded', () => {
+            if (typeof tailwind !== 'undefined') {
+                tailwind.config = {
+                    darkMode: 'class',
+                    theme: {
+                        extend: {
+                            fontFamily: {
+                                sans: ['Poppins', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+                            },
+                            animation: {
+                                'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                                'spin-slow': 'spin 3s linear infinite',
+                            }
+                        }
+                    }
+                };
+            }
+        });
+    </script>
+
+    <!-- Nicht-blockierende Schriftart (Offline-/Android-sicher!) -->
+    <link href="./libs/gfonts_Poppins_wght_400_500_600_700_800_9mful.css" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="./libs/gfonts_Poppins_wght_400_500_600_700_800_9mful.css" rel="stylesheet"></noscript>
+    <link rel="stylesheet" href="./libs/all.min.css">
+
+    <!-- Nur schlanke Kern-Bibliotheken synchron laden; Babel (2.8 MB), Plotly (3.5 MB) & PDF.js (1 MB) werden bedarfsgesteuert/asynchron geladen -->
+    <script src="./libs/react.development.js"></script>
+    <script src="./libs/react-dom.development.js"></script>
+    <script src="./libs/jszip.min.js"></script>
+    <script src="./libs/crypto-js.min.js"></script>
+
+    <script>
+        // Temporäre UMD-Schutz-Variablen sauber entfernen (keine unnötigen Node/Electron-Referenzen im globalen Scope)
+        if (window.__electronModule) {
+            delete window.__electronModule;
+        }
+        if (window.__electronExports) {
+            delete window.__electronExports;
+        }
+    </script>
+
+    <style>
+        body.splash-active {
+            background-color: #475569;
+            background-image: radial-gradient(circle at 50% 0%, #64748b 0%, transparent 70%);
+            color: #0f172a;
+            margin: 0;
+            padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .fade-text {
+            transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            will-change: opacity, transform;
+        }
+        .fade-out {
+            opacity: 0;
+            transform: translateY(4px);
+        }
+        .fade-in {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        @keyframes splashOrbit {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        @keyframes splashBreathe {
+            0%, 100% { transform: scale(1); opacity: 0.92; }
+            50% { transform: scale(1.03); opacity: 1; }
+        }
+        @keyframes splashFloatA {
+            0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.92; }
+            50% { transform: translate3d(0, -3.5px, 0); opacity: 1; }
+        }
+        @keyframes splashFloatB {
+            0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.88; }
+            50% { transform: translate3d(0, -5px, 0); opacity: 1; }
+        }
+        @keyframes splashLinePulse {
+            0%, 100% { opacity: 0.88; }
+            50% { opacity: 1; }
+        }
+        @keyframes progress {
+            from { background-position: 1rem 0; }
+            to { background-position: 0 0; }
+        }
+
+        .splash-orbit-ring {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: splashOrbit 2.6s linear infinite;
+            will-change: transform;
+        }
+        .splash-breathe-ring {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: splashBreathe 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+            will-change: transform, opacity;
+        }
+        .splash-line-pulse {
+            animation: splashLinePulse 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+            will-change: opacity;
+        }
+        .splash-cube-1 {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: splashFloatA 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+            will-change: transform, opacity;
+        }
+        .splash-cube-2 {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: splashFloatB 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+            animation-delay: -1.8s;
+            will-change: transform, opacity;
+        }
+    </style>
+</head>
+<body class="splash-active font-sans m-0 p-0 overflow-hidden select-none relative">
+
+    <!-- Haupt Loader Card -->
+    <div id="loader-ui" class="relative z-10 bg-white rounded-[2rem] shadow-2xl max-w-[480px] w-full mx-4 px-7 py-8 sm:px-10 sm:py-10 flex flex-col items-center text-center transition-all duration-300 transform scale-100 opacity-100">
+
+        <!-- Trust Badge (Finanzsoftware!) -->
+        <div class="absolute top-5 sm:top-6 flex items-center gap-2 bg-slate-50 border border-slate-100 text-slate-500 px-4 py-1.5 rounded-full text-[10px] font-bold tracking-widest uppercase mb-6 shadow-sm">
+            <i class="fa-solid fa-lock text-emerald-500"></i>
+            <span id="trust-badge-text">&nbsp;</span>
+        </div>
+
+        <!-- Spacer für Badge -->
+        <div class="mt-8"></div>
+
+        <!-- FinBundle PRO Logo Container (einheitliches App-Logo, 60-fps smooth animiert) -->
+        <div class="relative w-28 h-28 mb-6 bg-blue-600 rounded-[1.75rem] shadow-[0_14px_38px_rgba(37,99,235,0.35)] flex items-center justify-center overflow-hidden border border-blue-500/80">
+            <svg viewBox="0 0 100 100" class="w-24 h-24 overflow-visible" xmlns="http://www.w3.org/2000/svg" aria-label="FinBundle PRO">
+                <defs>
+                    <linearGradient id="splashOrbitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+                        <stop offset="65%" stop-color="#38bdf8" stop-opacity="0.55" />
+                        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+                    </linearGradient>
+                </defs>
+                <circle cx="50" cy="50" r="43" stroke="#ffffff" stroke-opacity="0.28" stroke-width="4.5" fill="none" class="splash-breathe-ring" />
+                <circle cx="50" cy="50" r="43" stroke="url(#splashOrbitGrad)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="78 195" fill="none" class="splash-orbit-ring" />
+                <path d="M 28 62 L 42 72 L 68 42" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round" class="splash-line-pulse" />
+                <path d="M 54 42 L 68 42 L 68 56" stroke="#10b981" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round" class="splash-line-pulse" />
+                <rect x="36" y="32" width="7.5" height="7.5" rx="2" fill="#34d399" class="splash-cube-1" />
+                <rect x="52" y="22" width="7.5" height="7.5" rx="2" fill="#6ee7b7" class="splash-cube-2" />
+            </svg>
+        </div>
+
+        <!-- Titel & Version -->
+        <h1 class="text-4xl leading-none font-black tracking-tight text-slate-800 mb-3">
+            FinBundle <span class="text-blue-600 font-extrabold">PRO</span>
+        </h1>
+        <div class="bg-emerald-50 text-emerald-700 font-bold px-4 py-1 rounded-full text-xs mb-8 sm:mb-10 border border-emerald-200/80 shadow-xs tracking-wide">
+            VERSION 1.0.0 RC17
+        </div>
+
+        <!-- Status Texte -->
+        <div class="h-16 w-full flex flex-col justify-end items-center mb-6">
+            <p id="main-status" class="text-[15px] text-slate-700 font-semibold mb-1 fade-text">&nbsp;</p>
+            <p id="sub-status" class="text-xs text-slate-400 font-medium tracking-wide fade-text">&nbsp;</p>
+        </div>
+
+        <!-- Progress Bar Area -->
+        <div class="w-full mt-auto flex flex-col items-center">
+            <div class="flex justify-between w-full text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 px-1">
+                <span id="progress-label">&nbsp;</span>
+                <span id="progress-percent" class="text-blue-500">0%</span>
+            </div>
+
+            <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden mb-6 shadow-inner">
+                <div id="progress-fill" class="h-full w-0 bg-gradient-to-r from-blue-500 to-teal-400 rounded-full transition-all duration-200 ease-out relative">
+                    <div class="absolute top-0 right-0 bottom-0 left-0 bg-[linear-gradient(45deg,rgba(255,255,255,0.2)_25%,transparent_25%,transparent_50%,rgba(255,255,255,0.2)_50%,rgba(255,255,255,0.2)_75%,transparent_75%,transparent)] bg-[length:1rem_1rem] animate-[progress_1s_linear_infinite]"></div>
+                </div>
+            </div>
+
+            <div class="w-full h-px bg-slate-100 mb-4"></div>
+            <p class="text-[10px] font-bold text-slate-300 tracking-widest uppercase">
+                © 2026 – 2027 THOMAS KERLE
+            </p>
+        </div>
+    </div>
+
+    <!-- Error Overlay & React Root Container -->
+    <div id="error-overlay" class="hidden"></div>
+    <div id="app-root" class="w-full h-full hidden"></div>
+
+    <script>
+    (function () {
+        'use strict';
+
+        // --- Mehrsprachigkeit (i18n) Setup — Automatisch gemäss Betriebssystemsprache ---
+        const translations = {
+            de: {
+                badge: "Lokale & sichere Umgebung",
+                label: "STARTSEQUENZ",
+                initMain: "System wird hochgefahren...",
+                initSub: "Initialisiere Boot-Sequenz",
+                phases: [
+                    { main: "Sicherheitsumgebung wird verifiziert...", sub: "Prüfe Integrität & Sandbox-Richtlinien" },
+                    { main: "Enterprise-Module werden geladen...", sub: "Öffne FinBundle.zip" },
+                    { main: "Systemarchitektur wird kompiliert...", sub: "Erstmalige Optimierung für Schnellstart" },
+                    { main: "Schnellstart aus lokalem Cache...", sub: "Integritätsgeprüfte Module werden aktiviert" },
+                    { main: "Visualisierungsmodule werden gestartet...", sub: "Bereite ECharts & Diagramm-Engines vor" },
+                    { main: "API-Gateways werden etabliert...", sub: "Bereite Marktdaten-Schnittstellen vor" },
+                    { main: "System einsatzbereit.", sub: "Starte FinBundle PRO RC17" }
+                ],
+                errorCrit: "Kritischer Fehler beim Laden",
+                diagTitle: "Modul nicht gefunden",
+                diagFrom: "Von:",
+                diagRequested: "Gesucht:",
+                diagResolved: "Aufgelöst als:",
+                diagAvailable: "Verfügbare Dateien im ZIP:",
+                errZipNotFoundLocal: "FinBundle.zip wurde lokal nicht gefunden unter:",
+                errZipFetchFailed: "Konnte FinBundle.zip nicht laden (Status: {status}).",
+                errNoEntryPoint: "Kein Einstiegspunkt (main.jsx, App.jsx, index.jsx) im ZIP-Archiv gefunden!",
+                errZipSafetyLimit: "Sicherheitslimit überschritten: Das ZIP-Archiv überschreitet die zulässige Datei- oder Grössenbegrenzung.",
+                errMissingLibs: "Fehlende lokale Bibliothek(en) im Ordner ./libs/: {libs}. Bitte mit OfflinePackager neu packen oder den libs-Ordner neben index.html kopieren."
+            },
+            en: {
+                badge: "Secure Local Environment",
+                label: "STARTUP SEQUENCE",
+                initMain: "Starting system...",
+                initSub: "Initializing boot sequence",
+                phases: [
+                    { main: "Authenticating secure environment...", sub: "Verifying integrity & sandbox policies" },
+                    { main: "Loading Enterprise modules...", sub: "Opening FinBundle.zip" },
+                    { main: "Compiling system architecture...", sub: "One-time optimization for fast boot" },
+                    { main: "Fast boot from local cache...", sub: "Activating integrity-verified modules" },
+                    { main: "Warming up visualization modules...", sub: "Preparing ECharts & chart engines" },
+                    { main: "Establishing API gateways...", sub: "Preparing market data connections" },
+                    { main: "System operational.", sub: "Launching FinBundle PRO RC17" }
+                ],
+                errorCrit: "Critical loading error",
+                diagTitle: "Module not found",
+                diagFrom: "From:",
+                diagRequested: "Requested:",
+                diagResolved: "Resolved as:",
+                diagAvailable: "Available files in ZIP:",
+                errZipNotFoundLocal: "FinBundle.zip was not found locally at:",
+                errZipFetchFailed: "Could not load FinBundle.zip (Status: {status}).",
+                errNoEntryPoint: "No entry point (main.jsx, App.jsx, index.jsx) found in the ZIP archive!",
+                errZipSafetyLimit: "Security limit exceeded: The ZIP archive exceeds the allowed file count or uncompressed size limit.",
+                errMissingLibs: "Missing local library file(s) in ./libs/: {libs}. Please rebuild or copy the libs folder next to index.html."
+            },
+            fr: {
+                badge: "Environnement local sécurisé",
+                label: "SÉQUENCE DE DÉMARRAGE",
+                initMain: "Démarrage du système...",
+                initSub: "Initialisation de la séquence de démarrage",
+                phases: [
+                    { main: "Authentification de l'environnement...", sub: "Vérification d'intégrité & politiques sandbox" },
+                    { main: "Chargement des modules Enterprise...", sub: "Ouverture de FinBundle.zip" },
+                    { main: "Compilation de l'architecture...", sub: "Optimisation initiale pour démarrage rapide" },
+                    { main: "Démarrage rapide depuis le cache...", sub: "Activation des modules vérifiés" },
+                    { main: "Démarrage des modules visuels...", sub: "Préparation des moteurs graphiques" },
+                    { main: "Établissement des passerelles API...", sub: "Préparation des connexions de marché" },
+                    { main: "Système opérationnel.", sub: "Lancement de FinBundle PRO RC17" }
+                ],
+                errorCrit: "Erreur critique de chargement",
+                diagTitle: "Module introuvable",
+                diagFrom: "Depuis :",
+                diagRequested: "Recherché :",
+                diagResolved: "Résolu en :",
+                diagAvailable: "Fichiers disponibles dans le ZIP :",
+                errZipNotFoundLocal: "FinBundle.zip est introuvable localement sous :",
+                errZipFetchFailed: "Impossible de charger FinBundle.zip (Statut : {status}).",
+                errNoEntryPoint: "Aucun point d'entrée (main.jsx, App.jsx, index.jsx) trouvé dans l'archive ZIP !",
+                errZipSafetyLimit: "Limite de sécurité dépassée : l'archive ZIP dépasse le nombre maximal de fichiers ou la taille autorisée.",
+                errMissingLibs: "Bibliothèque(s) locale(s) manquante(s) dans ./libs/ : {libs}. Veuillez copier le dossier libs à côté de index.html."
+            },
+            it: {
+                badge: "Ambiente locale sicuro",
+                label: "SEQUENZA DI AVVIO",
+                initMain: "Avvio del sistema...",
+                initSub: "Inizializzazione della sequenza di avvio",
+                phases: [
+                    { main: "Autenticazione dell'ambiente sicuro...", sub: "Verifica integrità e criteri sandbox" },
+                    { main: "Caricamento moduli Enterprise...", sub: "Apertura di FinBundle.zip" },
+                    { main: "Compilazione architettura di sistema...", sub: "Ottimizzazione iniziale per avvio rapido" },
+                    { main: "Avvio rapido dalla cache locale...", sub: "Attivazione moduli verificati" },
+                    { main: "Avvio moduli di visualizzazione...", sub: "Preparazione motori grafici" },
+                    { main: "Creazione gateway API...", sub: "Preparazione connessioni dati di mercato" },
+                    { main: "Sistema operativo.", sub: "Avvio di FinBundle PRO RC17" }
+                ],
+                errorCrit: "Errore critico di caricamento",
+                diagTitle: "Modulo non trovato",
+                diagFrom: "Da:",
+                diagRequested: "Richiesto:",
+                diagResolved: "Risolto come:",
+                diagAvailable: "File disponibili nello ZIP:",
+                errZipNotFoundLocal: "FinBundle.zip non è stato trovato localmente in:",
+                errZipFetchFailed: "Impossibile caricare FinBundle.zip (Stato: {status}).",
+                errNoEntryPoint: "Nessun punto di ingresso (main.jsx, App.jsx, index.jsx) trovato nell'archivio ZIP!",
+                errZipSafetyLimit: "Limite di sicurezza superato: l'archivio ZIP supera il numero di file o la dimensione consentita.",
+                errMissingLibs: "Libreria/e locale/i mancante/i in ./libs/: {libs}. Copia la cartella libs accanto a index.html."
+            }
+        };
+
+        // --- Sicherheits-Konstanten (RC17 Loader Hardening) ---
+        const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+        const ALLOWED_WINDOW_ACTIONS = new Set(['minimize', 'maximize', 'close', 'print']);
+        const BLOCKED_NODE_MODULES = new Set([
+            'electron', 'fs', 'path', 'crypto', 'stream', 'util', 'buffer',
+            'events', 'zlib', 'os', 'http', 'https', 'net', 'tls', 'dns', 'child_process', 'vm', 'worker_threads'
+        ]);
+        const ALLOWED_IPC_FETCH_HOSTS = new Set([
+            'eodhd.com', 'www.alphavantage.co', 'api.frankfurter.dev', 'api.frankfurter.app',
+            'api.elbstream.com', 'img.logo.dev', 'icon.horse', 'www.google.com'
+        ]);
+        const ALLOWED_LOCAL_LIB_RX = /^\.\/libs\/[A-Za-z0-9._-]+\.js$/;
+        let appMounted = false;
+        const MAX_ZIP_FILES = 600;
+        const MAX_ZIP_TOTAL_CHARS = 30 * 1024 * 1024; // 30 MB Schutz gegen ZIP-Bomben
+
+        function safeJsonParse(rawStr) {
+            return JSON.parse(rawStr, (key, value) => {
+                if (DANGEROUS_KEYS.has(key)) return undefined;
+                return value;
+            });
+        }
+
+        function isSafeZipEntryPath(rawPath) {
+            const p = String(rawPath || '');
+            if (!p || p.includes('\0') || p.includes('\\') || p.startsWith('/')) return false;
+            const segments = p.split('/');
+            return segments.every(seg => seg !== '..' && !DANGEROUS_KEYS.has(seg));
+        }
+
+        function detectWindowsSystemLanguage() {
+            const normalizeToSupported = (raw) => {
+                if (!raw || typeof raw !== 'string') return null;
+                const base = raw.trim().toLowerCase().split(/[-_.@]/)[0];
+                if (base === 'gsw' || base === 'rm') return 'de';
+                return Object.prototype.hasOwnProperty.call(translations, base) ? base : null;
+            };
+
+            try {
+                const urlLang = new URLSearchParams(window.location.search).get('lang');
+                const matchedUrl = normalizeToSupported(urlLang);
+                if (matchedUrl) return matchedUrl;
+            } catch (e) {}
+
+            const candidates = [];
+            if (Array.isArray(navigator.languages) && navigator.languages.length > 0) candidates.push(...navigator.languages);
+            if (navigator.language) candidates.push(navigator.language);
+            if (navigator.userLanguage) candidates.push(navigator.userLanguage);
+            if (navigator.systemLanguage) candidates.push(navigator.systemLanguage);
+
+            try {
+                const intlLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+                if (intlLocale) candidates.push(intlLocale);
+            } catch (e) {}
+
+            if (typeof process !== 'undefined' && process.env) {
+                if (process.env.LC_ALL) candidates.push(process.env.LC_ALL);
+                if (process.env.LC_MESSAGES) candidates.push(process.env.LC_MESSAGES);
+                if (process.env.LANG) candidates.push(process.env.LANG);
+            }
+
+            for (const c of candidates) {
+                const matched = normalizeToSupported(c);
+                if (matched) return matched;
+            }
+            return 'en';
+        }
+
+        // --- Android / Capacitor Fast-Boot Erkennung ---
+        const isAndroidRuntime = (() => {
+            try {
+                const ua = navigator.userAgent || navigator.vendor || window.opera || '';
+                const capAndroid = window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android';
+                const urlForce = new URLSearchParams(window.location.search).get('android') === 'true';
+                return /android/i.test(ua) || Boolean(capAndroid) || urlForce;
+            } catch (e) {
+                return false;
+            }
+        })();
+
+        const forceNoCache = (() => {
+            try { return new URLSearchParams(window.location.search).get('nocache') === '1'; } catch (e) { return false; }
+        })();
+
+        const userLang = detectWindowsSystemLanguage();
+        const t = translations[userLang] || translations['en'];
+
+        document.documentElement.lang = userLang;
+        window.__finbundleSystemLang = userLang;
+        window.__finbundleLoaderVersion = '1.0.0 RC17';
+        if (!window.__finspaLang) window.__finspaLang = userLang;
+
+        const elMain = document.getElementById('main-status');
+        const elSub = document.getElementById('sub-status');
+        const elFill = document.getElementById('progress-fill');
+        const elPct = document.getElementById('progress-percent');
+
+        document.getElementById('trust-badge-text').innerText = t.badge;
+        document.getElementById('progress-label').innerText = t.label;
+        elMain.innerText = t.initMain;
+        elSub.innerText = t.initSub;
+
+        let fadeTimer = null;
+
+        function updateLoaderUI(phaseIndex, percent, customSub = null) {
+            const phase = t.phases[phaseIndex];
+            if (!phase) return;
+
+            elFill.style.width = Math.min(100, Math.max(0, percent)) + '%';
+            elPct.innerText = Math.round(Math.min(100, Math.max(0, percent))) + '%';
+
+            const nextMain = phase.main;
+            const nextSub = customSub !== null ? customSub : phase.sub;
+
+            if (isAndroidRuntime) {
+                elMain.innerText = nextMain;
+                elSub.innerText = nextSub;
+                return;
+            }
+
+            if (elMain.innerText !== nextMain) {
+                if (fadeTimer) clearTimeout(fadeTimer);
+                elMain.classList.add('fade-out');
+                elSub.classList.add('fade-out');
+                fadeTimer = setTimeout(() => {
+                    elMain.innerText = nextMain;
+                    elSub.innerText = nextSub;
+                    elMain.classList.remove('fade-out');
+                    elSub.classList.remove('fade-out');
+                    fadeTimer = null;
+                }, 160);
+            } else if (customSub !== null) {
+                elSub.innerText = nextSub;
+            }
+        }
+
+        const yieldToMain = () => new Promise(resolve => {
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => setTimeout(resolve, 0));
+            } else {
+                setTimeout(resolve, 0);
+            }
+        });
+        const sleep = ms => (ms > 0 ? new Promise(r => setTimeout(r, ms)) : Promise.resolve());
+
+        // --- Dynamischer Script-Loader (strikt auf lokale ./libs/*.js-Pfade beschränkt!) ---
+        const loadedScriptsMap = Object.create(null);
+        function loadLibScript(src) {
+            if (typeof src !== 'string' || !ALLOWED_LOCAL_LIB_RX.test(src)) {
+                return Promise.reject(new Error(`Blockierter Script-Pfad: ${String(src)}`));
+            }
+            if (loadedScriptsMap[src]) return loadedScriptsMap[src];
+            loadedScriptsMap[src] = new Promise((resolve, reject) => {
+                const existing = document.querySelector(`script[src="${src}"]`);
+                if (existing && existing.dataset.loaded === '1') {
+                    resolve();
+                    return;
+                }
+                const savedMod = typeof window.module !== 'undefined' ? window.module : undefined;
+                const savedExp = typeof window.exports !== 'undefined' ? window.exports : undefined;
+                const restoreElectronGlobals = () => {
+                    if (savedMod !== undefined) window.module = savedMod;
+                    if (savedExp !== undefined) window.exports = savedExp;
+                };
+                if (savedMod !== undefined) window.module = undefined;
+                if (savedExp !== undefined) window.exports = undefined;
+
+                const s = document.createElement('script');
+                s.src = src;
+                s.async = true;
+                s.onload = () => {
+                    s.dataset.loaded = '1';
+                    restoreElectronGlobals();
+                    resolve();
+                };
+                s.onerror = () => {
+                    restoreElectronGlobals();
+                    reject(new Error(`Script konnte nicht geladen werden: ${src}`));
+                };
+                document.head.appendChild(s);
+            });
+            return loadedScriptsMap[src];
+        }
+
+        function initPdfWorkerIfReady() {
+            if (typeof window['pdfjs-dist/build/pdf'] !== 'undefined') {
+                window.pdfjsLib = window['pdfjs-dist/build/pdf'];
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = './libs/pdf.worker.min.js';
+            }
+        }
+
+        function getSavedChartEngine() {
+            try {
+                const raw = localStorage.getItem('finbundle_pro_autosave') || localStorage.getItem('finspa_pro_autosave');
+                if (!raw) return 'echarts';
+                const parsed = safeJsonParse(raw);
+                return parsed?.settings?.chartEngine || 'echarts';
+            } catch (e) {
+                return 'echarts';
+            }
+        }
+
+        // --- Persistenter, integritätsgeprüfter IndexedDB Transpile-Cache (RC17) ---
+        const CACHE_DB_NAME = 'FinBundleTranspileCache_RC17';
+        const CACHE_STORE_NAME = 'bundles';
+        const CACHE_SCHEMA_VER = 'rc17_v1';
+
+        // Veraltete Vorgänger-Caches im Hintergrund aufräumen
+        try {
+            if (typeof indexedDB !== 'undefined' && typeof indexedDB.deleteDatabase === 'function') {
+                indexedDB.deleteDatabase('FinBundleTranspileCache_RC10');
+                indexedDB.deleteDatabase('FinBundleTranspileCache_RC14');
+                indexedDB.deleteDatabase('FinBundleTranspileCache_RC15');
+                indexedDB.deleteDatabase('FinBundleTranspileCache_RC16');
+            }
+        } catch (e) {}
+
+        function computeFnv64Hex(bytes) {
+            let h1 = 0x811c9dc5;
+            let h2 = 0x9e3779b9;
+            for (let i = 0; i < bytes.length; i++) {
+                const b = bytes[i];
+                h1 ^= b;
+                h1 = Math.imul(h1, 0x01000193);
+                h2 ^= (b + (i & 0xff));
+                h2 = Math.imul(h2, 0x01000193);
+            }
+            return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+        }
+
+        async function computeSha256OrFallbackHex(arrayBuffer) {
+            try {
+                if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+                    const hashBuf = await crypto.subtle.digest('SHA-256', arrayBuffer);
+                    return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+                }
+            } catch (e) {}
+            return `fnv_${computeFnv64Hex(new Uint8Array(arrayBuffer))}`;
+        }
+
+        async function computeZipFingerprint(arrayBuffer) {
+            const digest = await computeSha256OrFallbackHex(arrayBuffer);
+            return `${CACHE_SCHEMA_VER}_${arrayBuffer.byteLength}_${digest}`;
+        }
+
+        function computeModulesIntegrityTag(modulesObj) {
+            // Deterministischer Integritäts-Hash über alle gecachten Modul-Pfade & -Inhalte (schützt gegen Cache-Poisoning)
+            const keys = Object.keys(modulesObj || {}).sort();
+            let h1 = 0x811c9dc5;
+            let h2 = 0x9e3779b9;
+            for (let k = 0; k < keys.length; k++) {
+                const key = keys[k];
+                const entry = modulesObj[key];
+                const sig = `${key}|${entry?.t || ''}|${entry?.c || ''}\n`;
+                for (let j = 0; j < sig.length; j++) {
+                    const ch = sig.charCodeAt(j);
+                    h1 ^= (ch & 0xff);
+                    h1 = Math.imul(h1, 0x01000193);
+                    h2 ^= ((ch >>> 8) ^ (j & 0xff));
+                    h2 = Math.imul(h2, 0x01000193);
+                }
+            }
+            return `${keys.length}_${(h1 >>> 0).toString(16).padStart(8, '0')}_${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+        }
+
+        function openTranspileCacheDB() {
+            return new Promise((resolve) => {
+                if (typeof indexedDB === 'undefined') { resolve(null); return; }
+                try {
+                    const req = indexedDB.open(CACHE_DB_NAME, 1);
+                    req.onupgradeneeded = () => {
+                        const db = req.result;
+                        if (!db.objectStoreNames.contains(CACHE_STORE_NAME)) {
+                            db.createObjectStore(CACHE_STORE_NAME);
+                        }
+                    };
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => resolve(null);
+                } catch (e) {
+                    resolve(null);
                 }
             });
         }
 
-        document.querySelectorAll('.nav-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                switchTab(e.target.getAttribute('data-tab'));
-            });
-        });
-
-        document.addEventListener('DOMContentLoaded', () => {
-            const ctx = document.getElementById('demoChart').getContext('2d');
-            new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'],
-                    datasets: [
-                        {
-                            label: 'Einnahmen',
-                            data: [8500, 8500, 8500, 8500, 8500, 8500, 8500, 8500, 8500, 8500, 8500, 13500],
-                            backgroundColor: '#10b981',
-                            borderRadius: 4
-                        },
-                        {
-                            label: 'Ausgaben',
-                            data: [3500, 3200, 4800, 3100, 3500, 4100, 3300, 3900, 4500, 3200, 3600, 21000],
-                            backgroundColor: '#f43f5e',
-                            borderRadius: 4
-                        },
-                        {
-                            type: 'line',
-                            label: 'Akkumulierte Ersparnis',
-                            data: [5000, 10300, 14000, 19400, 24400, 28800, 34000, 38600, 42600, 47900, 52800, 45300],
-                            borderColor: '#3b82f6',
-                            borderWidth: 3,
-                            fill: false,
-                            tension: 0.4
+        async function readTranspileCache(fingerprint) {
+            if (forceNoCache) return null;
+            const db = await openTranspileCacheDB();
+            if (!db) return null;
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
+                    const req = tx.objectStore(CACHE_STORE_NAME).get('latest');
+                    req.onsuccess = () => {
+                        const rec = req.result;
+                        if (
+                            rec &&
+                            rec.fingerprint === fingerprint &&
+                            rec.modules &&
+                            typeof rec.modules === 'object' &&
+                            typeof rec.integrity === 'string' &&
+                            rec.integrity === computeModulesIntegrityTag(rec.modules)
+                        ) {
+                            resolve(rec.modules);
+                        } else {
+                            if (rec && rec.fingerprint === fingerprint) {
+                                console.warn('[FinBundle Security] IndexedDB-Cache-Integrität ungültig – kompiliere sicher neu.');
+                            }
+                            resolve(null);
                         }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    interaction: {
-                        mode: 'index',
-                        intersect: false,
-                    },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            grid: { color: '#e7e5e4', drawBorder: false }
-                        },
-                        x: {
-                            grid: { display: false }
-                        }
-                    },
-                    plugins: {
-                        legend: { position: 'bottom' },
-                        tooltip: {
-                            backgroundColor: '#292524',
-                            padding: 12,
-                            titleFont: { size: 14 },
-                            bodyFont: { size: 13 }
-                        }
-                    }
+                    };
+                    req.onerror = () => resolve(null);
+                } catch (e) {
+                    resolve(null);
                 }
             });
-        });
+        }
+
+        async function writeTranspileCache(fingerprint, compiledModulesObj) {
+            const db = await openTranspileCacheDB();
+            if (!db) return;
+            try {
+                const integrity = computeModulesIntegrityTag(compiledModulesObj);
+                const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
+                tx.objectStore(CACHE_STORE_NAME).put({
+                    fingerprint,
+                    integrity,
+                    savedAt: Date.now(),
+                    modules: compiledModulesObj
+                }, 'latest');
+            } catch (e) {
+                console.warn('[FinBundle Cache] Konnte Transpile-Cache nicht speichern:', e);
+            }
+        }
+
+        // --- Gehärtete Electron-Host-Bridge (nativeRequire bleibt strikt privat in dieser IIFE!) ---
+        const nativeRequire = typeof window.require === 'function' ? window.require : null;
+
+        // Bestehende Preload-API (contextBridge) respektieren; falls nicht vorhanden, minimal & eingefroren bereitstellen
+        if (!window.finspaHostAPI && nativeRequire) {
+            try {
+                const electronMod = nativeRequire('electron');
+                const ipcRenderer = electronMod && electronMod.ipcRenderer;
+                if (ipcRenderer && typeof ipcRenderer.send === 'function') {
+                    const frozenHostApi = Object.freeze({
+                        send: (channel, action) => {
+                            if (channel === 'window-control' && ALLOWED_WINDOW_ACTIONS.has(String(action || ''))) {
+                                ipcRenderer.send('window-control', String(action));
+                            }
+                        },
+                        fetchLivePrice: async (rawUrl) => {
+                            if (typeof ipcRenderer.invoke !== 'function') {
+                                throw new Error('IPC invoke unavailable');
+                            }
+                            const parsed = new URL(String(rawUrl || ''));
+                            if (parsed.protocol !== 'https:' || !ALLOWED_IPC_FETCH_HOSTS.has(parsed.hostname.toLowerCase())) {
+                                throw new Error(`Host nicht auf Marktdaten-Whitelist: ${parsed.hostname}`);
+                            }
+                            return await ipcRenderer.invoke('fetch-live-price', parsed.href);
+                        }
+                    });
+                    try {
+                        Object.defineProperty(window, 'finspaHostAPI', {
+                            value: frozenHostApi,
+                            writable: false,
+                            configurable: false
+                        });
+                    } catch (e) {
+                        window.finspaHostAPI = frozenHostApi;
+                    }
+                }
+            } catch (e) {
+                // Kein direktes Electron-IPC (erwartet bei contextIsolation: true / Web / WebView2 / Android)
+            }
+        }
+
+        // Null-Prototype Modul-Registry (verhindert Prototype-Pollution bei Modul-Lookups)
+        window.__FinSPAModules = Object.create(null);
+
+        function resolveRelativePath(callingFilePath, targetPath) {
+            if (!targetPath.startsWith('.')) return targetPath;
+            const dirParts = String(callingFilePath || '').split('/');
+            dirParts.pop();
+            const targetParts = String(targetPath || '').split('/');
+            for (const part of targetParts) {
+                if (part === '.' || part === '') continue;
+                else if (part === '..') dirParts.pop();
+                else dirParts.push(part);
+            }
+            return dirParts.filter(Boolean).join('/');
+        }
+
+        function escapeHtmlSafe(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showDiagnosticError(callingPath, requiredName, resolvedPath) {
+            document.getElementById('loader-ui').classList.add('hidden');
+            const overlay = document.getElementById('error-overlay');
+            const availableFiles = Object.keys(window.__FinSPAModules);
+            const fileListHTML = availableFiles.map(f => `<li class="py-1 px-2 text-xs font-mono text-slate-700">${escapeHtmlSafe(f)}</li>`).join('');
+            overlay.innerHTML = `
+                <div class="fixed inset-0 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
+                    <div class="bg-white rounded-[2rem] border border-slate-200 max-w-lg w-full p-8 text-sm text-slate-800 shadow-2xl">
+                        <div class="flex items-center gap-3 mb-4 text-red-500">
+                            <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+                            <h3 class="font-bold text-xl">${escapeHtmlSafe(t.diagTitle)}</h3>
+                        </div>
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 mb-4">
+                            <p class="mb-1"><span class="text-slate-500">${escapeHtmlSafe(t.diagFrom)}</span> <code class="text-blue-500">${escapeHtmlSafe(callingPath)}</code></p>
+                            <p class="mb-1"><span class="text-slate-500">${escapeHtmlSafe(t.diagRequested)}</span> <code class="text-emerald-500">${escapeHtmlSafe(requiredName)}</code></p>
+                            <p><span class="text-slate-500">${escapeHtmlSafe(t.diagResolved)}</span> <code class="text-purple-500">${escapeHtmlSafe(resolvedPath)}</code></p>
+                        </div>
+                        <h4 class="font-bold mb-2 text-slate-700">${escapeHtmlSafe(t.diagAvailable)}</h4>
+                        <ul class="h-40 overflow-auto bg-slate-50 p-3 border border-slate-100 rounded-xl space-y-1">${fileListHTML}</ul>
+                    </div>
+                </div>
+            `;
+            overlay.classList.remove('hidden');
+        }
+
+        // RC17 Security: Kein Durchreichen von Node-/Electron-Core-Modulen (fs, child_process, electron, http, ...) an App-Module!
+        // Optionale @capacitor/* Probes (z.B. @capacitor/app, @capacitor/camera) werden sauber über window.Capacitor.Plugins aufgelöst
+        // oder werfen einen fangbaren Error, ohne jemals das Boot-Fehler-Overlay auszulösen.
+        function makeRequire(callingPath) {
+            return function(name) {
+                const reqName = String(name || '').trim();
+                if (!reqName || DANGEROUS_KEYS.has(reqName)) return null;
+
+                if (reqName === 'react') return React;
+                if (reqName === 'react-dom') return ReactDOM;
+                if (reqName === 'react/jsx-runtime') {
+                    return {
+                        jsx: React.createElement,
+                        jsxs: React.createElement,
+                        Fragment: React.Fragment
+                    };
+                }
+
+                if (reqName.startsWith('@capacitor/')) {
+                    const rawPlugin = reqName.slice('@capacitor/'.length).replace(/[^a-zA-Z0-9_-]/g, '');
+                    const pascalPlugin = rawPlugin.split(/[-_]/).map(s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '').join('');
+                    const capPlugins = window.Capacitor && window.Capacitor.Plugins;
+                    if (capPlugins && capPlugins[pascalPlugin]) {
+                        return { [pascalPlugin]: capPlugins[pascalPlugin], default: capPlugins[pascalPlugin] };
+                    }
+                    throw new Error(`Optionales Capacitor-Plugin '${reqName}' ist in dieser Laufzeit nicht installiert.`);
+                }
+
+                if (BLOCKED_NODE_MODULES.has(reqName) || reqName.startsWith('node:')) {
+                    throw new Error(`Direkter Zugriff auf Node/Electron-Modul '${reqName}' durch RC17 Loader-Härtung gesperrt.`);
+                }
+
+                let resolvedPath = resolveRelativePath(callingPath, reqName);
+                if (!resolvedPath || DANGEROUS_KEYS.has(resolvedPath)) return null;
+
+                const mods = window.__FinSPAModules;
+                const hasMod = (k) => Object.prototype.hasOwnProperty.call(mods, k);
+
+                if (!resolvedPath.match(/\.(js|jsx|json)$/)) {
+                    if (hasMod(resolvedPath + '.jsx')) resolvedPath += '.jsx';
+                    else if (hasMod(resolvedPath + '.js')) resolvedPath += '.js';
+                    else if (hasMod(resolvedPath + '.json')) resolvedPath += '.json';
+                }
+
+                if (!hasMod(resolvedPath)) {
+                    if (!appMounted) {
+                        showDiagnosticError(callingPath, reqName, resolvedPath);
+                        return null;
+                    }
+                    throw new Error(`Modul nicht gefunden: ${reqName} (${resolvedPath})`);
+                }
+
+                const mod = mods[resolvedPath];
+                if (!mod.loaded) {
+                    mod.loaded = true;
+                    const localRequire = makeRequire(resolvedPath);
+                    mod.factory(localRequire, mod, mod.exports);
+                }
+                return mod.exports;
+            };
+        }
+
+        // Ersetzt jegliches ggf. von Electron injiziertes window.require durch den eingeschränkten FinBundle-Modul-Loader
+        const rootModuleRequire = makeRequire('index.html');
+        try {
+            Object.defineProperty(window, 'require', {
+                value: rootModuleRequire,
+                writable: false,
+                configurable: false
+            });
+        } catch (e) {
+            window.require = rootModuleRequire;
+        }
+
+        async function loadFinSPAAutomatically() {
+            const bootStartMs = performance.now();
+
+            // Primäre Chart-Engine parallel zum ZIP-Laden starten
+            const savedEngine = getSavedChartEngine();
+            const criticalLibsPromises = [
+                loadLibScript('./libs/echarts.min.js').catch(() => {}),
+                loadLibScript('./libs/chart.js').catch(() => {})
+            ];
+            if (savedEngine === 'plotly') {
+                criticalLibsPromises.push(loadLibScript('./libs/plotly-2.35.2.min.js').catch(() => {}));
+            }
+
+            try {
+                // Phase 1: ZIP laden
+                updateLoaderUI(1, 15);
+                let zipData;
+
+                const zipCandidates = Array.from(new Set(['FinSPA.zip', 'FinBundle.zip', 'FinSPA.zip']));
+
+                if (nativeRequire && typeof process !== 'undefined' && process.type === 'renderer') {
+                    const fs = nativeRequire('fs');
+                    const path = nativeRequire('path');
+
+                    const htmlDir = window.location && window.location.pathname
+                        ? path.dirname(decodeURIComponent(window.location.pathname).replace(/^\/([A-Za-z]:)/, '$1'))
+                        : null;
+                    const dirCandidates = [];
+                    const addDir = (d) => { if (d && !dirCandidates.includes(d)) dirCandidates.push(d); };
+
+                    if (typeof __dirname !== 'undefined') addDir(__dirname);
+                    addDir(htmlDir);
+                    if (htmlDir && /app\.asar/i.test(htmlDir)) addDir(htmlDir.replace(/app\.asar/i, 'app.asar.unpacked'));
+                    if (typeof __dirname !== 'undefined' && /app\.asar/i.test(__dirname)) addDir(__dirname.replace(/app\.asar/i, 'app.asar.unpacked'));
+                    if (process.resourcesPath) {
+                        addDir(process.resourcesPath);
+                        addDir(path.join(process.resourcesPath, 'app.asar.unpacked'));
+                    }
+                    if (htmlDir) addDir(path.dirname(htmlDir));
+
+                    let foundZipPath = null;
+                    for (const dir of dirCandidates) {
+                        for (const name of zipCandidates) {
+                            const fullPath = path.join(dir, name);
+                            try {
+                                if (fs.existsSync(fullPath)) {
+                                    foundZipPath = fullPath;
+                                    break;
+                                }
+                            } catch (e) {}
+                        }
+                        if (foundZipPath) break;
+                    }
+
+                    if (foundZipPath) {
+                        const buf = fs.readFileSync(foundZipPath);
+                        zipData = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+                    } else {
+                        let fetchedOk = false;
+                        for (const candidate of zipCandidates) {
+                            try {
+                                const res = await fetch(candidate);
+                                if (res.ok) {
+                                    zipData = await res.arrayBuffer();
+                                    fetchedOk = true;
+                                    break;
+                                }
+                            } catch (e) {}
+                        }
+                        if (!fetchedOk) {
+                            const checked = dirCandidates.map(d => path.join(d, zipCandidates.join(' | '))).join('\n');
+                            throw new Error(`${t.errZipNotFoundLocal}\n${checked}`);
+                        }
+                    }
+                } else {
+                    let loadedOk = false;
+                    let lastStatus = 404;
+                    for (const candidate of zipCandidates) {
+                        try {
+                            const response = await fetch(candidate);
+                            if (response.ok) {
+                                zipData = await response.arrayBuffer();
+                                loadedOk = true;
+                                break;
+                            }
+                            lastStatus = response.status;
+                        } catch (e) {
+                            lastStatus = e.message || 'Fetch-Fehler';
+                        }
+                    }
+                    if (!loadedOk) throw new Error(t.errZipFetchFailed.replace('{status}', lastStatus));
+                }
+
+                const missingCoreLibs = [];
+                if (typeof JSZip === 'undefined') missingCoreLibs.push('jszip.min.js');
+                if (typeof React === 'undefined') missingCoreLibs.push('react.development.js');
+                if (typeof ReactDOM === 'undefined') missingCoreLibs.push('react-dom.development.js');
+                if (missingCoreLibs.length > 0) {
+                    throw new Error(t.errMissingLibs.replace('{libs}', missingCoreLibs.join(', ')));
+                }
+
+                window.__FinSPAModules = Object.create(null);
+
+                // --- SHA-256 INTEGRITÄTSGEPRÜFTER TURBO-CACHE ---
+                const zipFingerprint = await computeZipFingerprint(zipData);
+                const cachedModules = await readTranspileCache(zipFingerprint);
+
+                if (cachedModules) {
+                    updateLoaderUI(3, 72);
+                    await yieldToMain();
+
+                    const cachedKeys = Object.keys(cachedModules).filter(isSafeZipEntryPath);
+                    let lastYield = performance.now();
+
+                    for (let i = 0; i < cachedKeys.length; i++) {
+                        const cleanPath = cachedKeys[i];
+                        const entry = cachedModules[cleanPath];
+                        const factory = entry.t === 'json'
+                            ? (function(rawJson) { return function(require, module) { module.exports = safeJsonParse(rawJson); }; })(entry.c)
+                            : new Function('require', 'module', 'exports', entry.c);
+                        window.__FinSPAModules[cleanPath] = { exports: {}, factory, loaded: false };
+
+                        if (performance.now() - lastYield > 30) {
+                            updateLoaderUI(3, 72 + ((i / cachedKeys.length) * 18));
+                            await yieldToMain();
+                            lastYield = performance.now();
+                        }
+                    }
+                } else {
+                    // --- COLD START: ZIP-Slip & ZIP-Bomb Prüfung, Parallel-Entpacken, Fast-Path .js, Babel für .jsx ---
+                    updateLoaderUI(2, 25);
+                    await yieldToMain();
+
+                    const zip = await JSZip.loadAsync(zipData);
+
+                    const isExcludedZipPath = (name) => {
+                        const norm = name.replace(/^\.?\//, '');
+                        return (
+                            norm.startsWith('__MACOSX/') ||
+                            norm.startsWith('libs/') ||
+                            norm.includes('/libs/') ||
+                            norm.startsWith('webfonts/') ||
+                            norm.includes('/webfonts/') ||
+                            norm.startsWith('node_modules/') ||
+                            norm.includes('/node_modules/')
+                        );
+                    };
+
+                    const fileNames = Object.keys(zip.files).filter(name =>
+                        !zip.files[name].dir &&
+                        !isExcludedZipPath(name) &&
+                        isSafeZipEntryPath(name) &&
+                        (name.endsWith('.js') || name.endsWith('.jsx') || name.endsWith('.json'))
+                    );
+
+                    if (fileNames.length > MAX_ZIP_FILES) {
+                        throw new Error(t.errZipSafetyLimit);
+                    }
+
+                    let commonPrefix = "";
+                    if (fileNames.length > 0) {
+                        const firstPath = fileNames[0];
+                        const slashIdx = firstPath.indexOf('/');
+                        if (slashIdx !== -1) {
+                            const potentialPrefix = firstPath.substring(0, slashIdx + 1);
+                            if (fileNames.every(p => p.startsWith(potentialPrefix))) commonPrefix = potentialPrefix;
+                        }
+                        if (!commonPrefix) {
+                            const entryCandidate = fileNames
+                                .filter(p => /(^|\/)(main|App|index)\.jsx$/.test(p))
+                                .sort((a, b) => a.split('/').length - b.split('/').length)[0];
+                            if (entryCandidate && entryCandidate.includes('/')) {
+                                commonPrefix = entryCandidate.substring(0, entryCandidate.lastIndexOf('/') + 1);
+                            }
+                        }
+                    }
+
+                    const hasJsxFiles = fileNames.some(n => n.endsWith('.jsx'));
+                    const [rawContents] = await Promise.all([
+                        Promise.all(fileNames.map(p => zip.file(p).async('string'))),
+                        hasJsxFiles && typeof Babel === 'undefined' ? loadLibScript('./libs/babel.min.js') : Promise.resolve()
+                    ]);
+
+                    const totalChars = rawContents.reduce((sum, s) => sum + (s ? s.length : 0), 0);
+                    if (totalChars > MAX_ZIP_TOTAL_CHARS) {
+                        throw new Error(t.errZipSafetyLimit);
+                    }
+
+                    const compiledForCache = Object.create(null);
+                    const totalFiles = fileNames.length;
+                    let lastYield = performance.now();
+
+                    for (let i = 0; i < totalFiles; i++) {
+                        const relativePath = fileNames[i];
+                        let content = rawContents[i];
+                        const cleanPath = (commonPrefix && relativePath.startsWith(commonPrefix) ? relativePath.substring(commonPrefix.length) : relativePath).replace(/^\//, '');
+                        if (!isSafeZipEntryPath(cleanPath)) continue;
+
+                        let factory;
+
+                        if (relativePath.endsWith('.json')) {
+                            const rawJsonStr = content;
+                            factory = function(require, module) { module.exports = safeJsonParse(rawJsonStr); };
+                            compiledForCache[cleanPath] = { t: 'json', c: rawJsonStr };
+                        } else {
+                            content = content.replace(/^\s*return\s+(module\.)?exports\s*;?\s*$/gm, '').replace(/return\s+(module\.)?exports\s*;?\s*$/, '');
+                            content = content.replace(/ -> /g, ' \u2192 ');
+
+                            let wrappedCode = null;
+
+                            if (relativePath.endsWith('.js')) {
+                                const directCandidate = `"use strict";\n${content}\nreturn module.exports;`;
+                                try {
+                                    factory = new Function('require', 'module', 'exports', directCandidate);
+                                    wrappedCode = directCandidate;
+                                } catch (syntaxErr) {
+                                    wrappedCode = null;
+                                }
+                            }
+
+                            if (!wrappedCode) {
+                                if (typeof Babel === 'undefined') {
+                                    await loadLibScript('./libs/babel.min.js');
+                                }
+                                if (typeof Babel === 'undefined') {
+                                    throw new Error(t.errMissingLibs.replace('{libs}', 'babel.min.js'));
+                                }
+                                const transpiled = Babel.transform(content, {
+                                    presets: [['react', { runtime: 'classic' }]],
+                                    plugins: ['transform-modules-commonjs'],
+                                    compact: true,
+                                    comments: false
+                                }).code;
+                                wrappedCode = `"use strict";\n${transpiled}\nreturn module.exports;`;
+                                factory = new Function('require', 'module', 'exports', wrappedCode);
+                            }
+
+                            compiledForCache[cleanPath] = { t: 'js', c: wrappedCode };
+                        }
+
+                        window.__FinSPAModules[cleanPath] = { exports: {}, factory, loaded: false };
+
+                        if (performance.now() - lastYield > 28) {
+                            const pct = 30 + (((i + 1) / totalFiles) * 58);
+                            updateLoaderUI(2, pct);
+                            await yieldToMain();
+                            lastYield = performance.now();
+                        }
+                    }
+
+                    writeTranspileCache(zipFingerprint, compiledForCache);
+                }
+
+                // Sicherstellen, dass ECharts & Chart.js bereit sind, bevor React mountet
+                updateLoaderUI(4, 92);
+                await Promise.all(criticalLibsPromises);
+
+                const entryPoint = ['main.jsx', 'App.jsx', 'index.jsx'].find(p => Object.prototype.hasOwnProperty.call(window.__FinSPAModules, p));
+
+                if (entryPoint) {
+                    updateLoaderUI(6, 100);
+                    const totalMs = Math.round(performance.now() - bootStartMs);
+                    console.log(`[FinBundle RC17] Boot bereit in ${totalMs} ms (${cachedModules ? 'Turbo-Cache ✓' : 'Erstkompilierung'}, ${isAndroidRuntime ? 'Android' : 'Desktop'}).`);
+
+                    await sleep(isAndroidRuntime ? 60 : 220);
+
+                    const loader = document.getElementById('loader-ui');
+                    loader.style.opacity = '0';
+                    loader.style.transform = 'scale(0.96)';
+
+                    const fadeMs = isAndroidRuntime ? 140 : 260;
+                    setTimeout(() => {
+                        document.body.classList.remove('splash-active');
+                        document.body.removeAttribute('style');
+                        loader.classList.add('hidden');
+
+                        const appRoot = document.getElementById('app-root');
+                        appRoot.classList.remove('hidden');
+                        appRoot.style.animation = 'fadeIn 0.28s ease-out forwards';
+
+                        if (!document.getElementById('app-keyframes')) {
+                            const style = document.createElement('style');
+                            style.id = 'app-keyframes';
+                            style.textContent = `@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }`;
+                            document.head.appendChild(style);
+                        }
+
+                        const entryExports = rootModuleRequire(entryPoint);
+                        const AppComp = entryExports.default || entryExports;
+                        appMounted = true;
+                        ReactDOM.createRoot(appRoot).render(React.createElement(AppComp));
+
+                        // Schwere Zusatz-Engines (Plotly 3.5 MB & PDF.js 1 MB) erst nach dem ersten Render im Hintergrund laden
+                        const warmSecondaryLibs = () => {
+                            if (savedEngine !== 'plotly') {
+                                loadLibScript('./libs/plotly-2.35.2.min.js').catch(() => {});
+                            }
+                            loadLibScript('./libs/pdf.min.js')
+                                .then(() => initPdfWorkerIfReady())
+                                .catch(() => {});
+                        };
+                        if (typeof requestIdleCallback === 'function') {
+                            requestIdleCallback(warmSecondaryLibs, { timeout: 1200 });
+                        } else {
+                            setTimeout(warmSecondaryLibs, 350);
+                        }
+                    }, fadeMs);
+
+                } else {
+                    throw new Error(t.errNoEntryPoint);
+                }
+            } catch (err) {
+                console.error(err);
+                if (fadeTimer) clearTimeout(fadeTimer);
+                elMain.classList.remove('fade-out');
+                elMain.innerText = t.errorCrit;
+                elMain.classList.add('text-red-500');
+                elSub.classList.add('hidden');
+                elFill.classList.replace('from-blue-500', 'from-red-500');
+                elFill.classList.replace('to-teal-400', 'to-orange-500');
+
+                const loaderEl = document.getElementById('loader-ui');
+                if (loaderEl) {
+                    const errWrap = document.createElement('div');
+                    errWrap.className = 'mt-4 p-4 bg-red-50 text-red-600 rounded-xl text-sm text-left border border-red-200 overflow-auto max-h-32 w-full';
+                    const errBody = document.createElement('div');
+                    errBody.className = 'font-mono text-xs whitespace-pre-wrap';
+                    errBody.textContent = err && err.message ? err.message : String(err);
+                    errWrap.appendChild(errBody);
+                    loaderEl.appendChild(errWrap);
+                }
+            }
+        }
+
+        document.addEventListener("DOMContentLoaded", loadFinSPAAutomatically);
+    })();
     </script>
 </body>
 </html>
