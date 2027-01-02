@@ -3,20 +3,39 @@ const safeRequire = getRequire();
 
 const safeT = (t, key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
+const escCsvField = (v) => {
+   const s = String(v ?? '');
+   if (s.includes(';') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
+      return '"' + s.split('"').join('""') + '"';
+   }
+   return s;
+};
+
 const exportCSV = (data, t) => {
    let csv = safeT(t, 'csvHeader', "Datum;Typ;Kategorie;Asset;Betrag;Waehrung;Wechselkurs\n");
+   const baseCur = data?.settings?.baseCurrency || 'CHF';
    const traverse = (nodes) => {
-      nodes.forEach(n => {
+      (nodes || []).forEach(n => {
+         if (!n || n.isArchived || n.isWatchlist) return;
          if (n.type === 'asset') {
-             if (n.bookings) n.bookings.forEach(b => { csv += `${b.date};${b.type};${b.subCategory || ''};${n.name};${b.amount};${n.currency};${b.bookingExchangeRate || 1}\n`; });
-             if (n.balances) n.balances.forEach(b => { 
-                csv += `${b.date};${safeT(t, 'csvBalanceDate', 'Stichtag-Saldo')};${safeT(t, 'csvSystem', 'System')};${n.name};${b.amount};${n.currency};${b.bookingExchangeRate || 1}\n`; 
-             });
+             const cur = n.currency || baseCur;
+             if (n.bookings) {
+                n.bookings.forEach(b => {
+                   if (!b || b._isAutoValuation) return;
+                   csv += [b.date, b.type, b.subCategory || '', n.name, b.amount, cur, b.bookingExchangeRate || 1].map(escCsvField).join(';') + '\n';
+                });
+             }
+             if (n.balances) {
+                n.balances.forEach(b => {
+                   if (!b) return;
+                   csv += [b.date, safeT(t, 'csvBalanceDate', 'Stichtag-Saldo'), safeT(t, 'csvSystem', 'System'), n.name, b.amount, cur, b.bookingExchangeRate || 1].map(escCsvField).join(';') + '\n';
+                });
+             }
          }
          if (n.children) traverse(n.children);
       });
    };
-   if(data && data.banks) traverse(data.banks);
+   if (data && data.banks) traverse(data.banks);
    return csv;
 };
 

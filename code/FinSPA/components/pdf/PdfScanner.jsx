@@ -324,10 +324,11 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
     }, [activeBookingCategories]);
 
     const getBankAssets = (node, bankMeta = null, categoryName = '') => {
+        if (!node || node.isArchived || node.isWatchlist) return [];
         let assets = [];
         const curBank = node?.type === 'bank' ? { id: node.id, name: node.name || '' } : bankMeta;
         const curCat = node?.type === 'category' ? (node.name || categoryName) : categoryName;
-        if (node?.type === 'asset' && !node.isArchived) {
+        if (node?.type === 'asset') {
             assets.push({
                 ...node,
                 _bankId: curBank?.id || node.bankId || '',
@@ -345,7 +346,10 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
 
     const allAssetsFlat = useMemo(() => {
         const list = [];
-        (data?.banks || []).forEach(b => list.push(...getBankAssets(b, { id: b.id, name: b.name || '' }, '')));
+        (data?.banks || []).forEach(b => {
+            if (!b || b.isArchived) return;
+            list.push(...getBankAssets(b, { id: b.id, name: b.name || '' }, ''));
+        });
         return list;
     }, [data?.banks]);
 
@@ -2674,7 +2678,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 </p>
                             </div>
                             <div className="w-64 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                                <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 w-1/2 animate-progress-indeterminate rounded-full"></div>
+                                <div className="h-full bg-blue-600 w-1/2 animate-progress-indeterminate rounded-full"></div>
                             </div>
                         </div>
                     )}
@@ -3183,7 +3187,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
 
                                 <div className="lg:col-span-3 flex flex-col h-[68vh] min-h-0">
                                     <div className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70 rounded-2xl shadow-sm overflow-hidden flex flex-col flex-1 min-h-0">
-                                        <div className="px-4 sm:px-5 py-3 bg-gradient-to-r from-indigo-50 to-blue-50/70 dark:from-indigo-950/50 dark:to-slate-900 border-b border-indigo-200/70 dark:border-indigo-800/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                                        <div className="px-4 sm:px-5 py-3 bg-blue-50/70 dark:bg-slate-900 border-b border-blue-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
                                             <div className="flex items-center gap-2.5 min-w-0">
                                                 <div className="p-2 rounded-xl bg-indigo-600 text-white shadow-xs shrink-0">
                                                     <Icon name="Target" size={16} />
@@ -3573,7 +3577,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                 {/* PK- & VORSORGE-PRÜFKARTE */}
                                 {pensionData && (
                                     <div className="bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800/70 rounded-2xl shadow-sm overflow-hidden shrink-0">
-                                        <div className="px-4 py-3 bg-gradient-to-r from-teal-50 to-emerald-50/60 dark:from-teal-950/50 dark:to-slate-900 border-b border-teal-200/70 dark:border-teal-800/50 flex flex-wrap justify-between items-center gap-2">
+                                        <div className="px-4 py-3 bg-emerald-50/70 dark:bg-slate-900 border-b border-emerald-200/70 dark:border-slate-800 flex flex-wrap justify-between items-center gap-2">
                                             <div className="flex items-center gap-2">
                                                 <Icon name="ShieldCheck" size={18} className="text-teal-600 dark:text-teal-400" />
                                                 <div>
@@ -3594,7 +3598,7 @@ const PdfScanner = ({ setModalObj, data, updateTreeData, selectedNode, setSelect
                                                     selectedAssetId
                                                         ? (pensionPackageApplied
                                                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 border border-emerald-300 cursor-pointer'
-                                                            : 'bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white cursor-pointer')
+                                                            : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer')
                                                         : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
                                                 }`}
                                             >

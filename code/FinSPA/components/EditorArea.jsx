@@ -318,7 +318,7 @@ const buildAssetTimeline = (asset, baseCurrency = 'CHF', allAssetsList = []) => 
     };
     if (!asset) return emptyRes;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
     const ac = String(asset.assetClass || '').toLowerCase();
     const isSec = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(ac);
     const isForeign = Boolean(asset.currency && asset.currency !== baseCurrency);
@@ -720,12 +720,27 @@ const IsolatedPluginFrame = React.memo(({ pluginId, pluginCode, pluginTitle, dat
     ${securityPreamble}
     ${offlineTailwindBlock}
     <style>
-        html, body {
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            min-height: 100%;
+            height: auto;
+            overflow-x: clip;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-y: auto;
+        }
+        body {
             margin: 0;
             padding: 12px;
             box-sizing: border-box;
-            max-width: 100vw;
-            overflow-x: hidden;
+            width: 100%;
+            max-width: 100%;
+            min-height: 100%;
+            height: auto;
+            overflow-x: clip;
+            overflow-y: visible;
             font-family: system-ui, -apple-system, sans-serif;
         }
         * { box-sizing: inherit; }
@@ -782,6 +797,7 @@ const IsolatedPluginFrame = React.memo(({ pluginId, pluginCode, pluginTitle, dat
       id="active-plugin-iframe"
       srcDoc={srcDocHtml}
       sandbox="allow-scripts"
+      scrolling="yes"
       className={isExpanded ? 'absolute inset-0 w-full h-full border-none bg-white dark:bg-slate-950 block' : 'w-full h-full min-h-[420px] sm:min-h-[520px] border-none bg-white dark:bg-slate-950 block'}
       title={pluginTitle || 'Plugin'}
     />
@@ -923,7 +939,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
     return () => window.removeEventListener('finspa-privacy-change', onPrivSync);
   }, []);
   const [showQuickAddRow, setShowQuickAddRow] = useState(false);
-  const [quickAdd, setQuickAdd] = useState({ date: new Date().toISOString().split('T')[0], type: '', subCategory: '', amount: '', comment: '' });
+  const [quickAdd, setQuickAdd] = useState({ date: (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })(), type: '', subCategory: '', amount: '', comment: '' });
 
   const togglePrivacyMode = () => {
     setIsPrivacyMode(prev => {
@@ -1172,10 +1188,17 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
       let totalShares = 0; 
       let runningPrincipalRaw = 0; 
       let finalBookings = []; 
-      let lastBookingDate = new Date().toISOString().split('T')[0];
+      const getLocalTodayEa = () => {
+          const _d = new Date();
+          return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`;
+      };
+      let lastBookingDate = getLocalTodayEa();
       
       const safePrice = (val) => parseFloat(String(val || '0').replace(',', '.'));
       let latestPrice = 0;
+      let preSplitLatestPrice = 0;
+      let lastSplitDate = '';
+      let lastPriceDate = '';
 
       copy.bookings.forEach((b, idx) => {
           finalBookings.push(b); 
@@ -1185,8 +1208,12 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
               const ratio = Number(b.splitRatio) || ((Number(b.splitTo) || 1) / (Number(b.splitFrom) || 1)) || 1;
               if (ratio > 0) {
                   totalShares = totalShares * ratio;
-                  if (latestPrice > 0) latestPrice = latestPrice / ratio;
+                  if (latestPrice > 0) {
+                      preSplitLatestPrice = latestPrice;
+                      latestPrice = latestPrice / ratio;
+                  }
               }
+              lastSplitDate = b.date || lastSplitDate;
               return;
           }
 
@@ -1208,7 +1235,10 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           // RC16 Hotfix: Börsenkurs (b.price) AUSSCHLIESSLICH aus Kauf/Verkauf/Wertanpassung übernehmen — niemals aus Dividende/Gebühr!
           const isPriceBearingType = ['Kauf', 'Verkauf', 'Wertanpassung'].includes(b.type);
           const bPrice = isPriceBearingType ? safePrice(b.price) : 0;
-          if (Number.isFinite(bPrice) && bPrice > 0) latestPrice = bPrice;
+          if (Number.isFinite(bPrice) && bPrice > 0) {
+              latestPrice = bPrice;
+              lastPriceDate = b.date || lastPriceDate;
+          }
 
           if (Number.isFinite(totalShares) && totalShares > 0 && Number.isFinite(latestPrice) && latestPrice > 0) {
               const expectedMarketValue = totalShares * latestPrice;
@@ -1243,7 +1273,16 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
       });
 
       const nodePrice = safePrice(assetNode.price);
-      const currentPriceToUse = (Number.isFinite(latestPrice) && latestPrice > 0) ? latestPrice : (Number.isFinite(nodePrice) ? nodePrice : 0);
+      const hasPostSplitSync = Boolean(
+          lastSplitDate && (assetNode.bookings || []).some(rb => rb && rb._isAutoValuation && rb.date && rb.date >= lastSplitDate)
+      );
+      const isLegacyUnadjustedNodePrice = Boolean(
+          lastSplitDate && lastSplitDate >= lastPriceDate && !hasPostSplitSync &&
+          preSplitLatestPrice > 0 && Number.isFinite(nodePrice) && Math.abs(nodePrice - preSplitLatestPrice) < 1e-4
+      );
+      const currentPriceToUse = (Number.isFinite(nodePrice) && nodePrice > 0 && !isLegacyUnadjustedNodePrice)
+          ? nodePrice
+          : ((Number.isFinite(latestPrice) && latestPrice > 0) ? latestPrice : 0);
       if (currentPriceToUse > 0) copy.price = currentPriceToUse;
 
       if (totalShares > 0 && currentPriceToUse > 0) {
@@ -1251,7 +1290,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           const diff = expectedCurrentValue - runningPrincipalRaw;
 
           if (Math.abs(diff) > 0.01) {
-              const todayStr = new Date().toISOString().split('T')[0];
+              const todayStr = getLocalTodayEa();
               finalBookings.push({
                   id: `auto_val_latest_${assetNode.id}`, 
                   date: todayStr > lastBookingDate ? todayStr : lastBookingDate, 
@@ -1611,7 +1650,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                           </div>
                           <div className="space-y-1">
                             {searchResults.assets.map(asset => {
-                              const todayStr = new Date().toISOString().split('T')[0];
+                              const todayStr = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
                               const val = getAssetValueAtDate(asset, todayStr, allAssets, baseCurrency);
                               return (
                                 <div
@@ -1911,7 +1950,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                           </h4>
                           <div className="space-y-1">
                             {recentAssets.map(asset => {
-                              const todayStr = new Date().toISOString().split('T')[0];
+                              const todayStr = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
                               const val = getAssetValueAtDate(asset, todayStr, allAssets, baseCurrency);
                               const isSelected = selectedNode?.id === asset.id;
                               return (
@@ -2145,7 +2184,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
             createdAt: p.createdAt || new Date().toISOString()
           }))
         };
-        const fileName = `FinBundle_Plugins_Bundle_${new Date().toISOString().split('T')[0]}.json`;
+        const fileName = `FinBundle_Plugins_Bundle_${(() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })()}.json`;
         const blob = new Blob([JSON.stringify(bundleData, null, 2)], { type: 'application/json' });
         if (typeof window !== 'undefined' && typeof window.finbundleSaveOrShare === 'function') {
           await window.finbundleSaveOrShare(blob, fileName, 'application/json');
@@ -3025,7 +3064,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           );
       }
       if (selectedNode.type === 'bank' || selectedNode.type === 'category') {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
         const currentYearStr = String(new Date().getFullYear());
         const acTranslationMap = {
           cash: 'acCash', credit_card: 'acCreditCard', fund: 'acFund', stock: 'acStock', crypto: 'acCrypto',
@@ -3035,10 +3074,11 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         };
 
         const analyzeStructure = (node, currentCategory = safeT(t, 'mainPortfolio', 'Hauptportfolio')) => {
+          if (!node) return [];
+          if ((node.isArchived && !showArchived) || node.isWatchlist) return [];
           let items = [];
           if (node.type === 'category') currentCategory = node.name;
           if (node.type === 'asset') {
-            if ((node.isArchived && !showArchived) || node.isWatchlist) return [];
             const origVal = calcSplitAwareRawValueAtDate(node, todayStr);
             const baseVal = calcSplitAwareBaseValueAtDate(node, todayStr, allAssets, baseCurrency);
             const subCatKey = node.assetClass || 'cash';
@@ -3143,30 +3183,34 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
           safeT(t, 'allocByCat', 'Aufteilung nach Kategorien');
 
         const isBank = selectedNode.type === 'bank';
-        const headerIcon = isBank ? "Shield" : "FolderOpen";
+        const headerIcon = isBank ? "Building" : "FolderOpen";
         const headerSubtitle = isBank ? safeT(t, 'consWealthOverview', 'Konsolidierte Vermögensübersicht') : safeT(t, 'allocByCatSub', 'Kategorie-Übersicht');
 
         let datesSet = new Set();
         const extractDates = (node) => {
+           if (!node) return;
+           if ((node.isArchived && !showArchived) || node.isWatchlist) return;
            if (node.type === 'asset') {
-               (node.bookings || []).forEach(b => datesSet.add(b.date));
-               (node.balances || []).forEach(b => datesSet.add(b.date));
+               (node.bookings || []).forEach(b => { if (b && b.date && !b._isAutoValuation) datesSet.add(b.date); });
+               (node.balances || []).forEach(b => { if (b && b.date) datesSet.add(b.date); });
            }
            if (node.children) node.children.forEach(extractDates);
         };
         extractDates(selectedNode);
         datesSet.add(todayStr);
-        let sortedDates = Array.from(datesSet).sort();
+        let sortedDates = Array.from(datesSet).filter(Boolean).sort();
         
         if (sortedDates.length === 1) {
             const d = subtractMonthsSafe(new Date(sortedDates[0]), 1);
-            sortedDates.unshift(d.toISOString().split('T')[0]);
+            sortedDates.unshift(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
         } else if (sortedDates.length === 0) {
             sortedDates = [`${new Date().getFullYear() - 1}-01-01`, todayStr];
         }
 
         const calcNodeHist = (n, d) => {
-            if (n.type === 'asset') return (n.isArchived && !showArchived) ? 0 : calcSplitAwareBaseValueAtDate(n, d, allAssets, baseCurrency);
+            if (!n) return 0;
+            if ((n.isArchived && !showArchived) || n.isWatchlist) return 0;
+            if (n.type === 'asset') return calcSplitAwareBaseValueAtDate(n, d, allAssets, baseCurrency);
             let sum = 0;
             if (n.children) n.children.forEach(c => sum += calcNodeHist(c, d));
             return sum;
@@ -3532,7 +3576,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                               </span>
                             </div>
                             <div className="w-full h-1.5 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                              <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full" style={{ width: `${pct}%` }} />
+                              <div className="h-full bg-blue-600 rounded-full" style={{ width: `${pct}%` }} />
                             </div>
                           </div>
                         );
@@ -3570,7 +3614,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
         const isForeignCurrency = adjustedNode.currency && adjustedNode.currency !== baseCurrency;
         const isCreditCard = adjustedNode.assetClass === 'credit_card';
         
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
         const timeline = memoAssetTimeline || buildAssetTimeline(adjustedNode, baseCurrency, allAssets);
         const todaySnap = timeline.getAtDate(todayStr);
         const rawSum = todaySnap.raw;
@@ -3899,7 +3943,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                       {safeFCur(currentVal, baseCurrency)}
                     </span>
                     {headerTrendPct !== null && (
-                      <span className={`hidden xs:inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold tabular-nums ${headerTrendPct >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'}`}>
+                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold tabular-nums ${headerTrendPct >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'}`}>
                         {headerTrendPct >= 0 ? '+' : ''}{headerTrendPct.toFixed(1)}%
                       </span>
                     )}
@@ -3983,14 +4027,18 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                   <button
                     type="button"
                     onClick={() => {
-                      const promoteRec = (nodes) => (nodes || []).map(n => {
-                        if (n.id === adjustedNode.id) return { ...n, isWatchlist: false };
-                        if (n.children) return { ...n, children: promoteRec(n.children) };
-                        return n;
-                      });
-                      updateTreeData({ banks: promoteRec(data.banks) });
-                      if (setSelectedNode) setSelectedNode(prev => (prev ? { ...prev, isWatchlist: false } : prev));
-                      if (showToast) showToast(safeT(t, 'watchlistPromotedToast', 'Asset wurde ins echte Depot übernommen.'), 'success');
+                      if (typeof setModalObj === 'function') {
+                        setModalObj({ type: 'promoteWatchlist', asset: adjustedNode });
+                      } else {
+                        const promoteRec = (nodes) => (nodes || []).map(n => {
+                          if (n.id === adjustedNode.id) return { ...n, isWatchlist: false };
+                          if (n.children) return { ...n, children: promoteRec(n.children) };
+                          return n;
+                        });
+                        updateTreeData({ banks: promoteRec(data.banks) });
+                        if (setSelectedNode) setSelectedNode(prev => (prev ? { ...prev, isWatchlist: false } : prev));
+                        if (showToast) showToast(safeT(t, 'watchlistPromotedToast', 'Asset wurde ins echte Depot übernommen.'), 'success');
+                      }
                     }}
                     className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer shrink-0 flex items-center gap-1"
                   >
@@ -4012,7 +4060,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
 
                     {isSecurities && (
                       <span className="bg-gray-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full font-medium tabular-nums">
-                        {currentShares.toLocaleString('de-CH', { minimumFractionDigits: 0, maximumFractionDigits: 4 })} {safeT(t, 'labelPcs', 'Stk.')}
+                        {isPrivacyMode ? '••••' : currentShares.toLocaleString('de-CH', { minimumFractionDigits: 0, maximumFractionDigits: 4 })} {safeT(t, 'labelPcs', 'Stk.')}
                       </span>
                     )}
 
@@ -4102,7 +4150,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                     <div className="bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 rounded-xl p-2">
                       <div className="text-[10px] font-bold uppercase text-gray-400 truncate">{safeT(t, 'labelShares', 'Bestand')}</div>
                       <div className="text-xs font-black font-mono text-slate-800 dark:text-slate-100 truncate mt-0.5 tabular-nums">
-                        {currentShares.toLocaleString('de-CH', { minimumFractionDigits: 0, maximumFractionDigits: 4 })} {safeT(t, 'labelPcs', 'Stk.')}
+                        {isPrivacyMode ? '••••' : currentShares.toLocaleString('de-CH', { minimumFractionDigits: 0, maximumFractionDigits: 4 })} {safeT(t, 'labelPcs', 'Stk.')}
                       </div>
                     </div>
                     <div className="bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 rounded-xl p-2">
@@ -4240,7 +4288,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                   <button
                     type="button"
                     onClick={() => {
-                      setQuickAdd({ date: new Date().toISOString().split('T')[0], type: defaultType, subCategory: '', amount: '', comment: '' });
+                      setQuickAdd({ date: (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })(), type: defaultType, subCategory: '', amount: '', comment: '' });
                       setShowQuickAddRow(prev => !prev);
                     }}
                     className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${showQuickAddRow ? 'bg-amber-100 border-amber-300 text-amber-800 dark:bg-amber-900/40 dark:border-amber-700 dark:text-amber-300' : 'bg-white dark:bg-slate-700 border-gray-200 dark:border-slate-600 text-slate-600 dark:text-slate-200 hover:border-amber-400'}`}
@@ -4649,12 +4697,12 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                           <span className="font-mono tabular-nums shrink-0 text-slate-600 dark:text-slate-300">{safeFormatDate(item.date)}</span>
                                           {!item._isBal && ['Kauf', 'Verkauf'].includes(item.type) && item.shares && (
                                             <span className="px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-mono text-[9.5px] shrink-0">
-                                              {item.shares}× {item.price}
+                                              {isPrivacyMode ? '•••• × ••••' : `${item.shares}× ${item.price}`}
                                             </span>
                                           )}
                                           {isSecurities && activeTab === 'marketData' && (
                                             <span className="font-mono text-[9.5px] text-slate-500 shrink-0">
-                                              {runningShares.toLocaleString('de-CH', { maximumFractionDigits: 4 })} {safeT(t, 'labelPcs', 'Stk.')} • {runningPrice}
+                                              {isPrivacyMode ? `•••• ${safeT(t, 'labelPcs', 'Stk.')} • ••••` : `${runningShares.toLocaleString('de-CH', { maximumFractionDigits: 4 })} ${safeT(t, 'labelPcs', 'Stk.')} • ${runningPrice}`}
                                             </span>
                                           )}
                                           {!item._isBal && (
@@ -4701,7 +4749,7 @@ const EditorArea = ({ data, lang, viewMode, setViewMode, activeReport, setActive
                                                     setModalObj({
                                                       type: 'addBooking',
                                                       assetId: adjustedNode.id,
-                                                      prefill: { ...rest, date: new Date().toISOString().split('T')[0] }
+                                                      prefill: { ...rest, date: (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })() }
                                                     });
                                                   }}
                                                   className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 active:scale-95 transition-all cursor-pointer"

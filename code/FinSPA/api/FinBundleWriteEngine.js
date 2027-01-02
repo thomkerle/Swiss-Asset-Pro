@@ -41,16 +41,18 @@ class FinBundleWriteEngine {
     const accLower = String(accountQuery || '').toLowerCase().trim();
     const bankLower = String(bankQuery || '').toLowerCase().trim();
 
-    // 1. Wenn Bankname angegeben ist: gezielt in dieser Bank suchen
+    // 1. Wenn Bankname angegeben ist: gezielt in dieser aktiven Bank suchen
     if (bankLower) {
-      const targetBank = banks.find(b => 
-        (b.name || '').toLowerCase() === bankLower || 
+      const activeBanks = banks.filter(b => b && !b.isArchived);
+      const targetBank = activeBanks.find(b =>
+        (b.name || '').toLowerCase() === bankLower ||
         (b.name || '').toLowerCase().includes(bankLower)
       );
 
       if (targetBank) {
         const bankAssets = [];
         const traverse = (node) => {
+          if (!node || node.isArchived || node.isWatchlist) return;
           if (node.type === 'asset') bankAssets.push(node);
           if (node.children) node.children.forEach(traverse);
         };
@@ -66,8 +68,8 @@ class FinBundleWriteEngine {
       }
     }
 
-    // 2. Globales Matching über alle Konten
-    const all = getAllAssets(banks);
+    // 2. Globales Matching über alle aktiven Konten (exkl. Watchlist & Archiv)
+    const all = (getAllAssets(banks) || []).filter(a => a && !a.isArchived && !a.isWatchlist);
 
     // ID-Treffer
     let match = all.find(a => a.id === accountQuery);
@@ -100,8 +102,8 @@ class FinBundleWriteEngine {
       throw new Error(`Konto "${assetIdOrName || 'Standard'}" ${bankName ? `bei ${bankName}` : ''} konnte in FinBundle Pro nicht gefunden werden.`);
     }
 
-    const baseCur = this.data?.settings?.baseCurrency || 'CHF';
-    const assetCur = asset.currency || baseCur;
+    const baseCur = String(this.data?.settings?.baseCurrency || 'CHF').trim().toUpperCase();
+    const assetCur = String(asset.currency || baseCur).trim().toUpperCase();
     const fxRate = parseFloat(String(exchangeRate || asset.exchangeRate || 1).replace(',', '.')) || 1;
 
     // Valuta-Datum absichern (Fallback auf Heute lokal)
@@ -195,6 +197,9 @@ class FinBundleWriteEngine {
     const updateRecursive = (nodes) => nodes.map(n => {
       let copy = { ...n };
       if (n.id === asset.id) {
+        if (Number(copy.price) > 0 && sRatio > 0) {
+          copy.price = Number((Number(copy.price) / sRatio).toFixed(4));
+        }
         copy.bookings = [splitBooking, ...(copy.bookings || [])];
       }
       if (n.children) copy.children = updateRecursive(n.children);
@@ -226,18 +231,19 @@ class FinBundleWriteEngine {
     items.forEach(item => {
       let targetAsset = this.findAssetByNameOrId(item.accountName, item.bankName);
       if (!targetAsset) {
-        const all = getAllAssets(updatedBanks);
+        const all = (getAllAssets(updatedBanks) || []).filter(a => a && !a.isArchived && !a.isWatchlist);
         targetAsset = all.find(a => a.assetClass === 'credit_card') || all[0];
       }
 
       if (targetAsset) {
         let bDate = item.date;
         if (!bDate || !/^\d{4}-\d{2}-\d{2}$/.test(bDate)) {
-          bDate = new Date().toISOString().split('T')[0];
+          const dNow = new Date();
+          bDate = `${dNow.getFullYear()}-${String(dNow.getMonth() + 1).padStart(2, '0')}-${String(dNow.getDate()).padStart(2, '0')}`;
         }
 
-        const baseCur = this.data?.settings?.baseCurrency || 'CHF';
-        const assetCur = targetAsset.currency || baseCur;
+        const baseCur = String(this.data?.settings?.baseCurrency || 'CHF').trim().toUpperCase();
+        const assetCur = String(targetAsset.currency || baseCur).trim().toUpperCase();
         const fxRate = parseFloat(String(targetAsset.exchangeRate || 1).replace(',', '.')) || 1;
         let finalAmt = Math.abs(Number(item.amount || 0));
         let enteredCurrency = 'asset';
@@ -298,7 +304,14 @@ class FinBundleWriteEngine {
     const todayLocal = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const bookingDate = (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) ? date : todayLocal;
     const parsedAmount = Math.abs(Number(amount));
-    const baseCur = this.data?.settings?.baseCurrency || 'CHF';
+    const baseCur = String(this.data?.settings?.baseCurrency || 'CHF').trim().toUpperCase();
+    const bankCur = String(bankAsset.currency || baseCur).trim().toUpperCase();
+    const cardCur = String(cardAsset.currency || baseCur).trim().toUpperCase();
+    const bankRate = bankCur !== baseCur ? (parseFloat(String(bankAsset.exchangeRate || 1).replace(',', '.')) || 1) : 1;
+    const cardRate = cardCur !== baseCur ? (parseFloat(String(cardAsset.exchangeRate || 1).replace(',', '.')) || 1) : 1;
+    // Betrag gilt in Kartenwährung; bei abweichender Bankwährung sauber über Basiswährung umrechnen
+    const amountInBase = parsedAmount * cardRate;
+    const bankAmount = bankCur === cardCur ? parsedAmount : Number((amountInBase / (bankRate || 1)).toFixed(2));
 
     const bankOutBooking = {
       id: generateId(),
@@ -306,8 +319,8 @@ class FinBundleWriteEngine {
       type: 'Auszahlung',
       subCategory: 'Umbuchung Ausgang',
       comment: `Ausgleich Kreditkarte: ${cardAsset.name}`,
-      amount: parsedAmount,
-      bookingExchangeRate: bankAsset.exchangeRate || 1,
+      amount: bankAmount,
+      bookingExchangeRate: bankCur !== baseCur ? bankRate : 1,
       _timestamp: Date.now()
     };
 
@@ -318,7 +331,7 @@ class FinBundleWriteEngine {
       subCategory: 'Umbuchung Eingang',
       comment: `Monatsabrechnung via ${bankAsset.name}`,
       amount: parsedAmount,
-      bookingExchangeRate: cardAsset.exchangeRate || 1,
+      bookingExchangeRate: cardCur !== baseCur ? cardRate : 1,
       _timestamp: Date.now()
     };
 

@@ -22,8 +22,9 @@ const getModule = (name, fallback) => {
 const Icon = getModule('Icons.jsx', () => require('./Icons.jsx')) || (({ name }) => <span>[{name}]</span>);
 const DataEngine = getModule('DataEngine.jsx', () => require('../data/DataEngine.jsx')) || {};
 const ProjectSecurityGuard = getModule('ProjectSecurityGuard.js', () => require('../utils/ProjectSecurityGuard.js')) || (typeof window !== 'undefined' && window.FinBundleSecurityGuard) || null;
+const DatasetSanitizer = getModule('DatasetSanitizer.js', () => require('../utils/DatasetSanitizer.js')) || (typeof window !== 'undefined' && window.FinBundleDatasetSanitizer) || null;
 
-const SecurityHealthModal = ({ data, setModalObj, onSelectNode, t }) => {
+const SecurityHealthModal = ({ data, setModalObj, onSelectNode, updateTreeData = null, showToast = null, t }) => {
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'security' | 'hygiene'
   const safeT = (key, fallback) => (t && t(key) && t(key) !== key ? t(key) : fallback);
 
@@ -109,6 +110,35 @@ const SecurityHealthModal = ({ data, setModalObj, onSelectNode, t }) => {
         }
       });
     });
+
+    // 6b. Datensatz-Sanitizer Diagnose (ungültige Freitext-Kategorien, Asset-Klassen, NaN, Daten, Splits, verwaiste Regeln)
+    const sanitizerReport = (DatasetSanitizer && typeof DatasetSanitizer.analyzeProjectData === 'function')
+      ? DatasetSanitizer.analyzeProjectData(data)
+      : { totalIssues: 0, fixedCount: 0, criticalCount: 0, warningsCount: 0, issues: [] };
+    const allAssetsInclArchived = typeof DataEngine.getAllAssets === 'function'
+      ? DataEngine.getAllAssets(data?.banks || [], '', '', '', '', [], [], true)
+      : allAssets;
+    const assetByIdMap = {};
+    (allAssetsInclArchived || []).forEach(a => { if (a && a.id) assetByIdMap[a.id] = a; });
+
+    const runDatasetRepair = () => {
+      if (!DatasetSanitizer || typeof DatasetSanitizer.sanitizeProjectData !== 'function' || typeof updateTreeData !== 'function') return;
+      const res = DatasetSanitizer.sanitizeProjectData(data);
+      if (res && res.project && res.report && res.report.totalIssues > 0) {
+        updateTreeData({
+          banks: res.project.banks,
+          settings: res.project.settings,
+          budget: res.project.budget,
+          recurringBookings: res.project.recurringBookings,
+          scenarios: res.project.scenarios,
+          alerts: res.project.alerts,
+          plugins: res.project.plugins
+        });
+        const msg = `${safeT('msgSanitizerDone', 'Datensatz-Sanitizer:')} ${res.report.fixedCount} ${safeT('msgSanitizerFixed', 'Problem(e) automatisch bereinigt (per Strg+Z rückgängig machbar).')}`;
+        if (typeof showToast === 'function') showToast(msg, 'success');
+        else if (typeof window !== 'undefined' && window.showToast) window.showToast(msg, 'success');
+      }
+    };
 
     // 7. Budget- & Vorsorge-Grunddaten
     const hasBirthDate = /^\d{4}-\d{2}-\d{2}$/.test(String(settings.birthDate || '').trim());
@@ -207,6 +237,25 @@ const SecurityHealthModal = ({ data, setModalObj, onSelectNode, t }) => {
           label: `${d.assetName}: ${d.date} · ${d.type}`,
           sub: `${d.amount.toFixed(2)} ${d.currency}`,
           node: d.asset
+        }))
+      },
+      {
+        id: 'dataset_sanitizer',
+        category: 'hygiene',
+        status: sanitizerReport.criticalCount > 0 ? 'critical' : (sanitizerReport.warningsCount > 0 ? 'warn' : (sanitizerReport.totalIssues > 0 ? 'info' : 'ok')),
+        weight: 15,
+        title: safeT('auditChkSanitizerTitle', 'Datensatz-Sanitizer (Kategorien, Asset-Klassen & Struktur)'),
+        desc: sanitizerReport.totalIssues === 0
+          ? safeT('auditChkSanitizerOk', 'Keine ungültigen Freitext-Kategorien, defekten Asset-Klassen, NaN-Werte, kaputten Daten oder verwaisten Daueraufträge gefunden.')
+          : `${sanitizerReport.totalIssues} ${safeT('auditChkSanitizerFound', 'Daten-Anomalie(n) erkannt')} (${sanitizerReport.criticalCount} kritisch, ${sanitizerReport.warningsCount} Hinweise). ${safeT('auditChkSanitizerRepairHint', 'Mit einem Klick sicher und rückgängig machbar bereinigen.')}`,
+        actionLabel: (sanitizerReport.totalIssues > 0 && typeof updateTreeData === 'function')
+          ? safeT('btnRunSanitizer', 'Datensatz jetzt bereinigen & reparieren')
+          : null,
+        onAction: (sanitizerReport.totalIssues > 0 && typeof updateTreeData === 'function') ? runDatasetRepair : null,
+        items: sanitizerReport.issues.slice(0, 8).map(iss => ({
+          label: `${iss.path}: ${iss.message}`,
+          sub: iss.severity === 'critical' ? 'KRITISCH' : (iss.severity === 'warn' ? 'HINWEIS' : 'INFO'),
+          node: iss.assetRef?.id ? (assetByIdMap[iss.assetRef.id] || null) : null
         }))
       },
       {

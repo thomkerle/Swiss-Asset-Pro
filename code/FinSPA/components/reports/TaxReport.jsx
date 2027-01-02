@@ -93,7 +93,7 @@ const getEffectivePillar3aLimit = (year, employmentStatus, annualNetIncome, sett
   const customOverride = Number(settings?.pillar3aMaxLimit);
   if (customOverride > 0) return { limit: customOverride, smallCap: bounds.small, largeCap: bounds.large, isCustom: true, incomeCapped: false };
 
-  if (employmentStatus === 'self_employed') {
+  if (employmentStatus === 'self_employed' || employmentStatus === 'self_employed_no_pk') {
     const inc = Number(annualNetIncome || 0);
     if (inc > 0) {
       const twentyPct = Math.round(inc * 0.20);
@@ -706,7 +706,7 @@ const TaxReport = ({ data, activeAssets, dateRange, isTreeVisible, setIsTreeVisi
               <button
                 type="button"
                 onClick={() => handleEmploymentStatusChange('self_employed')}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${employmentStatus === 'self_employed' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-700'}`}
+                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${(employmentStatus === 'self_employed' || employmentStatus === 'self_employed_no_pk') ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-700'}`}
               >
                 {safeT(t, 'labelSelfEmployedShort', 'Selbstständig (ohne PK)')}
               </button>

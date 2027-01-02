@@ -401,12 +401,27 @@ const IsolatedWidgetFrame = React.memo(({ htmlContent, data, activeLang, isDarkM
         ${securityPreamble}
         ${offlineTailwindBlock}
         <style>
-            html, body {
+            html {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                min-height: 100%;
+                height: auto;
+                overflow-x: clip;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+                overscroll-behavior-y: auto;
+            }
+            body {
                 margin: 0;
                 padding: 12px;
                 box-sizing: border-box;
-                max-width: 100vw;
-                overflow-x: hidden;
+                width: 100%;
+                max-width: 100%;
+                min-height: 100%;
+                height: auto;
+                overflow-x: clip;
+                overflow-y: visible;
                 font-family: system-ui, -apple-system, sans-serif;
             }
             * { box-sizing: inherit; }
@@ -489,8 +504,9 @@ const IsolatedWidgetFrame = React.memo(({ htmlContent, data, activeLang, isDarkM
             key={`${reloadTick}_${activeLang}`}
             srcDoc={finalHtml}
             sandbox="allow-scripts"
+            scrolling="yes"
             className={isExpanded ? 'absolute inset-0 w-full h-full border-none bg-transparent block' : 'w-full border-none bg-transparent block'}
-            style={isExpanded ? undefined : { minHeight: isPhoneInline ? '380px' : '480px', height: isPhoneInline ? '440px' : '520px' }}
+            style={isExpanded ? { width: '100%', height: '100%', border: 'none' } : { width: '100%', minHeight: isPhoneInline ? '380px' : '480px', height: isPhoneInline ? '460px' : '540px', border: 'none' }}
             title={title}
         />
     );
@@ -1591,9 +1607,12 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                                 <span>{isQuarantinedWidget ? safeT(t, 'badgeSecurityQuarantine', 'Quarantäne') : safeT(t, 'badgeSecuritySandboxUnlocked', 'Sandbox aktiv')}</span>
                             </span>
                         ) : (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 inline-flex items-center gap-1 shrink-0">
+                            <span
+                                className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 inline-flex items-center gap-1 shrink-0"
+                                title={safeT(t, 'aiWidgetSecurityCheckedTooltip', 'Widget lokal auf Sicherheit geprüft (strikte Offline-Sandbox aktiv)')}
+                            >
                                 <Icon name="Shield" size={10} />
-                                <span className="hidden xs:inline">{safeT(t, 'badgeSecTradingClean', 'Security-Check ✓')}</span>
+                                <span>{safeT(t, 'badgeSecTradingClean', 'Security-Check ✓')}</span>
                             </span>
                         )}
                     </div>
@@ -2064,7 +2083,7 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
     };
 
     return (
-        <div className="h-full bg-gray-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col relative overflow-hidden font-sans">
+        <div className="h-full min-h-0 bg-gray-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col relative overflow-hidden font-sans">
             {renderSidebar()}
 
             {WorkspaceHeader && (
@@ -2158,8 +2177,8 @@ const AiDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, setActiveRep
                 />
             )}
 
-            <main ref={chatContainerRef} className="flex-1 overflow-y-auto finspa-scrollbar flex flex-col relative bg-gray-50/60 dark:bg-slate-950">
-                <div className="flex-1 p-4 md:p-8 space-y-6 w-full max-w-6xl mx-auto">
+            <main ref={chatContainerRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden finspa-scrollbar relative bg-gray-50/60 dark:bg-slate-950" style={{ WebkitOverflowScrolling: 'touch' }}>
+                <div className="p-4 md:p-8 pb-10 space-y-6 w-full max-w-6xl mx-auto">
                     {chatHistory.length === 0 && (
                         <div className="flex flex-col items-center justify-center h-full mt-8 md:mt-16 animate-fade-in-up px-4">
                             <div className="inline-flex justify-center items-center w-16 h-16 rounded-2xl bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 mb-5 shadow-lg">

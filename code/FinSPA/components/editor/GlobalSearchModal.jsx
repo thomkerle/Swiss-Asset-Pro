@@ -44,7 +44,8 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
   const [visibleLimit, setVisibleLimit] = useState(100);
   const inputRef = useRef(null);
   const baseCur = data?.settings?.baseCurrency || 'CHF';
-  const todayStr = new Date().toISOString().split('T')[0];
+  const nowLocal = new Date();
+  const todayStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
 
   useEffect(() => {
     if (isOpen) {
@@ -77,6 +78,7 @@ const GlobalSearchModal = ({ isOpen, onClose, data, allAssets, setSelectedNode, 
 
     const traverse = (nodes, pathArr = []) => {
       (nodes || []).forEach(n => {
+        if (!n || n.isArchived || n.isWatchlist) return;
         const currentPath = [...pathArr, n.name];
         if (n.type === 'bank' || n.type === 'category') {
           nodesList.push({

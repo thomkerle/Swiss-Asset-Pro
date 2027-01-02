@@ -4,11 +4,21 @@
  */
 
 const React = require('react');
-const { useState } = React;
+const { useState, useEffect } = React;
 
 const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, primaryLabel = '', secondaryLabel = '', pctOverride = null }) => {
     const [hoveredIdx, setHoveredIdx] = useState(null);
     const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
+    const [isPrivacyMode, setIsPrivacyMode] = useState(() =>
+        typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode)
+    );
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const onPriv = (e) => setIsPrivacyMode(Boolean(e?.detail?.enabled ?? window.__finspaPrivacyMode));
+        window.addEventListener('finspa-privacy-change', onPriv);
+        return () => window.removeEventListener('finspa-privacy-change', onPriv);
+    }, []);
 
     if (!dataSeries || dataSeries.length < 2) return null;
     
@@ -230,11 +240,11 @@ const Sparkline = ({ dataSeries, dateSeries, title, secondarySeries = null, prim
                     >
                         <div className="font-semibold text-slate-300 text-center text-[9px] mb-0.5">{plotDates[hoveredIdx] ? ((typeof window !== 'undefined' && window.FinBundleFormat?.formatDate) ? window.FinBundleFormat.formatDate(plotDates[hoveredIdx]) : plotDates[hoveredIdx]) : ''}</div>
                         <div className="font-bold text-center text-emerald-300">
-                            {primaryLabel ? `${primaryLabel}: ` : ''}{(typeof window !== 'undefined' && window.FinBundleFormat?.formatNumber) ? window.FinBundleFormat.formatNumber(plotData[hoveredIdx], null, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : plotData[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {primaryLabel ? `${primaryLabel}: ` : ''}{isPrivacyMode ? '••••' : ((typeof window !== 'undefined' && window.FinBundleFormat?.formatNumber) ? window.FinBundleFormat.formatNumber(plotData[hoveredIdx], null, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : plotData[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
                         </div>
                         {plotSecondary && plotSecondary[hoveredIdx] !== undefined && (
                             <div className="font-bold text-center text-indigo-300 mt-0.5">
-                                {secondaryLabel ? `${secondaryLabel}: ` : ''}{(typeof window !== 'undefined' && window.FinBundleFormat?.formatNumber) ? window.FinBundleFormat.formatNumber(plotSecondary[hoveredIdx], null, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : plotSecondary[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                {secondaryLabel ? `${secondaryLabel}: ` : ''}{isPrivacyMode ? '••••' : ((typeof window !== 'undefined' && window.FinBundleFormat?.formatNumber) ? window.FinBundleFormat.formatNumber(plotSecondary[hoveredIdx], null, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : plotSecondary[hoveredIdx].toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
                             </div>
                         )}
                     </div>

@@ -455,7 +455,7 @@ const CameraDocumentCapture = ({
                             title={tr('pdfCamEnhanceTooltip', 'Optimiert Kontrast & Lesbarkeit von Kassenzetteln und Papierbelegen lokal')}
                         >
                             <Icon name="Sparkles" size={12} />
-                            <span className="hidden xs:inline">{tr('pdfCamEnhanceShort', 'Kontrast')}</span>
+                            <span className="hidden sm:inline">{tr('pdfCamEnhanceShort', 'Kontrast')}</span>
                         </button>
 
                         {/* Blitz / Taschenlampe (nur wenn Hardware es unterstützt) */}

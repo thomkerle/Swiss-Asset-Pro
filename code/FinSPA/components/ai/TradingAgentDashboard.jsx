@@ -129,7 +129,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
   const activeGuardInfo = JurisdictionRegistry?.getTradingGuardRules
     ? JurisdictionRegistry.getTradingGuardRules(activeJurisdiction, lang)
     : { id: 'estv_6m', minHoldingDays: 180, washSaleDays: 0, labelText: L.estvGuardLabel, promptText: '' };
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
 
   const currentProjectSessionId = (typeof window !== 'undefined' && window.__finbundleProjectSessionId) || 'default';
   const savedHistoryList = Array.isArray(data?.tradingAgentHistory) ? data.tradingAgentHistory : [];
@@ -155,8 +155,23 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
   const [allowOpenMarket, setAllowOpenMarket] = useState(() => sessionCache?.allowOpenMarket !== undefined ? sessionCache.allowOpenMarket : true);
   const [customDirective, setCustomDirective] = useState(() => sessionCache?.customDirective ?? '');
   const [geminiThinkingLevel, setGeminiThinkingLevel] = useState(() => sessionCache?.geminiThinkingLevel || 'MEDIUM');
-  const [disclaimerAccepted, setDisclaimerAccepted] = useState(Boolean(data?.settings?.tradingAgentDisclaimerAcceptedAt));
-  const [disclaimerExpanded, setDisclaimerExpanded] = useState(true);
+  const isDisclaimerStored = Boolean(
+    data?.settings?.tradingAgentDisclaimerAcceptedAt ||
+    (typeof window !== 'undefined' && (() => { try { return localStorage.getItem('finbundle_ta_disclaimer_accepted') === '1'; } catch (e) { return false; } })())
+  );
+  const [disclaimerAccepted, setDisclaimerAccepted] = useState(isDisclaimerStored);
+  const [disclaimerExpanded, setDisclaimerExpanded] = useState(!isDisclaimerStored);
+
+  useEffect(() => {
+    const persisted = Boolean(
+      data?.settings?.tradingAgentDisclaimerAcceptedAt ||
+      (typeof window !== 'undefined' && (() => { try { return localStorage.getItem('finbundle_ta_disclaimer_accepted') === '1'; } catch (e) { return false; } })())
+    );
+    if (persisted) {
+      setDisclaimerAccepted(true);
+      setDisclaimerExpanded(false);
+    }
+  }, [data?.settings?.tradingAgentDisclaimerAcceptedAt]);
 
   const [newExtTicker, setNewExtTicker] = useState('');
   const [newExtName, setNewExtName] = useState('');
@@ -1583,6 +1598,18 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                     const checked = e.target.checked;
                     setDisclaimerAccepted(checked);
                     if (checked) setDisclaimerExpanded(false);
+                    try {
+                      if (checked) localStorage.setItem('finbundle_ta_disclaimer_accepted', '1');
+                      else localStorage.removeItem('finbundle_ta_disclaimer_accepted');
+                    } catch (lsErr) {}
+                    if (updateTreeData) {
+                      updateTreeData({
+                        settings: {
+                          ...(data?.settings || {}),
+                          tradingAgentDisclaimerAcceptedAt: checked ? new Date().toISOString() : null
+                        }
+                      }, { skipHistory: true });
+                    }
                   }}
                   className="w-4 h-4 mt-0.5 accent-amber-600 rounded cursor-pointer shrink-0"
                 />
@@ -1631,7 +1658,7 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-800 p-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                  <Icon name="Shield" size={14} className="text-blue-500" />
+                  <Icon name="Building" size={14} className="text-blue-500" />
                   {L.instOverviewTitle} <span className="ml-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-mono text-[10px]">{activeJurisdiction?.flag || ''} {countryCode}</span>
                 </h2>
                 <span className="text-[11px] text-gray-400">{L.instEditHint}</span>
@@ -1660,8 +1687,10 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                     >
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <div className="flex items-center gap-2 min-w-0">
-                          {AssetLogo && bankNode && (
-                            <AssetLogo node={bankNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={20} fallbackIcon="Shield" fallbackColor="text-blue-500" />
+                          {AssetLogo && bankNode ? (
+                            <AssetLogo node={bankNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={22} fallbackIcon="Building" fallbackColor="text-blue-600 dark:text-blue-400" rounded="rounded-md" />
+                          ) : (
+                            <Icon name="Building" size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />
                           )}
                           <span className="font-bold text-xs text-slate-900 dark:text-white truncate">{inst.bankName}</span>
                         </div>
@@ -2002,7 +2031,13 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                               <h4 className="font-black text-sm text-slate-900 dark:text-white truncate">{rec.assetName}</h4>
                             </div>
                             <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 flex items-center gap-1.5">
-                              <Icon name="Shield" size={11} className="text-blue-500" />
+                              {(() => {
+                                const recBankNode = (data?.banks || []).find(b => b.id === rec._resolvedBankId || (rec._resolvedBankName && b.name === rec._resolvedBankName));
+                                if (AssetLogo && recBankNode) {
+                                  return <AssetLogo node={recBankNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={15} fallbackIcon="Building" fallbackColor="text-blue-600 dark:text-blue-400" rounded="rounded-sm" />;
+                                }
+                                return <Icon name="Building" size={11} className="text-blue-600 dark:text-blue-400 shrink-0" />;
+                              })()}
                               <span>{rec._resolvedBankName}</span>
                               <span className="opacity-50">•</span>
                               <span className="uppercase font-bold text-[10px]">{rec._resolvedInstType === 'broker' ? L.badgeBroker : L.badgeBank}</span>
@@ -2391,7 +2426,18 @@ const TradingAgentDashboard = ({ data, fCur, t, setModalObj, setSelectedNode, se
                             </div>
                             <div className="text-[10px] text-gray-400 line-clamp-1 mt-0.5">{entry.rationale}</div>
                           </td>
-                          <td className="p-2.5 text-gray-600 dark:text-gray-300">{entry.bankName}</td>
+                          <td className="p-2.5 text-gray-600 dark:text-gray-300">
+                            <div className="flex items-center gap-1.5">
+                              {(() => {
+                                const logBankNode = (data?.banks || []).find(b => b.name === entry.bankName);
+                                if (AssetLogo && logBankNode) {
+                                  return <AssetLogo node={logBankNode} logoCache={data?.logoCache} enabled={data?.settings?.showAssetLogos !== false} size={15} fallbackIcon="Building" fallbackColor="text-blue-600 dark:text-blue-400" rounded="rounded-sm" />;
+                                }
+                                return <Icon name="Building" size={11} className="text-blue-600 dark:text-blue-400 shrink-0" />;
+                              })()}
+                              <span>{entry.bankName}</span>
+                            </div>
+                          </td>
                           <td className="p-2.5 text-right">
                             <input
                               type="number" inputMode="decimal"

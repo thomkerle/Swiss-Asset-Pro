@@ -188,7 +188,7 @@ const BudgetDashboard = ({ data, fCur, t, isTreeVisible, setIsTreeVisible, setSe
 
     // 2. Soll-vs.-Ist-Abgleich aus realen Kontobuchungen (2026/2027-fähig)
     const { actualYearStats, availableActualYears } = useMemo(() => {
-        const allAssets = getAllAssets ? getAllAssets(data?.banks || []) : [];
+        const allAssets = (getAllAssets ? getAllAssets(data?.banks || []) : []).filter(a => a && !a.isArchived && !a.isWatchlist);
         const normBookings = getNormalizedBookings ? getNormalizedBookings(allAssets) : [];
         const yrs = new Set([currentYear, currentYear - 1, currentYear + 1]);
 

@@ -36,7 +36,7 @@ const getBsvPillar3aLimit = (year, settings = {}) => {
   const customOverride = Number(settings?.pillar3aMaxLimit);
   if (customOverride > 0) return customOverride;
 
-  if (settings?.employmentStatus === 'self_employed') {
+  if (settings?.employmentStatus === 'self_employed' || settings?.employmentStatus === 'self_employed_no_pk') {
     const inc = Number(settings?.annualNetIncome || 0);
     if (inc > 0) return Math.min(Math.round(inc * 0.20), bounds.large);
     return bounds.large;
@@ -113,7 +113,7 @@ const ExcelExportEngine = {
     const currentYear = new Date().getFullYear();
     const locale = getActiveLocale(data);
     const baseCurrency = data?.settings?.baseCurrency || 'CHF';
-    const allAssets = typeof getAllAssets === 'function' ? getAllAssets(data?.banks || []) : [];
+    const allAssets = (typeof getAllAssets === 'function' ? getAllAssets(data?.banks || []) : []).filter(a => a && !a.isArchived && !a.isWatchlist);
 
     if (typeof window !== 'undefined' && !window.ExcelJS) {
       try {
@@ -176,13 +176,15 @@ const ExcelExportEngine = {
     const bankSheetNameMap = {};
 
     (data?.banks || []).forEach(bank => {
+      if (!bank || bank.isArchived) return;
       const sheetName = makeUniqueSheetName(bank.name, usedSheetNames);
       bankSheetNameMap[bank.id] = sheetName;
 
       let bankTotalValue = 0;
       const processAssetsForTotal = (nodes) => {
         (nodes || []).forEach(node => {
-          if (node.type === 'asset' && !node.isArchived) {
+          if (!node || node.isArchived || node.isWatchlist) return;
+          if (node.type === 'asset') {
             const val = typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(node, todayStr, allAssets, baseCurrency) : 0;
             bankTotalValue += val;
 
@@ -263,7 +265,7 @@ const ExcelExportEngine = {
     const top5Assets = allAssetsList.filter(a => a.value > 0).sort((a, b) => b.value - a.value).slice(0, 5);
     const max3aLimitYear = getBsvPillar3aLimit(currentYear, data?.settings);
     const remaining3aYear = Math.max(0, max3aLimitYear - pillar3aYtdDeposits);
-    const empStatusLabel = data?.settings?.employmentStatus === 'self_employed'
+    const empStatusLabel = (data?.settings?.employmentStatus === 'self_employed' || data?.settings?.employmentStatus === 'self_employed_no_pk')
       ? getText('labelSelfEmployedShort', 'Selbstständig (ohne PK)')
       : getText('labelEmployedShort', 'Angestellt (mit PK)');
 
@@ -662,7 +664,8 @@ const ExcelExportEngine = {
 
       const preProcessBankAssets = (nodes) => {
         (nodes || []).forEach(node => {
-          if (node.type === 'asset' && !node.isArchived) {
+          if (!node || node.isArchived || node.isWatchlist) return;
+          if (node.type === 'asset') {
             const val = typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(node, todayStr, allAssets, baseCurrency) : 0;
             const aClass = mapAssetClass(node.assetClass);
             specificBankAssetClassTotals[aClass] = (specificBankAssetClassTotals[aClass] || 0) + val;
@@ -760,7 +763,8 @@ const ExcelExportEngine = {
 
       const processAssets = (nodes) => {
         (nodes || []).forEach(node => {
-          if (node.type === 'asset' && !node.isArchived) {
+          if (!node || node.isArchived || node.isWatchlist) return;
+          if (node.type === 'asset') {
             const rawVal = typeof getAssetRawValueAtDate === 'function' ? getAssetRawValueAtDate(node, todayStr) : 0;
             const baseVal = typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(node, todayStr, allAssets, baseCurrency) : 0;
             const mappedClass = mapAssetClass(node.assetClass);

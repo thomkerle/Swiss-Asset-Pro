@@ -22,7 +22,7 @@ const getSystemPrompt = (schemaInfo, budgetString, extraContext = {}) => {
 
     const baseCurrency = extraContext.baseCurrency || 'CHF';
     const activeLanguage = extraContext.language || 'de';
-    const todayDate = extraContext.todayDate || new Date().toISOString().split('T')[0];
+    const todayDate = extraContext.todayDate || (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
     const currentYear = extraContext.currentYear || new Date().getFullYear();
     const employmentStatus = extraContext.employmentStatus || 'employed';
     const platformCtx = extraContext.platform || {};

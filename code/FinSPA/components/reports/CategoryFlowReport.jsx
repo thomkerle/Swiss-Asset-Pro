@@ -73,10 +73,11 @@ const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, 
 
     const traverse = (nodes, currentCatName = labelUncategorized) => {
        (nodes || []).forEach(n => {
+          if (!n || n.isArchived || n.isWatchlist) return;
           let catName = currentCatName;
           if (n.type === 'category') catName = n.name;
           
-          if (n.type === 'asset' && !n.isArchived && !n.isWatchlist) {
+          if (n.type === 'asset') {
               const startVal = getAssetValueAtDate(n, safeFrom, allPortfolioAssets, baseCurrency);
               const endVal = getAssetValueAtDate(n, safeTo, allPortfolioAssets, baseCurrency);
               const deltaVal = endVal - startVal;
@@ -106,7 +107,10 @@ const CategoryFlowReport = ({ data, dateRange, isTreeVisible, setIsTreeVisible, 
        });
     };
     
-    (data?.banks || []).forEach(b => traverse(b.children || [], b.name));
+    (data?.banks || []).forEach(b => {
+       if (!b || b.isArchived) return;
+       traverse(b.children || [], b.name);
+    });
 
     const tDelta = tEnd - tStart;
     const tGrowth = tStart > 0 ? (tDelta / tStart) * 100 : 0;

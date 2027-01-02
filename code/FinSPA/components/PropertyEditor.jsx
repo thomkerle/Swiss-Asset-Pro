@@ -34,7 +34,7 @@ const {
   getAssetValueAtDate = () => 0
 } = DataEngine;
 
-const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, updateTreeData, syncExchangeRates, isMobile = false, onClose = null, activeProfile = null, t }) => {
+const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, updateTreeData, syncExchangeRates, setModalObj = null, isMobile = false, onClose = null, activeProfile = null, t }) => {
   const effProfile = activeProfile || (typeof window !== 'undefined' && window.__finbundleActiveProfile) || null;
   const allowSecTools = effProfile?.features?.securitiesTools !== false;
   const allowWatchlistOpt = effProfile?.features?.watchlist !== false;
@@ -47,6 +47,16 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
   const [isFetchingLogo, setIsFetchingLogo] = React.useState(false);
   const [isCustomSubCat, setIsCustomSubCat] = React.useState(false);
   const logoUploadRef = React.useRef(null);
+  const [isPrivacyMode, setIsPrivacyMode] = React.useState(() =>
+    typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode)
+  );
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPriv = (e) => setIsPrivacyMode(Boolean(e?.detail?.enabled ?? window.__finspaPrivacyMode));
+    window.addEventListener('finspa-privacy-change', onPriv);
+    return () => window.removeEventListener('finspa-privacy-change', onPriv);
+  }, []);
 
   React.useEffect(() => {
       setLogoQuery(selectedNode?.logoDomain || selectedNode?.isin || selectedNode?.ticker || '');
@@ -287,8 +297,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
               return a;
           };
           const normM = calcBudgetMonthly(selectedNode.amount, selectedNode.frequency);
-          const isPriv = typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode);
-          const fmtB = (v) => isPriv ? `•••• ${bCur}` : ((typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(v || 0, bCur, data?.settings || {}) : `${Number(v || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${bCur}`);
+          const fmtB = (v) => isPrivacyMode ? `•••• ${bCur}` : ((typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(v || 0, bCur, data?.settings || {}) : `${Number(v || 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${bCur}`);
 
           const handleBudgetPropChange = (key, val) => {
               let foundGroup = null; let foundIdx = -1;
@@ -420,7 +429,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
           const cleanedBookings = (selectedNode.bookings || []).filter(b => b.linkedBookingId !== booking.id);
           const feeEntries = RecurringBookingEngine.buildSwissFeeBookings({
             parentBookingId: booking.id,
-            date: booking.date || new Date().toISOString().split('T')[0],
+            date: booking.date || (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })(),
             courtage: ['Kauf', 'Verkauf'].includes(booking.type) ? courtageVal : 0,
             stampDuty: ['Kauf', 'Verkauf'].includes(booking.type) ? stampVal : 0,
             otherFees: otherVal,
@@ -471,7 +480,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
             return;
           }
           const fromCur = selectedNode.currency;
-          const todayStrLocal = new Date().toISOString().split('T')[0];
+          const todayStrLocal = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
           const endpoint = (booking.date && booking.date <= todayStrLocal) ? booking.date : 'latest';
           setIsFetchingBookingFx(true);
           try {
@@ -968,8 +977,8 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                       </label>
                       <select className="w-full p-1.5 px-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs text-xs" value={transferTargetId} onChange={e => setTransferTargetId(e.target.value)}>
                           <option value="">{safeT('optTargetAccount', '-- Optional: Konto wählen --')}</option>
-                          {data.banks.map(bank => {
-                              const eligibleAssets = getAllAssets([bank]).filter(a => a.id !== selectedNode?.id && !a.isArchived && ['cash', 'credit_card', 'pension_cash', 'pension_3a_cash', 'stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(a.assetClass));
+                          {(data.banks || []).filter(b => b && !b.isArchived).map(bank => {
+                              const eligibleAssets = getAllAssets([bank]).filter(a => a.id !== selectedNode?.id && !a.isArchived && !a.isWatchlist && ['cash', 'credit_card', 'pension_cash', 'pension_3a_cash', 'stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(a.assetClass));
                               if (eligibleAssets.length === 0) return null;
                               return (
                                   <optgroup key={bank.id} label={bank.name}>
@@ -1066,8 +1075,8 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                         onChange={e => setMoveTargetAssetId(e.target.value)}
                       >
                         <option value="">{safeT('optSelectTargetAsset', '-- Ziel-Asset wählen --')}</option>
-                        {(data.banks || []).map(bank => {
-                          const list = getAllAssets([bank]).filter(a => a.id !== selectedNode.id && !a.isArchived);
+                        {(data.banks || []).filter(b => b && !b.isArchived).map(bank => {
+                          const list = getAllAssets([bank]).filter(a => a.id !== selectedNode.id && !a.isArchived && !a.isWatchlist);
                           if (list.length === 0) return null;
                           return (
                             <optgroup key={bank.id} label={bank.name}>
@@ -1273,9 +1282,9 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
       };
 
       const isCreditCard = selectedNode.assetClass === 'credit_card';
-      const allCashAssets = getAllAssets(data?.banks || []).filter(a => a.id !== selectedNode.id && a.assetClass === 'cash');
+      const allCashAssets = getAllAssets(data?.banks || []).filter(a => a.id !== selectedNode.id && !a.isArchived && !a.isWatchlist && a.assetClass === 'cash');
       
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
       const cardBalanceRaw = isCreditCard ? Math.abs(getAssetRawValueAtDate(selectedNode, todayStr)) : 0;
       const cardLimit = Number(selectedNode.cardLimit || 5000);
       const availableCardAmount = Math.max(0, cardLimit - cardBalanceRaw);
@@ -1409,7 +1418,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
 
               {(allowWatchlistOpt || selectedNode.isWatchlist) && (
                 <label className={`flex items-center gap-1.5 p-1.5 px-2 border rounded-lg cursor-pointer shadow-xs transition-colors ${selectedNode.isWatchlist ? 'bg-indigo-50/80 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700' : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-indigo-400'}`} title={safeT('propWatchlistTitle', 'Nur beobachten (zählt nicht zum Gesamtvermögen)')}>
-                  <input type="checkbox" checked={selectedNode.isWatchlist || false} onChange={e => handlePropChange('isWatchlist', e.target.checked)} className="w-3.5 h-3.5 text-indigo-600 rounded focus:ring-indigo-500 shrink-0" /> 
+                  <input type="checkbox" checked={selectedNode.isWatchlist || false} onChange={e => { const nextVal = e.target.checked; if (!nextVal && selectedNode.isWatchlist && typeof setModalObj === 'function') { setModalObj({ type: 'promoteWatchlist', asset: selectedNode }); return; } handlePropChange('isWatchlist', nextVal); }} className="w-3.5 h-3.5 text-indigo-600 rounded focus:ring-indigo-500 shrink-0" /> 
                   <span className="text-[11px] font-semibold leading-tight text-gray-900 dark:text-gray-200 flex items-center gap-1 truncate">
                       <Icon name="Activity" size={11} className="text-indigo-500 shrink-0"/>
                       <span className="truncate">{safeT('propWatchlist', 'Watchlist')}</span>
@@ -1495,7 +1504,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                  <div className="pt-1.5 border-t border-indigo-200/60 dark:border-slate-700/80">
                     <div className="flex justify-between text-[10px] font-bold text-slate-800 dark:text-slate-200 mb-1">
                        <span>{safeT('labelCardUsage', 'Aktuelle Auslastung:')}</span>
-                       <span className="font-mono">{cardBalanceRaw.toFixed(2)} / {cardLimit.toFixed(2)} {activeNodeCurrency}</span>
+                       <span className="font-mono">{isPrivacyMode ? `•••• / •••• ${activeNodeCurrency}` : `${cardBalanceRaw.toFixed(2)} / ${cardLimit.toFixed(2)} ${activeNodeCurrency}`}</span>
                     </div>
                     <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden mb-1">
                        <div 
@@ -1505,7 +1514,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                     </div>
                     <div className="flex justify-between text-[9px] text-gray-500 dark:text-gray-400">
                        <span>{cardUsagePct.toFixed(1)}% {safeT('labelCardUsedPct', 'beansprucht')}</span>
-                       <span>{safeT('labelRestShort', 'Rest')}: {availableCardAmount.toFixed(2)} {activeNodeCurrency}</span>
+                       <span>{safeT('labelRestShort', 'Rest')}: {isPrivacyMode ? `•••• ${activeNodeCurrency}` : `${availableCardAmount.toFixed(2)} ${activeNodeCurrency}`}</span>
                     </div>
                  </div>
               </div>
@@ -1540,7 +1549,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                          {safeT('propCurrentShares', 'Stückzahl')}
                      </label>
                      <div className="w-full p-1.5 px-2 border border-yellow-200/60 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-mono shadow-inner select-all tabular-nums truncate">
-                         {actualShares.toLocaleString('de-CH', { minimumFractionDigits: 0, maximumFractionDigits: 4 })}
+                         {isPrivacyMode ? '••••' : actualShares.toLocaleString('de-CH', { minimumFractionDigits: 0, maximumFractionDigits: 4 })}
                      </div>
                    </div>
                    <div className="flex flex-col justify-end h-full min-w-0">
@@ -1548,7 +1557,7 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                          {safeT('propCurrentPrice', 'Aktueller Preis')}
                      </label>
                      <div className="w-full p-1.5 px-2 border border-yellow-200/60 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-mono shadow-inner select-all tabular-nums truncate flex items-center justify-between gap-1">
-                         <span className="truncate">{actualPrice.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</span>
+                         <span className="truncate">{isPrivacyMode ? '••••' : actualPrice.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</span>
                          <span className="text-[9px] font-bold text-gray-400 shrink-0">{activeNodeCurrency}</span>
                      </div>
                    </div>
@@ -1753,12 +1762,12 @@ const PropertyEditor = ({ data, activeReport, selectedNode, setSelectedNode, upd
                   <div className="flex justify-between font-bold">
                     <span>{safeT('propRebalancing', 'Rebalancing')}: {curPct.toFixed(1)}% / {Number(selectedNode.targetWeight).toFixed(1)}%</span>
                     <span className={`font-mono ${diffVal >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                      {diffVal >= 0 ? '+' : ''}{(typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(diffVal, baseCur, data?.settings || {}, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : `${diffVal.toLocaleString('de-CH', { maximumFractionDigits: 0 })} ${baseCur}`}
+                      {isPrivacyMode ? `•••• ${baseCur}` : `${diffVal >= 0 ? '+' : ''}${(typeof window !== 'undefined' && window.FinBundleFormat?.formatCurrency) ? window.FinBundleFormat.formatCurrency(diffVal, baseCur, data?.settings || {}, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : `${diffVal.toLocaleString('de-CH', { maximumFractionDigits: 0 })} ${baseCur}`}`}
                     </span>
                   </div>
                   {diffShares !== null && Math.abs(diffShares) >= 0.05 && (
                     <div className="text-[9px] font-mono opacity-80">
-                      ≈ {diffShares >= 0 ? '+' : ''}{diffShares.toFixed(1)} {safeT('labelPcs', 'Stk.')} {diffShares >= 0 ? safeT('rebalBuy', 'zukaufen') : safeT('rebalReduce', 'reduzieren')}
+                      ≈ {isPrivacyMode ? '••••' : `${diffShares >= 0 ? '+' : ''}${diffShares.toFixed(1)}`} {safeT('labelPcs', 'Stk.')} {diffShares >= 0 ? safeT('rebalBuy', 'zukaufen') : safeT('rebalReduce', 'reduzieren')}
                     </div>
                   )}
                 </div>

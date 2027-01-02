@@ -25,7 +25,7 @@ const parseParqetNum = (val) => {
 };
 
 const parseParqetDate = (dateStr) => {
-  if (!dateStr) return new Date().toISOString().split('T')[0];
+  if (!dateStr) return (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
   const s = String(dateStr).trim().replace(/^["']|["']$/g, '').split('T')[0].split(' ')[0];
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   const parts = s.split('.');

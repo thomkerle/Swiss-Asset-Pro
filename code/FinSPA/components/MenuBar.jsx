@@ -1228,8 +1228,10 @@ const MenuBar = ({
                         if (foundKey && typeof window.require === 'function') ExcelExportEngine = window.require(foundKey);
                       }
                       if (!ExcelExportEngine) {
-                        try { ExcelExportEngine = require('./print/ExcelExportEngine.jsx'); } 
-                        catch(err) { ExcelExportEngine = require('../print/ExcelExportEngine.jsx'); }
+                        try { ExcelExportEngine = require('./print/ExcelExportEngine.jsx'); }
+                        catch (err) {
+                          try { ExcelExportEngine = require('../print/ExcelExportEngine.jsx'); } catch (e2) {}
+                        }
                       }
                       if (!ExcelExportEngine || typeof ExcelExportEngine.exportPortfolio !== 'function') {
                         throw new Error(safeT(t, "errExcelEngineMissing", "ExcelExportEngine.jsx konnte nicht gefunden oder geladen werden."));

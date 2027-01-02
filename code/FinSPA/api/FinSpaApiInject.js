@@ -91,11 +91,24 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
   html.dark canvas {
     background-color: transparent !important;
   }
-  /* Plattform- & Viewport-adaptives Basis-Styling (Android Phone/Tablet, Desktop, Vollbild) */
-  html, body {
-    max-width: 100%;
-    overflow-x: hidden;
+  /* Plattform- & Viewport-adaptives Basis-Styling (scrollsicher in Desktop-, Electron- & Android-Iframes) */
+  html {
+    width: 100%;
+    min-height: 100%;
+    height: auto;
+    overflow-x: clip;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: auto;
     -webkit-text-size-adjust: 100%;
+  }
+  body {
+    width: 100%;
+    max-width: 100%;
+    min-height: 100%;
+    height: auto;
+    overflow-x: clip;
+    overflow-y: visible;
     -webkit-tap-highlight-color: transparent;
   }
   svg[data-pdf-chart="true"], svg {
@@ -866,7 +879,7 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
         const mainPortLabel = this.t('mainPortfolio');
 
         function traverse(node, curBankName, curBankId, curCatName, curCatId, ancestorCatIds, ancestorCatNames, pathArr) {
-            if (!node) return;
+            if (!node || node.isArchived) return;
             let bName = curBankName, bId = curBankId;
             let cName = curCatName, cId = curCatId;
             let nextCatIds = [...ancestorCatIds];
@@ -883,7 +896,7 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
                 nextCatIds.push(node.id);
                 nextCatNames.push(node.name);
             }
-            if (node.type === 'asset' && !node.isArchived) {
+            if (node.type === 'asset' && !node.isArchived && !node.isWatchlist) {
                 assets.push({
                     ...node,
                     bankId: bId || '',
@@ -910,7 +923,7 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
         const self = this;
 
         function buildNode(node, bankName, pathArr) {
-            if (!node || node.isArchived) return null;
+            if (!node || node.isArchived || node.isWatchlist) return null;
             const currentPath = [...pathArr, node.name];
 
             if (node.type === 'asset') {
@@ -933,7 +946,7 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
             let classesSet = new Set();
 
             const collectMetrics = (n) => {
-                if (!n || n.isArchived) return;
+                if (!n || n.isArchived || n.isWatchlist) return;
                 if (n.type === 'asset') {
                     subtreeValue += self.getAssetValueAtDate(n, today, allAssets);
                     subtreeAssetCount += 1;
@@ -1083,16 +1096,32 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
         return (asset.bookings || []).some(b => Number(b.shares) > 0);
     },
 
+    _resolveSplitRatio: function(b) {
+        const ratio = Number(b && b.splitRatio) || ((Number(b && b.splitTo) || 1) / (Number(b && b.splitFrom) || 1)) || 1;
+        return ratio > 0 ? ratio : 1;
+    },
+
     getAssetSharesAtDate: function(asset, targetDate) {
         if (!asset || !this._isSecurity(asset.assetClass)) return 0;
         const dStr = targetDate || this._getTodayStr();
         let sh = 0;
         let hadShareBookings = false;
-        if (asset.bookings) {
-            asset.bookings.forEach(b => {
-                if (b.date <= dStr && Number(b.shares) > 0) {
+        if (Array.isArray(asset.bookings) && asset.bookings.length > 0) {
+            const sorted = asset.bookings
+                .filter(b => b && !b._isAutoValuation && b.date && b.date <= dStr)
+                .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ((a.customOrder || 0) - (b.customOrder || 0))));
+            sorted.forEach(b => {
+                const rawType = String(b.type || '').toLowerCase().trim();
+                if (rawType === 'split') {
+                    const ratio = this._resolveSplitRatio(b);
+                    if (sh > 0) {
+                        sh = sh * ratio;
+                        hadShareBookings = true;
+                    }
+                    return;
+                }
+                if (Number(b.shares) > 0) {
                     const normType = this._normalizeBookingType(b.type, b.subCategory);
-                    // RC16 Hotfix: Dividenden dürfen den Aktienbestand nicht verdoppeln
                     if (['buy', 'deposit'].includes(normType)) {
                         sh += Number(b.shares);
                         hadShareBookings = true;
@@ -1103,25 +1132,58 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
                 }
             });
         }
-        if (hadShareBookings) return Math.max(0, sh);
+        if (Math.abs(sh) < 1e-8) sh = 0;
+        if (hadShareBookings) return sh > 0 ? Number(sh.toFixed(6)) : 0;
         return Number(asset.shares) > 0 ? Number(asset.shares) : 0;
     },
 
     getAssetPriceAtDate: function(asset, targetDate) {
         if (!asset || !this._isSecurity(asset.assetClass)) return 1;
         const dStr = targetDate || this._getTodayStr();
-        if (dStr >= this._getTodayStr() && Number(asset.price) > 0) return Number(asset.price);
+        const todayStr = this._getTodayStr();
         let p = 0;
-        if (asset.bookings) {
-            const sorted = [...asset.bookings].sort((a,b) => new Date(a.date) - new Date(b.date));
-            const pastBookings = sorted.filter(b => {
-                if (!b || b._isAutoValuation || b.date > dStr || !(Number(b.price) > 0)) return false;
-                const bt = String(b.type || '').toLowerCase();
-                return ['kauf', 'verkauf', 'wertanpassung', 'buy', 'sell', 'valuation'].includes(bt);
+        let preSplitPrice = 0;
+        let lastPriceDate = '';
+        let lastSplitDate = '';
+        let hasPostSplitSync = false;
+
+        if (Array.isArray(asset.bookings) && asset.bookings.length > 0) {
+            const sorted = asset.bookings
+                .filter(b => b && !b._isAutoValuation && b.date && b.date <= dStr)
+                .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ((a.customOrder || 0) - (b.customOrder || 0))));
+            sorted.forEach(b => {
+                const bt = String(b.type || '').toLowerCase().trim();
+                if (bt === 'split') {
+                    const ratio = this._resolveSplitRatio(b);
+                    if (p > 0) {
+                        preSplitPrice = p;
+                        p = p / ratio;
+                    }
+                    lastSplitDate = b.date || lastSplitDate;
+                    return;
+                }
+                if (['kauf', 'verkauf', 'wertanpassung', 'buy', 'sell', 'valuation'].includes(bt) && Number(b.price) > 0) {
+                    p = Number(b.price);
+                    lastPriceDate = b.date || lastPriceDate;
+                }
             });
-            if (pastBookings.length > 0) p = Number(pastBookings[pastBookings.length - 1].price);
+            if (lastSplitDate) {
+                hasPostSplitSync = asset.bookings.some(b => b && b._isAutoValuation && b.date && b.date >= lastSplitDate);
+            }
         }
-        return p > 0 ? p : (Number(asset.price) || 0);
+
+        const liveP = Number(asset.price) || 0;
+        if (dStr >= todayStr && liveP > 0) {
+            const isLegacyUnadjusted = Boolean(
+                lastSplitDate && lastSplitDate >= lastPriceDate && !hasPostSplitSync &&
+                preSplitPrice > 0 && Math.abs(liveP - preSplitPrice) < 1e-4
+            );
+            if (!isLegacyUnadjusted) return liveP;
+        }
+        if (lastSplitDate && lastSplitDate >= lastPriceDate && p > 0) {
+            return Number(p.toFixed(4));
+        }
+        return p > 0 ? Number(p.toFixed(4)) : liveP;
     },
 
     getAssetRawValueAtDate: function(asset, targetDate) {
@@ -1465,7 +1527,7 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
         let maxAllowance3a = bsvBounds.small;
         if (customYrLim > 0) maxAllowance3a = customYrLim;
         else if (customGlobalLim > 0) maxAllowance3a = customGlobalLim;
-        else if (empStatus === 'self_employed') {
+        else if (empStatus === 'self_employed' || empStatus === 'self_employed_no_pk') {
             maxAllowance3a = netInc > 0 ? Math.min(Math.round(netInc * 0.20), bsvBounds.large) : bsvBounds.large;
         }
 
@@ -2169,7 +2231,7 @@ const getFinSpaApiScript = (activeLang = 'de', safeData = null, initialDark = fa
                             n.bookings = n.bookings || [];
                             n.bookings.push({
                                 id: 'sim_bk_' + Math.random().toString(36).substr(2, 9),
-                                date: bk.date || new Date().toISOString().split('T')[0],
+                                date: bk.date || self._getTodayStr(),
                                 type: bk.type || 'Kauf',
                                 amount: bk.amount || 0,
                                 subCategory: bk.subCategory || defaultSubCat,

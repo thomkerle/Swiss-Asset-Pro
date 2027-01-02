@@ -149,7 +149,7 @@ const getEffectivePillar3aLimit = (year, employmentStatus, annualNetIncome, sett
   const customOverride = Number(settings?.pillar3aMaxLimit);
   if (customOverride > 0) return { limit: customOverride, smallCap: bounds.small, largeCap: bounds.large, isCustom: true, incomeCapped: false };
 
-  if (employmentStatus === 'self_employed') {
+  if (employmentStatus === 'self_employed' || employmentStatus === 'self_employed_no_pk') {
     const inc = Number(annualNetIncome || 0);
     if (inc > 0) {
       const twentyPct = Math.round(inc * 0.20);
@@ -836,7 +836,7 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
     ? jurisdictionPension.employmentOptions.find(o => o.id === jurisdictionPension.effectiveStatus)
     : null;
   const employmentStatusLabel = isCH
-    ? (employmentStatus === 'self_employed' ? safeT(t, 'labelSelfEmployedShort', 'Selbstständig (ohne PK)') : safeT(t, 'labelEmployedShort', 'Angestellt (mit PK)'))
+    ? ((employmentStatus === 'self_employed' || employmentStatus === 'self_employed_no_pk') ? safeT(t, 'labelSelfEmployedShort', 'Selbstständig (ohne PK)') : safeT(t, 'labelEmployedShort', 'Angestellt (mit PK)'))
     : (activeStatusObj?.label || countryCode);
   const pdfPaidVal = isCH ? pillar3aNewMoneyYTD : (jurisdictionPension?.primaryBucket?.paid ?? 0);
   const pdfMaxVal = isCH ? maxPillar3aLimit : (jurisdictionPension?.primaryBucket?.limit ?? 0);
@@ -1007,7 +1007,7 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
                  <button
                    type="button"
                    onClick={() => handleEmploymentStatusChange('self_employed')}
-                   className={`px-3 py-1 rounded-md transition-all cursor-pointer ${employmentStatus === 'self_employed' ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs font-bold' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}
+                   className={`px-3 py-1 rounded-md transition-all cursor-pointer ${(employmentStatus === 'self_employed' || employmentStatus === 'self_employed_no_pk') ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs font-bold' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}
                  >
                    {safeT(t, 'labelSelfEmployedShort', 'Selbstständig (ohne PK)')}
                  </button>
@@ -1030,7 +1030,7 @@ const PensionPerformanceReport = ({ data, activeAssets, dateRange, isTreeVisible
                </div>
              )}
 
-             {isCH && employmentStatus === 'self_employed' && (
+             {isCH && (employmentStatus === 'self_employed' || employmentStatus === 'self_employed_no_pk') && (
                <div className="flex items-center gap-1.5 text-xs">
                  <span className="text-gray-500 dark:text-gray-400 font-semibold">{safeT(t, 'labelNetIncomeShort', 'Netto-Eink.')}:</span>
                  <input

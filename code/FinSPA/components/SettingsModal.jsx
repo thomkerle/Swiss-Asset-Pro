@@ -461,6 +461,13 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
             }
         }
 
+        try {
+            if (finalSettings.tradingAgentDisclaimerAcceptedAt) {
+                localStorage.setItem('finbundle_ta_disclaimer_accepted', '1');
+            } else if (finalSettings.tradingAgentDisclaimerAcceptedAt === null) {
+                localStorage.removeItem('finbundle_ta_disclaimer_accepted');
+            }
+        } catch (e) {}
         updateTreeData(migratedBanks ? { settings: finalSettings, banks: migratedBanks } : { settings: finalSettings });
         setModalObj(null);
         showToast(
@@ -1336,14 +1343,14 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                     type="button"
                                                     onClick={() => setLocalSettings({...localSettings, employmentStatus: 'self_employed'})}
                                                     className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                                                        localSettings.employmentStatus === 'self_employed'
+                                                        (localSettings.employmentStatus === 'self_employed' || localSettings.employmentStatus === 'self_employed_no_pk')
                                                             ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-1 ring-emerald-500'
                                                             : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 hover:border-emerald-300'
                                                     }`}
                                                 >
                                                     <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
                                                         <span>{safeT('labelSelfEmployedNoPk', 'Selbstständig (ohne Pensionskasse)')}</span>
-                                                        {localSettings.employmentStatus === 'self_employed' && <Icon name="CheckCircle" size={14} className="text-emerald-600" />}
+                                                        {(localSettings.employmentStatus === 'self_employed' || localSettings.employmentStatus === 'self_employed_no_pk') && <Icon name="CheckCircle" size={14} className="text-emerald-600" />}
                                                     </div>
                                                     <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 font-mono">
                                                         20% Eink. • max. 2026: 36'288 / 2027: 36'864
@@ -1351,7 +1358,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                 </button>
                                             </div>
 
-                                            {localSettings.employmentStatus === 'self_employed' && (
+                                            {(localSettings.employmentStatus === 'self_employed' || localSettings.employmentStatus === 'self_employed_no_pk') && (
                                                 <div className="max-w-sm">
                                                     <label className="block font-bold mb-1.5 text-xs text-gray-700 dark:text-gray-300">
                                                         {safeT('labelAnnualNetIncome', 'Netto-Erwerbseinkommen p.a. (optional, für 20%-Grenze)')}
@@ -1603,6 +1610,9 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                         onChange={(e) => setLocalSettings({
                                 ...localSettings,
                                 tradingAgentEnabled: e.target.checked,
+                                tradingAgentDisclaimerAcceptedAt: e.target.checked
+                                  ? (localSettings.tradingAgentDisclaimerAcceptedAt || new Date().toISOString())
+                                  : localSettings.tradingAgentDisclaimerAcceptedAt,
                                 profileOverrides: { ...(localSettings.profileOverrides || {}), tradingAgent: e.target.checked }
                             })}
                                         className="w-5 h-5 mt-0.5 accent-emerald-600 cursor-pointer"
@@ -1622,11 +1632,25 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
 
                                 {localSettings.tradingAgentEnabled && (
                                     <div className="space-y-3 pt-2 border-t border-emerald-200/70 dark:border-emerald-800/50">
-                                        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/70 text-[11px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
-                                            <Icon name="AlertTriangle" size={14} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                                            <span>
-                                                <strong>{safeT('settingsTradingAgentWarnTitle', 'KI-Warnhinweis:')}</strong> {safeT('settingsTradingAgentWarnText', 'Alle Vorschläge des Trading Agents sind KI-generiert, stellen keine Anlage-, Steuer- oder Rechtsberatung dar und bilden nicht zwingend eine optimale Lösung. Gebührenprofile werden direkt am Bank-Institut im PropertyEditor gepflegt.')}
-                                            </span>
+                                        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/70 text-[11px] text-amber-900 dark:text-amber-200 space-y-2">
+                                            <div className="flex items-start gap-2">
+                                                <Icon name="AlertTriangle" size={14} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                                <span>
+                                                    <strong>{safeT('settingsTradingAgentWarnTitle', 'KI-Warnhinweis:')}</strong> {safeT('settingsTradingAgentWarnText', 'Alle Vorschläge des Trading Agents sind KI-generiert, stellen keine Anlage-, Steuer- oder Rechtsberatung dar und bilden nicht zwingend eine optimale Lösung. Gebührenprofile werden direkt am Bank-Institut im PropertyEditor gepflegt.')}
+                                                </span>
+                                            </div>
+                                            <label className="flex items-center gap-2 pt-1.5 border-t border-amber-200/80 dark:border-amber-800/60 cursor-pointer font-bold text-amber-950 dark:text-amber-100">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={Boolean(localSettings.tradingAgentDisclaimerAcceptedAt)}
+                                                    onChange={e => setLocalSettings({
+                                                        ...localSettings,
+                                                        tradingAgentDisclaimerAcceptedAt: e.target.checked ? new Date().toISOString() : null
+                                                    })}
+                                                    className="w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0"
+                                                />
+                                                <span>{safeT('settingsTaDisclaimerConfirmed', 'Ich habe den KI-Risikohinweis gelesen und akzeptiert (im Trading Agent nicht erneut abfragen).')}</span>
+                                            </label>
                                         </div>
 
                                         <div className="flex flex-wrap gap-2 text-[11px]">
@@ -1807,7 +1831,7 @@ const SettingsModal = ({ data, updateTreeData, setModalObj, showToast, defaultBo
                                                             const nextPack = nextCountryObj?.pack || (JurisdictionRegistry?.getJurisdictionPack ? JurisdictionRegistry.getJurisdictionPack(nextCode) : null);
                                                             const validEmp = nextPack?.pension?.employmentOptions || [];
                                                             const nextEmp = nextCode === 'CH'
-                                                                ? (['employed', 'self_employed'].includes(localSettings.employmentStatus) ? localSettings.employmentStatus : 'employed')
+                                                                ? (['employed', 'self_employed', 'self_employed_no_pk'].includes(localSettings.employmentStatus) ? (localSettings.employmentStatus === 'self_employed_no_pk' ? 'self_employed' : localSettings.employmentStatus) : 'employed')
                                                                 : (validEmp.some(o => o.id === localSettings.employmentStatus) ? localSettings.employmentStatus : (validEmp[0]?.id || 'single'));
                                                             const nextState = {
                                                                 ...localSettings,

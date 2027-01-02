@@ -47,9 +47,10 @@ class ActivityNotificationEngine {
     const banks = this.data.banks || [];
     const assets = [];
     const traverse = (node, currentBank) => {
+      if (!node || node.isArchived) return;
       let bankName = currentBank;
       if (node.type === 'bank') bankName = node.name;
-      if (node.type === 'asset' && !node.isArchived) {
+      if (node.type === 'asset' && !node.isArchived && !node.isWatchlist) {
         assets.push({ ...node, bankName: bankName || 'Depot', isPinned: Boolean(node.isPinned) });
       }
       if (node.children) node.children.forEach(child => traverse(child, bankName));
@@ -101,9 +102,9 @@ class ActivityNotificationEngine {
 
   // --- 2. BUCHUNGS-AUDIT (letzte 2 Stunden / Heute) ---
   getRecentBookings(maxHours = 2) {
-    const allAssets = getAllAssets(this.data.banks || []);
+    const allAssets = (getAllAssets(this.data.banks || []) || []).filter(a => a && !a.isArchived && !a.isWatchlist);
     const cutoffTime = Date.now() - (maxHours * 60 * 60 * 1000);
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
     const recent = [];
 
     allAssets.forEach(asset => {
@@ -194,7 +195,7 @@ class ActivityNotificationEngine {
 
   // --- 4. REIN INFORMATIVER VERGLEICH (KACHEL-DATEN) ---
   async evaluateMarketMovers(actionThresholdPercent = 5.0) {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
     const allAssets = this.getAllAssetsWithBank();
     const baseCur = this.getBaseCurrency();
     

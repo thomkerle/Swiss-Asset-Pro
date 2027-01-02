@@ -45,6 +45,16 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
   const [radarSearch, setRadarSearch] = useState('');
   const [centerData, setCenterData] = useState({ movers: [], fxAlerts: [], recentBookings: [], history: [], actionCount: 0, totalUnread: 0 });
   const [isLoading, setIsLoading] = useState(false);
+  const [isPrivacyMode, setIsPrivacyMode] = useState(() =>
+    typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode)
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPriv = (e) => setIsPrivacyMode(Boolean(e?.detail?.enabled ?? window.__finspaPrivacyMode));
+    window.addEventListener('finspa-privacy-change', onPriv);
+    return () => window.removeEventListener('finspa-privacy-change', onPriv);
+  }, []);
   const safeT = (key, fallback) => (typeof t === 'function' && t(key) && t(key) !== key ? t(key) : fallback);
 
   // Fallbacks auf Window-Ebene, falls Props in Zwischen-Hierarchien fehlen
@@ -100,8 +110,8 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
     const now = new Date();
     const walk = (nodes) => {
       (nodes || []).forEach(n => {
-        if (!n) return;
-        if (n.type === 'asset' && !n.isArchived) {
+        if (!n || n.isArchived) return;
+        if (n.type === 'asset' && !n.isWatchlist) {
           const live = Number(moverById[n.id]?.livePrice || n.price || 0);
           const low = Number(n.alertLow);
           const high = Number(n.alertHigh);
@@ -561,7 +571,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                             <div>
                               <span className="text-[9px] text-gray-400 block uppercase font-mono">{safeT('notifBookedPrice', 'Buchungskurs')}</span>
                               <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-400">
-                                {Number(tile.lastBookedPrice || 0).toFixed(2)} {tile.currency}
+                                {isPrivacyMode ? `•••• ${tile.currency}` : `${Number(tile.lastBookedPrice || 0).toFixed(2)} ${tile.currency}`}
                               </span>
                             </div>
 
@@ -572,7 +582,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                               <div className="text-right">
                                 <span className="text-[9px] text-gray-400 block uppercase font-mono">{safeT('notifLivePrice', 'Live (EODHD)')}</span>
                                 <span className="text-xs font-mono font-black text-slate-900 dark:text-white">
-                                  {Number(tile.livePrice || 0).toFixed(2)} {tile.currency}
+                                  {isPrivacyMode ? `•••• ${tile.currency}` : `${Number(tile.livePrice || 0).toFixed(2)} ${tile.currency}`}
                                 </span>
                               </div>
                             </div>
@@ -582,7 +592,7 @@ const NotificationCenterDrawer = ({ data, updateTreeData, setSelectedNode, setAc
                             <div>
                               <span className="text-[9px] text-gray-400 block font-sans">{safeT('notifEffectBase', 'Effekt')} ({baseCur})</span>
                               <strong className={`font-black text-xs ${isUp ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                {isUp ? '+' : ''}{Number(tile.totalGainLossBase || 0).toFixed(2)} {baseCur}
+                                {isPrivacyMode ? `•••• ${baseCur}` : `${isUp ? '+' : ''}${fCur ? fCur(Number(tile.totalGainLossBase || 0), baseCur) : `${Number(tile.totalGainLossBase || 0).toFixed(2)} ${baseCur}`}`}
                               </strong>
                             </div>
 

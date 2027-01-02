@@ -563,7 +563,7 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
         let totalShares = 0; 
         let runningPrincipalRaw = 0; 
         let finalBookings = []; 
-        let lastBookingDate = new Date().toISOString().split('T')[0];
+        let lastBookingDate = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
         let latestPrice = 0;
   
         copy.bookings.filter(b => !(b._isAutoValuation || (b.subCategory || '').includes('Auto-Anpassung'))).forEach(b => {
@@ -591,7 +591,8 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
             if (Number(b.price) > 0) latestPrice = Number(b.price);
         });
   
-        const currentPriceToUse = latestPrice > 0 ? latestPrice : (Number(assetNode.price) || 0);
+        const livePriceNum = Number(assetNode.price) || 0;
+        const currentPriceToUse = livePriceNum > 0 ? livePriceNum : (latestPrice > 0 ? latestPrice : 0);
         if (currentPriceToUse > 0) copy.price = currentPriceToUse;
   
         if (totalShares > 0 && currentPriceToUse > 0) {
@@ -599,7 +600,8 @@ const ApiLiveEditorDashboard = ({ data, updateTreeData, fCur, t, showToast, setM
             const diff = expectedCurrentValue - runningPrincipalRaw;
   
             if (Math.abs(diff) > 0.01) {
-                const todayStr = new Date().toISOString().split('T')[0];
+                const dNow = new Date();
+                const todayStr = `${dNow.getFullYear()}-${String(dNow.getMonth() + 1).padStart(2, '0')}-${String(dNow.getDate()).padStart(2, '0')}`;
                 finalBookings.push({
                     id: Math.random().toString(36).substr(2, 9), 
                     date: todayStr > lastBookingDate ? todayStr : lastBookingDate, 

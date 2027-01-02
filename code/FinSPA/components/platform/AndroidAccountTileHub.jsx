@@ -134,34 +134,98 @@ const AndroidAccountTileHub = ({
     return map;
   }, [data?.banks]);
 
-  const archivedStats = useMemo(() => {
-    const allRaw = typeof getAllAssets === 'function' ? (getAllAssets(data?.banks || []) || []) : [];
-    const archivedAssetsCount = allRaw.filter(a => a && a.isArchived && !a.isWatchlist).length;
-    const archivedBanksCount = (data?.banks || []).filter(b => b && b.isArchived).length;
-    return { total: archivedAssetsCount + archivedBanksCount, assets: archivedAssetsCount, banks: archivedBanksCount };
+  const [lastArchiveUndo, setLastArchiveUndo] = useState(null);
+  const [isPrivacyMode, setIsPrivacyMode] = useState(() =>
+    typeof window !== 'undefined' && Boolean(window.__finspaPrivacyMode)
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPriv = (e) => setIsPrivacyMode(Boolean(e?.detail?.enabled ?? window.__finspaPrivacyMode));
+    window.addEventListener('finspa-privacy-change', onPriv);
+    return () => window.removeEventListener('finspa-privacy-change', onPriv);
+  }, []);
+
+  useEffect(() => {
+    if (!lastArchiveUndo) return;
+    const timer = setTimeout(() => setLastArchiveUndo(null), 9000);
+    return () => clearTimeout(timer);
+  }, [lastArchiveUndo]);
+
+  // Sammelt ALLE Assets (inkl. archivierter Assets & Assets in archivierten Banken) für konsistente Kachel-Archivlogik
+  const allHubAssets = useMemo(() => {
+    const out = [];
+    const walk = (nodes, bName = '', bId = '', bArch = false, cName = '', cId = '', cArch = false) => {
+      (nodes || []).forEach(n => {
+        if (!n) return;
+        let nbName = bName, nbId = bId, nbArch = bArch;
+        let ncName = cName, ncId = cId, ncArch = cArch;
+        if (n.type === 'bank') {
+          nbName = n.name || nbName;
+          nbId = n.id || nbId;
+          nbArch = Boolean(n.isArchived);
+        } else if (n.type === 'category') {
+          ncName = n.name || ncName;
+          ncId = n.id || ncId;
+          ncArch = Boolean(ncArch || n.isArchived);
+        } else if (n.type === 'asset' && !n.isWatchlist) {
+          out.push({
+            ...n,
+            bankId: n.bankId || nbId || '',
+            bankName: n.bankName || nbName || safeT('unknown', 'Unbekannt'),
+            categoryId: n.categoryId || ncId || nbId || '',
+            categoryName: n.categoryName || ncName || nbName || safeT('catGeneral', 'Allgemein'),
+            isPinned: Boolean(n.isPinned),
+            _bankArchived: Boolean(nbArch),
+            _catArchived: Boolean(ncArch),
+            _effectiveArchived: Boolean(n.isArchived || nbArch || ncArch)
+          });
+        }
+        if (n.children) walk(n.children, nbName, nbId, nbArch, ncName, ncId, ncArch);
+      });
+    };
+    walk(data?.banks || []);
+    return out;
   }, [data?.banks]);
 
-  const toggleArchiveNodeById = (e, nodeId, nextArchived) => {
+  const archivedStats = useMemo(() => {
+    const archivedAssetsCount = allHubAssets.filter(a => a && a.isArchived).length;
+    const archivedBanksCount = (data?.banks || []).filter(b => b && b.isArchived).length;
+    return { total: archivedAssetsCount + archivedBanksCount, assets: archivedAssetsCount, banks: archivedBanksCount };
+  }, [allHubAssets, data?.banks]);
+
+  const toggleArchiveNodeById = (e, nodeId, nextArchived, nodeName = '', isUndo = false) => {
     if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
     if (!updateTreeData || !nodeId) return;
+    let resolvedName = nodeName;
     const updateRec = (nodes) => (nodes || []).map(n => {
-      if (n.id === nodeId) return { ...n, isArchived: nextArchived };
+      if (n.id === nodeId) {
+        if (!resolvedName) resolvedName = n.name || '';
+        return { ...n, isArchived: nextArchived };
+      }
       if (n.children) return { ...n, children: updateRec(n.children) };
       return n;
     });
     updateTreeData({ banks: updateRec(data?.banks || []) });
+    if (isUndo) {
+      setLastArchiveUndo(null);
+    } else {
+      setLastArchiveUndo({ id: nodeId, name: resolvedName, prevArchived: !nextArchived, nextArchived });
+    }
     if (typeof window !== 'undefined' && window.showToast) {
       window.showToast(
         nextArchived
-          ? safeT('msgArchived', 'Archiviert')
-          : safeT('msgUnarchived', 'Aus Archiv wiederhergestellt'),
-        'success'
+          ? `${resolvedName ? `${resolvedName}: ` : ''}${safeT('msgArchived', 'Archiviert')}`
+          : `${resolvedName ? `${resolvedName}: ` : ''}${safeT('msgUnarchived', 'Aus Archiv wiederhergestellt')}`,
+        'info'
       );
     }
   };
 
   const hubData = useMemo(() => {
-    const visibleAssets = (activeAssets || []).filter(a => a && (showArchived || !a.isArchived) && !a.isWatchlist);
+    const visibleAssets = showArchived
+      ? allHubAssets
+      : allHubAssets.filter(a => a && !a._effectiveArchived);
     const enriched = visibleAssets.map(asset => {
       const valBase = Number(getAssetValueAtDate(asset, todayStr, visibleAssets, baseCur) || 0);
       const valRaw = Number(getAssetRawValueAtDate(asset, todayStr) || 0);
@@ -219,18 +283,19 @@ const AndroidAccountTileHub = ({
       return Math.abs(b.valBase) - Math.abs(a.valBase);
     });
 
-    const pinnedItems = enriched.filter(e => e.asset.isPinned);
+    const activeOnlyEnriched = enriched.filter(e => !e.asset._effectiveArchived);
+    const pinnedItems = activeOnlyEnriched.filter(e => e.asset.isPinned);
 
-    const totalNet = enriched.reduce((s, e) => s + e.valBase, 0);
-    const totalPositiveAssets = enriched.reduce((s, e) => s + Math.max(0, e.valBase), 0);
-    // Exakte Summengleichheit mit AllocationReport: Liquides Guthaben (Netto inkl. Karten) + Wertschriften + Vorsorge + Wohnen === Nettovermögen!
-    const totalLiquid = enriched.filter(e => e.groupKey === 'liquid').reduce((s, e) => s + e.valBase, 0);
-    const totalInvest = enriched.filter(e => e.groupKey === 'invest').reduce((s, e) => s + e.valBase, 0);
-    const totalPension = enriched.filter(e => e.groupKey === 'pension').reduce((s, e) => s + e.valBase, 0);
-    const totalPillar2 = enriched.filter(e => e.isPillar2).reduce((s, e) => s + e.valBase, 0);
-    const totalPillar3a = enriched.filter(e => e.isPillar3a).reduce((s, e) => s + e.valBase, 0);
-    const totalHome = enriched.filter(e => e.groupKey === 'home').reduce((s, e) => s + e.valBase, 0);
-    const totalCardsDebt = enriched.filter(e => e.isCard && e.valBase < 0).reduce((s, e) => s + Math.abs(e.valBase), 0);
+    // KPI-Summen zählen ausschliesslich aktive (nicht archivierte) Konten/Assets — Archiv-Einblendung verfälscht nie das Nettovermögen!
+    const totalNet = activeOnlyEnriched.reduce((s, e) => s + e.valBase, 0);
+    const totalPositiveAssets = activeOnlyEnriched.reduce((s, e) => s + Math.max(0, e.valBase), 0);
+    const totalLiquid = activeOnlyEnriched.filter(e => e.groupKey === 'liquid').reduce((s, e) => s + e.valBase, 0);
+    const totalInvest = activeOnlyEnriched.filter(e => e.groupKey === 'invest').reduce((s, e) => s + e.valBase, 0);
+    const totalPension = activeOnlyEnriched.filter(e => e.groupKey === 'pension').reduce((s, e) => s + e.valBase, 0);
+    const totalPillar2 = activeOnlyEnriched.filter(e => e.isPillar2).reduce((s, e) => s + e.valBase, 0);
+    const totalPillar3a = activeOnlyEnriched.filter(e => e.isPillar3a).reduce((s, e) => s + e.valBase, 0);
+    const totalHome = activeOnlyEnriched.filter(e => e.groupKey === 'home').reduce((s, e) => s + e.valBase, 0);
+    const totalCardsDebt = activeOnlyEnriched.filter(e => e.isCard && e.valBase < 0).reduce((s, e) => s + Math.abs(e.valBase), 0);
 
     const budget = data?.budget || {};
     const monthlyIncome = (budget.incomeSources || []).reduce((s, i) => s + toMonthlyAmount(i), 0);
@@ -282,7 +347,7 @@ const AndroidAccountTileHub = ({
       composition,
       recent: recent.slice(0, 8)
     };
-  }, [activeAssets, data?.budget, todayStr, baseCur, showArchived]);
+  }, [allHubAssets, data?.budget, todayStr, baseCur, showArchived]);
 
   useEffect(() => {
     const bankExistsInData = (data?.banks || []).some(b => b && b.name === selectedBankName && (showArchived || !b.isArchived));
@@ -474,8 +539,8 @@ const AndroidAccountTileHub = ({
         key={asset.id}
         onClick={() => openAssetDetail(asset)}
         className={`fb-android-tile group relative p-4 rounded-2xl border hover:border-blue-400 dark:hover:border-blue-500 cursor-pointer flex flex-col justify-between gap-3 select-none h-full ${
-          asset.isArchived
-            ? 'bg-amber-50/40 dark:bg-slate-900/60 border-amber-300/80 dark:border-amber-800/60 opacity-85'
+          asset._effectiveArchived
+            ? 'bg-slate-50/90 dark:bg-slate-900/60 border-dashed border-slate-300 dark:border-slate-700 opacity-80'
             : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
         }`}
       >
@@ -508,9 +573,9 @@ const AndroidAccountTileHub = ({
                 {asset.isPinned && (
                   <Icon name="Bookmark" size={11} className="text-amber-500 inline ml-1.5 align-middle" />
                 )}
-                {asset.isArchived && (
-                  <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[9px] font-bold uppercase align-middle">
-                    {safeT('isArchived', 'Archiviert')}
+                {(asset.isArchived || asset._bankArchived) && (
+                  <span className="ml-1.5 px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[9px] font-bold uppercase align-middle">
+                    {asset.isArchived ? safeT('isArchived', 'Archiviert') : safeT('labelBankArchivedShort', 'Institut archiviert')}
                   </span>
                 )}
               </div>
@@ -527,29 +592,43 @@ const AndroidAccountTileHub = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {updateTreeData && (
-              <button
-                type="button"
-                onClick={(e) => toggleArchiveNodeById(e, asset.id, !asset.isArchived)}
-                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
-                  asset.isArchived
-                    ? 'bg-amber-100 dark:bg-amber-950/70 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-white'
-                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-amber-600 hover:border-amber-300'
-                }`}
-                title={asset.isArchived ? safeT('btnUnarchive', 'Wiederherstellen') : safeT('btnArchiveOnly', 'Archivieren')}
-              >
-                <Icon name="Archive" size={14} />
-              </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {asset.isArchived ? (
+              updateTreeData && (
+                <button
+                  type="button"
+                  onClick={(e) => toggleArchiveNodeById(e, asset.id, false, asset.name)}
+                  className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 text-slate-600 dark:text-slate-300 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                  title={safeT('btnUnarchive', 'Wiederherstellen')}
+                >
+                  <Icon name="RotateCcw" size={12} />
+                  <span>{safeT('btnUnarchive', 'Wiederherstellen')}</span>
+                </button>
+              )
+            ) : (
+              <>
+                {updateTreeData && !asset._bankArchived && (
+                  <button
+                    type="button"
+                    onClick={(e) => toggleArchiveNodeById(e, asset.id, true, asset.name)}
+                    className="w-7 h-7 rounded-lg text-slate-300 dark:text-slate-600 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center opacity-45 group-hover:opacity-100 transition-all cursor-pointer"
+                    title={safeT('btnArchiveOnly', 'Archivieren')}
+                  >
+                    <Icon name="Archive" size={12} />
+                  </button>
+                )}
+                {!asset._effectiveArchived && (
+                  <button
+                    type="button"
+                    onClick={(e) => openQuickBookingForAsset(e, asset)}
+                    className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 active:scale-95 text-emerald-700 dark:text-emerald-300 hover:text-white border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-center transition-all cursor-pointer"
+                    title={`${safeT('bkHomeNewBooking', 'Neue Buchung')}: ${asset.name}`}
+                  >
+                    <Icon name="Plus" size={17} />
+                  </button>
+                )}
+              </>
             )}
-            <button
-              type="button"
-              onClick={(e) => openQuickBookingForAsset(e, asset)}
-              className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 active:scale-95 text-emerald-700 dark:text-emerald-300 hover:text-white border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-center transition-all cursor-pointer"
-              title={`${safeT('bkHomeNewBooking', 'Neue Buchung')}: ${asset.name}`}
-            >
-              <Icon name="Plus" size={17} />
-            </button>
           </div>
         </div>
 
@@ -567,8 +646,8 @@ const AndroidAccountTileHub = ({
 
           {isSec && shares > 0 && (
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums pt-1.5 border-t border-slate-100 dark:border-slate-800">
-              <span>{shares.toLocaleString('de-CH', { maximumFractionDigits: 4 })} {safeT('labelPcs', 'Stk.')}</span>
-              {price > 0 && <span>@ {price.toFixed(2)} {cur}</span>}
+              <span>{isPrivacyMode ? '••••' : shares.toLocaleString('de-CH', { maximumFractionDigits: 4 })} {safeT('labelPcs', 'Stk.')}</span>
+              {price > 0 && <span>@ {isPrivacyMode ? `•••• ${cur}` : `${price.toFixed(2)} ${cur}`}</span>}
             </div>
           )}
 
@@ -862,22 +941,22 @@ const AndroidAccountTileHub = ({
             </button>
           )}
 
-          {typeof setShowArchived === 'function' && (
+          {typeof setShowArchived === 'function' && (archivedStats.total > 0 || showArchived) && (
             <button
               type="button"
               onClick={() => setShowArchived(v => !v)}
               className={`fb-touch-btn px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
                 showArchived
-                  ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-400 text-amber-800 dark:text-amber-300'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-amber-400 text-slate-700 dark:text-slate-200'
+                  ? 'bg-slate-200/80 dark:bg-slate-800 border-slate-400 dark:border-slate-600 text-slate-800 dark:text-slate-100'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-400 text-slate-500 dark:text-slate-400'
               }`}
               title={safeT('toggleShowArchived', 'Archivierte Banken & Assets ein-/ausblenden')}
             >
-              <Icon name="Archive" size={14} className={showArchived ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500'} />
+              <Icon name="Archive" size={13} className="text-slate-500 dark:text-slate-400" />
               <span>{safeT('labelArchiveShort', 'Archiv')}</span>
               {archivedStats.total > 0 && (
                 <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
-                  showArchived ? 'bg-amber-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                  showArchived ? 'bg-slate-700 text-white dark:bg-slate-600' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
                 }`}>
                   {archivedStats.total}
                 </span>
@@ -1000,6 +1079,38 @@ const AndroidAccountTileHub = ({
           </div>
         </div>
       </div>
+
+      {lastArchiveUndo && (
+        <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 flex items-center justify-between gap-3 text-xs animate-fade-in">
+          <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 min-w-0">
+            <Icon name="Archive" size={13} className="text-slate-500 shrink-0" />
+            <span className="truncate">
+              <strong>{lastArchiveUndo.name}</strong>{' '}
+              {lastArchiveUndo.nextArchived
+                ? safeT('msgArchived', 'wurde archiviert.')
+                : safeT('msgUnarchived', 'wurde wiederhergestellt.')}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={(e) => toggleArchiveNodeById(e, lastArchiveUndo.id, lastArchiveUndo.prevArchived, lastArchiveUndo.name, true)}
+              className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <Icon name="RotateCcw" size={11} />
+              <span>{safeT('btnUndo', 'Rückgängig')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLastArchiveUndo(null)}
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              title={safeT('btnClose', 'Schliessen')}
+            >
+              <Icon name="X" size={12} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 4. HAUPTBEREICH: GLOBALE SUCHE | BANK-DRILLDOWN (EBENE 1 & 2) | ALLE-KACHELN-ACCORDION */}
       {bankSummaries.length === 0 ? (
@@ -1134,14 +1245,14 @@ const AndroidAccountTileHub = ({
                   {updateTreeData && (
                     <button
                       type="button"
-                      onClick={(e) => toggleArchiveNodeById(e, activeBankSummary.bankNode.id, !activeBankSummary.bankNode.isArchived)}
-                      className={`fb-touch-btn px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ml-auto ${
+                      onClick={(e) => toggleArchiveNodeById(e, activeBankSummary.bankNode.id, !activeBankSummary.bankNode.isArchived, activeBankSummary.bankName)}
+                      className={`fb-touch-btn px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer ml-auto transition-colors ${
                         activeBankSummary.bankNode.isArchived
-                          ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-400 text-amber-800 dark:text-amber-300'
-                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400 hover:text-amber-700'
+                          ? 'bg-white dark:bg-slate-800 border-emerald-400 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white'
+                          : 'bg-transparent border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                       }`}
                     >
-                      <Icon name="Archive" size={13} />
+                      <Icon name={activeBankSummary.bankNode.isArchived ? 'RotateCcw' : 'Archive'} size={13} />
                       <span>{activeBankSummary.bankNode.isArchived ? safeT('btnUnarchive', 'Wiederherstellen') : safeT('btnArchiveOnly', 'Archivieren')}</span>
                     </button>
                   )}
@@ -1248,7 +1359,11 @@ const AndroidAccountTileHub = ({
                     <div
                       key={bankGrp.bankName}
                       onClick={() => { setSelectedBankName(bankGrp.bankName); setSelectedBankCategory('ALL'); }}
-                      className="fb-android-tile p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500 cursor-pointer flex flex-col justify-between gap-3 select-none h-full"
+                      className={`fb-android-tile group p-4 rounded-2xl border hover:border-blue-400 dark:hover:border-blue-500 cursor-pointer flex flex-col justify-between gap-3 select-none h-full ${
+                        bankGrp.bankNode?.isArchived
+                          ? 'bg-slate-50/90 dark:bg-slate-900/60 border-dashed border-slate-300 dark:border-slate-700 opacity-80'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-2.5">
                         <div className="flex items-center gap-3 min-w-0">
@@ -1273,6 +1388,11 @@ const AndroidAccountTileHub = ({
                           <div className="min-w-0">
                             <div className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white leading-snug line-clamp-2 break-words">
                               {bankGrp.bankName}
+                              {bankGrp.bankNode?.isArchived && (
+                                <span className="ml-1.5 px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[9px] font-bold uppercase align-middle">
+                                  {safeT('isArchived', 'Archiviert')}
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
                               {bankGrp.items.length} {safeT('tileHubAccountsCount', 'Konten & Assets')}
@@ -1280,8 +1400,32 @@ const AndroidAccountTileHub = ({
                           </div>
                         </div>
 
-                        <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center shrink-0">
-                          <Icon name="ChevronRight" size={16} />
+                        <div className="flex items-center gap-1 shrink-0">
+                          {bankGrp.bankNode && updateTreeData && (
+                            bankGrp.bankNode.isArchived ? (
+                              <button
+                                type="button"
+                                onClick={(e) => toggleArchiveNodeById(e, bankGrp.bankNode.id, false, bankGrp.bankName)}
+                                className="px-2 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 text-slate-600 dark:text-slate-300 text-[10.5px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                                title={safeT('btnUnarchive', 'Wiederherstellen')}
+                              >
+                                <Icon name="RotateCcw" size={11} />
+                                <span>{safeT('btnUnarchive', 'Wiederherstellen')}</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => toggleArchiveNodeById(e, bankGrp.bankNode.id, true, bankGrp.bankName)}
+                                className="w-7 h-7 rounded-lg text-slate-300 dark:text-slate-600 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center opacity-45 group-hover:opacity-100 transition-all cursor-pointer"
+                                title={safeT('btnArchiveOnly', 'Archivieren')}
+                              >
+                                <Icon name="Archive" size={12} />
+                              </button>
+                            )
+                          )}
+                          <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center shrink-0">
+                            <Icon name="ChevronRight" size={15} />
+                          </div>
                         </div>
                       </div>
 
@@ -1383,14 +1527,26 @@ const AndroidAccountTileHub = ({
                       </button>
                     )}
                     {bankGrp.bankNode && updateTreeData && (
-                      <button
-                        type="button"
-                        onClick={(e) => toggleArchiveNodeById(e, bankGrp.bankNode.id, !bankGrp.bankNode.isArchived)}
-                        className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-amber-600 cursor-pointer"
-                        title={bankGrp.bankNode.isArchived ? safeT('btnUnarchive', 'Wiederherstellen') : safeT('btnArchiveOnly', 'Archivieren')}
-                      >
-                        <Icon name="Archive" size={12} />
-                      </button>
+                      bankGrp.bankNode.isArchived ? (
+                        <button
+                          type="button"
+                          onClick={(e) => toggleArchiveNodeById(e, bankGrp.bankNode.id, false, bankGrp.bankName)}
+                          className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 text-slate-600 dark:text-slate-300 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer"
+                          title={safeT('btnUnarchive', 'Wiederherstellen')}
+                        >
+                          <Icon name="RotateCcw" size={11} />
+                          <span>{safeT('btnUnarchive', 'Wiederherstellen')}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => toggleArchiveNodeById(e, bankGrp.bankNode.id, true, bankGrp.bankName)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          title={safeT('btnArchiveOnly', 'Archivieren')}
+                        >
+                          <Icon name="Archive" size={12} />
+                        </button>
+                      )
                     )}
                   </div>
                 </div>

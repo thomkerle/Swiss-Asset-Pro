@@ -71,14 +71,17 @@ class FinBundleAgentEngine {
   getSystemContext() {
     const banks = this.data.banks || [];
     const baseCur = this.data.settings?.baseCurrency || 'CHF';
-    const todayStr = new Date().toISOString().split('T')[0];
+    const nowLocal = new Date();
+    const todayStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
 
-    // Strukturierte Kontenübersicht mit zugehöriger Bank
+    // Strukturierte Kontenübersicht mit zugehöriger Bank (exkl. archivierte Institute/Kategorien & Watchlist)
     const bankStructure = [];
     banks.forEach(bank => {
+      if (!bank || bank.isArchived) return;
       const accounts = [];
       const traverse = (node) => {
-        if (node.type === 'asset' && !node.isArchived) {
+        if (!node || node.isArchived || node.isWatchlist) return;
+        if (node.type === 'asset') {
           accounts.push({
             id: node.id,
             name: node.name,
@@ -90,11 +93,13 @@ class FinBundleAgentEngine {
       };
       if (bank.children) bank.children.forEach(traverse);
 
-      bankStructure.push({
-        bankName: bank.name,
-        bankId: bank.id,
-        accounts: accounts
-      });
+      if (accounts.length > 0) {
+        bankStructure.push({
+          bankName: bank.name,
+          bankId: bank.id,
+          accounts: accounts
+        });
+      }
     });
 
     const configuredCategories = this.data.settings?.bookingCategories || {};

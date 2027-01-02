@@ -130,7 +130,7 @@ const FullPdfOrchestrator = (props) => {
           <h2 className="text-3xl font-black mb-3 tracking-wide">{safeT(props.t, 'titleFullReportGenModal', 'Gesamtreport Generierung')}</h2>
           <p className="text-slate-300 font-medium text-base max-w-md leading-relaxed">{exportStatus}</p>
           <div className="w-64 h-2 bg-slate-800 rounded-full overflow-hidden mt-6">
-             <div className="h-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-300" style={{ width: `${progressPct}%` }} />
+             <div className="h-full bg-blue-600 transition-all duration-300" style={{ width: `${progressPct}%` }} />
           </div>
           <div className="mt-4 flex items-center gap-2 text-xs text-slate-400 font-mono">
              <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping"></span>

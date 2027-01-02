@@ -229,7 +229,7 @@ const TreeView = ({
     };
   }, [isResizing]);
 
-  const todayReal = new Date().toISOString().split('T')[0];
+  const todayReal = (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
   const today = treeKeyDate || todayReal;
   const formatTreeVal = useCallback((val, cur) => {
     if (isPrivacyMode) return `•••• ${cur}`;
@@ -329,7 +329,9 @@ const TreeView = ({
               kind: 'credit_warning',
               severity: usagePct >= 95 ? 'high' : 'medium',
               badge: `${Math.round(usagePct)}%`,
-              tooltip: `${safeT('treeCreditWarn', 'Kreditkarten-Auslastung')}: ${usagePct.toFixed(1)}% (${used.toFixed(0)} / ${limit.toFixed(0)} ${node.currency || baseCurrency})`
+              tooltip: isPrivacyMode
+                ? `${safeT('treeCreditWarn', 'Kreditkarten-Auslastung')}: ${usagePct.toFixed(1)}%`
+                : `${safeT('treeCreditWarn', 'Kreditkarten-Auslastung')}: ${usagePct.toFixed(1)}% (${used.toFixed(0)} / ${limit.toFixed(0)} ${node.currency || baseCurrency})`
             };
           }
         } else if (SECURITIES_CLASSES.includes(ac) && node.ticker && node.ticker.trim()) {
@@ -1363,7 +1365,7 @@ const TreeView = ({
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <span className={`text-[11px] font-mono font-extrabold tabular-nums ${budgetGroupKey === 'incomeSources' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200'}`}>
-              {DataEngine.formatCurrency ? DataEngine.formatCurrency(grpMonthlySum, 'de', baseCurrency) : grpMonthlySum.toFixed(0)}
+              {formatTreeVal(grpMonthlySum, baseCurrency)}
             </span>
             <button
               type="button"
@@ -1425,7 +1427,7 @@ const TreeView = ({
               {!isEditing && (
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`text-[11px] font-mono text-gray-500 dark:text-gray-400 transition-all ${isTouchDevice ? '' : 'group-hover:hidden'}`}>
-                    {DataEngine.formatCurrency ? DataEngine.formatCurrency(itemValue, 'de', baseCurrency) : itemValue}
+                    {formatTreeVal(itemValue, baseCurrency)}
                   </span>
                   <Icon
                     name="Trash"
@@ -1899,7 +1901,9 @@ const TreeView = ({
                           <span className="truncate">{wNode.name}</span>
                         </div>
                         <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 shrink-0">
-                          {Number(wNode.price) > 0 ? `${Number(wNode.price).toFixed(2)} ${wNode.currency || baseCurrency}` : (wNode.ticker || '—')}
+                          {isPrivacyMode
+                            ? `•••• ${wNode.currency || baseCurrency}`
+                            : (Number(wNode.price) > 0 ? `${Number(wNode.price).toFixed(2)} ${wNode.currency || baseCurrency}` : (wNode.ticker || '—'))}
                         </span>
                       </div>
                     );
@@ -1952,7 +1956,7 @@ const TreeView = ({
                           </span>
                         </div>
                         <span className="text-[11px] font-mono font-bold text-slate-700 dark:text-slate-300 tabular-nums shrink-0">
-                          {DataEngine.formatCurrency ? DataEngine.formatCurrency(group.totalBase, 'de', baseCurrency) : group.totalBase}
+                          {formatTreeVal(group.totalBase, baseCurrency)}
                         </span>
                         {grpWeightPct > 0.5 && (
                           <div className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-gray-200/50 dark:bg-slate-800/70 overflow-hidden pointer-events-none">
@@ -2039,8 +2043,7 @@ const TreeView = ({
                 {safeT('labelCashflow', 'Cashflow')} ({budgetFooterNet.count})
               </span>
               <span className={`font-mono font-black tabular-nums shrink-0 ${budgetFooterNet.net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                {budgetFooterNet.net >= 0 ? '+' : ''}
-                {DataEngine.formatCurrency ? DataEngine.formatCurrency(budgetFooterNet.net, 'de', baseCurrency) : budgetFooterNet.net}
+                {isPrivacyMode ? formatTreeVal(budgetFooterNet.net, baseCurrency) : `${budgetFooterNet.net >= 0 ? '+' : ''}${formatTreeVal(budgetFooterNet.net, baseCurrency)}`}
               </span>
             </>
           )}

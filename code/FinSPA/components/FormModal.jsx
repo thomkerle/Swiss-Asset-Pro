@@ -108,7 +108,7 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
     const allAssets = useMemo(() => getAllAssets(data?.banks || []), [data?.banks]);
     const todayIso = typeof RecurringBookingEngine.getLocalTodayStr === 'function'
         ? RecurringBookingEngine.getLocalTodayStr()
-        : new Date().toISOString().split('T')[0];
+        : (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
 
     // Ziel-Elternknoten für neues Asset / neue Kategorie (erlaubt Bank- & Kategorie-Auswahl direkt im Dialog auf Android & Tablet!)
     const [targetParentId, setTargetParentId] = useState(() => {
@@ -995,6 +995,9 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                             const sFrom = Math.max(0.0001, parseNum(form.splitFrom) || 1);
                             const sTo = Math.max(0.0001, parseNum(form.splitTo) || 1);
                             const sRatio = Number((sTo / sFrom).toFixed(6));
+                            if (!modalObj.item && Number(copy.price) > 0 && sRatio > 0) {
+                                copy.price = Number((Number(copy.price) / sRatio).toFixed(4));
+                            }
                             copy.bookings.push({
                                 id: mainBookingId,
                                 date: form.date,
@@ -2296,9 +2299,9 @@ const FormModal = ({ data, modalObj, setModalObj, selectedNode, setSelectedNode,
                                               ? safeT(t, 'optDebitCashAcc', '-- Optional: Bank-/Cash-Konto mitbelasten --')
                                               : safeT(t, 'optTargetAccount', '-- Optional: Zielkonto wählen --')}
                                       </option>
-                                      {(data.banks || []).map(bank => {
+                                      {(data.banks || []).filter(b => b && !b.isArchived).map(bank => {
                                           const eligibleAssets = getAllAssets([bank]).filter(a =>
-                                              a.id !== targetAssetNode?.id && !a.isArchived &&
+                                              a.id !== targetAssetNode?.id && !a.isArchived && !a.isWatchlist &&
                                               (['Kauf', 'Verkauf'].includes(form.type)
                                                   ? ['cash', 'pension_cash', 'pension_3a_cash'].includes(a.assetClass)
                                                   : ['cash', 'credit_card', 'pension_cash', 'pension_3a_cash', 'stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(a.assetClass))
