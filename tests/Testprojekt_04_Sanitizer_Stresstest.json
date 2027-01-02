@@ -1,0 +1,165 @@
+{
+  "version": "Version 0.9.5-legacy",
+  "lastModified": "2027-01-02T09:00:00.000Z",
+  "settings": {
+    "homeCountry": "CH",
+    "language": "de",
+    "baseCurrency": "Fr.",
+    "appProfile": "pro_investor",
+    "onboardingCompleted": true,
+    "userName": "Sanitizer Stresstest (CH)",
+    "assetClasses": [
+      null,
+      {
+        "id": "cash",
+        "name": "Konto"
+      },
+      {
+        "id": "cash",
+        "name": "Konto Duplikat"
+      }
+    ],
+    "bookingCategories": {
+      "Gebühr": "Courtage, Depotgebühr; Stempelsteuer",
+      "Auszahlung": [
+        "Lebensmittel",
+        "",
+        null,
+        "Wohnen"
+      ],
+      "Split": "Aktiensplit, Reverse-Split"
+    }
+  },
+  "banks": [
+    {
+      "id": "bank_san_ch",
+      "name": "Testbank Sanitizer AG",
+      "type": "bank",
+      "isArchived": false,
+      "children": [
+        {
+          "id": "cat_san_1",
+          "name": "Konten & Depot",
+          "type": "category",
+          "children": [
+            {
+              "id": "ast_san_eth_konto",
+              "name": "ETH Zürich Konto",
+              "type": "asset",
+              "assetClass": "",
+              "currency": "Fr.",
+              "exchangeRate": 1,
+              "balances": [
+                {
+                  "id": "bal_s1",
+                  "date": "31.12.2026",
+                  "amount": "5'000,00"
+                }
+              ],
+              "bookings": [
+                {
+                  "id": "bk_s1",
+                  "date": "02.01.2027",
+                  "type": "Expense",
+                  "subCategory": "<bad>12345</bad>",
+                  "amount": "250,50",
+                  "comment": "Kategorie-Crash-Test"
+                },
+                {
+                  "id": "bk_s2",
+                  "date": "2027-01-02T08:15:00Z",
+                  "type": "Auszahlung",
+                  "subCategory": "Kaffee & Bäckerei",
+                  "amount": "14.50",
+                  "comment": "Saubere benutzerdefinierte Freitext-Kategorie"
+                },
+                {
+                  "id": "bk_s3",
+                  "date": "2027-01-02",
+                  "type": "Auszahlung",
+                  "subCategory": 9999,
+                  "amount": "ungueltig",
+                  "comment": "Nicht-String Kategorie + NaN Betrag"
+                }
+              ]
+            },
+            {
+              "id": "ast_san_stock",
+              "name": "Helvetia Test AG",
+              "type": "asset",
+              "assetClass": "Aktien",
+              "ticker": "HELN.SW",
+              "currency": "CHF",
+              "exchangeRate": 1,
+              "price": "120,00",
+              "shares": "20",
+              "balances": [],
+              "bookings": [
+                {
+                  "id": "bk_ss1",
+                  "date": "15.03.2025",
+                  "type": "buy",
+                  "subCategory": "Investition",
+                  "shares": "10",
+                  "price": "200,00",
+                  "amount": "2'000,00"
+                },
+                {
+                  "id": "bk_ss2",
+                  "date": "2026-01-15",
+                  "type": "Split",
+                  "subCategory": "Aktiensplit",
+                  "splitFrom": "1",
+                  "splitTo": "2",
+                  "amount": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "recurringBookings": [
+    {
+      "id": "rec_orphan_1",
+      "name": "Verwaister Dauerauftrag",
+      "assetId": "ast_deleted_999",
+      "type": "withdrawal",
+      "amount": "abc",
+      "startDate": "01.02.2027",
+      "frequency": "monthly",
+      "active": true
+    }
+  ],
+  "budget": {
+    "incomeSources": [
+      {
+        "id": "inc_s1",
+        "name": "Lohn",
+        "amount": "7'500,00",
+        "frequency": "MONTHLY"
+      }
+    ],
+    "expenses": [
+      {
+        "id": "exp_s1",
+        "name": "Miete",
+        "amount": "nicht_numerisch",
+        "frequency": "monthly",
+        "ruleCategory": "NEEDS"
+      },
+      {
+        "id": "exp_s2",
+        "name": "Hobby",
+        "amount": 250,
+        "frequency": "unbekannt",
+        "ruleCategory": "LUXURY"
+      }
+    ],
+    "subscriptions": []
+  },
+  "scenarios": "corrupt_non_array",
+  "alerts": [],
+  "plugins": []
+}
