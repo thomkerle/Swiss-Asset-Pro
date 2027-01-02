@@ -1,0 +1,67 @@
+{
+  "name": "finbundle-pro",
+  "version": "1.0.0-rc.17",
+  "description": "FinBundle PRO – Local-First Wealth Management, Portfolio & Reporting",
+  "homepage": "https://github.com/thomkerle/Swiss-Asset-Pro",
+  "author": "Thomas Kerle <deine-email@beispiel.ch>",
+  "license": "ISC",
+  "type": "commonjs",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac",
+    "build:linux": "electron-builder --linux AppImage deb"
+  },
+  "build": {
+    "appId": "com.finspa.app",
+    "productName": "FinBundle",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "main.js",
+      "FinSPA.zip",
+      "FinSPA_Logo_Modern.ico",
+      "installer-sidebar.png",
+      "libs/**/*",
+      "webfonts/**/*"
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "FinSPA_Logo_Modern.ico",
+      "uninstallerIcon": "FinSPA_Logo_Modern.ico",
+      "installerSidebar": "installer-sidebar.png",
+      "uninstallerSidebar": "installer-sidebar.png",
+      "installerHeaderIcon": "FinSPA_Logo_Modern.ico",
+      "language": "1031",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FinBundle PRO"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "FinSPA_Logo_Modern.ico"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "FinSPA_Logo_Modern.icns"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Finance",
+      "maintainer": "Thomas Kerle <deine-email@beispiel.ch>"
+    }
+  },
+  "devDependencies": {
+    "electron": "^42.3.0",
+    "electron-builder": "^25.1.0"
+  },
+  "keywords": []
+}
