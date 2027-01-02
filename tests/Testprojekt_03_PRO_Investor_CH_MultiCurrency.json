@@ -1,0 +1,317 @@
+{
+  "version": "Version 1.0.0",
+  "lastModified": "2027-01-02T01:00:00.000Z",
+  "settings": {
+    "homeCountry": "CH",
+    "language": "de",
+    "baseCurrency": "CHF",
+    "appProfile": "pro_investor",
+    "profileOverrides": {},
+    "onboardingCompleted": true,
+    "employmentStatus": "employed",
+    "userName": "Testprofil PRO Investor (CH)",
+    "aiEnabled": true,
+    "tradingAgentEnabled": true,
+    "tradingAgentDisclaimerAcceptedAt": "2027-01-01T10:00:00.000Z",
+    "tradingAgentDefaults": {
+      "mandate": "optimize",
+      "riskProfile": "balanced",
+      "maxFeeDragPct": 1.25,
+      "estvGuard": true
+    },
+    "tradingAgentWatchlist": [
+      {
+        "id": "ext_wl_1",
+        "name": "Microsoft Corp.",
+        "ticker": "MSFT.US",
+        "currency": "USD",
+        "assetClass": "stock"
+      }
+    ],
+    "showAssetLogos": true
+  },
+  "banks": [
+    {
+      "id": "bank_degiro",
+      "name": "DEGIRO",
+      "type": "bank",
+      "isArchived": false,
+      "tradingProfile": {
+        "instituteType": "broker",
+        "tradingAllowed": true,
+        "feeCurrency": "CHF",
+        "minFee": 2,
+        "feePercent": 0,
+        "maxFee": 3,
+        "stampDutyCH": false,
+        "fxSpreadPercent": 0.25,
+        "minOrderVolume": 200
+      },
+      "children": [
+        {
+          "id": "cat_deg_sec",
+          "name": "Aktien & REITs",
+          "type": "category",
+          "isArchived": false,
+          "children": [
+            {
+              "id": "ast_realty_o",
+              "name": "Realty Income Corp.",
+              "type": "asset",
+              "assetClass": "stock",
+              "ticker": "O.US",
+              "isin": "US7561091049",
+              "currency": "USD",
+              "exchangeRate": 0.87,
+              "price": 58.0,
+              "shares": 100,
+              "alertLow": 50.0,
+              "alertHigh": 65.0,
+              "forwardYieldPct": 5.5,
+              "taxPct": 15,
+              "payoutFrequency": "monthly",
+              "payoutMonths": "1,2,3,4,5,6,7,8,9,10,11,12",
+              "isLiquid": false,
+              "isPinned": true,
+              "isArchived": false,
+              "balances": [],
+              "bookings": [
+                {
+                  "id": "bk_o_buy",
+                  "date": "2025-03-10",
+                  "type": "Kauf",
+                  "subCategory": "Investition",
+                  "shares": 50,
+                  "price": 110.0,
+                  "amount": 5500.0,
+                  "courtage": 2.0,
+                  "bookingExchangeRate": 0.9,
+                  "comment": "Erstposition"
+                },
+                {
+                  "id": "bk_o_split",
+                  "date": "2026-01-15",
+                  "type": "Split",
+                  "subCategory": "Aktiensplit",
+                  "splitFrom": 1,
+                  "splitTo": 2,
+                  "splitRatio": 2,
+                  "amount": 0,
+                  "comment": "Split 1:2"
+                },
+                {
+                  "id": "bk_o_div1",
+                  "date": "2026-06-15",
+                  "type": "Dividende",
+                  "subCategory": "Ausschüttung",
+                  "amount": 26.5,
+                  "withholdingTax": 3.98,
+                  "bookingExchangeRate": 0.88,
+                  "comment": "Dividende Jun"
+                },
+                {
+                  "id": "bk_o_div2",
+                  "date": "2026-12-15",
+                  "type": "Dividende",
+                  "subCategory": "Ausschüttung",
+                  "amount": 26.8,
+                  "withholdingTax": 4.02,
+                  "bookingExchangeRate": 0.87,
+                  "comment": "Dividende Dez"
+                },
+                {
+                  "id": "bk_o_val",
+                  "date": "2027-01-02",
+                  "type": "Wertanpassung",
+                  "subCategory": "Marktbewertung",
+                  "price": 58.0,
+                  "amount": 0,
+                  "_isAutoValuation": true
+                }
+              ]
+            },
+            {
+              "id": "ast_swtc_split_sell",
+              "name": "SwissTech AG",
+              "type": "asset",
+              "assetClass": "stock",
+              "ticker": "SWTC.SW",
+              "isin": "CH0012345678",
+              "currency": "CHF",
+              "exchangeRate": 1.0,
+              "price": 120.0,
+              "shares": 15,
+              "isLiquid": false,
+              "isArchived": false,
+              "balances": [],
+              "bookings": [
+                {
+                  "id": "bk_st_b1",
+                  "date": "2025-02-01",
+                  "type": "Kauf",
+                  "subCategory": "Investition",
+                  "shares": 10,
+                  "price": 200.0,
+                  "amount": 2000.0,
+                  "courtage": 10.0,
+                  "stampDuty": 1.5,
+                  "bookingExchangeRate": 1
+                },
+                {
+                  "id": "bk_st_sp",
+                  "date": "2025-09-01",
+                  "type": "Split",
+                  "subCategory": "Aktiensplit",
+                  "splitFrom": 1,
+                  "splitTo": 2,
+                  "splitRatio": 2,
+                  "amount": 0
+                },
+                {
+                  "id": "bk_st_s1",
+                  "date": "2026-06-01",
+                  "type": "Verkauf",
+                  "subCategory": "Teilverkauf",
+                  "shares": 5,
+                  "price": 115.0,
+                  "amount": 575.0,
+                  "courtage": 5.0,
+                  "bookingExchangeRate": 1
+                }
+              ]
+            },
+            {
+              "id": "ast_watchlist_sim",
+              "name": "Simulation Watchlist ETF",
+              "type": "asset",
+              "assetClass": "fund",
+              "ticker": "VWRL.SW",
+              "currency": "CHF",
+              "exchangeRate": 1.0,
+              "price": 125.0,
+              "shares": 1000,
+              "isWatchlist": true,
+              "isLiquid": false,
+              "isArchived": false,
+              "balances": [
+                {
+                  "id": "b_wl1",
+                  "date": "2026-12-31",
+                  "amount": 125000.0
+                }
+              ],
+              "bookings": [
+                {
+                  "id": "bk_wl_1",
+                  "date": "2027-01-02",
+                  "type": "Kauf",
+                  "subCategory": "Investition",
+                  "shares": 1000,
+                  "price": 125.0,
+                  "amount": 125000.0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cat_deg_cash",
+          "name": "Verrechnungskonto",
+          "type": "category",
+          "isArchived": false,
+          "children": [
+            {
+              "id": "ast_deg_chf",
+              "name": "DEGIRO Cash CHF",
+              "type": "asset",
+              "assetClass": "cash",
+              "currency": "CHF",
+              "exchangeRate": 1.0,
+              "isLiquid": true,
+              "isArchived": false,
+              "balances": [
+                {
+                  "id": "b_dc1",
+                  "date": "2026-12-31",
+                  "amount": 6400.0
+                }
+              ],
+              "bookings": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bank_archived_old",
+      "name": "Aufgelöste Altbank",
+      "type": "bank",
+      "isArchived": true,
+      "children": [
+        {
+          "id": "cat_old_b",
+          "name": "Altdepot",
+          "type": "category",
+          "isArchived": false,
+          "children": [
+            {
+              "id": "ast_in_archived_bank",
+              "name": "Alt-Konto (in archivierter Bank)",
+              "type": "asset",
+              "assetClass": "cash",
+              "currency": "CHF",
+              "exchangeRate": 1.0,
+              "isLiquid": true,
+              "isArchived": false,
+              "balances": [
+                {
+                  "id": "b_ab1",
+                  "date": "2024-12-31",
+                  "amount": 99999.0
+                }
+              ],
+              "bookings": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "recurringBookings": [],
+  "budget": {
+    "incomeSources": [
+      {
+        "id": "inc_p1",
+        "name": "Lohn",
+        "amount": 8500,
+        "frequency": "monthly"
+      }
+    ],
+    "expenses": [
+      {
+        "id": "exp_p1",
+        "name": "Lebenshaltung",
+        "amount": 4200,
+        "frequency": "monthly",
+        "ruleCategory": "needs"
+      }
+    ],
+    "subscriptions": []
+  },
+  "goals": {
+    "fire": {
+      "target": 850000,
+      "year": 2036
+    }
+  },
+  "scenarios": [],
+  "alerts": [],
+  "plugins": [],
+  "logoCache": {},
+  "tradingAgentLog": [],
+  "tradingAgentHistory": [],
+  "aiContext": {
+    "history": [],
+    "apiMessages": []
+  }
+}

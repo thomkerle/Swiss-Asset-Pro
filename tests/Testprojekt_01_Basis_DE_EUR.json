@@ -1,0 +1,267 @@
+{
+  "version": "Version 1.0.0",
+  "lastModified": "2027-01-02T01:00:00.000Z",
+  "settings": {
+    "homeCountry": "DE",
+    "language": "de",
+    "baseCurrency": "EUR",
+    "appProfile": "bookkeeper",
+    "profileOverrides": {},
+    "onboardingCompleted": true,
+    "employmentStatus": "single",
+    "userName": "Testprofil Basis (DE)",
+    "formatLocale": "",
+    "dateFormat": "auto",
+    "currencyFormat": "auto",
+    "currencyDisplay": "auto",
+    "currencyPosition": "auto",
+    "currencyDecimals": "2",
+    "aiEnabled": false,
+    "tradingAgentEnabled": false,
+    "showAssetLogos": true
+  },
+  "banks": [
+    {
+      "id": "bank_ing_de",
+      "name": "ING Deutschland",
+      "type": "bank",
+      "isArchived": false,
+      "children": [
+        {
+          "id": "cat_ing_cash",
+          "name": "Konten & Karten",
+          "type": "category",
+          "isArchived": false,
+          "children": [
+            {
+              "id": "ast_ing_giro",
+              "name": "ING Girokonto",
+              "type": "asset",
+              "assetClass": "cash",
+              "currency": "EUR",
+              "exchangeRate": 1,
+              "isLiquid": true,
+              "isPinned": true,
+              "isArchived": false,
+              "balances": [
+                {
+                  "id": "bal_1",
+                  "date": "2025-12-31",
+                  "amount": 4200.0,
+                  "comment": "Jahresendauszug 2025"
+                },
+                {
+                  "id": "bal_2",
+                  "date": "2026-12-31",
+                  "amount": 5850.0,
+                  "comment": "Jahresendauszug 2026"
+                }
+              ],
+              "bookings": [
+                {
+                  "id": "bk_1",
+                  "date": "2025-11-15",
+                  "type": "Auszahlung",
+                  "subCategory": "Lebensmittel",
+                  "amount": 320.0,
+                  "comment": "REWE (Epoche vor Fixstern)",
+                  "bookingExchangeRate": 1
+                },
+                {
+                  "id": "bk_2",
+                  "date": "2026-12-28",
+                  "type": "Einzahlung",
+                  "subCategory": "Lohn",
+                  "amount": 3850.0,
+                  "comment": "Gehalt Dez 2026",
+                  "bookingExchangeRate": 1
+                },
+                {
+                  "id": "bk_3",
+                  "date": "2027-01-01",
+                  "type": "Auszahlung",
+                  "subCategory": "Wohnen",
+                  "amount": 1150.0,
+                  "comment": "Miete Jan 2027",
+                  "bookingExchangeRate": 1
+                },
+                {
+                  "id": "bk_4",
+                  "date": "2027-01-02",
+                  "type": "Auszahlung",
+                  "subCategory": "Lebensmittel",
+                  "amount": 86.4,
+                  "comment": "Edeka Wocheneinkauf",
+                  "bookingExchangeRate": 1
+                }
+              ]
+            },
+            {
+              "id": "ast_ing_tagesgeld",
+              "name": "ING Extra-Konto (Tagesgeld)",
+              "type": "asset",
+              "assetClass": "cash",
+              "currency": "EUR",
+              "exchangeRate": 1,
+              "isLiquid": true,
+              "isArchived": false,
+              "balances": [
+                {
+                  "id": "bal_tg1",
+                  "date": "2026-01-01",
+                  "amount": 12000.0
+                }
+              ],
+              "bookings": [
+                {
+                  "id": "bk_tg1",
+                  "date": "2026-12-31",
+                  "type": "Zinszahlung",
+                  "subCategory": "Zinsen",
+                  "amount": 312.5,
+                  "comment": "Jahreszins 2026",
+                  "bookingExchangeRate": 1
+                }
+              ]
+            },
+            {
+              "id": "ast_ing_cc",
+              "name": "VISA Kreditkarte",
+              "type": "asset",
+              "assetClass": "credit_card",
+              "currency": "EUR",
+              "exchangeRate": 1,
+              "cardLimit": 3500,
+              "linkedBankAccountId": "ast_ing_giro",
+              "isLiquid": true,
+              "isArchived": false,
+              "balances": [
+                {
+                  "id": "bal_cc1",
+                  "date": "2026-12-31",
+                  "amount": -420.0
+                }
+              ],
+              "bookings": [
+                {
+                  "id": "bk_cc1",
+                  "date": "2027-01-02",
+                  "type": "Auszahlung",
+                  "subCategory": "Verkehr",
+                  "amount": 78.5,
+                  "comment": "Deutsche Bahn Ticket",
+                  "bookingExchangeRate": 1
+                }
+              ]
+            },
+            {
+              "id": "ast_ing_old_spar",
+              "name": "Altes Sparkonto (archiviert)",
+              "type": "asset",
+              "assetClass": "cash",
+              "currency": "EUR",
+              "exchangeRate": 1,
+              "isLiquid": true,
+              "isArchived": true,
+              "balances": [
+                {
+                  "id": "bal_old1",
+                  "date": "2024-12-31",
+                  "amount": 2500.0
+                }
+              ],
+              "bookings": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "recurringBookings": [
+    {
+      "id": "rec_rent",
+      "name": "Miete monatlich",
+      "assetId": "ast_ing_giro",
+      "type": "Auszahlung",
+      "subCategory": "Wohnen",
+      "amount": 1150.0,
+      "frequency": "monthly",
+      "dayMode": "month_end",
+      "dayOfMonth": 31,
+      "startDate": "2027-01-31",
+      "active": true
+    },
+    {
+      "id": "rec_save",
+      "name": "Sparrate Tagesgeld",
+      "assetId": "ast_ing_giro",
+      "targetAssetId": "ast_ing_tagesgeld",
+      "type": "Umbuchung",
+      "subCategory": "Umbuchung Ausgang",
+      "amount": 500.0,
+      "frequency": "monthly",
+      "dayMode": "fixed",
+      "dayOfMonth": 2,
+      "startDate": "2027-02-02",
+      "active": true
+    }
+  ],
+  "budget": {
+    "incomeSources": [
+      {
+        "id": "inc_1",
+        "name": "Nettogehalt",
+        "amount": 3850,
+        "frequency": "monthly"
+      }
+    ],
+    "expenses": [
+      {
+        "id": "exp_1",
+        "name": "Warmmiete",
+        "amount": 1150,
+        "frequency": "monthly",
+        "ruleCategory": "needs"
+      },
+      {
+        "id": "exp_2",
+        "name": "Lebensmittel",
+        "amount": 520,
+        "frequency": "monthly",
+        "ruleCategory": "needs"
+      },
+      {
+        "id": "exp_3",
+        "name": "Freizeit & Restaurant",
+        "amount": 320,
+        "frequency": "monthly",
+        "ruleCategory": "wants"
+      }
+    ],
+    "subscriptions": [
+      {
+        "id": "sub_1",
+        "name": "Deutschlandticket",
+        "amount": 58,
+        "frequency": "monthly",
+        "ruleCategory": "needs"
+      }
+    ]
+  },
+  "goals": {
+    "fire": {
+      "target": 350000,
+      "year": 2042
+    }
+  },
+  "scenarios": [],
+  "alerts": [],
+  "plugins": [],
+  "logoCache": {},
+  "tradingAgentLog": [],
+  "tradingAgentHistory": [],
+  "aiContext": {
+    "history": [],
+    "apiMessages": []
+  }
+}
