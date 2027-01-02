@@ -231,7 +231,7 @@ const computeJurisdictionPensionSummary = ({
   lang = 'de'
 }) => {
   const activePack = pack || JurisdictionRegistry?.getActiveJurisdiction?.(settings) || { code: 'CH', defaultCurrency: 'CHF', pension: { buckets: [], employmentOptions: [] } };
-  const refDate = referenceDateStr || new Date().toISOString().split('T')[0];
+  const refDate = referenceDateStr || (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
 
   // Steuerjahr-Grenzen berechnen (für UK: 06.04.YYYY bis 05.04.YYYY+1)
   let bounds;

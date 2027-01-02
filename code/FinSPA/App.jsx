@@ -480,7 +480,7 @@ const App = () => {
   const [appTodayStr, setAppTodayStr] = useState(() =>
     typeof RecurringBookingEngine.getLocalTodayStr === 'function'
       ? RecurringBookingEngine.getLocalTodayStr()
-      : new Date().toISOString().split('T')[0]
+      : (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })()
   );
 
   useEffect(() => {
@@ -488,7 +488,7 @@ const App = () => {
     const interval = setInterval(() => {
       const nowStr = typeof RecurringBookingEngine.getLocalTodayStr === 'function'
         ? RecurringBookingEngine.getLocalTodayStr()
-        : new Date().toISOString().split('T')[0];
+        : (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
       setAppTodayStr(prev => (prev !== nowStr ? nowStr : prev));
     }, 60 * 1000);
     return () => clearInterval(interval);
@@ -1510,6 +1510,14 @@ const App = () => {
       : (resolvedPlatAfter?.preferTileHub ? 'accountsHub' : (resolvedProfAfter?.defaultReport || 'allocation'));
     setActiveReport(nextRep);
     showToast(t('msgOpenSuccess') || "Erfolgreich geöffnet", "success");
+    try {
+      const sanRep = typeof window !== 'undefined' ? window.__finbundleLastSanitizeReport : null;
+      if (sanRep && sanRep.fixedCount > 0) {
+        setTimeout(() => {
+          showToast(`Datensatz-Sanitizer: ${sanRep.fixedCount} ungültige Kategorie-/Struktur-Einträge beim Laden automatisch repariert.`, 'info');
+        }, 650);
+      }
+    } catch (e) {}
     notifyProjectSecurityAudit();
   };
 
@@ -2099,8 +2107,156 @@ const App = () => {
                   data={data}
                   setModalObj={setModalObj}
                   onSelectNode={(node) => { setViewMode('vermoegen'); handleSelectReport(null); handleSelectNode(node); }}
+                  updateTreeData={updateTreeData}
+                  showToast={showToast}
                   t={t}
               />
+          );
+      }
+
+      if (modalObj.type === 'promoteWatchlist') {
+          const wAsset = modalObj.asset;
+          if (!wAsset) return null;
+          const bksCount = Array.isArray(wAsset.bookings) ? wAsset.bookings.filter(b => b && !b._isAutoValuation).length : 0;
+          const balsCount = Array.isArray(wAsset.balances) ? wAsset.balances.length : 0;
+          const hasSimData = bksCount > 0 || balsCount > 0 || Number(wAsset.shares || 0) > 0;
+
+          const executePromote = (clearSimHistory, openBuyAfter) => {
+              const promoteRec = (nodes) => (nodes || []).map(n => {
+                  if (n.id === wAsset.id) {
+                      if (clearSimHistory) {
+                          return {
+                              ...n,
+                              isWatchlist: false,
+                              bookings: [],
+                              balances: [],
+                              shares: 0
+                          };
+                      }
+                      return { ...n, isWatchlist: false };
+                  }
+                  if (n.children) return { ...n, children: promoteRec(n.children) };
+                  return n;
+              });
+              const nextBanks = promoteRec(data.banks || []);
+              updateTreeData({ banks: nextBanks });
+              const updatedAsset = clearSimHistory
+                ? { ...wAsset, isWatchlist: false, bookings: [], balances: [], shares: 0, selectedBooking: null }
+                : { ...wAsset, isWatchlist: false };
+              if (selectedNode && selectedNode.id === wAsset.id) {
+                  setSelectedNode(updatedAsset);
+              }
+              if (openBuyAfter) {
+                  const isSecPromo = ['stock', 'fund', 'crypto', 'pension_fund', 'pension_3a_fund'].includes(String(wAsset.assetClass || '').toLowerCase());
+                  const promoInitType = isSecPromo ? 'Kauf' : 'Einzahlung';
+                  setModalObj({
+                      type: 'addBooking',
+                      assetId: wAsset.id,
+                      defaultType: promoInitType,
+                      prefill: {
+                          type: promoInitType,
+                          date: appTodayStr,
+                          price: isSecPromo && Number(wAsset.price) > 0 ? Number(wAsset.price) : '',
+                          bookingExchangeRate: (wAsset.currency && wAsset.currency !== (data?.settings?.baseCurrency || 'CHF'))
+                            ? (Number(wAsset.exchangeRate) || 1)
+                            : 1,
+                          comment: safeT('watchlistInitialBuyComment', 'Erst-Kauf (aus Watchlist übernommen)')
+                      }
+                  });
+                  showToast(safeT('watchlistPromotedCleanBuyToast', 'Watchlist bereinigt – bitte echten Erst-Kauf erfassen.'), 'info');
+              } else {
+                  setModalObj(null);
+                  showToast(
+                    clearSimHistory
+                      ? safeT('watchlistPromotedCleanToast', 'Asset sauber ins echte Depot übernommen (Simulationsdaten zurückgesetzt).')
+                      : safeT('watchlistPromotedToast', 'Asset wurde ins echte Depot übernommen.'),
+                    'success'
+                  );
+              }
+          };
+
+          return (
+              <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-[210] p-3 sm:p-4" onClick={() => setModalObj(null)}>
+                  <div
+                      data-android-sheet={useMobileShell ? 'true' : undefined}
+                      onClick={e => e.stopPropagation()}
+                      className="bg-white dark:bg-slate-900 shadow-2xl w-full max-w-[96vw] sm:max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700/90 overflow-hidden"
+                  >
+                      <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-800 bg-gray-50/95 dark:bg-slate-900 flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                                  <Icon name="TrendingUp" size={16} />
+                              </div>
+                              <div className="min-w-0">
+                                  <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate">
+                                      {safeT('watchlistPromoteTitle', 'Watchlist → Echtes Depot übernehmen')}
+                                  </h3>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                      {wAsset.name}{wAsset.ticker ? ` (${wAsset.ticker})` : ''}
+                                  </p>
+                              </div>
+                          </div>
+                          <button type="button" onClick={() => setModalObj(null)} className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0">
+                              <Icon name="X" size={14} />
+                          </button>
+                      </div>
+
+                      <div className="p-4 sm:p-5 space-y-3 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                          <p className="leading-relaxed">
+                              {safeT('watchlistPromoteDesc', 'Alle Stammdaten (Ticker, ISIN, Logo, Kurs-Alarme, Dividenden-Prognose & aktueller Börsenkurs) bleiben vollständig erhalten.')}
+                          </p>
+                          {hasSimData && (
+                              <div className="p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                                  <div className="font-bold flex items-center gap-1.5">
+                                      <Icon name="AlertTriangle" size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                                      <span>{safeT('watchlistPromoteSimFound', 'Vorhandene Watchlist-/Simulationsdaten erkannt:')}</span>
+                                  </div>
+                                  <div className="font-mono text-[11px]">
+                                      {bksCount} {safeT('bookingsLabel', 'Buchung(en)')} • {balsCount} {safeT('balancesLabel', 'Stichtags-Saldo/Salden')}
+                                      {Number(wAsset.price) > 0 ? ` • Kurs: ${Number(wAsset.price).toFixed(2)} ${wAsset.currency || baseCur}` : ''}
+                                  </div>
+                                  <p className="text-[11px] opacity-90">
+                                      {safeT('watchlistPromoteSimHint', 'Empfehlung: Simulationsdaten löschen, damit dein reales Nettovermögen und die Performance (TWR/XIRR) exakt beim echten Erst-Kauf starten.')}
+                                  </p>
+                              </div>
+                          )}
+                      </div>
+
+                      <div className="fb-sheet-footer p-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 flex flex-col gap-2">
+                          <button
+                              type="button"
+                              onClick={() => executePromote(true, true)}
+                              className="w-full py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-colors text-xs cursor-pointer flex items-center justify-center gap-1.5"
+                          >
+                              <Icon name="PlusCircle" size={14} />
+                              <span>{safeT('btnPromoteCleanAndBuy', 'Sauber starten (Simulation löschen) & Erst-Kauf erfassen')}</span>
+                          </button>
+                          <button
+                              type="button"
+                              onClick={() => executePromote(true, false)}
+                              className="w-full py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 font-bold rounded-xl transition-colors text-xs cursor-pointer"
+                          >
+                              {safeT('btnPromoteCleanOnly', 'Sauber übernehmen (ohne sofortige Kaufbuchung)')}
+                          </button>
+                          {hasSimData && (
+                              <button
+                                  type="button"
+                                  onClick={() => executePromote(false, false)}
+                                  className="w-full py-2 px-3 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold rounded-xl transition-colors text-xs cursor-pointer"
+                              >
+                                  {safeT('btnPromoteKeepHistory', 'Nur Watchlist-Flag entfernen (bestehende Buchungen behalten)')}
+                              </button>
+                          )}
+                          <button
+                              type="button"
+                              onClick={() => setModalObj(null)}
+                              className="w-full py-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-semibold text-xs cursor-pointer"
+                          >
+                              {safeT('btnCancel', 'Abbrechen')}
+                          </button>
+                      </div>
+                  </div>
+              </div>
           );
       }
 
@@ -2163,9 +2319,9 @@ const App = () => {
   
   const flatAssets = typeof getAllAssets === 'function' ? getAllAssets(data?.banks || []) : [];
   const allAssetsCount = flatAssets.filter(a => !a.isArchived && !a.isWatchlist).length;
-  const banksCount = data?.banks?.length || 0;
+  const banksCount = (data?.banks || []).filter(b => b && !b.isArchived).length;
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = appTodayStr;
   const totalWealth = flatAssets.reduce((sum, asset) => {
       if (asset.isArchived || asset.isWatchlist) return sum; 
       const val = typeof getAssetValueAtDate === 'function' ? getAssetValueAtDate(asset, todayStr, flatAssets, baseCur) : 0;
@@ -2524,7 +2680,7 @@ const App = () => {
         />
       )}
 
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
         
         {/* TreeView: Im Kachel-Modus komplett ausgeblendet (Standort-Übersicht via LocationTrailBar); sonst Desktop angedockt / Mobile Overlay */}
         {activePlatform?.preferTileHub ? null : useMobileShell ? (
@@ -2581,7 +2737,7 @@ const App = () => {
           />
         )}
 
-        <div className="flex-1 min-w-0 relative overflow-auto" id="printable-editor">
+        <div className="flex-1 min-w-0 min-h-0 h-full relative overflow-auto" id="printable-editor">
           <EditorArea 
             key={`ea_${projectSessionKey}`}
             data={data} 
@@ -2663,6 +2819,7 @@ const App = () => {
                         setSelectedNode={handleSelectNode} 
                         updateTreeData={updateTreeData} 
                         syncExchangeRates={syncExchangeRates} 
+                        setModalObj={setModalObj}
                         isMobile={true}
                         activeProfile={activeProfile}
                         onClose={() => setIsMobilePropsOpen(false)}
@@ -2683,6 +2840,7 @@ const App = () => {
                 setSelectedNode={handleSelectNode} 
                 updateTreeData={updateTreeData} 
                 syncExchangeRates={syncExchangeRates} 
+                setModalObj={setModalObj}
                 isMobile={false}
                 activeProfile={activeProfile}
                 onClose={() => setPropsVisiblePersist(false)}
@@ -2764,7 +2922,7 @@ const App = () => {
             </div>
 
             <div className="hidden lg:flex items-center gap-4 opacity-90 relative">
-                <span className="flex items-center gap-1" title={t('titleBankCatCount') || "Anzahl Banken / Hauptkategorien"}><Icon name="Shield" size={10} /> {banksCount}</span>
+                <span className="flex items-center gap-1" title={t('titleBankCatCount') || "Anzahl Banken / Hauptkategorien"}><Icon name="Building" size={10} /> {banksCount}</span>
                 <span className="flex items-center gap-1" title={t('titleAssetCount') || "Anzahl verwalteter Assets"}><Icon name="PieChart" size={10} /> {allAssetsCount} {safeT('assets', 'Assets')}</span>
                 <span className="flex items-center gap-1" title={t('titleBaseCurrency') || "Basiswährung der Anwendung"}><Icon name="Globe" size={10} /> {baseCur}</span>
 

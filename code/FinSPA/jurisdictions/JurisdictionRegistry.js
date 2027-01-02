@@ -74,7 +74,7 @@ const listJurisdictions = (lang = 'de') => {
  */
 const getTaxYearBounds = (packOrCode, referenceDateStr = null) => {
   const pack = typeof packOrCode === 'string' ? getJurisdictionPack(packOrCode) : (packOrCode || getJurisdictionPack('CH'));
-  const ref = referenceDateStr ? String(referenceDateStr) : new Date().toISOString().split('T')[0];
+  const ref = referenceDateStr ? String(referenceDateStr) : (() => { const _d = new Date(); return `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`; })();
   const parts = ref.split('-').map(Number);
   const year = parts[0] || new Date().getFullYear();
   const month = parts[1] || 1;
@@ -151,7 +151,7 @@ const getContributionLimits = (packOrCode, year, settings = {}) => {
     const spec = (bucket.limitsByYear && bucket.limitsByYear[chosenYr]) || {};
 
     let limit = Number(spec[status] ?? spec.employed ?? 0);
-    if (pack.code === 'CH' && status === 'self_employed_no_pk') {
+    if (pack.code === 'CH' && (status === 'self_employed' || status === 'self_employed_no_pk')) {
       const cap = Number(spec.selfEmployedCap || 36288);
       const rate = Number(spec.selfEmployedRate || 0.20);
       limit = netIncome > 0 ? Math.min(cap, Math.round(netIncome * rate)) : cap;

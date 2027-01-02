@@ -26,8 +26,21 @@ const loadSecurityGuard = () => {
   try { return require('../utils/ProjectSecurityGuard.js'); } catch (e) { return (typeof window !== 'undefined' && window.FinBundleSecurityGuard) || null; }
 };
 
+const loadDatasetSanitizer = () => {
+  try {
+    if (typeof window !== 'undefined' && window.FinBundleDatasetSanitizer) return window.FinBundleDatasetSanitizer;
+    if (typeof window !== 'undefined' && window.__FinSPAModules) {
+      const keys = Object.keys(window.__FinSPAModules);
+      const found = keys.find(k => k === 'utils/DatasetSanitizer.js' || k.endsWith('/DatasetSanitizer.js'));
+      if (found && typeof window.require === 'function') return window.require(found);
+    }
+  } catch (e) {}
+  try { return require('../utils/DatasetSanitizer.js'); } catch (e) { return null; }
+};
+
 const DataEngine = loadDataEngine() || {};
 const ProjectSecurityGuard = loadSecurityGuard() || null;
+const DatasetSanitizer = loadDatasetSanitizer() || null;
 const { defaultBookingCategories, ensureDefaultAssetClasses } = DataEngine;
 
 // --- 2027-FÄHIGE PROJEKT-MIGRATION & DATEN-INTEGRITÄT (RC8) ---
@@ -40,6 +53,19 @@ const migrateProjectData = (raw) => {
       if (audited && audited.project) safeRaw = audited.project;
     } catch (e) {
       console.warn('[FinBundle SecurityGuard] Audit warning:', e);
+    }
+  }
+  // Pre-Pass Sanitizer VOR ensureDefaultAssetClasses & Spread-Merges, damit Freitext-Strings/Objekte in bookingCategories oder null in assetClasses niemals beim Laden crashen!
+  let preSanitizeReport = null;
+  if (DatasetSanitizer && typeof DatasetSanitizer.sanitizeProjectData === 'function') {
+    try {
+      const preRes = DatasetSanitizer.sanitizeProjectData(safeRaw);
+      if (preRes && preRes.project) {
+        safeRaw = preRes.project;
+        preSanitizeReport = preRes.report || null;
+      }
+    } catch (preErr) {
+      console.warn('[FinBundle DatasetSanitizer] Pre-pass warning:', preErr);
     }
   }
   let migrated = typeof ensureDefaultAssetClasses === 'function' ? ensureDefaultAssetClasses(safeRaw) : { ...safeRaw };
@@ -144,11 +170,11 @@ const migrateProjectData = (raw) => {
       },
       bookingCategories: {
         ...(defaultBookingCategories || {}),
-        ...(migrated.settings?.bookingCategories || {}),
-        Split: migrated.settings?.bookingCategories?.Split || ['Aktiensplit', 'Reverse-Split', 'Spin-off'],
+        ...((migrated.settings?.bookingCategories && typeof migrated.settings.bookingCategories === 'object' && !Array.isArray(migrated.settings.bookingCategories)) ? migrated.settings.bookingCategories : {}),
+        Split: Array.isArray(migrated.settings?.bookingCategories?.Split) ? migrated.settings.bookingCategories.Split : ['Aktiensplit', 'Reverse-Split', 'Spin-off'],
         'Gebühr': Array.from(new Set([
-          ...((defaultBookingCategories && defaultBookingCategories['Gebühr']) || ['Depotgebühr', 'Transaktionsgebühr']),
-          ...((migrated.settings?.bookingCategories && migrated.settings.bookingCategories['Gebühr']) || []),
+          ...((defaultBookingCategories && Array.isArray(defaultBookingCategories['Gebühr'])) ? defaultBookingCategories['Gebühr'] : ['Depotgebühr', 'Transaktionsgebühr']),
+          ...(Array.isArray(migrated.settings?.bookingCategories?.['Gebühr']) ? migrated.settings.bookingCategories['Gebühr'] : []),
           'Courtage',
           'Stempelsteuer',
           'Sonstige Gebühren',
@@ -158,6 +184,31 @@ const migrateProjectData = (raw) => {
       }
     }
   };
+  // Abschliessende Sanitizer-Prüfung & kombiniertes Protokoll (Pre-Pass + Post-Migration)
+  if (DatasetSanitizer && typeof DatasetSanitizer.sanitizeProjectData === 'function') {
+    try {
+      const sanRes = DatasetSanitizer.sanitizeProjectData(migrated);
+      if (sanRes && sanRes.project) {
+        migrated = sanRes.project;
+        if (typeof window !== 'undefined') {
+          const r1 = preSanitizeReport;
+          const r2 = sanRes.report;
+          const mergedIssues = [...(r1?.issues || []), ...(r2?.issues || [])];
+          window.__finbundleLastSanitizeReport = {
+            totalIssues: mergedIssues.length,
+            fixedCount: (r1?.fixedCount || 0) + (r2?.fixedCount || 0),
+            criticalCount: (r1?.criticalCount || 0) + (r2?.criticalCount || 0),
+            warningsCount: (r1?.warningsCount || 0) + (r2?.warningsCount || 0),
+            infoCount: (r1?.infoCount || 0) + (r2?.infoCount || 0),
+            issues: mergedIssues,
+            timestamp: new Date().toISOString()
+          };
+        }
+      }
+    } catch (sanErr) {
+      console.warn('[FinBundle DatasetSanitizer] Warning:', sanErr);
+    }
+  }
   return migrated;
 };
 

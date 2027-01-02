@@ -16,8 +16,9 @@ const defaultBookingCategories = {
 
 const ensureDefaultAssetClasses = (loadedData) => {
     if (!loadedData) return loadedData;
-    if (!loadedData.settings) loadedData.settings = {};
-    if (!loadedData.settings.assetClasses) loadedData.settings.assetClasses = [];
+    if (!loadedData.settings || typeof loadedData.settings !== 'object' || Array.isArray(loadedData.settings)) loadedData.settings = {};
+    if (!Array.isArray(loadedData.settings.assetClasses)) loadedData.settings.assetClasses = [];
+    loadedData.settings.assetClasses = loadedData.settings.assetClasses.filter(c => c && typeof c === 'object' && c.id);
     if (!Array.isArray(loadedData.alerts)) loadedData.alerts = [];
     if (!Array.isArray(loadedData.recurringBookings)) loadedData.recurringBookings = [];
     if (!Array.isArray(loadedData.tradingAgentLog)) loadedData.tradingAgentLog = [];
@@ -55,9 +56,9 @@ const ensureDefaultAssetClasses = (loadedData) => {
         }
     });
 
-    if (!loadedData.settings.bookingCategories) {
+    if (!loadedData.settings.bookingCategories || typeof loadedData.settings.bookingCategories !== 'object' || Array.isArray(loadedData.settings.bookingCategories)) {
         loadedData.settings.bookingCategories = JSON.parse(JSON.stringify(defaultBookingCategories));
-    } else if (!loadedData.settings.bookingCategories.Split) {
+    } else if (!Array.isArray(loadedData.settings.bookingCategories.Split)) {
         loadedData.settings.bookingCategories.Split = ['Aktiensplit', 'Reverse-Split', 'Spin-off'];
     }
 
@@ -257,10 +258,13 @@ const classifyBooking = (bk, asset) => {
     return classification;
 };
 
-const getAllAssets = (nodes, curBankName = '', curBankId = '', curCatName = '', curCatId = '', ancestorIds = [], ancestorNames = []) => {
+const getAllAssets = (nodes, curBankName = '', curBankId = '', curCatName = '', curCatId = '', ancestorIds = [], ancestorNames = [], includeArchived = false, curParentArchived = false) => {
   let assets = [];
   (nodes || []).forEach(node => {
-      if (!node || node.isArchived) return;
+      if (!node) return;
+      if (!includeArchived && node.isArchived) return;
+      const isNodeArchived = Boolean(node.isArchived);
+      const nextParentArchived = Boolean(curParentArchived || (node.type !== 'asset' && isNodeArchived));
       let bName = curBankName, bId = curBankId;
       let cName = curCatName, cId = curCatId;
       let nextAncIds = [...ancestorIds];
@@ -280,11 +284,13 @@ const getAllAssets = (nodes, curBankName = '', curBankId = '', curCatName = '', 
               categoryName: node.categoryName || cName || bName || 'Hauptportfolio',
               ancestorCategoryIds: node.ancestorCategoryIds || nextAncIds,
               ancestorCategoryNames: node.ancestorCategoryNames || nextAncNames,
-              isPinned: Boolean(node.isPinned)
+              isPinned: Boolean(node.isPinned),
+              _parentArchived: Boolean(curParentArchived),
+              _effectiveArchived: Boolean(isNodeArchived || curParentArchived)
           }));
       }
       if (node.children) {
-          assets = assets.concat(getAllAssets(node.children, bName, bId, cName, cId, nextAncIds, nextAncNames));
+          assets = assets.concat(getAllAssets(node.children, bName, bId, cName, cId, nextAncIds, nextAncNames, includeArchived, nextParentArchived));
       }
   });
   return assets;
@@ -351,8 +357,10 @@ const getAssetPriceAtDate = (asset, targetDate) => {
     const dStr = targetDate || getTodayStr();
 
     let p = 0;
+    let preSplitPrice = 0;
     let lastPriceDate = '';
     let lastSplitDate = '';
+    let hasPostSplitSync = false;
 
     if (asset.bookings && asset.bookings.length > 0) {
         const sorted = sortBookingsChronological(asset.bookings.filter(b => !b._isAutoValuation && b.date <= dStr));
@@ -360,7 +368,10 @@ const getAssetPriceAtDate = (asset, targetDate) => {
             const bType = String(b.type || '').toLowerCase();
             if (bType === 'split') {
                 const ratio = resolveSplitRatio(b);
-                if (p > 0) p = p / ratio;
+                if (p > 0) {
+                    preSplitPrice = p;
+                    p = p / ratio;
+                }
                 lastSplitDate = b.date || lastSplitDate;
                 return;
             }
@@ -369,18 +380,26 @@ const getAssetPriceAtDate = (asset, targetDate) => {
                 lastPriceDate = b.date || lastPriceDate;
             }
         });
+        if (lastSplitDate) {
+            hasPostSplitSync = asset.bookings.some(b => b && b._isAutoValuation && b.date && b.date >= lastSplitDate);
+        }
     }
 
-    // Falls ein Split NACH der letzten Kursbuchung erfolgte, hat der split-bereinigte Kurs Vorrang
+    const liveP = Number(asset.price) || 0;
+    // Live-Kurs für heute hat Vorrang (ausser legacy-unbereinigter Pre-Split-Kurs ohne Sync nach dem Split)
+    if (dStr >= getTodayStr() && liveP > 0) {
+        const isLegacyUnadjusted = Boolean(
+            lastSplitDate && lastSplitDate >= lastPriceDate && !hasPostSplitSync &&
+            preSplitPrice > 0 && Math.abs(liveP - preSplitPrice) < 1e-4
+        );
+        if (!isLegacyUnadjusted) return liveP;
+    }
+
     if (lastSplitDate && lastSplitDate >= lastPriceDate && p > 0) {
         return Number(p.toFixed(4));
     }
 
-    if (dStr >= getTodayStr() && Number(asset.price) > 0) {
-        return Number(asset.price);
-    }
-
-    return p > 0 ? Number(p.toFixed(4)) : (Number(asset.price) || 0);
+    return p > 0 ? Number(p.toFixed(4)) : liveP;
 };
 
 const getBookingFlow = (booking) => {
@@ -889,6 +908,8 @@ const createAssetTimelineEvaluator = (asset, fxIndex, baseCurrency = 'CHF', toda
     const sharesPrefix = new Array(validBookings.length);
     const pricePrefixVal = new Array(validBookings.length);
     const pricePrefixSplit = new Array(validBookings.length);
+    const pricePrefixPreSplit = new Array(validBookings.length);
+    const pricePrefixLastSplitDate = new Array(validBookings.length);
     const flowPrefix = new Array(validBookings.length);
     const invDeltaPrefix = new Array(validBookings.length);
     const invSimplePrefix = new Array(validBookings.length);
@@ -897,6 +918,7 @@ const createAssetTimelineEvaluator = (asset, fxIndex, baseCurrency = 'CHF', toda
     let runShares = 0;
     let hadShareHistory = false;
     let runPrice = 0;
+    let runPreSplitPrice = 0;
     let lastPriceDate = '';
     let lastSplitDate = '';
     let runFlow = 0;
@@ -918,7 +940,10 @@ const createAssetTimelineEvaluator = (asset, fxIndex, baseCurrency = 'CHF', toda
                 runShares = runShares * ratio;
                 hadShareHistory = true;
             }
-            if (runPrice > 0) runPrice = runPrice / ratio;
+            if (runPrice > 0) {
+                runPreSplitPrice = runPrice;
+                runPrice = runPrice / ratio;
+            }
             lastSplitDate = bDate || lastSplitDate;
         } else {
             if ((bType === 'kauf' || bType === 'einzahlung') && b.shares) {
@@ -990,6 +1015,8 @@ const createAssetTimelineEvaluator = (asset, fxIndex, baseCurrency = 'CHF', toda
         sharesPrefix[i] = hadShareHistory ? (shClean > 0 ? Number(shClean.toFixed(6)) : 0) : assetSharesNum;
         pricePrefixVal[i] = runPrice;
         pricePrefixSplit[i] = Boolean(lastSplitDate && lastSplitDate >= lastPriceDate && runPrice > 0);
+        pricePrefixPreSplit[i] = runPreSplitPrice;
+        pricePrefixLastSplitDate[i] = lastSplitDate;
         flowPrefix[i] = runFlow;
         invDeltaPrefix[i] = runInvDelta;
         invSimplePrefix[i] = runInvSimple;
@@ -1027,15 +1054,29 @@ const createAssetTimelineEvaluator = (asset, fxIndex, baseCurrency = 'CHF', toda
         return idx >= 0 ? sharesPrefix[idx] : assetSharesNum;
     };
 
+    let latestAutoValDate = '';
+    for (let i = 0; i < rawBookings.length; i++) {
+        const rb = rawBookings[i];
+        if (rb && rb._isAutoValuation && rb.date && rb.date > latestAutoValDate) {
+            latestAutoValDate = rb.date;
+        }
+    }
+
     const getPriceAt = (targetDate) => {
         if (!asset || !isSec) return 1;
         const dStr = targetDate || todayReal;
         const idx = binarySearchLastLE(vbDates, dStr);
+        if (dStr >= todayReal && assetPriceNum > 0) {
+            const spDate = idx >= 0 ? pricePrefixLastSplitDate[idx] : '';
+            const hasSync = Boolean(spDate && latestAutoValDate && latestAutoValDate >= spDate);
+            const isLegacyUnadjusted = Boolean(
+                idx >= 0 && pricePrefixSplit[idx] && !hasSync &&
+                pricePrefixPreSplit[idx] > 0 && Math.abs(assetPriceNum - pricePrefixPreSplit[idx]) < 1e-4
+            );
+            if (!isLegacyUnadjusted) return assetPriceNum;
+        }
         if (idx >= 0 && pricePrefixSplit[idx]) {
             return Number(pricePrefixVal[idx].toFixed(4));
-        }
-        if (dStr >= todayReal && assetPriceNum > 0) {
-            return assetPriceNum;
         }
         return (idx >= 0 && pricePrefixVal[idx] > 0) ? Number(pricePrefixVal[idx].toFixed(4)) : assetPriceNum;
     };
